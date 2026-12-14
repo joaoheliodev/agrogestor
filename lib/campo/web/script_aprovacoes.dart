@@ -61,7 +61,7 @@ async function mostrarEntrar() {
   $('nome-usuario').hidden = true;
   $('sair').hidden = true;
   $('menu-admin').hidden = true;
-  const r = await api('GET', '/api/pessoas');
+  const r = await api('GET', 'api/pessoas');
   pessoas = r.corpo || [];
   const admins = pessoas.filter((p) => p.papel === 'administrador');
   const select = $('admin');
@@ -79,7 +79,7 @@ async function mostrarEntrar() {
 
 async function entrar(evento) {
   evento.preventDefault();
-  const r = await api('POST', '/api/entrar', {
+  const r = await api('POST', 'api/entrar', {
     usuarioId: Number($('admin').value),
     segredo: $('senha').value,
   });
@@ -89,7 +89,7 @@ async function entrar(evento) {
     return;
   }
   if (r.corpo.papel !== 'administrador') {
-    await api('POST', '/api/sair', {});
+    await api('POST', 'api/sair', {});
     mensagem('Esta tela é só para administrador.', 'erro');
     return;
   }
@@ -98,14 +98,14 @@ async function entrar(evento) {
 }
 
 async function sair() {
-  await api('POST', '/api/sair', {});
+  await api('POST', 'api/sair', {});
   mostrarEntrar();
 }
 
 // ---------------- Fila ----------------
 
 async function carregarFila() {
-  const r = await api('GET', '/api/admin/lancamentos?situacao=' + $('filtro').value);
+  const r = await api('GET', 'api/admin/lancamentos?situacao=' + $('filtro').value);
   if (r.status === 401 || r.status === 403) {
     mostrarEntrar();
     return;
@@ -122,7 +122,7 @@ async function carregarFila() {
 }
 
 async function mostrarAlertas() {
-  const r = await api('GET', '/api/admin/alertas');
+  const r = await api('GET', 'api/admin/alertas');
   const alertas = r.status === 200 ? r.corpo : [];
   const caixa = $('alertas');
   caixa.hidden = !alertas.length;
@@ -303,7 +303,7 @@ function caixaResolver(pai, estado, chave, titulo, montarCampos, cadastrar) {
 }
 
 async function cadastrarRapido(endpoint, dados) {
-  let r = await api('POST', '/api/admin/cadastros/' + endpoint, dados);
+  let r = await api('POST', 'api/admin/cadastros/' + endpoint, dados);
   if (r.status === 409 && r.corpo && r.corpo.confirmar) {
     mensagem(r.corpo.erro + ' Toque em "Cadastrar e usar" de novo para gravar assim mesmo.', 'erro');
     if (dados.confirmado) return null;
@@ -530,7 +530,7 @@ function montarDecisao(no, l) {
     no.querySelector('.cartao__aprovar').textContent = 'Aprovar lançamento';
     let correcao;
     try { correcao = lerCorrecao(no, l, null); } catch (e) { return; }
-    const r = await api('POST', '/api/admin/lancamentos/' + l.id + '/conferir', { correcao: correcao });
+    const r = await api('POST', 'api/admin/lancamentos/' + l.id + '/conferir', { correcao: correcao });
     if (r.status !== 200) return;
     const linhas = no.querySelectorAll('.linha-produto');
     r.corpo.doses.forEach((d, i) => {
@@ -609,7 +609,7 @@ async function aprovar(no, l, resolvidos) {
   botao.disabled = true;
   let r;
   try {
-    r = await api('POST', '/api/admin/lancamentos/' + l.id + '/aprovar', {
+    r = await api('POST', 'api/admin/lancamentos/' + l.id + '/aprovar', {
       taxa: taxa, dosesPrevistas: dosesPrevistas, correcao: correcao, confirmado: confirmado,
     });
   } catch (e) {
@@ -650,7 +650,7 @@ async function recusar(no, l) {
   botao.disabled = true;
   let r;
   try {
-    r = await api('POST', '/api/admin/lancamentos/' + l.id + '/recusar', { motivo: motivo });
+    r = await api('POST', 'api/admin/lancamentos/' + l.id + '/recusar', { motivo: motivo });
   } catch (e) {
     mensagem('Sem conexão com o servidor. Confira e tente de novo.', 'erro');
     return;
@@ -669,8 +669,8 @@ async function recusar(no, l) {
 
 async function carregarCadastroBase() {
   const [rc, rp] = await Promise.all([
-    api('GET', '/api/cadastro'),
-    api('GET', '/api/pessoas'),
+    api('GET', 'api/cadastro'),
+    api('GET', 'api/pessoas'),
   ]);
   if (rc.status === 200) cadastro = rc.corpo;
   if (rp.status === 200) pessoas = rp.corpo || [];
@@ -785,7 +785,7 @@ async function enviarCadastro(endpoint, payload, form, textoOk) {
   if (botao) botao.disabled = true;
   let r;
   try {
-    r = await api('POST', '/api/admin/cadastros/' + endpoint, payload);
+    r = await api('POST', 'api/admin/cadastros/' + endpoint, payload);
   } catch (e) {
     mensagem('Sem conexão com o servidor. Tente de novo.', 'erro');
     return;
@@ -939,7 +939,7 @@ async function iniciar() {
     );
   });
 
-  const r = await api('GET', '/api/eu');
+  const r = await api('GET', 'api/eu');
   if (r.status === 200 && r.corpo.papel === 'administrador') {
     await iniciarLogado(r.corpo);
   } else {

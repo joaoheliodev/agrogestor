@@ -119,7 +119,7 @@ class ServidorCampo {
     String endereco = '127.0.0.1',
   }) async {
     _servidor = await HttpServer.bind(endereco, porta);
-    unawaited(_servidor!.forEach(_atender));
+    unawaited(_servidor!.forEach(atender));
   }
 
   /// Encerra o servidor.
@@ -128,10 +128,21 @@ class ServidorCampo {
     _servidor = null;
   }
 
-  Future<void> _atender(HttpRequest req) async {
+  /// Atende um pedido HTTP direto ou montado sob um [prefixo] (ex.: `/campo`).
+  Future<void> atender(HttpRequest req, {String prefixo = ''}) async {
     final resposta = req.response;
     _cabecalhosDeSeguranca(resposta.headers);
     try {
+      var caminho = req.uri.path;
+      if (prefixo.isNotEmpty && caminho == prefixo) {
+        resposta.statusCode = HttpStatus.movedPermanently;
+        resposta.headers.set(HttpHeaders.locationHeader, '$prefixo/');
+        await resposta.close();
+        return;
+      }
+      if (prefixo.isNotEmpty && caminho.startsWith(prefixo)) {
+        caminho = caminho.substring(prefixo.length);
+      }
       if (!_mesmaOrigem(req)) {
         await _escrever(
           resposta,
@@ -149,7 +160,7 @@ class ServidorCampo {
       }
       final pedido = PedidoCampo(
         req.method,
-        req.uri.path,
+        caminho,
         parametros: req.uri.queryParameters,
         corpo: corpo,
         sessao: _lerCookie(req),

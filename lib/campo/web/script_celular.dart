@@ -157,7 +157,7 @@ async function mostrarEntrar(texto) {
   lista.hidden = false;
   if (texto) mensagem(texto, 'erro');
   let r;
-  try { r = await api('GET', '/api/pessoas'); } catch (e) {
+  try { r = await api('GET', 'api/pessoas'); } catch (e) {
     mensagem('Sem sinal para entrar. Tente de novo perto da sede.', 'erro');
     $('tentar-de-novo').hidden = false;
     return;
@@ -198,7 +198,7 @@ async function entrar(evento) {
   entrando = true;
   $('botao-entrar').disabled = true;
   try {
-    const r = await api('POST', '/api/entrar', { usuarioId: pessoaEscolhida.id, segredo: pin });
+    const r = await api('POST', 'api/entrar', { usuarioId: pessoaEscolhida.id, segredo: pin });
     if (r.status !== 200) {
       $('pin').value = '';
       mensagem((r.corpo && r.corpo.erro) || 'Não deu para entrar.', 'erro');
@@ -220,7 +220,7 @@ async function sair() {
     mensagem('Ainda há lançamentos guardados no celular. Envie antes de sair.', 'erro');
     return;
   }
-  try { await api('POST', '/api/sair', {}); } catch (e) { /* sem sinal */ }
+  try { await api('POST', 'api/sair', {}); } catch (e) { /* sem sinal */ }
   localStorage.removeItem(CHAVE_USUARIO);
   mostrarEntrar();
 }
@@ -229,7 +229,7 @@ async function sair() {
 
 async function carregarCadastro() {
   try {
-    const r = await api('GET', '/api/cadastro');
+    const r = await api('GET', 'api/cadastro');
     if (r.status === 200 && r.corpo) {
       cadastro = r.corpo;
       gravarLocal(CHAVE_CADASTRO, cadastro);
@@ -823,7 +823,7 @@ async function enviarFila() {
       let r;
       try {
         const { guardadoEm, erro, usuarioId, ...dados } = item;
-        r = await api('POST', '/api/lancamentos', dados);
+        r = await api('POST', 'api/lancamentos', dados);
       } catch (e) {
         break; // sem sinal ou demorou demais: tenta de novo depois
       }
@@ -971,7 +971,7 @@ async function desenharMeus() {
     }
   }
   try {
-    const r = await api('GET', '/api/lancamentos/meus');
+    const r = await api('GET', 'api/lancamentos/meus');
     if (r.status === 200 && Array.isArray(r.corpo)) {
       for (const l of r.corpo) {
         itens.push(itemLista(l, l.situacao,
@@ -1052,7 +1052,7 @@ async function iniciar() {
 
 async function iniciar2() {
   try {
-    const r = await api('GET', '/api/eu');
+    const r = await api('GET', 'api/eu');
     if (r.status === 200) {
       gravarLocal(CHAVE_USUARIO, r.corpo);
       await iniciarLogado(r.corpo);
