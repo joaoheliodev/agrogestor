@@ -11,7 +11,9 @@ import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -147,10 +149,14 @@ class ServidorPainel {
         filtroSituacaoCampo: q['situacao'],
       );
       await _enviarHtml(req, renderizarPaginaPainel(dados));
-    } catch (erro) {
+    } catch (erro, pilha) {
+      // O detalhe vai para logs/erros.log; a tela não mostra texto do erro
+      // (pode ter dado digitado pelo usuário ou detalhe do banco).
+      RegistroErros.registrar('painel GET ${req.uri.path}', erro, pilha);
       await _enviarHtml(
         req,
-        '<pre>Erro interno ao atender requisição: $erro</pre>',
+        '<p>Erro interno ao montar a tela. O detalhe ficou em logs/erros.log. '
+        '<a href="/">Voltar ao início</a></p>',
         status: HttpStatus.internalServerError,
       );
     }
@@ -327,6 +333,11 @@ class ServidorPainel {
         default:
           await _redirecionar(req, aba: 'aplicar');
       }
+    } on ValorForaDoComumException catch (erro) {
+      final dica = abaDestino == 'aprovacoes'
+          ? ' Se está certo, marque "Conferi" e aprove de novo.'
+          : ' Confira o valor digitado.';
+      await _redirecionar(req, aba: abaDestino, erro: '${erro.mensagem}.$dica');
     } on AgroGestorException catch (erro) {
       await _redirecionar(req, aba: abaDestino, erro: erro.mensagem);
     } on FormatException catch (erro) {
@@ -517,6 +528,7 @@ class ServidorPainel {
         aplicadorIds: aplicadorIds,
         itens: itens.isEmpty ? null : itens,
       ),
+      confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
     return 'Lançamento #$id aprovado! Virou a aplicação #${resultado.aplicacao.id}.';
   }
@@ -544,7 +556,12 @@ class ServidorPainel {
     );
   }
 
+  /// Usuários de teste do celular. Só no modo em memória: no MySQL de
+  /// verdade um PIN conhecido seria uma porta aberta.
   Future<void> _garantirUsuariosExemploCampo() async {
+    if (statusBanco.conexao != null) {
+      return;
+    }
     final existentes = await _campoRepo.listarUsuarios();
     if (existentes.any((u) => u.papel == PapelUsuario.trabalhador && u.ativo)) {
       return;
@@ -552,7 +569,7 @@ class ServidorPainel {
     await _autenticacaoCampo.criarUsuario(
       nome: 'Trabalhador de teste',
       papel: PapelUsuario.trabalhador,
-      segredo: '1234',
+      segredo: '123456',
     );
     if (!existentes.any((u) => u.administrador && u.ativo)) {
       await _autenticacaoCampo.criarUsuario(

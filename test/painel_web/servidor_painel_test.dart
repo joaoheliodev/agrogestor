@@ -88,7 +88,10 @@ void main() {
       base.resolve('/?aba=aplicar'),
     );
     expect(telaAplicar.corpo, contains('data-filtra-talhoes'));
-    expect(telaAplicar.corpo, contains('class="cc-area-group" data-area-group='));
+    expect(
+      telaAplicar.corpo,
+      contains('class="cc-area-group" data-area-group='),
+    );
 
     // Registra aplicacao em 2 talhoes (POST /acao/aplicar)
     final aplicar = await _requisitar(
@@ -259,7 +262,7 @@ void main() {
       cliente,
       'POST',
       base.resolve('/acao/cadastro-trabalhador'),
-      corpoForm: 'nome=Joao+da+Roca&pin=2580',
+      corpoForm: 'nome=Joao+da+Roca&pin=258013',
     );
     expect(cadTrab.status, HttpStatus.seeOther);
     expect(cadTrab.location, contains('aba=cadastros'));
@@ -289,13 +292,17 @@ void main() {
     // Login como trabalhador e envio de 2 lançamentos com 2 equipamentos
     final loginReq = await cliente.postUrl(base.resolve('/campo/api/entrar'));
     loginReq.headers.contentType = ContentType.json;
-    loginReq.write(jsonEncode({'usuarioId': joao['id'], 'segredo': '2580'}));
+    loginReq.write(jsonEncode({'usuarioId': joao['id'], 'segredo': '258013'}));
     final loginRes = await loginReq.close();
     await loginRes.drain<void>();
     expect(loginRes.statusCode, HttpStatus.ok);
     final cookieSessao = loginRes.cookies.first;
 
-    for (final codigo in ['unif-campo-0001', 'unif-campo-0002']) {
+    for (final codigo in [
+      'unif-campo-0001',
+      'unif-campo-0002',
+      'unif-campo-0003',
+    ]) {
       final envReq = await cliente.postUrl(
         base.resolve('/campo/api/lancamentos'),
       );
@@ -332,17 +339,40 @@ void main() {
     expect(aprovHtml.corpo, contains('Drone DJI'));
     expect(aprovHtml.corpo, contains('Bomba costal Jacto PJH'));
 
+    // Calda fora do comum (5000 L/ha) sem marcar "Conferi": não grava e
+    // explica o que fazer.
+    const formAprovar =
+        'lancamento_id=1&item_count=1&talhao_ids=1&aplicador_ids=1&aplicador_ids=2'
+        '&item_insumo_0=1&item_qtd_0=1.5&item_un_0=L&item_prevista_0=0.5';
+    final foraDoComum = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aprovar-campo'),
+      corpoForm: '$formAprovar&taxa=5000',
+    );
+    expect(foraDoComum.status, HttpStatus.seeOther);
+    expect(
+      Uri.decodeQueryComponent(foraDoComum.location!),
+      contains('marque "Conferi"'),
+    );
+    expect(await repos.aplicacoes.listarTodos(), isEmpty);
+    final telaComAviso = await _requisitar(
+      cliente,
+      'GET',
+      base.replace(queryParameters: {'aba': 'aprovacoes'}),
+    );
+    expect(telaComAviso.corpo, contains('name="confirmado" value="sim"'));
+
     // Aprova #1 pelo painel e recusa #2
     final aprovar = await _requisitar(
       cliente,
       'POST',
       base.resolve('/acao/aprovar-campo'),
-      corpoForm:
-          'lancamento_id=1&item_count=1&talhao_ids=1&aplicador_ids=1&aplicador_ids=2'
-          '&item_insumo_0=1&item_qtd_0=1.5&item_un_0=L&item_prevista_0=0.5&taxa=100',
+      corpoForm: '$formAprovar&taxa=100',
     );
     expect(aprovar.status, HttpStatus.seeOther);
     expect(aprovar.location, contains('aba=aprovacoes'));
+    expect(aprovar.location, isNot(contains('erro')));
 
     final recusar = await _requisitar(
       cliente,
@@ -357,6 +387,19 @@ void main() {
     expect(apps.single.observacao, contains('Equipamentos:'));
     expect(apps.single.observacao, contains('bomba costal Jacto PJH'));
 
+    // #3 com calda fora do comum, mas o administrador marcou "Conferi": grava.
+    final confirmado = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aprovar-campo'),
+      corpoForm:
+          '${formAprovar.replaceFirst('lancamento_id=1', 'lancamento_id=3')}'
+          '&taxa=5000&confirmado=sim',
+    );
+    expect(confirmado.status, HttpStatus.seeOther);
+    expect(confirmado.location, isNot(contains('erro')));
+    expect(await repos.aplicacoes.listarTodos(), hasLength(2));
+
     // Aplicação direta pelo painel com múltiplos aplicador_ids também funciona
     final direto = await _requisitar(
       cliente,
@@ -369,6 +412,6 @@ void main() {
     );
     expect(direto.status, HttpStatus.seeOther);
     expect(direto.location, contains('aba=historico'));
-    expect(await repos.aplicacoes.listarTodos(), hasLength(2));
+    expect(await repos.aplicacoes.listarTodos(), hasLength(3));
   });
 }

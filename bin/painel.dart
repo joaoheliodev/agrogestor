@@ -83,6 +83,10 @@ Future<void> main(List<String> argumentos) async {
 
     if (argumentos.contains('--exemplo')) {
       await garantirDadosExemplo(inicio.repositorios);
+    }
+    // Usuários de teste do celular só no modo em memória: no MySQL de
+    // verdade um PIN conhecido seria uma porta aberta.
+    if (argumentos.contains('--exemplo') && inicio.conexao == null) {
       final existentes = await campo.listarUsuarios();
       if (!existentes.any(
         (u) => u.papel == PapelUsuario.trabalhador && u.ativo,
@@ -90,7 +94,7 @@ Future<void> main(List<String> argumentos) async {
         await servidor.autenticacaoCampo.criarUsuario(
           nome: 'Trabalhador de teste',
           papel: PapelUsuario.trabalhador,
-          segredo: '1234',
+          segredo: '123456',
         );
       }
       if (!existentes.any((u) => u.administrador && u.ativo)) {

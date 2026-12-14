@@ -1860,7 +1860,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         }
         buffer.writeln('</select></td>');
         buffer.writeln(
-          '<td class="cc-num"><strong>${dose != null ? '${formatarNumero(dose.dosePorHa, 3)} ${dose.unidade}' : '-'}</strong></td>',
+          '<td class="cc-num"><strong>${dose?.dosePorHa != null ? '${formatarNumero(dose!.dosePorHa!, 3)} ${dose.unidade}' : 'marque os talhões'}</strong></td>',
         );
         buffer.writeln(
           '<td><input class="cc-input cc-num" type="text" name="item_prevista_$i" placeholder="igual à aplicada"></td>',
@@ -1879,6 +1879,12 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '<label class="cds--label" for="taxa_$id">Calda por hectare (L/ha)</label>'
         '<input id="taxa_$id" class="cc-input cc-num" type="text" name="taxa" value="${_esc(taxaValor)}" placeholder="Ex.: 120" required>'
         '</div>',
+      );
+      buffer.writeln(
+        '<label class="cc-check-card">'
+        '<input type="checkbox" name="confirmado" value="sim">'
+        '<span>Conferi: os valores estão certos mesmo se o sistema achar fora do comum</span>'
+        '</label>',
       );
       buffer.writeln(
         '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Aprovar Lançamento</button>',
@@ -2120,8 +2126,8 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
         <input id="c_trab_nome" class="cc-input" type="text" name="nome" maxlength="80" placeholder="Ex.: João da Roça" required>
       </div>
       <div class="cc-field">
-        <label class="cds--label" for="c_trab_pin">PIN de acesso no celular (4 a 6 números)</label>
-        <input id="c_trab_pin" class="cc-input cc-mono" type="text" name="pin" inputmode="numeric" maxlength="6" placeholder="Ex.: 2580" required>
+        <label class="cds--label" for="c_trab_pin">PIN de acesso no celular (6 números)</label>
+        <input id="c_trab_pin" class="cc-input cc-mono" type="text" name="pin" inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required>
       </div>
       <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Trabalhador</button>
     </form>
