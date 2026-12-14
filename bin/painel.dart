@@ -1,19 +1,25 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
+import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 
 /// Abre o Painel Web Rural no navegador local com interface simples, botões
-/// grandes, fluxo em 3 passos e as 4 abas de consulta (Estoque, Talhão/Safra,
-/// Desperdício e Histórico), mais as compras e notas fiscais em `/compras/`.
+/// grandes, fluxo em 3 passos, aprovações do campo (`/campo/`), consultas e
+/// compras/notas fiscais em `/compras/`.
 ///
 /// Uso:
 ///   dart run bin/painel.dart             (dados em memória)
+///   dart run bin/painel.dart --exemplo   (já inicia com dados e usuários de teste)
 ///   dart run bin/painel.dart --mysql     (tenta MySQL AWS; abre local se offline)
 ///   dart run bin/painel.dart --porta=8080
 Future<void> main(List<String> argumentos) async {
@@ -36,7 +42,9 @@ Future<void> main(List<String> argumentos) async {
         return;
       }
       porta = lida;
-    } else if (arg != '--mysql' && arg != '--exigir-mysql') {
+    } else if (arg != '--mysql' &&
+        arg != '--exigir-mysql' &&
+        arg != '--exemplo') {
       stderr.writeln('Argumento desconhecido: $arg\n');
       stderr.writeln(_ajuda);
       exitCode = 64;
@@ -63,11 +71,46 @@ Future<void> main(List<String> argumentos) async {
       inicio.conexao,
       arquivo: arquivoCompras,
     );
-    servidor = ServidorPainel(inicio, compras: compras);
+    final CampoRepository campo = inicio.conexao == null
+        ? CampoRepositoryMemoria()
+        : CampoRepositoryMysql(inicio.conexao!);
+    servidor = ServidorPainel(
+      inicio,
+      compras: compras,
+      campo: campo,
+      chaveSessaoCampo: _chaveCampoDoAmbiente(),
+    );
+
+    if (argumentos.contains('--exemplo')) {
+      await garantirDadosExemplo(inicio.repositorios);
+      final existentes = await campo.listarUsuarios();
+      if (!existentes.any(
+        (u) => u.papel == PapelUsuario.trabalhador && u.ativo,
+      )) {
+        await servidor.autenticacaoCampo.criarUsuario(
+          nome: 'Trabalhador de teste',
+          papel: PapelUsuario.trabalhador,
+          segredo: '1234',
+        );
+      }
+      if (!existentes.any((u) => u.administrador && u.ativo)) {
+        await servidor.autenticacaoCampo.criarUsuario(
+          nome: 'Administrador de teste',
+          papel: PapelUsuario.administrador,
+          segredo: 'admin1234',
+        );
+      }
+    }
+
     await servidor.iniciar(porta: porta);
     stdout.writeln('\nPainel Web Rural pronto em: ${servidor.url}');
+    stdout.writeln(
+      'Aprovações do campo:        ${servidor.url}?aba=aprovacoes',
+    );
     stdout.writeln('Compras e notas fiscais em: ${servidor.url}compras/');
+    stdout.writeln('Tela do trabalhador (cel.): ${servidor.url}campo/');
     stdout.writeln('  (dados das compras: ${compras.origem})');
+    stdout.writeln('  (dados do campo:    ${campo.origem})');
     stdout.writeln('Abra esse endereço no navegador.');
     stdout.writeln('Pressione Ctrl+C para encerrar.\n');
 
@@ -91,11 +134,29 @@ Future<void> main(List<String> argumentos) async {
   }
 }
 
+String? _chaveCampoDoAmbiente() {
+  final env = Platform.environment['CAMPO_CHAVE_SESSAO'];
+  if (env != null && env.length >= 16) {
+    return env;
+  }
+  final arquivo = File('.env');
+  if (arquivo.existsSync()) {
+    final chave = lerArquivoEnv(
+      arquivo.readAsStringSync(),
+    )['CAMPO_CHAVE_SESSAO'];
+    if (chave != null && chave.length >= 16) {
+      return chave;
+    }
+  }
+  return null;
+}
+
 const _ajuda = '''
 Painel Web Rural do Caderno de Campo.
 
 Uso:
   dart run bin/painel.dart              abre o painel em memória (porta 8080)
+  dart run bin/painel.dart --exemplo    carrega dados e usuários de teste
   dart run bin/painel.dart --mysql      tenta conectar na AWS (abre local se offline)
   dart run bin/painel.dart --porta=9000 escolhe outra porta
   dart run bin/painel.dart --arquivo=x.csv  outro arquivo de compras

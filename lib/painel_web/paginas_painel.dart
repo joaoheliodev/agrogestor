@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -43,6 +46,13 @@ class DadosTelaPainel {
   final RelatorioDesperdicio? desperdicio;
   final HistoricoFazenda? historico;
 
+  final List<UsuarioCampo> trabalhadoresCampo;
+  final String filtroSituacaoCampo;
+  final List<LancamentoCampo> lancamentosCampo;
+  final Map<int, String> nomesAutoresCampo;
+  final Map<int, SugestaoAprovacao> sugestoesCampo;
+  final ({int pendentes, int aprovados, int recusados}) contagemCampo;
+
   const DadosTelaPainel({
     required this.abaAtiva,
     required this.statusBanco,
@@ -64,6 +74,12 @@ class DadosTelaPainel {
     this.consumoTalhaoSafra,
     this.desperdicio,
     this.historico,
+    this.trabalhadoresCampo = const [],
+    this.filtroSituacaoCampo = 'pendente',
+    this.lancamentosCampo = const [],
+    this.nomesAutoresCampo = const {},
+    this.sugestoesCampo = const {},
+    this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
   });
 }
 
@@ -174,6 +190,8 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   }
 
   switch (dados.abaAtiva) {
+    case 'aprovacoes':
+      _renderizarAbaAprovacoes(buffer, dados);
     case 'estoque':
       _renderizarAbaEstoque(buffer, dados);
     case 'consumo':
@@ -202,6 +220,12 @@ extension on DadosTelaPainel {
 
 ({String titulo, String subtitulo}) _cabecalhoDaAba(String aba) {
   return switch (aba) {
+    'aprovacoes' => (
+      titulo: 'Aprovações do Campo',
+      subtitulo:
+          'Confira os lançamentos enviados pelos trabalhadores no celular, '
+          'ajuste talhões, equipamentos ou doses e aprove para lançar no estoque.',
+    ),
     'estoque' => (
       titulo: 'Estoque no Galpão',
       subtitulo:
@@ -395,51 +419,48 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
 
   buffer.writeln(
     '<div class="cc-field">'
-    '<label class="cds--label" for="aplicador_id">Equipamento (trator, drone ou bomba)</label>'
-    '<select id="aplicador_id" class="cc-select" name="aplicador_id" required>',
+    '<span class="cds--label">Equipamentos usados (marque um ou mais)</span>'
+    '<div class="cc-check-grid">',
   );
+  final marcarUnicoAp = dados.aplicadores.length == 1;
   for (final ap in dados.aplicadores) {
-    buffer.writeln(
-      '<option value="${ap.id}">${_esc(ap.descreverCapacidade())}</option>',
-    );
+    final checked = marcarUnicoAp ? ' checked' : '';
+    buffer.writeln('''
+      <label class="cc-check-card">
+        <input type="checkbox" name="aplicador_ids" value="${ap.id}"$checked>
+        <span>${_esc(ap.descreverCapacidade())}</span>
+      </label>
+''');
+  }
+  buffer.writeln('</div></div>');
+
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="filtro_area_aplicar">Área da fazenda</label>'
+    '<select id="filtro_area_aplicar" class="cc-select" data-filtra-talhoes>'
+    '<option value="">Escolha a área</option>',
+  );
+  for (final a in dados.areas) {
+    buffer.writeln('<option value="${a.id}">${_esc(a.nome)}</option>');
   }
   buffer.writeln('</select></div>');
 
   // A área contém os talhões: escolhe a área e só os talhões dela aparecem
   // (ui-shell.js). Sem JavaScript, todos aparecem agrupados por área.
-  final areas = <int, String>{
-    for (final t in dados.talhoes) t.area.id ?? 0: t.area.nome,
-  };
   buffer.writeln(
     '<div class="cc-field">'
-    '<label class="cds--label" for="area_filtro">Área</label>'
-    '<select id="area_filtro" class="cc-select" data-filtra-talhoes>'
-    '<option value="">Escolha a área</option>',
+    '<span class="cds--label">Talhões que receberam a aplicação</span>',
   );
-  for (final a in areas.entries) {
-    buffer.writeln('<option value="${a.key}">${_esc(a.value)}</option>');
-  }
-  buffer.writeln('</select></div>');
+  _escreverTalhoesPorArea(
+    buffer,
+    dados.talhoes,
+    marcados: const {},
+    nomeCampo: 'talhao_ids',
+    filtravel: true,
+  );
   buffer.writeln(
-    '<div class="cc-field">'
-    '<span class="cds--label">Marque os talhões da área que receberam a aplicação</span>',
+    '<p id="resumo_talhoes_aplicar" class="cc-selection-summary" hidden></p>',
   );
-  for (final a in areas.entries) {
-    buffer.writeln(
-      '<fieldset class="cc-area-talhoes" data-area="${a.key}">'
-      '<legend class="cds--label">${_esc(a.value)}</legend>'
-      '<div class="cc-check-grid">',
-    );
-    for (final t in dados.talhoes.where((t) => (t.area.id ?? 0) == a.key)) {
-      buffer.writeln('''
-      <label class="cc-check-card">
-        <input type="checkbox" name="talhao_ids" value="${t.id}">
-        <span>${_esc(descreverTalhao(t))}</span>
-      </label>
-''');
-    }
-    buffer.writeln('</div></fieldset>');
-  }
   buffer.writeln('</div></section>');
 
   // Passo 2
@@ -1516,12 +1537,383 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('</div>');
 }
 
+void _escreverTalhoesPorArea(
+  StringBuffer buffer,
+  List<Talhao> talhoes, {
+  required Set<int> marcados,
+  required String nomeCampo,
+  bool filtravel = false,
+}) {
+  final grupos = <String, ({int? areaId, List<Talhao> itens})>{};
+  for (final t in talhoes) {
+    final chave = '${t.area.id ?? t.area.nome}';
+    grupos
+        .putIfAbsent(chave, () => (areaId: t.area.id, itens: []))
+        .itens
+        .add(t);
+  }
+  for (final grupo in grupos.values) {
+    final areaNome = grupo.itens.first.area.nome;
+    final attr = filtravel && grupo.areaId != null
+        ? ' data-area-group="${grupo.areaId}"'
+        : '';
+    buffer.writeln('<fieldset class="cc-area-group"$attr>');
+    buffer.writeln(
+      '<legend class="cc-area-group__legend">Área: ${_esc(areaNome)}</legend>',
+    );
+    buffer.writeln('<div class="cc-check-grid">');
+    for (final t in grupo.itens) {
+      final checked = marcados.contains(t.id) ? ' checked' : '';
+      final attrHa = filtravel
+          ? ' data-talhao-nome="${_esc(t.area.nome)} / ${_esc(t.nome)}" '
+                'data-talhao-ha="${t.hectares}"'
+          : '';
+      buffer.writeln('''
+        <label class="cc-check-card">
+          <input type="checkbox" name="$nomeCampo" value="${t.id}"$checked$attrHa>
+          <span>${_esc(t.nome)} (${formatarNumero(t.hectares)} ha)</span>
+        </label>
+''');
+    }
+    buffer.writeln('</div></fieldset>');
+  }
+}
+
+void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
+  final c = dados.contagemCampo;
+  final mapaTalhoes = {
+    for (final t in dados.talhoes)
+      if (t.id != null) t.id!: t,
+  };
+  final mapaOperacoes = {
+    for (final o in dados.operacoes)
+      if (o.id != null) o.id!: o.descricao,
+  };
+  final mapaAplicadores = {
+    for (final a in dados.aplicadores)
+      if (a.id != null) a.id!: a.descreverCapacidade(),
+  };
+  final mapaInsumos = {
+    for (final i in dados.insumos)
+      if (i.id != null) i.id!: i,
+  };
+
+  buffer.writeln('<div class="cc-stack">');
+  buffer.writeln(
+    '<section class="cc-kpi-grid" aria-label="Resumo dos lançamentos do campo">',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Pendentes',
+    valor: '${c.pendentes}',
+    detalhe: 'Aguardando conferência do administrador',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'green',
+    rotulo: 'Aprovados',
+    valor: '${c.aprovados}',
+    detalhe: 'Convertidos em aplicações no estoque',
+  );
+  _escreverKpiTile(
+    buffer,
+    cor: 'red',
+    rotulo: 'Recusados',
+    valor: '${c.recusados}',
+    detalhe: 'Devolvidos ao trabalhador no celular',
+  );
+  buffer.writeln('</section>');
+
+  // Barra de filtro e atalho para a tela do trabalhador
+  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln(
+    '<div class="cc-step-header" style="justify-content:space-between;flex-wrap:wrap;">',
+  );
+  buffer.writeln(
+    '<div><h2 class="cc-section-title">Lançamentos recebidos pelo celular</h2>',
+  );
+  buffer.writeln(
+    '<p class="cc-section-subtitle" style="margin-bottom:0;">Cada lançamento aprovado entra no Histórico, Estoque e Desperdício.</p></div>',
+  );
+  buffer.writeln(
+    '<a class="cds--btn cds--btn--secondary cc-btn" href="/campo/" target="_blank" rel="noopener">'
+    'Abrir tela do trabalhador (/campo/)</a>',
+  );
+  buffer.writeln('</div>');
+
+  buffer.writeln(
+    '<form method="get" action="/" class="cc-filter-bar" style="margin-top:1rem;">',
+  );
+  buffer.writeln('<input type="hidden" name="aba" value="aprovacoes">');
+  buffer.writeln('<div class="cc-field" style="max-width:260px;">');
+  buffer.writeln(
+    '<label class="cds--label" for="f_sit_campo">Mostrar situação</label>',
+  );
+  buffer.writeln('<select id="f_sit_campo" class="cc-select" name="situacao">');
+  for (final op in const [
+    ('pendente', 'Pendentes'),
+    ('aprovado', 'Aprovados'),
+    ('recusado', 'Recusados'),
+    ('todos', 'Todos'),
+  ]) {
+    final sel = dados.filtroSituacaoCampo == op.$1 ? ' selected' : '';
+    buffer.writeln('<option value="${op.$1}"$sel>${op.$2}</option>');
+  }
+  buffer.writeln('</select></div>');
+  buffer.writeln(
+    '<button type="submit" class="cds--btn cds--btn--secondary cc-btn">Atualizar Fila</button>',
+  );
+  buffer.writeln('</form></section>');
+
+  if (dados.lancamentosCampo.isEmpty) {
+    buffer.writeln('''
+    <section class="cc-empty-state">
+      <h2 class="cc-empty-state__title">Nenhum lançamento neste filtro</h2>
+      <p class="cc-empty-state__desc">
+        Quando o trabalhador anotar uma aplicação pelo celular em <strong>/campo/</strong>,
+        ela aparece aqui para conferência.
+      </p>
+      <div class="cc-actions-row">
+        <a class="cds--btn cds--btn--primary cc-btn" href="/campo/" target="_blank" rel="noopener">
+          Abrir tela do trabalhador (/campo/)
+        </a>
+      </div>
+    </section>
+''');
+    buffer.writeln('</div>');
+    return;
+  }
+
+  for (final l in dados.lancamentosCampo) {
+    final id = l.id ?? 0;
+    final sugestao = dados.sugestoesCampo[id];
+    final autor =
+        dados.nomesAutoresCampo[l.usuarioId] ?? 'Trabalhador #${l.usuarioId}';
+    final tagClasse = switch (l.situacao) {
+      SituacaoLancamento.pendente => 'blue',
+      SituacaoLancamento.aprovado => 'green',
+      SituacaoLancamento.recusado => 'red',
+    };
+    final areasNomes = <String>{
+      for (final tid in l.talhaoIds)
+        if (mapaTalhoes[tid] != null) mapaTalhoes[tid]!.area.nome,
+    }.toList();
+    final talhoesTexto = [
+      for (final tid in l.talhaoIds)
+        mapaTalhoes[tid] != null
+            ? '${mapaTalhoes[tid]!.area.nome} / ${mapaTalhoes[tid]!.nome}'
+            : '#$tid',
+    ].join(', ');
+    final equipsTexto = [
+      for (final aid in l.aplicadorIds) mapaAplicadores[aid] ?? '#$aid',
+    ].join(' + ');
+    final itensTexto = [
+      for (final it in l.itens)
+        '${it.insumoId != null ? (mapaInsumos[it.insumoId!]?.nome ?? '#${it.insumoId}') : '${it.produtoOutro} (fora do cadastro)'}: '
+            '${formatarCompacto(it.quantidade)} ${it.unidade}',
+    ].join('; ');
+    final cardMod = switch (l.situacao) {
+      SituacaoLancamento.aprovado => ' cc-campo-card--aprovado',
+      SituacaoLancamento.recusado => ' cc-campo-card--recusado',
+      SituacaoLancamento.pendente => '',
+    };
+
+    buffer.writeln('<article class="cc-tile cc-campo-card$cardMod">');
+    buffer.writeln(
+      '<div class="cc-campo-card__head">'
+      '<h3 class="cc-section-title" style="margin:0;">#$id — ${formatarData(l.data)} · ${_esc(autor)}</h3>'
+      '${_tagCarbon(tagClasse, l.situacao.codigo)}'
+      '</div>',
+    );
+    buffer.writeln('<dl class="cc-dl">');
+    if (areasNomes.isNotEmpty) {
+      buffer.writeln(
+        '<dt>${areasNomes.length > 1 ? 'Áreas' : 'Área'}</dt>'
+        '<dd>${_esc(areasNomes.join(', '))}</dd>',
+      );
+    }
+    buffer.writeln(
+      '<dt>Talhões</dt><dd>${_esc(talhoesTexto)}'
+      '${sugestao != null ? ' (${formatarNumero(sugestao.areaTotalHa, 2)} ha)' : ''}</dd>',
+    );
+    buffer.writeln(
+      '<dt>Trabalho</dt><dd>${_esc(mapaOperacoes[l.operacaoId] ?? '#${l.operacaoId}')}</dd>',
+    );
+    buffer.writeln(
+      '<dt>${l.aplicadorIds.length > 1 ? 'Equipamentos' : 'Equipamento'}</dt>'
+      '<dd>${_esc(equipsTexto)}</dd>',
+    );
+    buffer.writeln('<dt>Produtos</dt><dd>${_esc(itensTexto)}</dd>');
+    if (l.tanques != null) {
+      buffer.writeln(
+        '<dt>Tanques</dt><dd>${formatarCompacto(l.tanques!)}</dd>',
+      );
+    }
+    buffer.writeln(
+      '<dt>Chuva</dt><dd>${l.horasAteChuva == null ? 'Não choveu' : '${formatarCompacto(l.horasAteChuva!)} h depois'}</dd>',
+    );
+    if (l.observacao != null) {
+      buffer.writeln('<dt>Observação</dt><dd>${_esc(l.observacao)}</dd>');
+    }
+    if (l.motivoRecusa != null) {
+      buffer.writeln(
+        '<dt>Motivo da recusa</dt><dd>${_esc(l.motivoRecusa)}</dd>',
+      );
+    }
+    if (l.aplicacaoId != null) {
+      buffer.writeln('<dt>Aplicação criada</dt><dd>#${l.aplicacaoId}</dd>');
+    }
+    buffer.writeln('</dl>');
+
+    if (l.pendente) {
+      final faltaCadastro = l.itens.any((it) => it.insumoId == null);
+      if (faltaCadastro) {
+        buffer.writeln('''
+        <div class="cc-notifications" style="margin-bottom:1rem;">
+          <div class="cds--inline-notification cds--inline-notification--low-contrast cds--inline-notification--warning cc-notification-full" role="status">
+            <div class="cds--inline-notification__details">
+              $iconeCarbonAlerta
+              <div class="cds--inline-notification__text-wrapper">
+                <div class="cds--inline-notification__title">Produto fora do cadastro</div>
+                <div class="cds--inline-notification__subtitle">
+                  Cadastre o produto na aba <a href="/?aba=cadastros">Cadastros</a> e escolha-o na lista abaixo antes de aprovar.
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+''');
+      }
+
+      buffer.writeln('<form method="post" action="/acao/aprovar-campo">');
+      buffer.writeln('<input type="hidden" name="lancamento_id" value="$id">');
+      buffer.writeln(
+        '<input type="hidden" name="item_count" value="${l.itens.length}">',
+      );
+
+      buffer.writeln(
+        '<div class="cc-field"><span class="cds--label">Área e talhões confirmados</span>',
+      );
+      _escreverTalhoesPorArea(
+        buffer,
+        dados.talhoes,
+        marcados: l.talhaoIds.toSet(),
+        nomeCampo: 'talhao_ids',
+      );
+      buffer.writeln('</div>');
+
+      buffer.writeln(
+        '<div class="cc-field">'
+        '<span class="cds--label">Equipamentos confirmados (um ou mais)</span>'
+        '<div class="cc-check-grid">',
+      );
+      final apsMarcados = l.aplicadorIds.toSet();
+      for (final a in dados.aplicadores) {
+        final checked = apsMarcados.contains(a.id) ? ' checked' : '';
+        buffer.writeln('''
+          <label class="cc-check-card">
+            <input type="checkbox" name="aplicador_ids" value="${a.id}"$checked>
+            <span>${_esc(a.descreverCapacidade())}</span>
+          </label>
+''');
+      }
+      buffer.writeln('</div></div>');
+
+      buffer.writeln(
+        '<div class="cc-table-scroll" style="margin-bottom:1rem;">',
+      );
+      buffer.writeln('<table class="cds--data-table cds--data-table--lg">');
+      buffer.writeln(
+        '<thead><tr>'
+        '<th>Produto</th><th>Gasto</th><th>Medida</th>'
+        '<th class="cc-num">Dose aplicada</th><th>Dose pedida (opcional)</th>'
+        '</tr></thead><tbody>',
+      );
+      for (var i = 0; i < l.itens.length; i++) {
+        final item = l.itens[i];
+        final dose = (sugestao != null && i < sugestao.doses.length)
+            ? sugestao.doses[i]
+            : null;
+        buffer.writeln('<tr>');
+        buffer.writeln(
+          '<td><select class="cc-select" name="item_insumo_$i" required>',
+        );
+        buffer.writeln(
+          '<option value="">${_esc(item.produtoOutro != null ? 'Escolha (veio: ${item.produtoOutro})' : 'Escolha')}</option>',
+        );
+        for (final ins in dados.insumos) {
+          final sel = ins.id == item.insumoId ? ' selected' : '';
+          buffer.writeln(
+            '<option value="${ins.id}"$sel>${_esc(ins.nome)}</option>',
+          );
+        }
+        buffer.writeln('</select></td>');
+        buffer.writeln(
+          '<td><input class="cc-input cc-num" type="text" name="item_qtd_$i" '
+          'value="${_esc(formatarCompacto(item.quantidade))}" required></td>',
+        );
+        buffer.writeln('<td><select class="cc-select" name="item_un_$i">');
+        for (final u in unidadesDeQuantidade) {
+          final sel = u == item.unidade ? ' selected' : '';
+          buffer.writeln('<option value="$u"$sel>$u</option>');
+        }
+        buffer.writeln('</select></td>');
+        buffer.writeln(
+          '<td class="cc-num"><strong>${dose != null ? '${formatarNumero(dose.dosePorHa, 3)} ${dose.unidade}' : '-'}</strong></td>',
+        );
+        buffer.writeln(
+          '<td><input class="cc-input cc-num" type="text" name="item_prevista_$i" placeholder="igual à aplicada"></td>',
+        );
+        buffer.writeln('</tr>');
+      }
+      buffer.writeln('</tbody></table></div>');
+
+      final taxaValor = sugestao?.taxaSugeridaLPorHa != null
+          ? formatarNumero(sugestao!.taxaSugeridaLPorHa!, 1)
+          : '';
+      buffer.writeln('<div class="cc-decision-grid">');
+      buffer.writeln('<div class="cc-decision-box">');
+      buffer.writeln(
+        '<div class="cc-field">'
+        '<label class="cds--label" for="taxa_$id">Calda por hectare (L/ha)</label>'
+        '<input id="taxa_$id" class="cc-input cc-num" type="text" name="taxa" value="${_esc(taxaValor)}" placeholder="Ex.: 120" required>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Aprovar Lançamento</button>',
+      );
+      buffer.writeln('</div>');
+      buffer.writeln('</form>');
+
+      buffer.writeln(
+        '<form method="post" action="/acao/recusar-campo" class="cc-decision-box cc-decision-box--danger">',
+      );
+      buffer.writeln('<input type="hidden" name="lancamento_id" value="$id">');
+      buffer.writeln(
+        '<div class="cc-field">'
+        '<label class="cds--label" for="motivo_$id">Motivo para recusar</label>'
+        '<input id="motivo_$id" class="cc-input" type="text" name="motivo" maxlength="255" placeholder="Explique para o trabalhador ver no celular" required>'
+        '</div>',
+      );
+      buffer.writeln(
+        '<button type="submit" class="cds--btn cds--btn--danger cc-btn">Recusar Lançamento</button>',
+      );
+      buffer.writeln('</form></div>');
+    }
+
+    buffer.writeln('</article>');
+  }
+
+  buffer.writeln('</div>');
+}
+
 void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
   final areaTotal = dados.talhoes.fold<double>(0, (s, t) => s + t.hectares);
 
   buffer.writeln('<div class="cc-stack">');
 
-  // 5 KPI tiles com contagens atuais
+  // KPI tiles com contagens atuais (incluindo trabalhadores do celular)
   buffer.writeln(
     '<section class="cc-kpi-grid" aria-label="Contagens cadastradas">',
   );
@@ -1560,7 +1952,28 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
     valor: '${dados.operacoes.length}',
     detalhe: 'Tipos de serviço',
   );
+  _escreverKpiTile(
+    buffer,
+    cor: 'purple',
+    rotulo: 'Trabalhadores (Celular)',
+    valor: '${dados.trabalhadoresCampo.length}',
+    detalhe: 'Entram por PIN em /campo/',
+  );
   buffer.writeln('</section>');
+
+  buffer.writeln('''
+  <div class="cds--inline-notification cds--inline-notification--low-contrast cds--inline-notification--info cc-notification-full" role="status">
+    <div class="cds--inline-notification__details">
+      $iconeCarbonInfo
+      <div class="cds--inline-notification__text-wrapper">
+        <div class="cds--inline-notification__title">Sincronizado com o aplicativo do trabalhador</div>
+        <div class="cds--inline-notification__subtitle">
+          Tudo o que for cadastrado abaixo (áreas, talhões, produtos, equipamentos, operações e trabalhadores) passa a aparecer no celular em <a href="/campo/" target="_blank" rel="noopener">/campo/</a>.
+        </div>
+      </div>
+    </div>
+  </div>
+''');
 
   buffer.writeln('<div class="cc-grid-2">');
 
@@ -1575,12 +1988,19 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       </div>
       <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Área</button>
     </form>
-  </section>
 ''');
+  if (dados.areas.isNotEmpty) {
+    buffer.writeln('<ul class="cc-cad-list">');
+    for (final a in dados.areas) {
+      buffer.writeln('<li class="cc-cad-item">${_esc(a.nome)}</li>');
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 
   // 2. Novo Talhão
   buffer.writeln(
-    '<section class="cc-tile"><h2 class="cc-section-title">2. Novo Talhão</h2>',
+    '<section class="cc-tile"><h2 class="cc-section-title">2. Novo Talhão (por área)</h2>',
   );
   if (dados.areas.isEmpty) {
     buffer.writeln(
@@ -1612,6 +2032,15 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
     buffer.writeln(
       '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Talhão</button></form>',
     );
+    if (dados.talhoes.isNotEmpty) {
+      buffer.writeln('<ul class="cc-cad-list">');
+      for (final t in dados.talhoes) {
+        buffer.writeln(
+          '<li class="cc-cad-item">${_esc(t.area.nome)} / ${_esc(t.nome)} — ${formatarNumero(t.hectares)} ha</li>',
+        );
+      }
+      buffer.writeln('</ul>');
+    }
   }
   buffer.writeln('</section>');
 
@@ -1680,6 +2109,31 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
     </form>
   </section>
 ''');
+
+  // 6. Novo Trabalhador (Celular)
+  buffer.writeln('''
+  <section class="cc-tile">
+    <h2 class="cc-section-title">6. Novo Trabalhador (Celular)</h2>
+    <form method="post" action="/acao/cadastro-trabalhador">
+      <div class="cc-field">
+        <label class="cds--label" for="c_trab_nome">Nome do trabalhador</label>
+        <input id="c_trab_nome" class="cc-input" type="text" name="nome" maxlength="80" placeholder="Ex.: João da Roça" required>
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="c_trab_pin">PIN de acesso no celular (4 a 6 números)</label>
+        <input id="c_trab_pin" class="cc-input cc-mono" type="text" name="pin" inputmode="numeric" maxlength="6" placeholder="Ex.: 2580" required>
+      </div>
+      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Trabalhador</button>
+    </form>
+''');
+  if (dados.trabalhadoresCampo.isNotEmpty) {
+    buffer.writeln('<ul class="cc-cad-list">');
+    for (final u in dados.trabalhadoresCampo) {
+      buffer.writeln('<li class="cc-cad-item">${_esc(u.nome)}</li>');
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 
   buffer.writeln('</div>');
   buffer.writeln('</div>');

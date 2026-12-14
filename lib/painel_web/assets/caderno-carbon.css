@@ -207,9 +207,15 @@ header.cds--header.cds--g100 .cds--header__menu-bar::-webkit-scrollbar {
 header.cds--header.cds--g100 a.cds--header__menu-item {
   background-color: transparent;
   color: var(--cds-text-secondary, #c6c6c6);
-  padding: 0 0.875rem;
+  padding: 0 0.6875rem;
   white-space: nowrap;
   font-weight: 400;
+}
+
+@media (min-width: 82rem) {
+  header.cds--header.cds--g100 a.cds--header__menu-item {
+    padding: 0 0.875rem;
+  }
 }
 
 header.cds--header.cds--g100 a.cds--header__menu-item:hover {
@@ -1026,18 +1032,115 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   white-space: normal;
 }
 
-/* Área -> Talhão na Nova Aplicação */
-.cc-area-talhoes {
-  margin: 0 0 0.75rem;
-  padding: 0;
-  border: 0;
-}
-
-.cc-area-talhoes[hidden] {
+.cc-area-group[hidden] {
   display: none;
 }
 
-.cc-area-talhoes > legend {
-  margin-bottom: 0.5rem;
+/* Área -> Talhão, múltiplos equipamentos, Aprovações do Campo e listas de Cadastros */
+.cc-area-group {
+  margin: 0 0 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+  background-color: var(--cds-layer-02, #f4f4f4);
+}
+
+.cc-area-group__legend {
+  padding: 0 0.375rem;
   font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--cds-info-text, #002d9c);
+}
+
+.cc-selection-summary {
+  margin: 0.5rem 0 0;
+  padding: 0.625rem 0.875rem;
+  background-color: #edf5ff;
+  border-left: 3px solid var(--cds-interactive, #0f62fe);
+  color: #002d9c;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.cc-campo-card {
+  border-left: 4px solid var(--cds-interactive, #0f62fe);
+}
+
+.cc-campo-card--aprovado {
+  border-left-color: var(--cds-support-success, #198038);
+}
+
+.cc-campo-card--recusado {
+  border-left-color: var(--cds-support-error, #da1e28);
+}
+
+.cc-campo-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.875rem;
+  border-bottom: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+}
+
+.cc-dl {
+  margin: 0 0 1rem;
+  display: grid;
+  grid-template-columns: minmax(9rem, max-content) 1fr;
+  gap: 0.375rem 1.25rem;
+}
+
+.cc-dl dt {
+  font-weight: 600;
+  color: var(--cds-text-secondary, #525252);
+}
+
+.cc-dl dd {
+  margin: 0;
+  color: var(--cds-text-primary, #161616);
+}
+
+@media (max-width: 40rem) {
+  .cc-dl {
+    grid-template-columns: 1fr;
+  }
+}
+
+.cc-decision-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.cc-decision-box {
+  padding: 1rem;
+  background-color: var(--cds-layer-02, #f4f4f4);
+  border: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+  border-top: 3px solid var(--cds-interactive, #0f62fe);
+}
+
+.cc-decision-box--danger {
+  border-top-color: var(--cds-support-error, #da1e28);
+}
+
+.cc-cad-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+  background-color: var(--cds-layer-02, #f4f4f4);
+  max-height: 12rem;
+  overflow-y: auto;
+}
+
+.cc-cad-item {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+  border-bottom: 1px solid var(--cds-border-subtle-00, #e0e0e0);
+}
+
+.cc-cad-item:last-child {
+  border-bottom: 0;
 }

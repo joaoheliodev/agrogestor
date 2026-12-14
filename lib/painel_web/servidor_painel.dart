@@ -2,9 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/autenticacao.dart';
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/segredo.dart';
+import 'package:caderno_fazenda/campo/servidor_campo.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
@@ -15,6 +23,7 @@ import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
+import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
@@ -30,19 +39,50 @@ class ServidorPainel {
 
   /// O painel de compras e notas fiscais, servido em `/compras/`.
   final ServidorCompras _compras;
+  late final CampoRepository _campoRepo;
+  late final Autenticacao _autenticacaoCampo;
+  late final AprovacaoService _aprovacaoCampo;
+  late final ServidorCampo _servidorCampo;
   HttpServer? _servidor;
 
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
+  /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
+  /// registro pelo celular (`/campo/`) no mesmo servidor.
   ServidorPainel(
     this.statusBanco, {
     ParametrosOperacionais? parametros,
     ComprasRepository? compras,
+    CampoRepository? campo,
+    String? chaveSessaoCampo,
   }) : parametros =
            parametros ??
            ParametrosOperacionais(toleranciaSobredosePercentual: 10),
-       _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria());
+       _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()) {
+    _campoRepo = campo ?? CampoRepositoryMemoria();
+    _autenticacaoCampo = Autenticacao(
+      _campoRepo,
+      chaveAssinatura: chaveSessaoCampo ?? textoAleatorio(),
+    );
+    _aprovacaoCampo = AprovacaoService(
+      _campoRepo,
+      _repos,
+      parametros: () => this.parametros,
+    );
+    _servidorCampo = ServidorCampo(
+      _repos,
+      _campoRepo,
+      _autenticacaoCampo,
+      _aprovacaoCampo,
+    );
+  }
 
   Repositorios get _repos => statusBanco.repositorios;
+
+  /// Repositório de usuários e lançamentos do campo conectado em `/campo/`.
+  CampoRepository get campo => _campoRepo;
+
+  /// Autenticação dos usuários do campo conectado em `/campo/`.
+  Autenticacao get autenticacaoCampo => _autenticacaoCampo;
 
   /// Porta em que o servidor está ouvindo após [iniciar].
   int? get porta => _servidor?.port;
@@ -78,6 +118,14 @@ class ServidorPainel {
       await _compras.atender(req, prefixo: '/compras');
       return;
     }
+    if (req.uri.path == '/campo' || req.uri.path.startsWith('/campo/')) {
+      await _servidorCampo.atender(req, prefixo: '/campo');
+      return;
+    }
+    if (req.uri.path == '/aprovacoes') {
+      await _redirecionar(req, aba: 'aprovacoes');
+      return;
+    }
     try {
       if (req.method == 'POST') {
         final formulario = await _lerFormulario(req);
@@ -96,6 +144,7 @@ class ServidorPainel {
         filtroTalhaoId: int.tryParse(q['talhao_id'] ?? ''),
         filtroInsumoId: int.tryParse(q['insumo_id'] ?? ''),
         filtroApenasAlertas: q['alertas'] == '1',
+        filtroSituacaoCampo: q['situacao'],
       );
       await _enviarHtml(req, renderizarPaginaPainel(dados));
     } catch (erro) {
@@ -117,10 +166,42 @@ class ServidorPainel {
       switch (caminho) {
         case '/acao/exemplo':
           await garantirDadosExemplo(_repos);
+          await _garantirUsuariosExemploCampo();
           await _redirecionar(
             req,
             aba: 'aplicar',
             ok: 'Dados de exemplo carregados com sucesso!',
+          );
+
+        case '/acao/aprovar-campo':
+          abaDestino = 'aprovacoes';
+          final mensagem = await _acaoAprovarCampo(form);
+          await _redirecionar(req, aba: 'aprovacoes', ok: mensagem);
+
+        case '/acao/recusar-campo':
+          abaDestino = 'aprovacoes';
+          final mensagem = await _acaoRecusarCampo(form);
+          await _redirecionar(req, aba: 'aprovacoes', ok: mensagem);
+
+        case '/acao/cadastro-trabalhador':
+          abaDestino = 'cadastros';
+          final nome = _campo(form, 'nome');
+          final pin = _campo(form, 'pin');
+          final trabalhador = await _autenticacaoCampo.criarUsuario(
+            nome: nome,
+            papel: PapelUsuario.trabalhador,
+            segredo: pin,
+          );
+          _repos.auditoria.registrar(
+            tabela: 'usuario_campo',
+            chaveRegistro: '${trabalhador.id}',
+            acao: 'CADASTRO',
+            resumo: 'Trabalhador ${trabalhador.nome}',
+          );
+          await _redirecionar(
+            req,
+            aba: 'cadastros',
+            ok: 'Trabalhador "${trabalhador.nome}" cadastrado para o celular!',
           );
 
         case '/acao/aplicar':
@@ -255,7 +336,19 @@ class ServidorPainel {
 
   Future<String> _acaoRegistrarAplicacao(Map<String, List<String>> form) async {
     final operacaoId = _campoInteiro(form, 'operacao_id', 'operação');
-    final aplicadorId = _campoInteiro(form, 'aplicador_id', 'equipamento');
+    final aplicadorIds = <int>{
+      for (final raw in form['aplicador_ids'] ?? const <String>[])
+        if (int.tryParse(raw) != null) int.parse(raw),
+      if (int.tryParse(form['aplicador_id']?.firstOrNull ?? '') != null)
+        int.parse(form['aplicador_id']!.first),
+    }.toList();
+    if (aplicadorIds.isEmpty) {
+      throw const FormatException('Marque pelo menos um equipamento.');
+    }
+    final aplicadores = <Aplicador>[
+      for (final id in aplicadorIds)
+        await _repos.aplicadores.exigirPorId(id, 'equipamento'),
+    ];
     final insumoId = _campoInteiro(form, 'insumo_id', 'produto');
     final talhaoIds = [
       for (final raw in form['talhao_ids'] ?? const <String>[])
@@ -283,7 +376,8 @@ class ServidorPainel {
     final motivo = motivoTexto == null
         ? null
         : MotivoReaplicacao.deCodigo(motivoTexto);
-    final observacao = _campoOpcional(form, 'observacao');
+    final observacaoBase = _campoOpcional(form, 'observacao');
+    final observacao = _observacaoComEquipamentos(aplicadores, observacaoBase);
     final unidade = _campo(form, 'unidade');
 
     final servico = AplicacaoService(
@@ -298,7 +392,7 @@ class ServidorPainel {
     final resultado = await servico.registrar(
       data: data,
       operacaoId: operacaoId,
-      aplicadorId: aplicadorId,
+      aplicadorId: aplicadorIds.first,
       talhaoIds: talhaoIds,
       doses: [
         DoseInformada(
@@ -366,6 +460,123 @@ class ServidorPainel {
     return 'Dose aplicada da aplicação #$aplicacaoId atualizada!';
   }
 
+  Future<String> _acaoAprovarCampo(Map<String, List<String>> form) async {
+    final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
+    final taxa = _campoNumero(form, 'taxa', 'calda por hectare');
+    final talhaoIds = [
+      for (final raw in form['talhao_ids'] ?? const <String>[])
+        if (int.tryParse(raw) != null) int.parse(raw),
+    ];
+    if (talhaoIds.isEmpty) {
+      throw const FormatException('Marque pelo menos um talhão.');
+    }
+    final aplicadorIds = [
+      for (final raw in form['aplicador_ids'] ?? const <String>[])
+        if (int.tryParse(raw) != null) int.parse(raw),
+    ];
+    if (aplicadorIds.isEmpty) {
+      throw const FormatException('Marque pelo menos um equipamento.');
+    }
+
+    final itemCount =
+        int.tryParse(_campoOpcional(form, 'item_count') ?? '') ?? 0;
+    final itens = <ItemLancamento>[];
+    final previstas = <int, double>{};
+    for (var i = 0; i < itemCount; i++) {
+      final insumoId = int.tryParse(
+        _campoOpcional(form, 'item_insumo_$i') ?? '',
+      );
+      if (insumoId == null || insumoId <= 0) {
+        throw const FormatException(
+          'Escolha no cadastro todos os produtos antes de aprovar.',
+        );
+      }
+      final qtd = _campoNumero(form, 'item_qtd_$i', 'quantidade ${i + 1}');
+      final unidade = _campo(form, 'item_un_$i');
+      final prev = _campoNumeroOpcional(
+        form,
+        'item_prevista_$i',
+        'dose prevista ${i + 1}',
+      );
+      itens.add(
+        ItemLancamento(insumoId: insumoId, quantidade: qtd, unidade: unidade),
+      );
+      if (prev != null) {
+        previstas[insumoId] = prev;
+      }
+    }
+
+    final admin = await _obterAdminCampo();
+    final resultado = await _aprovacaoCampo.aprovar(
+      id,
+      admin,
+      taxaLitrosPorHa: taxa,
+      dosesPrevistas: previstas,
+      correcao: CorrecaoLancamento(
+        talhaoIds: talhaoIds,
+        aplicadorIds: aplicadorIds,
+        itens: itens.isEmpty ? null : itens,
+      ),
+    );
+    return 'Lançamento #$id aprovado! Virou a aplicação #${resultado.aplicacao.id}.';
+  }
+
+  Future<String> _acaoRecusarCampo(Map<String, List<String>> form) async {
+    final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
+    final motivo = _campo(form, 'motivo');
+    final admin = await _obterAdminCampo();
+    await _aprovacaoCampo.recusar(id, admin, motivo);
+    return 'Lançamento #$id recusado.';
+  }
+
+  Future<UsuarioCampo> _obterAdminCampo() async {
+    final usuarios = await _campoRepo.listarUsuarios();
+    final existente = usuarios
+        .where((u) => u.administrador && u.ativo)
+        .firstOrNull;
+    if (existente != null) {
+      return existente;
+    }
+    return _autenticacaoCampo.criarUsuario(
+      nome: 'Administrador do Painel',
+      papel: PapelUsuario.administrador,
+      segredo: textoAleatorio(),
+    );
+  }
+
+  Future<void> _garantirUsuariosExemploCampo() async {
+    final existentes = await _campoRepo.listarUsuarios();
+    if (existentes.any((u) => u.papel == PapelUsuario.trabalhador && u.ativo)) {
+      return;
+    }
+    await _autenticacaoCampo.criarUsuario(
+      nome: 'Trabalhador de teste',
+      papel: PapelUsuario.trabalhador,
+      segredo: '1234',
+    );
+    if (!existentes.any((u) => u.administrador && u.ativo)) {
+      await _autenticacaoCampo.criarUsuario(
+        nome: 'Administrador de teste',
+        papel: PapelUsuario.administrador,
+        segredo: 'admin1234',
+      );
+    }
+  }
+
+  static String? _observacaoComEquipamentos(
+    List<Aplicador> aplicadores,
+    String? base,
+  ) {
+    if (aplicadores.length <= 1) {
+      return base;
+    }
+    final nomes = aplicadores
+        .map((a) => a.modelo == null ? a.tipo : '${a.tipo} ${a.modelo}')
+        .join(', ');
+    final texto = ['Equipamentos: $nomes', ?base].join(' - ');
+    return texto.length <= 255 ? texto : '${texto.substring(0, 252)}...';
+  }
+
   Future<DadosTelaPainel> _carregarDadosTela({
     required String abaAtiva,
     String? mensagemOk,
@@ -375,6 +586,7 @@ class ServidorPainel {
     int? filtroTalhaoId,
     int? filtroInsumoId,
     bool filtroApenasAlertas = false,
+    String? filtroSituacaoCampo,
   }) async {
     final consultas = ConsultaFazendaService(_repos, () => parametros);
     final areas = await _repos.areas.listarTodos();
@@ -383,6 +595,35 @@ class ServidorPainel {
     final aplicadores = await _repos.aplicadores.listarTodos();
     final operacoes = await _repos.operacoes.listarTodos();
     final safras = await consultas.listarSafras();
+    final usuariosCampo = await _campoRepo.listarUsuarios();
+    final trabalhadoresCampo = [
+      for (final u in usuariosCampo)
+        if (u.papel == PapelUsuario.trabalhador && u.ativo) u,
+    ];
+    final todosCampo = await _campoRepo.listarLancamentos(limite: 200);
+    final situacaoCodigo =
+        const {
+          'pendente',
+          'aprovado',
+          'recusado',
+          'todos',
+        }.contains(filtroSituacaoCampo)
+        ? filtroSituacaoCampo!
+        : 'pendente';
+    final lancamentosFiltrados = situacaoCodigo == 'todos'
+        ? todosCampo
+        : [
+            for (final l in todosCampo)
+              if (l.situacao.codigo == situacaoCodigo) l,
+          ];
+    final sugestoesCampo = <int, SugestaoAprovacao>{};
+    if (abaAtiva == 'aprovacoes') {
+      for (final l in lancamentosFiltrados) {
+        if (l.id != null) {
+          sugestoesCampo[l.id!] = await _aprovacaoCampo.sugerir(l);
+        }
+      }
+    }
 
     return DadosTelaPainel(
       abaAtiva: abaAtiva,
@@ -396,6 +637,25 @@ class ServidorPainel {
       aplicadores: aplicadores,
       operacoes: operacoes,
       safras: safras,
+      trabalhadoresCampo: trabalhadoresCampo,
+      filtroSituacaoCampo: situacaoCodigo,
+      lancamentosCampo: lancamentosFiltrados,
+      nomesAutoresCampo: {
+        for (final u in usuariosCampo)
+          if (u.id != null) u.id!: u.nome,
+      },
+      sugestoesCampo: sugestoesCampo,
+      contagemCampo: (
+        pendentes: todosCampo
+            .where((l) => l.situacao == SituacaoLancamento.pendente)
+            .length,
+        aprovados: todosCampo
+            .where((l) => l.situacao == SituacaoLancamento.aprovado)
+            .length,
+        recusados: todosCampo
+            .where((l) => l.situacao == SituacaoLancamento.recusado)
+            .length,
+      ),
       filtroSafra: filtroSafra?.trim().isEmpty == true ? null : filtroSafra,
       filtroAreaId: filtroAreaId,
       filtroTalhaoId: filtroTalhaoId,
@@ -427,6 +687,7 @@ class ServidorPainel {
   String _abaValida(String? aba) {
     const abas = {
       'aplicar',
+      'aprovacoes',
       'estoque',
       'consumo',
       'desperdicio',

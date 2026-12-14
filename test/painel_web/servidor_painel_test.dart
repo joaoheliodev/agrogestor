@@ -88,7 +88,7 @@ void main() {
       base.resolve('/?aba=aplicar'),
     );
     expect(telaAplicar.corpo, contains('data-filtra-talhoes'));
-    expect(telaAplicar.corpo, contains('class="cc-area-talhoes" data-area='));
+    expect(telaAplicar.corpo, contains('class="cc-area-group" data-area-group='));
 
     // Registra aplicacao em 2 talhoes (POST /acao/aplicar)
     final aplicar = await _requisitar(

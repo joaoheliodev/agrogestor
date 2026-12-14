@@ -8,6 +8,7 @@ String _esc(Object? valor) => _htmlEsc.convert(valor?.toString() ?? '');
 const List<({String codigo, String rotulo, String href})> itensNavegacaoCarbon =
     [
       (codigo: 'aplicar', rotulo: 'Nova Aplicação', href: '/?aba=aplicar'),
+      (codigo: 'aprovacoes', rotulo: 'Aprovações', href: '/?aba=aprovacoes'),
       (codigo: 'estoque', rotulo: 'Estoque', href: '/?aba=estoque'),
       (codigo: 'consumo', rotulo: 'Talhão e Safra', href: '/?aba=consumo'),
       (codigo: 'desperdicio', rotulo: 'Desperdício', href: '/?aba=desperdicio'),
@@ -109,4 +110,9 @@ const String iconeCarbonSucesso =
 const String iconeCarbonErro =
     '<svg class="cds--inline-notification__icon" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">'
     '<path d="M10 1c-5 0-9 4-9 9s4 9 9 9 9-4 9-9-4-9-9-9zm3.5 11.4l-1.1 1.1L10 11.1l-2.4 2.4-1.1-1.1L8.9 10 6.5 7.6l1.1-1.1L10 8.9l2.4-2.4 1.1 1.1L11.1 10l2.4 2.4z"/>'
+    '</svg>';
+
+const String iconeCarbonInfo =
+    '<svg class="cds--inline-notification__icon" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">'
+    '<path d="M10 1c-5 0-9 4-9 9s4 9 9 9 9-4 9-9-4-9-9-9zm-.8 4h1.6v1.8H9.2V5zm0 3.5h1.6V15H9.2V8.5z"/>'
     '</svg>';
