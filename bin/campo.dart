@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/util/encerramento.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -72,6 +73,16 @@ Future<void> main(List<String> argumentos) async {
       return;
     }
 
+    if (argumentos.contains('--exemplo') && conexao != null) {
+      // Usuários de teste têm PIN conhecido: no banco de verdade seriam uma
+      // porta aberta para qualquer um.
+      stderr.writeln(
+        '--exemplo é só para testar sem banco. Com o MySQL, cadastre as '
+        'pessoas com --novo-usuario.',
+      );
+      exitCode = 64;
+      return;
+    }
     if (argumentos.contains('--exemplo')) {
       await garantirDadosExemplo(inicio.repositorios);
       await _segundaAreaDeExemplo(inicio.repositorios);
@@ -108,13 +119,7 @@ Future<void> main(List<String> argumentos) async {
       );
     }
 
-    final encerrar = Completer<void>();
-    ProcessSignal.sigint.watch().listen((_) {
-      if (!encerrar.isCompleted) {
-        encerrar.complete();
-      }
-    });
-    await encerrar.future;
+    await esperarPedidoDeEncerrar();
   } on AgroGestorException catch (erro) {
     stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     exitCode = 1;

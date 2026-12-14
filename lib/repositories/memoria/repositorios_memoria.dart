@@ -165,6 +165,21 @@ class InsumoRepositoryMemoria extends RepositoryMemoria<Insumo>
   /// Cria um repositório de insumos vazio.
   InsumoRepositoryMemoria() : super('insumo');
 
+  /// Mesmo nome e mesmo tipo é o mesmo produto: não cadastra duas vezes
+  /// (igual ao MySQL, sem diferenciar maiúsculas).
+  @override
+  void conferirRestricoes(Insumo entidade) {
+    for (final existente in _ordenados()) {
+      if (existente.mesmoRegistro(entidade)) {
+        continue;
+      }
+      if (_mesmoTexto(existente.nome, entidade.nome) &&
+          _mesmoTexto(existente.tipo, entidade.tipo)) {
+        throw insumoRepetido(existente);
+      }
+    }
+  }
+
   @override
   Future<List<Insumo>> listarPorTipo(String tipo) async {
     _exigirBanco('listar insumo');

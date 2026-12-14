@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
@@ -173,6 +174,31 @@ void main() {
 
     expect(fungicidas.length, 1);
     expect(fungicidas.first.nome, 'Orkestra SC');
+  });
+
+  test('insumos: mesmo nome e tipo não é cadastrado duas vezes', () async {
+    final repositorio = InsumoRepositoryMemoria();
+    final orkestra = await repositorio.salvar(
+      Insumo(nome: 'Orkestra SC', tipo: 'Fungicida'),
+    );
+
+    expect(
+      () =>
+          repositorio.salvar(Insumo(nome: ' orkestra sc ', tipo: 'fungicida')),
+      throwsA(
+        isA<DadoInvalidoException>().having(
+          (e) => e.mensagem,
+          'mensagem',
+          allOf(contains('Orkestra SC'), contains('id ${orkestra.id}')),
+        ),
+      ),
+    );
+    // Mesmo nome com outro tipo é outro produto; salvar de novo o mesmo
+    // insumo (correção) não conflita com ele mesmo.
+    await repositorio.salvar(Insumo(nome: 'Orkestra SC', tipo: 'Adjuvante'));
+    orkestra.marca = 'BASF';
+    await repositorio.salvar(orkestra);
+    expect(await repositorio.listarTodos(), hasLength(2));
   });
 
   test('aplicadores: listarPorTipo usa o tipo da subclasse', () async {

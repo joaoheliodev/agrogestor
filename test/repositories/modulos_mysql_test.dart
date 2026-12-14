@@ -5,13 +5,16 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/item_nota.dart';
+import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
+import 'package:caderno_fazenda/repositories/mysql/insumo_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
@@ -54,6 +57,33 @@ void main() {
         isEmpty,
         reason: 'faltam: ${conferencia.faltando.map((p) => p.nome)}',
       );
+    });
+
+    test('insumo: mesmo nome e tipo não entra duas vezes', () async {
+      final insumos = InsumoRepositoryMysql(banco);
+      final nome = 'Teste-${DateTime.now().microsecondsSinceEpoch}';
+      final primeiro = await insumos.salvar(
+        Insumo(nome: nome, tipo: 'Fungicida'),
+      );
+      Insumo? outroTipo;
+      try {
+        await expectLater(
+          insumos.salvar(Insumo(nome: nome.toUpperCase(), tipo: 'fungicida')),
+          throwsA(isA<DadoInvalidoException>()),
+        );
+        outroTipo = await insumos.salvar(Insumo(nome: nome, tipo: 'Adjuvante'));
+        primeiro.marca = 'Marca de teste';
+        await insumos.salvar(primeiro);
+        final achados = (await insumos.listarTodos()).where(
+          (i) => i.nome == nome,
+        );
+        expect(achados, hasLength(2));
+      } finally {
+        await insumos.remover(primeiro.id!);
+        if (outroTipo != null) {
+          await insumos.remover(outroTipo.id!);
+        }
+      }
     });
 
     test('nota_fiscal_item: grava, corrige, lê e apaga', () async {

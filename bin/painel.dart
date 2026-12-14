@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:caderno_fazenda/util/encerramento.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -118,13 +119,7 @@ Future<void> main(List<String> argumentos) async {
     stdout.writeln('Abra esse endereço no navegador.');
     stdout.writeln('Pressione Ctrl+C para encerrar.\n');
 
-    final encerrar = Completer<void>();
-    ProcessSignal.sigint.watch().listen((_) {
-      if (!encerrar.isCompleted) {
-        encerrar.complete();
-      }
-    });
-    await encerrar.future;
+    await esperarPedidoDeEncerrar();
   } on PersistenciaException catch (erro) {
     stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     stderr.writeln('Causa técnica: ${erro.causa}');

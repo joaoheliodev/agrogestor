@@ -82,7 +82,7 @@ Não mexe em `compra`/`item_compra`: aquelas são o recorte de insumos de aplica
 guarda todas as compras (gasolina, peças, EPI...).
 
 ```bash
-# com o .env preenchido e o global-bundle.pem na raiz (ver RESUMO_ANTIGRAVITY.md)
+# com o .env preenchido e o global-bundle.pem na raiz (ver docs/historico/RESUMO_ANTIGRAVITY.md)
 dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
 dart run bin/painel.dart --mysql
 ```

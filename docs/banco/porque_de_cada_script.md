@@ -261,7 +261,7 @@ na prática, **não deve ser rodado**.
 - **O que ficou de fora, de propósito:** a nota 420.755 e a devolução 431.039 (se anulam); as notas 68.635 e 68.700
   (entregas da venda futura 68.606, que já está uma vez: carregar as três contaria o dobro); boletos, receitas,
   certificados, mudas, EPI e serviços (não são insumo de aplicação).
-- **Fonte.** O índice de notas (`docs/check_inicial/samuel/indice-documentos.csv`).
+- **Fonte.** O índice de notas (`docs/historico/check_inicial/samuel/indice-documentos.csv`).
 
 #### `opcionais/04_aplicacoes_drone_CONFERIR.sql` (**não rodar**)
 

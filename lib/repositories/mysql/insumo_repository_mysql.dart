@@ -22,6 +22,16 @@ class InsumoRepositoryMysql implements InsumoRepository {
   @override
   Future<Insumo> salvar(Insumo insumo) {
     return _banco.usar('salvar insumo', (conexao) async {
+      // Mesmo nome e tipo já cadastrados (a comparação segue o banco: sem
+      // diferenciar maiúsculas nem acentos).
+      final repetidos = await _consultar(
+        conexao,
+        'WHERE nome = :nome AND tipo = :tipo AND id_insumo <> :id',
+        {'nome': insumo.nome, 'tipo': insumo.tipo, 'id': insumo.id ?? 0},
+      );
+      if (repetidos.isNotEmpty) {
+        throw insumoRepetido(repetidos.first);
+      }
       await gravarLinha(
         conexao,
         insumo,

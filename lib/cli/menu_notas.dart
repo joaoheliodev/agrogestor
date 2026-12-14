@@ -1074,7 +1074,12 @@ class MenuNotas {
     )) {
       return;
     }
+    final jaFeitos = <String>{};
     for (final c in faltam) {
+      // O mesmo produto pode aparecer em mais de uma nota: cadastra uma vez.
+      if (!jaFeitos.add('${c.produto.trim().toLowerCase()}|${c.tipo}')) {
+        continue;
+      }
       await repositorio.salvar(Insumo(nome: c.produto, tipo: c.tipo));
     }
     _ui.sucesso(

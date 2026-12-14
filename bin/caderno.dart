@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:caderno_fazenda/util/encerramento.dart';
 import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
@@ -75,13 +76,7 @@ Future<void> main(List<String> argumentos) async {
       await servidorWeb.iniciar(porta: portaWeb);
       stdout.writeln('Painel Web Rural pronto em: ${servidorWeb.url}');
       stdout.writeln('Pressione Ctrl+C para encerrar.');
-      final encerrar = Completer<void>();
-      ProcessSignal.sigint.watch().listen((_) {
-        if (!encerrar.isCompleted) {
-          encerrar.complete();
-        }
-      });
-      await encerrar.future;
+      await esperarPedidoDeEncerrar();
       return;
     }
     // A folha (salários) usa um usuário próprio do banco, nunca o do app.
