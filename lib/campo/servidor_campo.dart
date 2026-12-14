@@ -10,12 +10,14 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 
@@ -196,6 +198,17 @@ class ServidorCampo {
       // 409: dá para gravar assim mesmo, mandando de novo com
       // "confirmado": true. A tela pergunta antes.
       return RespostaCampo(409, json: {'erro': e.mensagem, 'confirmar': true});
+    } on PersistenciaException catch (e) {
+      if (falhaDeConexaoComBanco(e)) {
+        // 503: o celular guarda o lançamento na fila e manda sozinho
+        // depois. Com 400 ele marcaria como recusado e pararia de tentar.
+        return RespostaCampo.erro(
+          503,
+          'O servidor está sem o banco agora. O que você anotou fica '
+          'guardado no celular e vai sozinho depois.',
+        );
+      }
+      return RespostaCampo.erro(400, e.mensagem);
     } on AgroGestorException catch (e) {
       return RespostaCampo.erro(400, e.mensagem);
     } on FormatException catch (e) {

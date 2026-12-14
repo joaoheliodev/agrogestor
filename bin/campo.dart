@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:caderno_fazenda/util/encerramento.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -16,10 +15,11 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/bomba_costal.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
-import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
+import 'package:caderno_fazenda/util/encerramento.dart';
 
 /// Servidor do registro de aplicações pelo celular.
 ///

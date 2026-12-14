@@ -157,12 +157,28 @@ celular depois da primeira abertura com sinal.
   sempre entra na página como texto, nunca como HTML.
 - Este servidor é separado do painel da fazenda: só ele vai para a internet.
 
+## No ar (AWS)
+
+Servidor na EC2 com Caddy (HTTPS) e DuckDNS, gravando no RDS: passo a passo em
+[`docs/deploy/LEIA-ME.md`](../deploy/LEIA-ME.md). O serviço do systemd
+(`deploy/agrogestor-campo.service`) já vem com `TZ=America/Sao_Paulo` e
+`--exigir-mysql`.
+
+- Banco fora do ar: o servidor responde 503 e o celular guarda o lançamento
+  na fila e manda sozinho depois (com 400 ele marcaria como recusado).
+- Atrás do Caddy, o bloqueio por endereço usa o IP que o Caddy viu. Quem fala
+  direto com o servidor não consegue trocar o IP pelo cabeçalho
+  `X-Forwarded-For`.
+
+## No painel do escritório
+
+O painel (`bin/painel.dart`) também mostra os lançamentos na aba
+**Aprovações** e a tela do celular em `/campo/` (para testar no computador).
+Para aprovar valor fora do comum pelo painel, marque **Conferi** antes de
+aprovar. O painel não tem login: fica só no computador (`127.0.0.1`).
+
 ## Próximas etapas
 
-6. Página que abre sem sinal mesmo na primeira vez (service worker, precisa de
-   HTTPS).
+6. Página que abre sem sinal mesmo na primeira vez (service worker; agora que
+   tem HTTPS, dá para fazer).
 7. Foto opcional.
-8. Servidor na AWS (EC2 + Caddy + DuckDNS), com o RDS aceitando só essa EC2.
-   A EC2 vem com o relógio em UTC: rode o serviço com
-   `Environment=TZ=America/Sao_Paulo` no systemd, senão depois das 21h de
-   Brasília o "dia de hoje" e os horários de envio e aprovação saem errados.

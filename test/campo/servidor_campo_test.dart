@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
+import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:test/test.dart';
 
 import 'ajuda_campo.dart';
@@ -369,6 +370,37 @@ void main() {
         (pessoas.json as List).map((e) => (e as Map)['nome']),
         contains('João da Roça'),
       );
+    },
+  );
+
+  test(
+    'banco fora do ar: 503, para o celular guardar e mandar depois',
+    () async {
+      final sessao = await entrar(a.trabalhador.id!, '123456');
+      (a.repos.talhoes as TalhaoRepositoryMemoria).bancoIndisponivel = true;
+
+      final r = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/lancamentos',
+          sessao: sessao,
+          corpo: jsonEncode(lancamentoJson(codigo: 'codigo-sem-banco')),
+        ),
+      );
+      expect(r.status, 503, reason: '${r.json}');
+      expect((r.json as Map)['erro'], contains('guardado no celular'));
+
+      // O banco voltou: o mesmo lançamento entra normalmente.
+      (a.repos.talhoes as TalhaoRepositoryMemoria).bancoIndisponivel = false;
+      final deNovo = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/lancamentos',
+          sessao: sessao,
+          corpo: jsonEncode(lancamentoJson(codigo: 'codigo-sem-banco')),
+        ),
+      );
+      expect(deNovo.status, 200, reason: '${deNovo.json}');
     },
   );
 }

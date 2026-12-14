@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:test/test.dart';
@@ -242,6 +243,54 @@ DB_PASSWORD=123
         throwsA(isA<TimeoutException>()),
       );
       expect(tentou, isTrue);
+    });
+  });
+
+  group('falhaDeConexaoComBanco', () {
+    test('banco desligado, rede e tempo esgotado são falha de conexão', () {
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException(
+            'salvar lançamento',
+            causa: const SocketException('Connection refused'),
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('listar', causa: TimeoutException('lento')),
+        ),
+        isTrue,
+      );
+      expect(
+        falhaDeConexaoComBanco(PersistenciaException('reconectar ao banco')),
+        isTrue,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('salvar', causa: 'MySQL: connection closed'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('dado recusado pelo banco não é falha de conexão', () {
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException(
+            'salvar insumo',
+            causa: "Data too long for column 'nome' at row 1",
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('salvar', causa: "Duplicate entry 'x'"),
+        ),
+        isFalse,
+      );
     });
   });
 }

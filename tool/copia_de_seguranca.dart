@@ -7,6 +7,11 @@ import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 
+/// Colunas que saem em branco na cópia. O hash do PIN (6 números) num
+/// pendrive perdido deixaria descobrir o PIN por tentativa; para voltar uma
+/// cópia, os PINs são cadastrados de novo.
+const colunasForaDaCopia = {'segredo_hash'};
+
 /// Tira uma cópia de todas as tabelas do banco do Caderno para arquivos CSV.
 ///
 /// É a cópia "de bolso": abre no Excel ou no Google Sheets e não depende da
@@ -55,14 +60,19 @@ Future<void> main(List<String> argumentos) async {
       final linhas = await banco.usar('copiar $tabela', (c) async {
         // Nome vindo do próprio information_schema; as crases protegem.
         final r = await c.execute('SELECT * FROM `$tabela`');
+        final nomes = [for (final col in r.cols) col.name];
         final saida = StringBuffer()
-          ..writeln([for (final col in r.cols) _csv(col.name)].join(','));
+          ..writeln([for (final nome in nomes) _csv(nome)].join(','));
         var n = 0;
         for (final linha in r.rows) {
           saida.writeln(
             [
               for (var i = 0; i < r.numOfColumns; i++)
-                _csv(_texto(linha.colAt(i))),
+                _csv(
+                  colunasForaDaCopia.contains(nomes[i])
+                      ? ''
+                      : _texto(linha.colAt(i)),
+                ),
             ].join(','),
           );
           n++;

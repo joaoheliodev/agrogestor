@@ -11,6 +11,8 @@
 /// somem quando o programa termina.
 library;
 
+import 'dart:io';
+
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -83,7 +85,11 @@ class RepositoryMemoria<T extends Entidade> implements Repository<T> {
 
   void _exigirBanco(String operacao) {
     if (bancoIndisponivel) {
-      throw PersistenciaException(operacao, causa: 'banco fora do ar');
+      // Mesmo erro que o driver dá com o MySQL desligado.
+      throw PersistenciaException(
+        operacao,
+        causa: const SocketException('banco fora do ar (simulado)'),
+      );
     }
   }
 

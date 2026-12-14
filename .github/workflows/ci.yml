@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, nao-mexer]
+    branches: [main]
   pull_request:
-    branches: [main, nao-mexer]
+    branches: [main]
 
 jobs:
   verificar:

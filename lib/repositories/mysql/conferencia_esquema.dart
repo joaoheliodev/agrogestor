@@ -122,13 +122,7 @@ Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
       tabelas.add(t);
       colunas.add('$t.${linha.colAt(1)!.toLowerCase()}');
     }
-    final faltando = [
-      for (final p in pecasDoBanco)
-        if (p.coluna == null
-            ? !tabelas.contains(p.tabela)
-            : !colunas.contains(p.nome))
-          p,
-    ];
+    final faltando = pecasQueFaltam(tabelas, colunas);
     final trig = await conexao.execute(
       'SELECT COUNT(*) FROM information_schema.triggers '
       'WHERE trigger_schema = DATABASE()',
@@ -143,4 +137,24 @@ Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
       fusoServidor: '${f.colAt(0)} (${f.colAt(1)})',
     );
   });
+}
+
+/// O que falta, comparando [pecasDoBanco] com as [tabelas] e [colunas]
+/// (`tabela.coluna`, em minúsculas) que o banco tem.
+///
+/// Banco sem nenhuma tabela do celular: basta o `lancamentos_campo.sql`, que
+/// já cria a versão completa. O `lancamentos_campo_atualizar.sql` é só para
+/// quem rodou a versão antiga, e daria "Duplicate" num banco novo.
+List<PecaDoBanco> pecasQueFaltam(Set<String> tabelas, Set<String> colunas) {
+  final faltando = [
+    for (final p in pecasDoBanco)
+      if (p.coluna == null
+          ? !tabelas.contains(p.tabela)
+          : !colunas.contains(p.nome))
+        p,
+  ];
+  if (!tabelas.contains('lancamento_campo')) {
+    faltando.removeWhere((p) => p.script == 'lancamentos_campo_atualizar.sql');
+  }
+  return faltando;
 }

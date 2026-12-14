@@ -100,6 +100,30 @@ Future<ResultadoInicializacaoBanco> inicializarRepositorios({
   }
 }
 
+/// Diz se o erro é de conexão com o banco (desligado, rede, tempo
+/// esgotado): tentar de novo depois resolve. Dado recusado pelo banco (texto
+/// grande demais, chave repetida) não é: tentar de novo dá o mesmo erro.
+bool falhaDeConexaoComBanco(Object erro) {
+  final causa = erro is PersistenciaException ? (erro.causa ?? erro) : erro;
+  if (causa is SocketException ||
+      causa is TimeoutException ||
+      causa is HandshakeException) {
+    return true;
+  }
+  if (erro is PersistenciaException && erro.operacao.contains('conectar')) {
+    return true;
+  }
+  final texto = causa.toString().toLowerCase();
+  return const [
+    'socket',
+    'connection',
+    'timed out',
+    'timeout',
+    'broken pipe',
+    'not connected',
+  ].any(texto.contains);
+}
+
 /// Traduz falhas técnicas de configuração ou conexão AWS em mensagem clara em
 /// português para o usuário rural e para a equipe.
 String diagnosticarErroBanco(Object erro) {

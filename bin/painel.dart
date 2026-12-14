@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:caderno_fazenda/util/encerramento.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -13,6 +12,7 @@ import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
+import 'package:caderno_fazenda/util/encerramento.dart';
 
 /// Abre o Painel Web Rural no navegador local com interface simples, botões
 /// grandes, fluxo em 3 passos, aprovações do campo (`/campo/`), consultas e

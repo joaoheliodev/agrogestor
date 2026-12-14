@@ -64,7 +64,7 @@ Future<void> main(List<String> argumentos) async {
   ConexaoMysql? banco;
   try {
     final base = ConfiguracaoBanco.carregar();
-    final usuario = Platform.environment['DB_ADMIN_USER'] ?? 'admin';
+    final usuario = usuarioAdministrador();
     final senha = _pedirSenha(usuario);
     if (senha.isEmpty) {
       stderr.writeln('Senha vazia. Nada foi executado.');
@@ -115,7 +115,17 @@ Future<void> main(List<String> argumentos) async {
       }
     });
   } on PersistenciaException catch (erro) {
-    stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
+    final texto = '${erro.causa}';
+    if (texto.contains('1045') || texto.contains('Access denied')) {
+      // Aqui quem entra é o administrador, não o DB_USER do programa.
+      stderr.writeln(
+        '\nFALHOU: o RDS recusou o administrador "${usuarioAdministrador()}" '
+        'ou a senha digitada. Confira DB_ADMIN_USER (vazio = admin) e a senha '
+        'do administrador do RDS.',
+      );
+    } else {
+      stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
+    }
     stderr.writeln('Causa técnica: ${erro.causa}');
     exitCode = 1;
   } on AgroGestorException catch (erro) {
@@ -259,4 +269,23 @@ List<String> _dividirSql(String texto) {
   }
   fecharComando();
   return comandos;
+}
+
+/// Usuário administrador do RDS: `DB_ADMIN_USER` do ambiente ou do `.env`
+/// (vazio conta como não preenchido); sem nada, `admin`.
+String usuarioAdministrador({Map<String, String>? ambiente}) {
+  final doAmbiente = (ambiente ?? Platform.environment)['DB_ADMIN_USER'];
+  if (doAmbiente != null && doAmbiente.trim().isNotEmpty) {
+    return doAmbiente.trim();
+  }
+  for (final nome in const ['.env.local', '.env']) {
+    final arquivo = File(nome);
+    if (arquivo.existsSync()) {
+      final valor = lerArquivoEnv(arquivo.readAsStringSync())['DB_ADMIN_USER'];
+      if (valor != null && valor.trim().isNotEmpty) {
+        return valor.trim();
+      }
+    }
+  }
+  return 'admin';
 }

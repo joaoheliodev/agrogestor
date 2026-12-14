@@ -1,0 +1,58 @@
+import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
+import 'package:test/test.dart';
+
+/// Monta o que o banco "tem" a partir de [pecasDoBanco], tirando [sem].
+({Set<String> tabelas, Set<String> colunas}) _bancoSem(Set<String> sem) {
+  final tabelas = <String>{};
+  final colunas = <String>{};
+  for (final p in pecasDoBanco) {
+    if (sem.contains(p.nome) || sem.contains(p.tabela)) {
+      continue;
+    }
+    tabelas.add(p.tabela);
+    if (p.coluna != null) {
+      colunas.add(p.nome);
+    }
+  }
+  return (tabelas: tabelas, colunas: colunas);
+}
+
+void main() {
+  test('banco completo: não falta nada', () {
+    final b = _bancoSem({});
+    expect(pecasQueFaltam(b.tabelas, b.colunas), isEmpty);
+  });
+
+  test('banco do PI (sem os módulos novos): pede os scripts certos', () {
+    final b = _bancoSem({
+      'nota_fiscal_item',
+      'conta_despesa',
+      'conta_mes',
+      'pagamento_despesa',
+      'lancamento_campo',
+      'lancamento_campo_trabalhador',
+    });
+    final scripts = pecasQueFaltam(b.tabelas, b.colunas).map((p) => p.script);
+    expect(scripts, contains('notas_fiscais.sql'));
+    expect(scripts, contains('despesas.sql'));
+    expect(scripts, contains('lancamentos_campo.sql'));
+    // Banco novo do celular: só o script completo, nunca o de atualizar.
+    expect(scripts, isNot(contains('lancamentos_campo_atualizar.sql')));
+  });
+
+  test('celular na versão antiga: pede o script de atualizar', () {
+    final b = _bancoSem({
+      'lancamento_campo.talhao_outro',
+      'lancamento_campo_trabalhador',
+    });
+    final scripts = pecasQueFaltam(b.tabelas, b.colunas).map((p) => p.script);
+    expect(scripts.toSet(), {'lancamentos_campo_atualizar.sql'});
+  });
+
+  test('falta a coluna da reaplicação: pede o ALTER', () {
+    final b = _bancoSem({'aplicacao.horas_ate_chuva'});
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam.single.script, 'alter_aplicacao_reaplicacao.sql');
+    expect(faltam.single.obrigatoria, isTrue);
+  });
+}
