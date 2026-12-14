@@ -59,7 +59,9 @@ Future<ResultadoInicializacaoBanco> inicializarRepositorios({
   String? caminhoArquivoEnv,
   AbridorConexaoMysql? abridorConexao,
 }) async {
-  if (!tentarMysql) {
+  // Exigir o MySQL já é pedir o MySQL: `--exigir-mysql` sozinho nunca abre
+  // em memória (antes abria e os dados sumiam ao fechar).
+  if (!tentarMysql && !exigirMysql) {
     return ResultadoInicializacaoBanco(
       repositorios: Repositorios.memoria(),
       modo: ModoConexaoBanco.memoriaLocal,

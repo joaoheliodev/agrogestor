@@ -216,5 +216,32 @@ DB_PASSWORD=123
         throwsA(isA<TimeoutException>()),
       );
     });
+
+    test('exigirMysql sozinho também tenta o MySQL e falha', () async {
+      final arquivo = File('${pastaTemp.path}${Platform.pathSeparator}.env');
+      arquivo.writeAsStringSync('''
+DB_HOST=aws-offline.exemplo
+DB_PORT=3306
+DB_NAME=caderno
+DB_USER=app
+DB_PASSWORD=123
+''');
+      var tentou = false;
+
+      await expectLater(
+        inicializarRepositorios(
+          tentarMysql: false,
+          exigirMysql: true,
+          caminhoArquivoEnv: arquivo.path,
+          ambiente: const {},
+          abridorConexao: (_) async {
+            tentou = true;
+            throw TimeoutException('AWS desligada');
+          },
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(tentou, isTrue);
+    });
   });
 }

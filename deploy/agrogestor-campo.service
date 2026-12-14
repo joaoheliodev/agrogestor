@@ -1,0 +1,40 @@
+# Serviço do registro pelo celular (bin/campo.dart) na EC2.
+# Instalar: sudo cp deploy/agrogestor-campo.service /etc/systemd/system/
+#           sudo systemctl daemon-reload
+#           sudo systemctl enable --now agrogestor-campo
+# Passo a passo completo: docs/deploy/LEIA-ME.md
+
+[Unit]
+Description=AgroGestor - registro de aplicacoes pelo celular
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agrogestor
+Group=agrogestor
+# O programa lê o .env desta pasta e grava o log em logs/erros.log.
+WorkingDirectory=/opt/agrogestor
+# --exigir-mysql: sem o banco, não abre (nunca cai para a memória e perde
+# lançamentos). --https: cookie Secure (o Caddy faz o HTTPS na frente).
+# 127.0.0.1: só o Caddy, na mesma máquina, fala com ele.
+ExecStart=/opt/agrogestor/campo --exigir-mysql --https --endereco=127.0.0.1 --porta=8090
+# A EC2 vem em UTC: sem isto, depois das 21h o "dia de hoje" sai errado.
+Environment=TZ=America/Sao_Paulo
+Restart=always
+RestartSec=5
+
+# Proteções: o serviço só escreve na pasta de logs.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/agrogestor/logs
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

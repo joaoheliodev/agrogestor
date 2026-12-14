@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/bomba_costal.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
@@ -121,7 +122,12 @@ Future<void> main(List<String> argumentos) async {
 
     await esperarPedidoDeEncerrar();
   } on AgroGestorException catch (erro) {
-    stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
+    if (erro is DadoInvalidoException && !erro.campo.startsWith('DB_')) {
+      // Dado digitado (PIN curto, nome vazio...): não é problema do banco.
+      stderr.writeln('\nNão foi gravado: ${erro.mensagem}.');
+    } else {
+      stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
+    }
     exitCode = 1;
   } finally {
     await servidor?.fechar();
@@ -253,10 +259,15 @@ Future<void> _gerenciarUsuarios(
     );
   } else if (acao == '2') {
     final novo = _perguntar('Novo PIN ou senha', esconder: true);
-    if (novo != null) {
-      await auth.trocarSegredo(escolhido, novo);
-      stdout.writeln('Trocado.');
+    if (novo == null) {
+      return;
     }
+    if (_perguntar('Repita', esconder: true) != novo) {
+      stderr.writeln('Não confere. Nada foi trocado.');
+      return;
+    }
+    await auth.trocarSegredo(escolhido, novo);
+    stdout.writeln('Trocado.');
   }
 }
 

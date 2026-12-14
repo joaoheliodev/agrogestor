@@ -823,13 +823,15 @@ class ServidorCampo {
     return null;
   }
 
-  /// IP de quem pediu. Atrás do Caddy, vem no cabeçalho X-Forwarded-For.
+  /// IP de quem pediu. Atrás do Caddy (na mesma máquina), vem no cabeçalho
+  /// X-Forwarded-For.
   static String _origem(HttpRequest req) {
-    final repassado = req.headers.value('x-forwarded-for');
-    if (repassado != null && repassado.isNotEmpty) {
-      return repassado.split(',').first.trim();
-    }
-    return req.connectionInfo?.remoteAddress.address ?? '';
+    final direto = req.connectionInfo?.remoteAddress;
+    return origemDoPedido(
+      direto?.address ?? '',
+      diretoEhLocal: direto?.isLoopback ?? false,
+      repassado: req.headers.value('x-forwarded-for'),
+    );
   }
 
   Future<void> _escrever(HttpResponse resposta, RespostaCampo r) async {
@@ -859,4 +861,27 @@ class ServidorCampo {
 String nomeDoAplicador(Aplicador a) {
   final modelo = a.modelo;
   return modelo == null ? a.tipo : '${a.tipo} $modelo';
+}
+
+/// Decide o IP de quem pediu, para o bloqueio por endereço.
+///
+/// Só acredita no X-Forwarded-For quando a conexão vem da própria máquina
+/// (o Caddy na EC2). Quem fala direto com o servidor (no Wi-Fi da fazenda,
+/// por exemplo) não consegue inventar outro IP mandando esse cabeçalho. Do
+/// cabeçalho, vale o último endereço: é o que o proxy viu.
+String origemDoPedido(
+  String direto, {
+  required bool diretoEhLocal,
+  String? repassado,
+}) {
+  if (diretoEhLocal && repassado != null) {
+    final enderecos = [
+      for (final parte in repassado.split(','))
+        if (parte.trim().isNotEmpty) parte.trim(),
+    ];
+    if (enderecos.isNotEmpty) {
+      return enderecos.last;
+    }
+  }
+  return direto;
 }
