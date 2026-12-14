@@ -596,7 +596,10 @@ void main() {
           'Não foi possível acessar os dados: Erro de persistência: ',
         ),
       );
-      expect(saida, contains('Causa técnica: banco fora do ar'));
+      expect(
+        saida,
+        contains('Causa técnica: SocketException: banco fora do ar'),
+      );
       expect(saida, contains('Até logo!'));
       expect(sessao.respostasRestantes, 0);
     });
