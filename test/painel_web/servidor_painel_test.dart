@@ -236,4 +236,139 @@ void main() {
       }
     }
   });
+
+  test('integra cadastros, /campo/ do trabalhador, múltiplos equipamentos e aprovações no mesmo painel', () async {
+    final base = Uri.parse(servidor.url!);
+
+    // Carrega exemplos e cadastra segundo equipamento + trabalhador pelo painel
+    await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/exemplo'),
+      corpoForm: '',
+    );
+    final cadEquip = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/cadastro-aplicador'),
+      corpoForm: 'tipo=bomba+costal&modelo=Jacto+PJH&litros=20',
+    );
+    expect(cadEquip.status, HttpStatus.seeOther);
+
+    final cadTrab = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/cadastro-trabalhador'),
+      corpoForm: 'nome=Joao+da+Roca&pin=2580',
+    );
+    expect(cadTrab.status, HttpStatus.seeOther);
+    expect(cadTrab.location, contains('aba=cadastros'));
+
+    // Tela /campo/ servida no mesmo servidor enxerga o trabalhador cadastrado
+    final campoHtml = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/campo/'),
+    );
+    expect(campoHtml.status, HttpStatus.ok);
+    expect(campoHtml.corpo, contains('id="form-aplicacao"'));
+
+    final pessoas = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/campo/api/pessoas'),
+    );
+    expect(pessoas.status, HttpStatus.ok);
+    expect(pessoas.corpo, contains('Joao da Roca'));
+
+    final listaPessoas = jsonDecode(pessoas.corpo) as List<dynamic>;
+    final joao = listaPessoas.cast<Map<String, dynamic>>().firstWhere(
+      (p) => p['nome'] == 'Joao da Roca',
+    );
+
+    // Login como trabalhador e envio de 2 lançamentos com 2 equipamentos
+    final loginReq = await cliente.postUrl(base.resolve('/campo/api/entrar'));
+    loginReq.headers.contentType = ContentType.json;
+    loginReq.write(jsonEncode({'usuarioId': joao['id'], 'segredo': '2580'}));
+    final loginRes = await loginReq.close();
+    await loginRes.drain<void>();
+    expect(loginRes.statusCode, HttpStatus.ok);
+    final cookieSessao = loginRes.cookies.first;
+
+    for (final codigo in ['unif-campo-0001', 'unif-campo-0002']) {
+      final envReq = await cliente.postUrl(
+        base.resolve('/campo/api/lancamentos'),
+      );
+      envReq.headers.contentType = ContentType.json;
+      envReq.cookies.add(cookieSessao);
+      envReq.write(
+        jsonEncode({
+          'codigo': codigo,
+          'data': '2026-12-11',
+          'operacaoId': 1,
+          'aplicadorIds': [1, 2],
+          'talhaoIds': [1],
+          'itens': [
+            {'insumoId': 1, 'quantidade': 1.5, 'unidade': 'L'},
+          ],
+          'tanques': null,
+          'horasAteChuva': null,
+          'observacao': 'Com dois equipamentos',
+        }),
+      );
+      final envRes = await envReq.close();
+      await envRes.drain<void>();
+      expect(envRes.statusCode, HttpStatus.ok);
+    }
+
+    // Aba Aprovações no painel principal mostra o lançamento e os 2 equipamentos
+    final aprovHtml = await _requisitar(
+      cliente,
+      'GET',
+      base.replace(queryParameters: {'aba': 'aprovacoes'}),
+    );
+    expect(aprovHtml.status, HttpStatus.ok);
+    expect(aprovHtml.corpo, contains('Joao da Roca'));
+    expect(aprovHtml.corpo, contains('Drone DJI'));
+    expect(aprovHtml.corpo, contains('Bomba costal Jacto PJH'));
+
+    // Aprova #1 pelo painel e recusa #2
+    final aprovar = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aprovar-campo'),
+      corpoForm:
+          'lancamento_id=1&item_count=1&talhao_ids=1&aplicador_ids=1&aplicador_ids=2'
+          '&item_insumo_0=1&item_qtd_0=1.5&item_un_0=L&item_prevista_0=0.5&taxa=100',
+    );
+    expect(aprovar.status, HttpStatus.seeOther);
+    expect(aprovar.location, contains('aba=aprovacoes'));
+
+    final recusar = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/recusar-campo'),
+      corpoForm: 'lancamento_id=2&motivo=Duplicado',
+    );
+    expect(recusar.status, HttpStatus.seeOther);
+
+    final apps = await repos.aplicacoes.listarTodos();
+    expect(apps, hasLength(1));
+    expect(apps.single.observacao, contains('Equipamentos:'));
+    expect(apps.single.observacao, contains('bomba costal Jacto PJH'));
+
+    // Aplicação direta pelo painel com múltiplos aplicador_ids também funciona
+    final direto = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aplicar'),
+      corpoForm:
+          'operacao_id=1&aplicador_ids=1&aplicador_ids=2&talhao_ids=1'
+          '&data=2026-12-12&taxa=10&insumo_id=1&unidade=L%2Fha'
+          '&dose_prevista=0.5&dose_realizada=0.5',
+    );
+    expect(direto.status, HttpStatus.seeOther);
+    expect(direto.location, contains('aba=historico'));
+    expect(await repos.aplicacoes.listarTodos(), hasLength(2));
+  });
 }
