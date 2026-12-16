@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -23,6 +24,37 @@ String gerarHashSegredo(String segredo, {int voltas = voltasPadrao}) {
 }
 
 /// Confere se [segredo] corresponde ao [hashGuardado].
+/// A partir de quantas voltas o cálculo vai para outro isolate.
+///
+/// Com as 120 mil voltas de verdade, cada conta leva quase meio segundo de
+/// processador. Feita na linha principal, ela trava o servidor inteiro:
+/// enquanto dez celulares entram ao mesmo tempo, ninguém mais é atendido
+/// (nem quem só quer enviar um lançamento). Abaixo disso (testes) fica na
+/// linha principal, que é mais rápido.
+const voltasParaOutroIsolate = 1000;
+
+/// [gerarHashSegredo] sem travar o servidor (roda em outro isolate).
+Future<String> gerarHashSegredoSemTravar(
+  String segredo, {
+  int voltas = voltasPadrao,
+}) {
+  if (voltas < voltasParaOutroIsolate) {
+    return Future.value(gerarHashSegredo(segredo, voltas: voltas));
+  }
+  return Isolate.run(() => gerarHashSegredo(segredo, voltas: voltas));
+}
+
+/// [conferirSegredo] sem travar o servidor (roda em outro isolate).
+Future<bool> conferirSegredoSemTravar(String segredo, String hashGuardado) {
+  final voltas = int.tryParse(
+    hashGuardado.split(r'$').elementAtOrNull(1) ?? '',
+  );
+  if (voltas == null || voltas < voltasParaOutroIsolate) {
+    return Future.value(conferirSegredo(segredo, hashGuardado));
+  }
+  return Isolate.run(() => conferirSegredo(segredo, hashGuardado));
+}
+
 bool conferirSegredo(String segredo, String hashGuardado) {
   final partes = hashGuardado.split(r'$');
   if (partes.length != 4 || partes[0] != 'pbkdf2-sha256') {

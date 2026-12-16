@@ -301,7 +301,7 @@ class ServidorCampo {
       ]);
     }
     if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
-      return _cadastrarAdmin(p, admin);
+      return _umCadastroPorVez(() => _cadastrarAdmin(p, admin));
     }
     final acao = RegExp(
       r'^/api/admin/lancamentos/(\d+)/(aprovar|recusar|conferir)$',
@@ -350,6 +350,26 @@ class ServidorCampo {
           'situacao': 'aprovado',
           'aplicacaoId': r.aplicacao.id,
         });
+    }
+  }
+
+  /// Cadastros um de cada vez. Cada cadastro confere "já existe?" e depois
+  /// grava; com duas abas do administrador mandando o mesmo nome juntas, as
+  /// duas passavam pela conferência e a área ficava duplicada (a tabela area
+  /// não tem nome único no banco).
+  Future<void> _filaCadastros = Future<void>.value();
+
+  Future<RespostaCampo> _umCadastroPorVez(
+    Future<RespostaCampo> Function() acao,
+  ) async {
+    final anterior = _filaCadastros;
+    final minhaVez = Completer<void>();
+    _filaCadastros = minhaVez.future;
+    try {
+      await anterior;
+      return await acao();
+    } finally {
+      minhaVez.complete();
     }
   }
 

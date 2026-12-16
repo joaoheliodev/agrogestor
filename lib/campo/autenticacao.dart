@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -50,7 +51,7 @@ class Autenticacao {
   /// fazem o servidor parar de aceitar tentativas dele.
   static const errosPorEndereco = 20;
 
-  final _errosPorOrigem = <String, List<DateTime>>{};
+  final _errosPorOrigem = <String, List<_Tentativa>>{};
 
   Autenticacao(
     this._repo, {
@@ -78,37 +79,88 @@ class Autenticacao {
     required String segredo,
   }) async {
     validarSegredo(papel, segredo);
-    final existentes = await _repo.listarUsuarios();
-    final normalizado = nome.trim().toLowerCase();
-    if (existentes.any((u) => u.nome.toLowerCase() == normalizado)) {
-      throw DadoInvalidoException('nome do usuário', 'já existe');
-    }
-    return _repo.salvarUsuario(
-      UsuarioCampo(
-        nome: nome,
-        papel: papel,
-        segredoHash: gerarHashSegredo(segredo, voltas: voltas),
-      ),
-    );
+    final hash = await gerarHashSegredoSemTravar(segredo, voltas: voltas);
+    // Um cadastro por vez: dois administradores criando o mesmo nome ao
+    // mesmo tempo não passam os dois pela conferência.
+    return _umPorVez(_chaveCadastro, () async {
+      final existentes = await _repo.listarUsuarios();
+      final normalizado = nome.trim().toLowerCase();
+      if (existentes.any((u) => u.nome.toLowerCase() == normalizado)) {
+        throw DadoInvalidoException('nome do usuário', 'já existe');
+      }
+      return _repo.salvarUsuario(
+        UsuarioCampo(nome: nome, papel: papel, segredoHash: hash),
+      );
+    });
   }
 
   /// Troca o PIN ou a senha, tira o bloqueio e derruba todas as sessões
   /// abertas (celular roubado ou perdido).
   Future<void> trocarSegredo(UsuarioCampo usuario, String novo) async {
     validarSegredo(usuario.papel, novo);
-    usuario
-      ..segredoHash = gerarHashSegredo(novo, voltas: voltas)
-      ..tentativasErradas = 0
-      ..bloqueadoAte = null
-      ..bloqueios = 0
-      ..versaoSessao += 1;
-    await _repo.salvarUsuario(usuario);
+    final hash = await gerarHashSegredoSemTravar(novo, voltas: voltas);
+    await _alterar(usuario, (u) {
+      u
+        ..segredoHash = hash
+        ..tentativasErradas = 0
+        ..bloqueadoAte = null
+        ..bloqueios = 0
+        ..versaoSessao += 1;
+    });
   }
 
   /// Derruba todas as sessões do usuário sem trocar o PIN.
   Future<void> encerrarSessoes(UsuarioCampo usuario) async {
-    usuario.versaoSessao += 1;
-    await _repo.salvarUsuario(usuario);
+    await _alterar(usuario, (u) => u.versaoSessao += 1);
+  }
+
+  /// Muda o usuário na vez dele: relê do banco, aplica [mudanca], grava e
+  /// copia o resultado para [usuario]. Assim uma tentativa de PIN errado que
+  /// chegou junto não regrava o PIN velho por cima do novo.
+  Future<void> _alterar(
+    UsuarioCampo usuario,
+    void Function(UsuarioCampo u) mudanca,
+  ) {
+    return _umPorVez(usuario.id ?? _chaveCadastro, () async {
+      final atual =
+          (usuario.id == null
+              ? null
+              : await _repo.buscarUsuario(usuario.id!)) ??
+          usuario;
+      mudanca(atual);
+      await _repo.salvarUsuario(atual);
+      if (!identical(atual, usuario)) {
+        usuario
+          ..segredoHash = atual.segredoHash
+          ..tentativasErradas = atual.tentativasErradas
+          ..bloqueadoAte = atual.bloqueadoAte
+          ..bloqueios = atual.bloqueios
+          ..versaoSessao = atual.versaoSessao;
+      }
+    });
+  }
+
+  /// Fila por usuário (e uma para cadastros): o que mexe no mesmo usuário
+  /// roda um de cada vez. Sem isso, dez PINs errados mandados juntos eram
+  /// todos conferidos antes de o primeiro gravar o erro (no MySQL cada
+  /// pedido lê a sua cópia), e o bloqueio de 5 erros não valia.
+  final _filas = <int, Future<void>>{};
+  static const _chaveCadastro = -1;
+
+  Future<T> _umPorVez<T>(int chave, Future<T> Function() acao) async {
+    final anterior = _filas[chave] ?? Future<void>.value();
+    final minhaVez = Completer<void>();
+    final fila = minhaVez.future;
+    _filas[chave] = fila;
+    try {
+      await anterior;
+      return await acao();
+    } finally {
+      minhaVez.complete();
+      if (identical(_filas[chave], fila)) {
+        _filas.remove(chave);
+      }
+    }
   }
 
   /// Usuários que precisam de atenção do administrador: travados ou com
@@ -152,48 +204,65 @@ class Autenticacao {
       );
     }
 
-    final usuario = await _repo.buscarUsuario(usuarioId);
-    if (usuario == null || !usuario.ativo) {
-      _anotarErro(origem, agora);
-      throw const AcessoNegadoException('Usuário ou PIN errado.');
-    }
-    if (travado(usuario)) {
-      throw const AcessoNegadoException(
-        'Acesso travado por muitos PINs errados. Peça ao administrador '
-        'um PIN novo.',
-      );
-    }
-    final bloqueio = usuario.bloqueadoAte;
-    if (bloqueio != null && bloqueio.isAfter(agora)) {
-      throw AcessoNegadoException(
-        'Acesso bloqueado por errar o PIN $errosParaBloquear vezes. '
-        'Tente de novo depois das ${_hora(bloqueio)}.',
-      );
-    }
+    // Conta a tentativa como errada já na chegada (e tira se der certo):
+    // pedidos que chegam juntos também esbarram no limite do aparelho.
+    final marca = _anotarErro(origem, agora);
+    final UsuarioCampo usuario;
+    try {
+      usuario = await _umPorVez(usuarioId, () async {
+        final usuario = await _repo.buscarUsuario(usuarioId);
+        if (usuario == null || !usuario.ativo) {
+          throw const AcessoNegadoException('Usuário ou PIN errado.');
+        }
+        if (travado(usuario)) {
+          // Já travado não conta como erro do aparelho (não conferiu PIN).
+          _tirarErro(origem, marca);
+          throw const AcessoNegadoException(
+            'Acesso travado por muitos PINs errados. Peça ao administrador '
+            'um PIN novo.',
+          );
+        }
+        final bloqueio = usuario.bloqueadoAte;
+        if (bloqueio != null && bloqueio.isAfter(agora)) {
+          _tirarErro(origem, marca);
+          throw AcessoNegadoException(
+            'Acesso bloqueado por errar o PIN $errosParaBloquear vezes. '
+            'Tente de novo depois das ${_hora(bloqueio)}.',
+          );
+        }
 
-    if (!conferirSegredo(segredo, usuario.segredoHash)) {
-      _anotarErro(origem, agora);
-      usuario.tentativasErradas++;
-      if (usuario.tentativasErradas >= errosParaBloquear) {
-        // Cada bloqueio seguido dura o dobro: 15 min, 30 min, 1 h, 2 h...
-        final duracao = tempoDeBloqueio * (1 << usuario.bloqueios);
-        usuario
-          ..tentativasErradas = 0
-          ..bloqueios += 1
-          ..bloqueadoAte = agora.add(duracao);
-      }
-      await _repo.salvarUsuario(usuario);
-      throw const AcessoNegadoException('Usuário ou PIN errado.');
-    }
+        if (!await conferirSegredoSemTravar(segredo, usuario.segredoHash)) {
+          usuario.tentativasErradas++;
+          if (usuario.tentativasErradas >= errosParaBloquear) {
+            // Cada bloqueio seguido dura o dobro: 15 min, 30 min, 1 h, 2 h...
+            final duracao = tempoDeBloqueio * (1 << usuario.bloqueios);
+            usuario
+              ..tentativasErradas = 0
+              ..bloqueios += 1
+              ..bloqueadoAte = agora.add(duracao);
+          }
+          await _repo.salvarUsuario(usuario);
+          throw const AcessoNegadoException('Usuário ou PIN errado.');
+        }
 
-    if (usuario.tentativasErradas != 0 ||
-        usuario.bloqueadoAte != null ||
-        usuario.bloqueios != 0) {
-      usuario
-        ..tentativasErradas = 0
-        ..bloqueadoAte = null
-        ..bloqueios = 0;
-      await _repo.salvarUsuario(usuario);
+        if (usuario.tentativasErradas != 0 ||
+            usuario.bloqueadoAte != null ||
+            usuario.bloqueios != 0) {
+          usuario
+            ..tentativasErradas = 0
+            ..bloqueadoAte = null
+            ..bloqueios = 0;
+          await _repo.salvarUsuario(usuario);
+        }
+        return usuario;
+      });
+      _tirarErro(origem, marca);
+    } on AcessoNegadoException {
+      rethrow;
+    } catch (_) {
+      // Banco fora do ar não é PIN errado.
+      _tirarErro(origem, marca);
+      rethrow;
     }
     final expira = agora.add(duracaoDaSessao).millisecondsSinceEpoch ~/ 1000;
     final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira';
@@ -238,8 +307,18 @@ class Autenticacao {
     return base64UrlEncode(mac.bytes).replaceAll('=', '');
   }
 
-  void _anotarErro(String origem, DateTime agora) {
-    (_errosPorOrigem[origem] ??= []).add(agora);
+  _Tentativa _anotarErro(String origem, DateTime agora) {
+    final marca = _Tentativa(agora);
+    (_errosPorOrigem[origem] ??= []).add(marca);
+    return marca;
+  }
+
+  void _tirarErro(String origem, _Tentativa marca) {
+    final lista = _errosPorOrigem[origem];
+    lista?.removeWhere((t) => identical(t, marca));
+    if (lista != null && lista.isEmpty) {
+      _errosPorOrigem.remove(origem);
+    }
   }
 
   void _limparErrosAntigos(String origem, DateTime agora) {
@@ -247,7 +326,7 @@ class Autenticacao {
     if (lista == null) {
       return;
     }
-    lista.removeWhere((t) => agora.difference(t) > tempoDeBloqueio);
+    lista.removeWhere((t) => agora.difference(t.quando) > tempoDeBloqueio);
     if (lista.isEmpty) {
       _errosPorOrigem.remove(origem);
     }
@@ -256,4 +335,10 @@ class Autenticacao {
   static String _hora(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:'
       '${t.minute.toString().padLeft(2, '0')}';
+}
+
+/// Uma tentativa de entrar, contada no limite do aparelho.
+class _Tentativa {
+  final DateTime quando;
+  _Tentativa(this.quando);
 }
