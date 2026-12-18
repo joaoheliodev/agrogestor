@@ -73,6 +73,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     <button type="button" class="botao botao--secundario botao--compacto" id="limpar-rascunho">Começar do zero</button>
   </p>
   <form class="formulario" id="form-aplicacao" novalidate>
+    <p class="progresso-form" id="progresso-form" aria-live="polite"></p>
     <div class="painel-bloco">
       <div class="campo-form" id="bloco-data">
         <label class="campo-form__rotulo" for="data">Dia da aplicação</label>

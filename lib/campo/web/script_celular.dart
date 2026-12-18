@@ -331,8 +331,45 @@ function estadoVazio() {
   };
 }
 
+function atualizarProgressoFormulario() {
+  const el = $('progresso-form');
+  if (!el || !estado) return;
+  const ondeOk = estado.area === OUTRO
+    ? Boolean(estado.areaOutro.trim() && estado.talhaoOutro.trim())
+    : Boolean(estado.area && (estado.talhoes.length > 0 || (estado.talhaoOutroMarcado && estado.talhaoOutro.trim())));
+  const trabalhoOk = estado.operacao === OUTRO
+    ? Boolean(estado.operacaoOutro.trim())
+    : Boolean(estado.operacao);
+  const equipOk = estado.aplicadores.length > 0 ||
+    (estado.aplicadorOutroMarcado && Boolean(estado.aplicadorOutro.trim()));
+  const produtosOk = estado.produtos.length > 0 && estado.produtos.every((p) => {
+    const temNome = p.insumo === OUTRO ? Boolean(p.nome.trim()) : Boolean(p.insumo);
+    const q = numero(p.qtd);
+    return temNome && q !== null && !Number.isNaN(q) && q > 0;
+  });
+
+  const etapas = [
+    ['bloco-onde', ondeOk],
+    ['bloco-trabalho', trabalhoOk],
+    ['bloco-equipamentos', equipOk],
+    ['bloco-produtos', produtosOk],
+  ];
+  let prontas = 0;
+  for (const [id, ok] of etapas) {
+    const bloco = $(id);
+    if (bloco) bloco.classList.toggle('grupo--pronto', ok);
+    if (ok) prontas++;
+  }
+  const faltam = etapas.length - prontas;
+  el.classList.toggle('progresso-form--ok', faltam === 0);
+  el.textContent = faltam === 0
+    ? 'Tudo preenchido! Toque em "Conferir antes de enviar".'
+    : 'Faltam ' + faltam + ' de ' + etapas.length + ' partes obrigatórias.';
+}
+
 function salvarRascunho() {
   if (estado) gravarLocal(CHAVE_RASCUNHO, estado);
+  atualizarProgressoFormulario();
 }
 
 function rascunhoTemConteudo(e) {
@@ -371,6 +408,7 @@ function montarFormulario(novo) {
   $('horas-chuva').value = estado.horas;
   $('campo-horas').hidden = estado.choveu !== 'sim';
   $('observacao').value = estado.observacao;
+  atualizarProgressoFormulario();
 }
 
 function descreverAplicador(a) {

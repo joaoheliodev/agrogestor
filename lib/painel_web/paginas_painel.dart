@@ -684,9 +684,22 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
     </div>
 ''');
   } else {
+    buffer.writeln('''
+    <div class="cc-stock-toolbar">
+      <div class="cc-field" style="margin-bottom:0;flex:1 1 16rem;max-width:24rem;">
+        <label class="cds--label" for="filtro_texto_estoque">Buscar produto</label>
+        <input id="filtro_texto_estoque" class="cc-input cc-input--light" type="search" placeholder="Buscar produto no galpão...">
+      </div>
+      <div class="cc-chip-list" style="margin-bottom:0;" aria-label="Filtrar por situação do estoque">
+        <button type="button" class="cc-chip-btn" data-filtro-estoque="todos" aria-pressed="true">Todos (${itens.length})</button>
+        <button type="button" class="cc-chip-btn" data-filtro-estoque="alerta" aria-pressed="false">Precisam de atenção (${atencao + faltaRepor})</button>
+        <button type="button" class="cc-chip-btn" data-filtro-estoque="disponivel" aria-pressed="false">Disponíveis ($disponiveis)</button>
+      </div>
+    </div>
+''');
     buffer.writeln('<div class="cc-table-scroll">');
     buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra" id="tabela_estoque">',
     );
     buffer.writeln('<thead><tr>');
     buffer.writeln('<th>Produto</th>');
@@ -696,6 +709,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
     buffer.writeln('<th class="cc-num">Planejado</th>');
     buffer.writeln('<th class="cc-num">Saldo Atual</th>');
     buffer.writeln('<th class="cc-num">Sugestão Repor</th>');
+    buffer.writeln('<th>Ação</th>');
     buffer.writeln('</tr></thead><tbody>');
 
     for (final item in itens) {
@@ -705,8 +719,16 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
         SituacaoEstoque.faltaRepor => 'red',
         SituacaoEstoque.semEntradaInformada => 'warm-gray',
       };
+      final ehAlerta = item.situacao != SituacaoEstoque.disponivel;
       final u = _esc(item.medida);
-      buffer.writeln('<tr>');
+      final unidadeEntrada = item.medida == 'kg' ? 'kg' : 'L';
+      final buscaNome = _esc(
+        '${item.insumo.nome} ${item.insumo.tipo} ${item.insumo.marca ?? ''}'
+            .toLowerCase(),
+      );
+      buffer.writeln(
+        '<tr data-estoque-nome="$buscaNome" data-estoque-alerta="${ehAlerta ? '1' : '0'}">',
+      );
       buffer.writeln(
         '<td><strong>${_esc(item.insumo.nome)}</strong>'
         '<div class="cc-subtext">${_esc(item.insumo.tipo)}</div></td>',
@@ -736,9 +758,18 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
           '<td class="cc-num">${item.sugestaoReposicao > 0 ? '${formatarNumero(item.sugestaoReposicao)} $u' : '—'}</td>',
         );
       }
+      buffer.writeln(
+        '<td><button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" '
+        'data-preencher-estoque-id="${item.insumo.id}" data-preencher-estoque-un="$unidadeEntrada">'
+        '+ Entrada</button></td>',
+      );
       buffer.writeln('</tr>');
     }
     buffer.writeln('</tbody></table></div>');
+    buffer.writeln(
+      '<p id="estoque_sem_resultado" class="cc-subtext" style="padding:1rem 1.25rem;margin:0;" hidden>'
+      'Nenhum produto encontrado para este filtro.</p>',
+    );
   }
   buffer.writeln('</section>');
 
@@ -821,7 +852,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
   }
 
   // Formulário Registrar Entrada Física no Galpão
-  buffer.writeln('<section class="cc-tile">');
+  buffer.writeln('<section class="cc-tile" id="secao_entrada_galpao">');
   buffer.writeln(
     '<h2 class="cc-section-title">Registrar Entrada Física no Galpão</h2>',
   );

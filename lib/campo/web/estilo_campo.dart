@@ -1295,4 +1295,26 @@ body.campo--admin .conteudo {
   font-size: 1rem;
   color: var(--cds-text-secondary);
 }
+
+/* Indicador visual de preenchimento no formulário do celular */
+.progresso-form {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background-color: var(--cds-layer-01);
+  border: 1px solid var(--cds-border-subtle);
+  border-left: 4px solid var(--cds-interactive);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+
+.progresso-form--ok {
+  background-color: var(--cds-success-bg);
+  border-color: var(--cds-success);
+  color: var(--cds-success-text);
+}
+
+.grupo--pronto {
+  border-left-color: var(--cds-success);
+}
 ''';

@@ -1179,3 +1179,18 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   padding-inline: 0.625rem;
   font-weight: 600;
 }
+
+.cc-stock-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1.25rem;
+  background-color: var(--cds-layer-02, #f4f4f4);
+  border-bottom: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+}
+
+.cc-btn-nowrap {
+  white-space: nowrap;
+}
