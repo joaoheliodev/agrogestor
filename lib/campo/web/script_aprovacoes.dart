@@ -77,6 +77,15 @@ async function mostrarEntrar() {
   }
 }
 
+function definirVisibilidadeSenha(mostrar) {
+  const campo = $('senha');
+  const botao = $('mostrar-senha');
+  if (!campo || !botao) return;
+  campo.type = mostrar ? 'text' : 'password';
+  botao.textContent = mostrar ? 'Esconder' : 'Mostrar';
+  botao.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+}
+
 async function entrar(evento) {
   evento.preventDefault();
   const r = await api('POST', 'api/entrar', {
@@ -84,6 +93,7 @@ async function entrar(evento) {
     segredo: $('senha').value,
   });
   $('senha').value = '';
+  definirVisibilidadeSenha(false);
   if (r.status !== 200) {
     mensagem((r.corpo && r.corpo.erro) || 'Não deu para entrar.', 'erro');
     return;
@@ -98,6 +108,7 @@ async function entrar(evento) {
 }
 
 async function sair() {
+  definirVisibilidadeSenha(false);
   await api('POST', 'api/sair', {});
   mostrarEntrar();
 }
@@ -840,6 +851,10 @@ async function iniciarLogado(usuario) {
 
 async function iniciar() {
   $('form-entrar').addEventListener('submit', entrar);
+  $('mostrar-senha').addEventListener('click', () => {
+    definirVisibilidadeSenha($('senha').type === 'password');
+    $('senha').focus();
+  });
   $('filtro').addEventListener('change', carregarFila);
   $('atualizar').addEventListener('click', async () => {
     await carregarCadastroBase();

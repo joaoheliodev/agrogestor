@@ -1144,3 +1144,16 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 .cc-cad-item:last-child {
   border-bottom: 0;
 }
+
+.cc-nav-badge {
+  margin-inline-start: 0.375rem;
+  min-height: 1.25rem;
+  padding-inline: 0.375rem;
+  line-height: 1;
+}
+
+.cc-mobile-menu__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}

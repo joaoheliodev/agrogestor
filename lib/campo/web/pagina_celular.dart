@@ -52,7 +52,10 @@ const paginaCelular = r'''<!DOCTYPE html>
     <p class="formulario__ajuda">Olá, <strong id="pessoa-escolhida"></strong>. Digite seu PIN.</p>
     <label class="campo-form">
       <span class="campo-form__rotulo">PIN (6 números)</span>
-      <input class="campo-form__entrada campo-form__entrada--mono" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" required>
+      <span class="entrada-com-botao">
+        <input class="campo-form__entrada campo-form__entrada--mono" id="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" required>
+        <button type="button" class="botao botao--secundario botao--revelar" id="mostrar-pin" aria-controls="pin" aria-pressed="false">Mostrar</button>
+      </span>
     </label>
     <button type="submit" class="botao botao--principal" id="botao-entrar">Entrar</button>
     <button type="button" class="botao botao--secundario" id="trocar-pessoa">Não sou eu</button>

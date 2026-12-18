@@ -1192,4 +1192,19 @@ body.campo--admin .conteudo {
   border-left: 6px solid var(--cds-warning);
   font-weight: 600;
 }
+
+/* Campo de PIN/senha com botão Mostrar/Esconder */
+.entrada-com-botao {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.botao--revelar {
+  width: auto;
+  min-width: 6.25rem;
+  padding: 0.5rem 0.875rem;
+  white-space: nowrap;
+}
 ''';

@@ -48,7 +48,10 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
       </label>
       <label class="campo-form">
         <span class="campo-form__rotulo">Senha</span>
-        <input class="campo-form__entrada" id="senha" type="password" autocomplete="current-password" required>
+        <span class="entrada-com-botao">
+          <input class="campo-form__entrada" id="senha" type="password" autocomplete="current-password" required>
+          <button type="button" class="botao botao--secundario botao--revelar" id="mostrar-senha" aria-controls="senha" aria-pressed="false">Mostrar</button>
+        </span>
       </label>
       <button type="submit" class="botao botao--principal">Entrar</button>
     </form>

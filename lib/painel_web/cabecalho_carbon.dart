@@ -23,6 +23,7 @@ String renderizarCabecalhoCarbon({
   required String abaAtiva,
   String? badgeStatus,
   bool statusAlerta = false,
+  int pendentesCampo = 0,
 }) {
   final buffer = StringBuffer();
   buffer.writeln(
@@ -56,8 +57,11 @@ String renderizarCabecalhoCarbon({
   for (final item in itensNavegacaoCarbon) {
     final ativo = item.codigo == abaAtiva;
     final current = ativo ? ' aria-current="page"' : '';
+    final badgePendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0
+        ? ' <span class="cds--tag cds--tag--sm cds--tag--blue cc-nav-badge"><span class="cds--tag__label">$pendentesCampo</span></span>'
+        : '';
     buffer.writeln(
-      '      <li role="none"><a class="cds--header__menu-item" role="menuitem" href="${item.href}"$current>${_esc(item.rotulo)}</a></li>',
+      '      <li role="none"><a class="cds--header__menu-item" role="menuitem" href="${item.href}"$current>${_esc(item.rotulo)}$badgePendentes</a></li>',
     );
   }
 
@@ -84,10 +88,16 @@ String renderizarCabecalhoCarbon({
   for (final item in itensNavegacaoCarbon) {
     final ativo = item.codigo == abaAtiva;
     final current = ativo ? ' aria-current="page"' : '';
+    final badgePendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0
+        ? '<span class="cds--tag cds--tag--sm cds--tag--blue cc-nav-badge"><span class="cds--tag__label">$pendentesCampo</span></span>'
+        : '';
+    final badgeAtual = ativo
+        ? '<span class="cds--tag cds--tag--sm cds--tag--blue"><span class="cds--tag__label">Atual</span></span>'
+        : '';
     buffer.writeln(
       '    <li><a class="cc-mobile-menu__link" href="${item.href}"$current>'
       '<span>${_esc(item.rotulo)}</span>'
-      '${ativo ? '<span class="cds--tag cds--tag--sm cds--tag--blue"><span class="cds--tag__label">Atual</span></span>' : ''}'
+      '<span class="cc-mobile-menu__badges">$badgePendentes$badgeAtual</span>'
       '</a></li>',
     );
   }

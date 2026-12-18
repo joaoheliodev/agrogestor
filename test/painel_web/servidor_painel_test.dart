@@ -338,6 +338,18 @@ void main() {
     expect(aprovHtml.corpo, contains('Joao da Roca'));
     expect(aprovHtml.corpo, contains('Drone DJI'));
     expect(aprovHtml.corpo, contains('Bomba costal Jacto PJH'));
+    expect(aprovHtml.corpo, contains('cc-nav-badge'));
+    expect(aprovHtml.corpo, contains('class="cds--tag__label">3</span>'));
+
+    final homeComPendentes = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/?aba=aplicar'),
+    );
+    expect(
+      homeComPendentes.corpo,
+      contains('Conferir lançamentos do celular (3)'),
+    );
 
     // Calda fora do comum (5000 L/ha) sem marcar "Conferi": não grava e
     // explica o que fazer.

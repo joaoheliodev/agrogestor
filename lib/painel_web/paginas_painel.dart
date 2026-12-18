@@ -109,6 +109,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       abaAtiva: dados.abaAtiva,
       badgeStatus: offline ? 'Modo local (sem AWS)' : 'Banco AWS online',
       statusAlerta: offline,
+      pendentesCampo: dados.contagemCampo.pendentes,
     ),
   );
 
@@ -327,6 +328,23 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   ];
 
   buffer.writeln('<div class="cc-stack">');
+  final pendentesCampo = dados.contagemCampo.pendentes;
+  if (pendentesCampo > 0) {
+    final palavra = plural(
+      pendentesCampo,
+      'lançamento vindo do celular espera',
+      'lançamentos vindos do celular esperam',
+    );
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'info',
+      icone: iconeCarbonInfo,
+      titulo: '$pendentesCampo $palavra conferência',
+      subtituloHtml:
+          'Antes de entrar no estoque, revise o que foi enviado da roça. '
+          '<a href="/?aba=aprovacoes">Conferir lançamentos do celular ($pendentesCampo)</a>',
+    );
+  }
   buffer.writeln(
     '<section class="cc-kpi-grid" aria-label="Resumo da fazenda">',
   );

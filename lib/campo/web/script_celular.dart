@@ -176,6 +176,15 @@ async function mostrarEntrar(texto) {
   }
 }
 
+function definirVisibilidadeSegredo(idCampo, idBotao, mostrar) {
+  const campo = $(idCampo);
+  const botao = $(idBotao);
+  if (!campo || !botao) return;
+  campo.type = mostrar ? 'text' : 'password';
+  botao.textContent = mostrar ? 'Esconder' : 'Mostrar';
+  botao.setAttribute('aria-pressed', mostrar ? 'true' : 'false');
+}
+
 function escolherPessoa(p) {
   pessoaEscolhida = p;
   mensagem('');
@@ -183,6 +192,7 @@ function escolherPessoa(p) {
   $('lista-pessoas').hidden = true;
   $('form-pin').hidden = false;
   $('pin').value = '';
+  definirVisibilidadeSegredo('pin', 'mostrar-pin', false);
   $('pin').focus();
 }
 
@@ -205,6 +215,7 @@ async function entrar(evento) {
       return;
     }
     gravarLocal(CHAVE_USUARIO, r.corpo);
+    definirVisibilidadeSegredo('pin', 'mostrar-pin', false);
     mensagem('');
     await iniciarLogado(r.corpo);
   } catch (e) {
@@ -222,6 +233,7 @@ async function sair() {
   }
   try { await api('POST', 'api/sair', {}); } catch (e) { /* sem sinal */ }
   localStorage.removeItem(CHAVE_USUARIO);
+  definirVisibilidadeSegredo('pin', 'mostrar-pin', false);
   mostrarEntrar();
 }
 
@@ -1006,7 +1018,14 @@ async function iniciarLogado(u) {
 
 async function iniciar() {
   $('form-pin').addEventListener('submit', entrar);
-  $('trocar-pessoa').addEventListener('click', () => mostrarEntrar());
+  $('mostrar-pin').addEventListener('click', () => {
+    definirVisibilidadeSegredo('pin', 'mostrar-pin', $('pin').type === 'password');
+    $('pin').focus();
+  });
+  $('trocar-pessoa').addEventListener('click', () => {
+    definirVisibilidadeSegredo('pin', 'mostrar-pin', false);
+    mostrarEntrar();
+  });
   $('tentar-de-novo').addEventListener('click', () => { mensagem(''); iniciar2(); });
   $('area').addEventListener('change', trocarArea);
   $('marcar-area').addEventListener('click', alternarMarcarArea);
