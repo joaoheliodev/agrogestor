@@ -74,10 +74,14 @@ const paginaCelular = r'''<!DOCTYPE html>
   </p>
   <form class="formulario" id="form-aplicacao" novalidate>
     <div class="painel-bloco">
-      <label class="campo-form" id="bloco-data">
-        <span class="campo-form__rotulo">Dia da aplicação</span>
+      <div class="campo-form" id="bloco-data">
+        <label class="campo-form__rotulo" for="data">Dia da aplicação</label>
         <input class="campo-form__entrada campo-form__entrada--mono" id="data" type="date" required>
-      </label>
+        <div class="atalhos-data">
+          <button type="button" class="botao botao--secundario botao--compacto" id="data-hoje">Hoje</button>
+          <button type="button" class="botao botao--secundario botao--compacto" id="data-ontem">Ontem</button>
+        </div>
+      </div>
     </div>
 
     <fieldset class="grupo" id="bloco-onde">

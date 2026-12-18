@@ -269,10 +269,33 @@ function opcao(select, valor, texto) {
   select.appendChild(o);
 }
 
-function hoje() {
-  const d = new Date();
+function dataIsoLocal(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
     String(d.getDate()).padStart(2, '0');
+}
+
+function hoje() {
+  return dataIsoLocal(new Date());
+}
+
+function ontem() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return dataIsoLocal(d);
+}
+
+function atualizarAtalhosData() {
+  const v = $('data').value;
+  $('data-hoje').classList.toggle('botao--atalho-ativo', v === hoje());
+  $('data-ontem').classList.toggle('botao--atalho-ativo', v === ontem());
+}
+
+function escolherDataRapida(valor) {
+  if (!estado) return;
+  estado.data = valor;
+  $('data').value = valor;
+  atualizarAtalhosData();
+  salvarRascunho();
 }
 
 function formatarNumero(n, casas) {
@@ -333,6 +356,7 @@ function montarFormulario(novo) {
   $('data').value = estado.data;
   $('data').max = hoje();
   $('data').min = '2000-01-01';
+  atualizarAtalhosData();
   montarAreas();
   montarOperacoes();
   montarMarcar('lista-aplicadores', lista('aplicadores'), 'aplicadores',
@@ -1037,6 +1061,9 @@ async function iniciar() {
     salvarRascunho();
   });
   ligarCampo('data', 'data', 'change');
+  $('data').addEventListener('change', atualizarAtalhosData);
+  $('data-hoje').addEventListener('click', () => escolherDataRapida(hoje()));
+  $('data-ontem').addEventListener('click', () => escolherDataRapida(ontem()));
   ligarCampo('area-outro', 'areaOutro');
   ligarCampo('talhao-outro', 'talhaoOutro');
   ligarCampo('operacao-outro', 'operacaoOutro');

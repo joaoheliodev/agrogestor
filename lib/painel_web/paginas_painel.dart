@@ -1716,16 +1716,37 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
     final areasNomes = <String>{
       for (final tid in l.talhaoIds)
         if (mapaTalhoes[tid] != null) mapaTalhoes[tid]!.area.nome,
+      if (l.areaOutro != null && l.areaOutro!.trim().isNotEmpty)
+        '"${l.areaOutro!.trim()}"',
     }.toList();
-    final talhoesTexto = [
+    final talhoesLista = <String>[
       for (final tid in l.talhaoIds)
         mapaTalhoes[tid] != null
             ? '${mapaTalhoes[tid]!.area.nome} / ${mapaTalhoes[tid]!.nome}'
             : '#$tid',
-    ].join(', ');
-    final equipsTexto = [
+      if (l.talhaoOutro != null && l.talhaoOutro!.trim().isNotEmpty)
+        '"${l.talhaoOutro!.trim()}"',
+    ];
+    final talhoesTexto = talhoesLista.join(', ');
+    final trabalhoTexto = l.operacaoId != null
+        ? (mapaOperacoes[l.operacaoId!] ?? '#${l.operacaoId}')
+        : (l.operacaoOutro != null && l.operacaoOutro!.trim().isNotEmpty
+              ? '"${l.operacaoOutro!.trim()}"'
+              : 'Não informado');
+    final equipsLista = <String>[
       for (final aid in l.aplicadorIds) mapaAplicadores[aid] ?? '#$aid',
-    ].join(' + ');
+      if (l.aplicadorOutro != null && l.aplicadorOutro!.trim().isNotEmpty)
+        '"${l.aplicadorOutro!.trim()}"',
+    ];
+    final equipsTexto = equipsLista.join(' + ');
+    final quemLista = <String>[
+      for (final uid in l.trabalhadorIds)
+        dados.nomesAutoresCampo[uid] ?? 'Trabalhador #$uid',
+      if (l.trabalhadorOutro != null && l.trabalhadorOutro!.trim().isNotEmpty)
+        '${l.trabalhadorOutro!.trim()} (sem cadastro)',
+    ];
+    final quemTexto = quemLista.isNotEmpty ? quemLista.join(', ') : autor;
+    final tagFora = ' ${_tagCarbon('warm-gray', 'fora do cadastro')}';
     final itensTexto = [
       for (final it in l.itens)
         '${it.insumoId != null ? (mapaInsumos[it.insumoId!]?.nome ?? '#${it.insumoId}') : '${it.produtoOutro} (fora do cadastro)'}: '
@@ -1741,28 +1762,40 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
     buffer.writeln(
       '<div class="cc-campo-card__head">'
       '<h3 class="cc-section-title" style="margin:0;">#$id — ${formatarData(l.data)} · ${_esc(autor)}</h3>'
+      '<div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center;">'
+      '${l.foraDoCadastro.isNotEmpty ? _tagCarbon('warm-gray', '${l.foraDoCadastro.length} fora do cadastro') : ''}'
       '${_tagCarbon(tagClasse, l.situacao.codigo)}'
+      '</div>'
       '</div>',
     );
     buffer.writeln('<dl class="cc-dl">');
     if (areasNomes.isNotEmpty) {
       buffer.writeln(
         '<dt>${areasNomes.length > 1 ? 'Áreas' : 'Área'}</dt>'
-        '<dd>${_esc(areasNomes.join(', '))}</dd>',
+        '<dd>${_esc(areasNomes.join(', '))}${l.areaOutro != null ? tagFora : ''}</dd>',
       );
     }
     buffer.writeln(
       '<dt>Talhões</dt><dd>${_esc(talhoesTexto)}'
-      '${sugestao != null ? ' (${formatarNumero(sugestao.areaTotalHa, 2)} ha)' : ''}</dd>',
+      '${sugestao != null && sugestao.areaTotalHa > 0 ? ' (${formatarNumero(sugestao.areaTotalHa, 2)} ha)' : ''}'
+      '${l.talhaoOutro != null ? tagFora : ''}</dd>',
     );
     buffer.writeln(
-      '<dt>Trabalho</dt><dd>${_esc(mapaOperacoes[l.operacaoId] ?? '#${l.operacaoId}')}</dd>',
+      '<dt>Trabalho</dt><dd>${_esc(trabalhoTexto)}'
+      '${l.operacaoOutro != null ? tagFora : ''}</dd>',
     );
     buffer.writeln(
-      '<dt>${l.aplicadorIds.length > 1 ? 'Equipamentos' : 'Equipamento'}</dt>'
-      '<dd>${_esc(equipsTexto)}</dd>',
+      '<dt>${equipsLista.length > 1 ? 'Equipamentos' : 'Equipamento'}</dt>'
+      '<dd>${_esc(equipsTexto)}${l.aplicadorOutro != null ? tagFora : ''}</dd>',
     );
-    buffer.writeln('<dt>Produtos</dt><dd>${_esc(itensTexto)}</dd>');
+    buffer.writeln(
+      '<dt>Quem aplicou</dt><dd>${_esc(quemTexto)}'
+      '${l.trabalhadorOutro != null ? tagFora : ''}</dd>',
+    );
+    buffer.writeln(
+      '<dt>Produtos</dt><dd>${_esc(itensTexto)}'
+      '${l.itens.any((it) => it.insumoId == null) ? tagFora : ''}</dd>',
+    );
     if (l.tanques != null) {
       buffer.writeln(
         '<dt>Tanques</dt><dd>${formatarCompacto(l.tanques!)}</dd>',
@@ -1785,17 +1818,17 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
     buffer.writeln('</dl>');
 
     if (l.pendente) {
-      final faltaCadastro = l.itens.any((it) => it.insumoId == null);
-      if (faltaCadastro) {
+      final itensFora = l.foraDoCadastro;
+      if (itensFora.isNotEmpty) {
         buffer.writeln('''
         <div class="cc-notifications" style="margin-bottom:1rem;">
           <div class="cds--inline-notification cds--inline-notification--low-contrast cds--inline-notification--warning cc-notification-full" role="status">
             <div class="cds--inline-notification__details">
               $iconeCarbonAlerta
               <div class="cds--inline-notification__text-wrapper">
-                <div class="cds--inline-notification__title">Produto fora do cadastro</div>
+                <div class="cds--inline-notification__title">Veio item fora do cadastro: ${_esc(itensFora.join(', '))}</div>
                 <div class="cds--inline-notification__subtitle">
-                  Cadastre o produto na aba <a href="/?aba=cadastros">Cadastros</a> e escolha-o na lista abaixo antes de aprovar.
+                  Cadastre o que faltar na aba <a href="/?aba=cadastros">Cadastros</a> e escolha os itens certos nas listas abaixo antes de aprovar.
                 </div>
               </div>
             </div>
@@ -1809,6 +1842,20 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       buffer.writeln(
         '<input type="hidden" name="item_count" value="${l.itens.length}">',
       );
+
+      buffer.writeln(
+        '<div class="cc-field">'
+        '<label class="cds--label" for="op_campo_$id">Trabalho confirmado</label>'
+        '<select id="op_campo_$id" class="cc-select" name="operacao_id" required>'
+        '<option value="">${_esc(l.operacaoOutro != null ? 'Escolha (veio: "${l.operacaoOutro}")' : 'Escolha o trabalho')}</option>',
+      );
+      for (final op in dados.operacoes) {
+        final sel = op.id == l.operacaoId ? ' selected' : '';
+        buffer.writeln(
+          '<option value="${op.id}"$sel>${_esc(op.descricao)}</option>',
+        );
+      }
+      buffer.writeln('</select></div>');
 
       buffer.writeln(
         '<div class="cc-field"><span class="cds--label">Área e talhões confirmados</span>',

@@ -426,4 +426,87 @@ void main() {
     expect(direto.location, contains('aba=historico'));
     expect(await repos.aplicacoes.listarTodos(), hasLength(3));
   });
+
+  test(
+    'exibe e aprova lancamento do celular com itens Outro sem mostrar #null',
+    () async {
+      final base = Uri.parse(servidor.url!);
+      await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/exemplo'),
+        corpoForm: '',
+      );
+
+      final pessoas = await _requisitar(
+        cliente,
+        'GET',
+        base.resolve('/campo/api/pessoas'),
+      );
+      final trabalhador = (jsonDecode(pessoas.corpo) as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((p) => p['papel'] == 'trabalhador');
+
+      final loginReq = await cliente.postUrl(base.resolve('/campo/api/entrar'));
+      loginReq.headers.contentType = ContentType.json;
+      loginReq.write(
+        jsonEncode({'usuarioId': trabalhador['id'], 'segredo': '123456'}),
+      );
+      final loginRes = await loginReq.close();
+      await loginRes.drain<void>();
+      expect(loginRes.statusCode, HttpStatus.ok);
+      final cookie = loginRes.cookies.first;
+
+      final envReq = await cliente.postUrl(
+        base.resolve('/campo/api/lancamentos'),
+      );
+      envReq.headers.contentType = ContentType.json;
+      envReq.cookies.add(cookie);
+      envReq.write(
+        jsonEncode({
+          'codigo': 'outro-desktop-0001',
+          'data': '2026-12-13',
+          'areaOutro': 'Retiro Novo',
+          'talhaoOutro': 'Baixada',
+          'operacaoOutro': 'Capina manual',
+          'aplicadorOutro': 'Bomba do vizinho',
+          'trabalhadorOutro': 'Zé da diária',
+          'talhaoIds': <int>[],
+          'aplicadorIds': <int>[],
+          'itens': [
+            {'produtoOutro': 'Roundup', 'quantidade': 2.0, 'unidade': 'L'},
+          ],
+        }),
+      );
+      final envRes = await envReq.close();
+      await envRes.drain<void>();
+      expect(envRes.statusCode, HttpStatus.ok);
+
+      final aprovHtml = await _requisitar(
+        cliente,
+        'GET',
+        base.replace(queryParameters: {'aba': 'aprovacoes'}),
+      );
+      expect(aprovHtml.status, HttpStatus.ok);
+      expect(aprovHtml.corpo, isNot(contains('#null')));
+      expect(aprovHtml.corpo, contains('Retiro Novo'));
+      expect(aprovHtml.corpo, contains('Baixada'));
+      expect(aprovHtml.corpo, contains('Capina manual'));
+      expect(aprovHtml.corpo, contains('Bomba do vizinho'));
+      expect(aprovHtml.corpo, contains('Zé da diária'));
+      expect(aprovHtml.corpo, contains('name="operacao_id"'));
+
+      final aprovar = await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/aprovar-campo'),
+        corpoForm:
+            'lancamento_id=1&operacao_id=1&talhao_ids=1&aplicador_ids=1'
+            '&item_count=1&item_insumo_0=1&item_qtd_0=2&item_un_0=L&taxa=100',
+      );
+      expect(aprovar.status, HttpStatus.seeOther);
+      expect(aprovar.location, isNot(contains('erro')));
+      expect(await repos.aplicacoes.listarTodos(), hasLength(1));
+    },
+  );
 }

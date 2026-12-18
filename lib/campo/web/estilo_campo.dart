@@ -1207,4 +1207,22 @@ body.campo--admin .conteudo {
   padding: 0.5rem 0.875rem;
   white-space: nowrap;
 }
+
+/* Atalhos rápidos de data (Hoje / Ontem) */
+.atalhos-data {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.atalhos-data .botao {
+  width: 100%;
+}
+
+.botao--atalho-ativo {
+  background-color: var(--cds-interactive-bg);
+  border-color: var(--cds-interactive);
+  color: var(--cds-info-text);
+}
 ''';

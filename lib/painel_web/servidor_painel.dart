@@ -474,6 +474,21 @@ class ServidorPainel {
   Future<String> _acaoAprovarCampo(Map<String, List<String>> form) async {
     final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
     final taxa = _campoNumero(form, 'taxa', 'calda por hectare');
+    final operacaoTexto = _campoOpcional(form, 'operacao_id');
+    final operacaoId = operacaoTexto == null
+        ? null
+        : int.tryParse(operacaoTexto);
+    if (operacaoTexto != null && (operacaoId == null || operacaoId <= 0)) {
+      throw const FormatException('Escolha um trabalho válido.');
+    }
+    final lancamentoAtual = await _campoRepo.buscarLancamento(id);
+    if (lancamentoAtual != null &&
+        lancamentoAtual.operacaoId == null &&
+        operacaoId == null) {
+      throw const FormatException(
+        'Escolha o trabalho no cadastro antes de aprovar.',
+      );
+    }
     final talhaoIds = [
       for (final raw in form['talhao_ids'] ?? const <String>[])
         if (int.tryParse(raw) != null) int.parse(raw),
@@ -524,6 +539,7 @@ class ServidorPainel {
       taxaLitrosPorHa: taxa,
       dosesPrevistas: previstas,
       correcao: CorrecaoLancamento(
+        operacaoId: operacaoId,
         talhaoIds: talhaoIds,
         aplicadorIds: aplicadorIds,
         itens: itens.isEmpty ? null : itens,
