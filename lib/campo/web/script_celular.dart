@@ -122,6 +122,8 @@ function atualizarAvisos() {
   $('qtd-fila').textContent = String(n);
   $('aviso-fila').hidden = n === 0;
   $('aviso-offline').hidden = navigator.onLine;
+  const abaMeus = document.querySelector('[data-tela="tela-meus"]');
+  if (abaMeus) abaMeus.textContent = n > 0 ? 'Meus (' + n + ')' : 'Meus';
 }
 
 function destacar(idBloco) {

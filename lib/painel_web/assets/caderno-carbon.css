@@ -1168,3 +1168,14 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   margin-top: -0.25rem;
   margin-bottom: 0.875rem;
 }
+
+.cc-area-group__actions {
+  margin-bottom: 0.625rem;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.cc-marcar-area-btn {
+  padding-inline: 0.625rem;
+  font-weight: 600;
+}

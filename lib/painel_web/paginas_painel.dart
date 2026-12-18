@@ -587,6 +587,14 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
     '</div>',
   );
   buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cc-check-card">'
+    '<input type="checkbox" name="confirmado" value="sim">'
+    '<span>Conferi: os valores estão certos mesmo se forem fora do comum</span>'
+    '</label>'
+    '</div>',
+  );
+  buffer.writeln(
     '<div class="cc-actions-row">'
     '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Salvar Aplicação e Calcular</button>'
     '</div>',
@@ -2115,6 +2123,14 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       '<div class="cc-field">'
       '<label class="cds--label" for="c_tal_ha">Tamanho em hectares</label>'
       '<input id="c_tal_ha" class="cc-input" type="text" name="hectares" placeholder="Ex.: 2,8" required>'
+      '</div>',
+    );
+    buffer.writeln(
+      '<div class="cc-field">'
+      '<label class="cc-check-card">'
+      '<input type="checkbox" name="confirmado" value="sim">'
+      '<span>Conferi: o tamanho está certo mesmo se for fora do comum</span>'
+      '</label>'
       '</div>',
     );
     buffer.writeln(

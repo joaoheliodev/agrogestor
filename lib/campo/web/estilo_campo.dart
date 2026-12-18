@@ -58,7 +58,7 @@ body.campo {
   line-height: 1.45;
   color: var(--cds-text-primary);
   background-color: var(--cds-background);
-  padding-bottom: 5.5rem;
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 body.campo--admin {
@@ -456,6 +456,7 @@ body.campo--admin .conteudo {
   grid-template-columns: repeat(3, 1fr);
   background-color: var(--cds-shell-bg);
   border-top: 1px solid var(--cds-shell-border);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .botao--menu {

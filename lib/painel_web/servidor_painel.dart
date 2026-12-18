@@ -259,6 +259,7 @@ class ServidorPainel {
                 areaId: areaId,
                 nome: _campo(form, 'nome'),
                 hectares: hectares,
+                confirmado: _campoOpcional(form, 'confirmado') == 'sim',
               );
           _repos.auditoria.registrar(
             tabela: 'talhao',
@@ -336,7 +337,7 @@ class ServidorPainel {
     } on ValorForaDoComumException catch (erro) {
       final dica = abaDestino == 'aprovacoes'
           ? ' Se está certo, marque "Conferi" e aprove de novo.'
-          : ' Confira o valor digitado.';
+          : ' Se está certo, marque "Conferi" e salve de novo.';
       await _redirecionar(req, aba: abaDestino, erro: '${erro.mensagem}.$dica');
     } on AgroGestorException catch (erro) {
       await _redirecionar(req, aba: abaDestino, erro: erro.mensagem);
@@ -390,6 +391,7 @@ class ServidorPainel {
     final observacaoBase = _campoOpcional(form, 'observacao');
     final observacao = _observacaoComEquipamentos(aplicadores, observacaoBase);
     final unidade = _campo(form, 'unidade');
+    final confirmado = _campoOpcional(form, 'confirmado') == 'sim';
 
     final servico = AplicacaoService(
       _repos.operacoes,
@@ -417,6 +419,7 @@ class ServidorPainel {
       horasAteChuva: horasChuva,
       motivoReaplicacao: motivo,
       observacao: observacao,
+      confirmado: confirmado,
     );
     _repos.auditoria.registrar(
       tabela: 'aplicacao',

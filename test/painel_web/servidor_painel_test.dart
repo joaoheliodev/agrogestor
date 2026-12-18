@@ -509,4 +509,61 @@ void main() {
       expect(await repos.aplicacoes.listarTodos(), hasLength(1));
     },
   );
+
+  test('valores fora do comum em aplicar e talhao exigem Conferi e gravam com confirmado=sim', () async {
+    final base = Uri.parse(servidor.url!);
+    await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/exemplo'),
+      corpoForm: '',
+    );
+
+    final talhaoSemConf = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/cadastro-talhao'),
+      corpoForm: 'area_id=1&nome=Gigante&hectares=1000',
+    );
+    expect(talhaoSemConf.status, HttpStatus.seeOther);
+    expect(
+      Uri.decodeQueryComponent(talhaoSemConf.location!),
+      contains('marque "Conferi"'),
+    );
+
+    final talhaoComConf = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/cadastro-talhao'),
+      corpoForm: 'area_id=1&nome=Gigante&hectares=1000&confirmado=sim',
+    );
+    expect(talhaoComConf.status, HttpStatus.seeOther);
+    expect(talhaoComConf.location, isNot(contains('erro')));
+
+    const formBase =
+        'operacao_id=1&aplicador_ids=1&talhao_ids=1&data=2026-12-14'
+        '&taxa=5000&insumo_id=1&unidade=L%2Fha&dose_prevista=0.5&dose_realizada=0.5';
+    final appSemConf = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aplicar'),
+      corpoForm: formBase,
+    );
+    expect(appSemConf.status, HttpStatus.seeOther);
+    expect(
+      Uri.decodeQueryComponent(appSemConf.location!),
+      contains('marque "Conferi"'),
+    );
+    expect(await repos.aplicacoes.listarTodos(), isEmpty);
+
+    final appComConf = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/aplicar'),
+      corpoForm: '$formBase&confirmado=sim',
+    );
+    expect(appComConf.status, HttpStatus.seeOther);
+    expect(appComConf.location, isNot(contains('erro')));
+    expect(await repos.aplicacoes.listarTodos(), hasLength(1));
+  });
 }
