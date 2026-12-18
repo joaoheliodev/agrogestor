@@ -126,6 +126,13 @@ function atualizarAvisos() {
   $('qtd-fila').textContent = String(n);
   $('aviso-fila').hidden = n === 0;
   $('aviso-offline').hidden = navigator.onLine;
+  const sinal = $('status-sinal');
+  if (sinal) {
+    const online = navigator.onLine;
+    sinal.textContent = online ? 'Com sinal' : 'Sem sinal';
+    sinal.classList.toggle('topo__sinal--online', online);
+    sinal.classList.toggle('topo__sinal--offline', !online);
+  }
   const abaMeus = document.querySelector('[data-tela="tela-meus"]');
   if (abaMeus) abaMeus.textContent = n > 0 ? 'Meus (' + n + ')' : 'Meus';
 }

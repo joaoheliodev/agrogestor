@@ -1359,4 +1359,44 @@ body.campo--admin .conteudo {
   outline: 3px solid var(--cds-interactive);
   outline-offset: 2px;
 }
+
+/* Indicador de sinal no topo do celular */
+.topo__direita {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.topo__sinal {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.topo__sinal--online {
+  background-color: var(--cds-success-bg);
+  color: var(--cds-success-text);
+  border-color: var(--cds-success);
+}
+
+.topo__sinal--offline {
+  background-color: var(--cds-offline-bg);
+  color: var(--cds-offline);
+  border-color: var(--cds-offline);
+}
+
+@media (max-width: 26rem) {
+  .par-campos {
+    grid-template-columns: 1fr;
+  }
+
+  .par-campos .campo-form__rotulo {
+    min-height: 0;
+  }
+}
 ''';

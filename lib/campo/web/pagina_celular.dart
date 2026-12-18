@@ -26,7 +26,10 @@ const paginaCelular = r'''<!DOCTYPE html>
       <span class="topo__sistema">Caderno de Campo</span>
       <h1 class="topo__titulo">Anotar aplicação</h1>
     </div>
-    <p class="topo__usuario" id="nome-usuario" hidden></p>
+    <div class="topo__direita">
+      <span class="topo__sinal topo__sinal--online" id="status-sinal">Com sinal</span>
+      <p class="topo__usuario" id="nome-usuario" hidden></p>
+    </div>
   </div>
   <div class="aviso aviso--fila" id="aviso-fila" hidden>
     <span class="aviso__texto"><strong id="qtd-fila">0</strong> guardado(s) no celular, falta enviar</span>

@@ -753,12 +753,12 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 .cc-column-bar {
   width: 100%;
   min-height: 3px;
-  background-color: var(--cds-chart-1);
+  background-color: var(--cds-chart-2);
   transition: opacity 120ms ease;
 }
 
-.cc-column-bar-wrap:nth-child(even) .cc-column-bar {
-  background-color: var(--cds-chart-2);
+.cc-column-bar--pico {
+  background-color: var(--cds-chart-1);
 }
 
 .cc-column-bar-wrap:hover .cc-column-bar {
@@ -832,6 +832,16 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   margin: 0;
   padding: 0;
   gap: 0;
+}
+
+@media (min-width: 48rem) {
+  .cc-tabs-bar {
+    overflow-x: visible;
+  }
+
+  .cc-tabs-nav {
+    flex-wrap: wrap;
+  }
 }
 
 .cc-tabs-link {

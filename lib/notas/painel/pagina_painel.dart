@@ -304,11 +304,11 @@ const abas = {
           <h2 class="cc-section-title">Gasto mês a mês</h2>
           <p class="cc-section-subtitle">Evolução mensal no período (${esc(meses[0].rotulo)} a ${esc(meses.at(-1).rotulo)}).</p>
           <div class="cc-chart-legend">
-            <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-1)"></span>Meses ímpares (R$)</span>
-            <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-2)"></span>Meses pares (R$)</span>
+            <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-2)"></span>Gasto do mês (R$)</span>
+            <span class="cc-legend-item"><span class="cc-legend-swatch" style="background:var(--cds-chart-1)"></span>Mês de maior gasto</span>
           </div>
           <div class="cc-column-chart" role="img" aria-label="Gasto por mês, de ${esc(meses[0].rotulo)} a ${esc(meses.at(-1).rotulo)}">
-            ${meses.map(m => `<div class="cc-column-bar-wrap" title="${esc(m.rotulo)}: ${dinheiro(m.total)}"><div class="cc-column-bar" style="height:${max > 0 ? Math.max(2, m.total / max * 100) : 0}%"></div></div>`).join('')}
+            ${meses.map(m => `<div class="cc-column-bar-wrap" title="${esc(m.rotulo)}: ${dinheiro(m.total)}"><div class="cc-column-bar${max > 0 && m.total === max ? ' cc-column-bar--pico' : ''}" style="height:${max > 0 ? Math.max(2, m.total / max * 100) : 0}%"></div></div>`).join('')}
           </div>
           <div class="cc-axis-labels">
             <span>${esc(meses[0].rotulo)}</span>
@@ -317,6 +317,12 @@ const abas = {
           </div>
         </div>`
       : '';
+
+    const atalhos = `<div class="cc-actions-row cc-no-print" style="margin-top:0">
+      <a class="cds--btn cds--btn--primary cc-btn" href="#importar">+ Importar nota (XML ou planilha)</a>
+      <a class="cds--btn cds--btn--secondary cc-btn" href="#procurar">Procurar compra</a>
+      <a class="cds--btn cds--btn--tertiary cc-btn" href="#preco">Comparar preço de produto</a>
+    </div>`;
 
     const avisoConferencia = r.problemas
       ? notif(
@@ -336,6 +342,7 @@ const abas = {
 
     tela(`<div class="cc-stack">
       ${avisoConferencia}
+      ${atalhos}
       ${kpis}
       ${graficoMensal}
       <div class="cc-grid-2">
