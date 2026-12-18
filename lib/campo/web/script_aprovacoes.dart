@@ -554,6 +554,13 @@ function montarDecisao(no, l) {
   };
   form.addEventListener('change', reconferir);
   form.addEventListener('submit', (e) => { e.preventDefault(); aprovar(no, l, resolvidos); });
+  const campoMotivo = no.querySelector('.cartao__motivo');
+  for (const chip of no.querySelectorAll('[data-motivo-rapido]')) {
+    chip.addEventListener('click', () => {
+      campoMotivo.value = chip.getAttribute('data-motivo-rapido') || '';
+      campoMotivo.focus();
+    });
+  }
   no.querySelector('.cartao__recusar').addEventListener('click', () => recusar(no, l));
 }
 

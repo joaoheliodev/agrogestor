@@ -993,22 +993,22 @@ function itemLista(l, situacao, detalhe, acoes) {
   return li;
 }
 
-// Coloca de volta no formulário um lançamento que não foi aceito.
-async function abrirParaCorrigir(item) {
-  await carregarCadastro(); // a lista pode ter mudado (era isso o erro)
+function preencherRascunhoDeLancamento(item) {
   const e = estadoVazio();
   e.data = item.data || hoje();
   e.area = item.areaOutro ? OUTRO : (item.areaId ? String(item.areaId) : '');
   e.areaOutro = item.areaOutro || '';
-  e.talhoes = item.talhaoIds || [];
+  e.talhoes = Array.isArray(item.talhaoIds) ? item.talhaoIds.slice() : [];
   e.talhaoOutroMarcado = Boolean(item.talhaoOutro);
   e.talhaoOutro = item.talhaoOutro || '';
   e.operacao = item.operacaoOutro ? OUTRO : (item.operacaoId ? String(item.operacaoId) : '');
   e.operacaoOutro = item.operacaoOutro || '';
-  e.aplicadores = item.aplicadorIds || [];
+  e.aplicadores = Array.isArray(item.aplicadorIds) ? item.aplicadorIds.slice() : [];
   e.aplicadorOutroMarcado = Boolean(item.aplicadorOutro);
   e.aplicadorOutro = item.aplicadorOutro || '';
-  e.pessoas = item.trabalhadorIds || [usuario.id];
+  e.pessoas = Array.isArray(item.trabalhadorIds) && item.trabalhadorIds.length
+    ? item.trabalhadorIds.slice()
+    : [usuario.id];
   e.pessoaOutroMarcado = Boolean(item.trabalhadorOutro);
   e.pessoaOutro = item.trabalhadorOutro || '';
   e.produtos = (item.itens || []).map((i) => ({
@@ -1021,12 +1021,28 @@ async function abrirParaCorrigir(item) {
   e.choveu = item.horasAteChuva == null ? 'nao' : 'sim';
   e.horas = item.horasAteChuva == null ? '' : String(item.horasAteChuva).replace('.', ',');
   e.observacao = item.observacao || '';
-  gravarLocal(CHAVE_RASCUNHO, e);
+  return e;
+}
+
+// Coloca de volta no formulário um lançamento que não foi aceito.
+async function abrirParaCorrigir(item) {
+  await carregarCadastro(); // a lista pode ter mudado (era isso o erro)
+  gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(item));
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
   atualizarAvisos();
   montarFormulario(false);
   mostrarTela('tela-nova');
   mensagem('Corrija o que o servidor apontou e confira de novo: ' + (item.erro || ''), 'erro');
+}
+
+// Copia um lançamento recusado para um novo rascunho (mantém o histórico).
+async function copiarRecusadoParaNovo(l) {
+  await carregarCadastro();
+  gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(l));
+  montarFormulario(false);
+  mostrarTela('tela-nova');
+  const motivo = l.motivoRecusa ? ' Motivo: ' + l.motivoRecusa : '';
+  mensagem('Copiado para corrigir e enviar de novo.' + motivo, 'ok');
 }
 
 function descartar(item, botao) {
@@ -1068,8 +1084,12 @@ async function desenharMeus() {
     const r = await api('GET', 'api/lancamentos/meus');
     if (r.status === 200 && Array.isArray(r.corpo)) {
       for (const l of r.corpo) {
+        const acoes = l.situacao === 'recusado'
+          ? [['Corrigir e enviar de novo', 'botao--secundario', () => copiarRecusadoParaNovo(l)]]
+          : null;
         itens.push(itemLista(l, l.situacao,
-          l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null));
+          l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null,
+          acoes));
       }
     }
   } catch (e) { /* sem sinal: mostra só o guardado */ }

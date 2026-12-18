@@ -1242,4 +1242,34 @@ body.campo--admin .conteudo {
   color: var(--cds-warning-text);
   border-left-color: var(--cds-warning);
 }
+
+/* Chips de motivo rápido de recusa em /aprovacoes */
+.motivos-rapidos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.motivo-chip {
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  background-color: var(--cds-layer-01);
+  border: 1px solid var(--cds-border-strong);
+  color: var(--cds-text-primary);
+  cursor: pointer;
+}
+
+.motivo-chip:hover {
+  background-color: var(--cds-danger-bg);
+  border-color: var(--cds-danger);
+  color: var(--cds-danger-text);
+}
+
+.motivo-chip:focus-visible {
+  outline: 3px solid var(--cds-interactive);
+  outline-offset: 2px;
+}
 ''';

@@ -1977,6 +1977,14 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '</div>',
       );
       buffer.writeln(
+        '<div class="cc-chip-list cc-motivos-rapidos" aria-label="Motivos rápidos para recusar">'
+        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Quantidade errada, confira" data-alvo-motivo="motivo_$id">Quantidade errada</button>'
+        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Talhão errado" data-alvo-motivo="motivo_$id">Talhão errado</button>'
+        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Lançamento repetido" data-alvo-motivo="motivo_$id">Lançamento repetido</button>'
+        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Faltou informar produto" data-alvo-motivo="motivo_$id">Faltou informar produto</button>'
+        '</div>',
+      );
+      buffer.writeln(
         '<button type="submit" class="cds--btn cds--btn--danger cc-btn">Recusar Lançamento</button>',
       );
       buffer.writeln('</form></div>');
