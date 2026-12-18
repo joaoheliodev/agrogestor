@@ -28,6 +28,7 @@ let entrando = false;
 let estado = null;
 let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
 let confirmandoDescarte = null;
+let filtroMeus = 'todos';
 
 // ---------------- Guardar no celular ----------------
 
@@ -101,7 +102,10 @@ function mostrarTela(id, semHistorico) {
     const hash = '#' + id.replace('tela-', '');
     if (location.hash !== hash) history.pushState({ tela: id }, '', hash);
   }
-  if (id === 'tela-meus') desenharMeus();
+  if (id === 'tela-meus') {
+    filtroMeus = 'todos';
+    desenharMeus();
+  }
   window.scrollTo(0, 0);
 }
 
@@ -407,6 +411,7 @@ function montarFormulario(novo) {
   $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
   $('horas-chuva').value = estado.horas;
   $('campo-horas').hidden = estado.choveu !== 'sim';
+  atualizarDicaChuva();
   $('observacao').value = estado.observacao;
   atualizarProgressoFormulario();
 }
@@ -1103,6 +1108,76 @@ function descartar(item, botao) {
   desenharMeus();
 }
 
+function atualizarDicaChuva() {
+  const dica = $('dica-chuva');
+  if (!dica) return;
+  if (!estado || estado.choveu !== 'sim') {
+    dica.hidden = true;
+    dica.textContent = '';
+    return;
+  }
+  const h = numero($('horas-chuva').value);
+  if (h !== null && !Number.isNaN(h) && h >= 0 && h < 3) {
+    dica.textContent = 'Choveu logo depois (menos de 3 horas): o administrador será avisado que pode precisar reaplicar.';
+    dica.hidden = false;
+  } else {
+    dica.hidden = true;
+    dica.textContent = '';
+  }
+}
+
+const FILTROS_MEUS = [
+  ['todos', 'Todos'],
+  ['celular', 'No celular'],
+  ['pendente', 'Esperando'],
+  ['aprovado', 'Aprovados'],
+  ['recusado', 'Recusados'],
+];
+
+function aplicarFiltroMeus() {
+  const caixa = $('lista-meus');
+  if (!caixa) return;
+  for (const b of document.querySelectorAll('#filtros-meus [data-filtro-meus]')) {
+    b.setAttribute('aria-pressed', b.dataset.filtroMeus === filtroMeus ? 'true' : 'false');
+  }
+  for (const li of caixa.children) {
+    if (filtroMeus === 'todos') {
+      li.hidden = false;
+    } else if (filtroMeus === 'celular') {
+      li.hidden = !(li.classList.contains('lancamento--guardado') || li.classList.contains('lancamento--erro'));
+    } else {
+      li.hidden = !li.classList.contains('lancamento--' + filtroMeus);
+    }
+  }
+}
+
+function desenharFiltrosMeus(total) {
+  const barra = $('filtros-meus');
+  if (!barra) return;
+  if (total < 2) {
+    barra.hidden = true;
+    barra.replaceChildren();
+    return;
+  }
+  if (!barra.children.length) {
+    for (const [valor, rotulo] of FILTROS_MEUS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'filtro-chip';
+      b.dataset.filtroMeus = valor;
+      b.textContent = rotulo;
+      b.setAttribute('aria-pressed', valor === filtroMeus ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        filtroMeus = valor;
+        aplicarFiltroMeus();
+      });
+      barra.appendChild(b);
+    }
+  }
+  barra.hidden = false;
+  aplicarFiltroMeus();
+}
+
 let desenhandoMeus = 0;
 async function desenharMeus() {
   const vez = ++desenhandoMeus;
@@ -1135,6 +1210,7 @@ async function desenharMeus() {
   } catch (e) { /* sem sinal: mostra só o guardado */ }
   if (vez !== desenhandoMeus) return; // outra chamada mais nova já desenhou
   caixa.replaceChildren(...itens);
+  desenharFiltrosMeus(itens.length);
   if (!itens.length) {
     const li = document.createElement('li');
     li.className = 'lancamento';
@@ -1189,11 +1265,13 @@ async function iniciar() {
   ligarCampo('pessoa-outro', 'pessoaOutro');
   ligarCampo('tanques', 'tanques');
   ligarCampo('horas-chuva', 'horas');
+  $('horas-chuva').addEventListener('input', atualizarDicaChuva);
   ligarCampo('observacao', 'observacao');
   $('choveu').addEventListener('change', () => {
     if (!estado) return;
     estado.choveu = $('choveu').value;
     $('campo-horas').hidden = estado.choveu !== 'sim';
+    atualizarDicaChuva();
     salvarRascunho();
   });
   $('form-aplicacao').addEventListener('submit', conferir);

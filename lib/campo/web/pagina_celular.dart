@@ -164,6 +164,7 @@ const paginaCelular = r'''<!DOCTYPE html>
         <span class="campo-form__rotulo">Quantas horas depois choveu?</span>
         <input class="campo-form__entrada campo-form__entrada--mono" id="horas-chuva" type="text" inputmode="decimal" placeholder="Ex.: 2,5">
       </label>
+      <p class="aviso-chuva" id="dica-chuva" hidden></p>
 
       <label class="campo-form">
         <span class="campo-form__rotulo">Observação</span>
@@ -195,6 +196,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     <h2 class="tela__titulo">Meus lançamentos</h2>
     <p class="tela__subtitulo">Acompanhe o que já foi enviado e o que ainda está no celular.</p>
   </div>
+  <div class="filtros-meus" id="filtros-meus" hidden aria-label="Filtrar meus lançamentos"></div>
   <ul class="lista-lancamentos" id="lista-meus"></ul>
 </section>
 

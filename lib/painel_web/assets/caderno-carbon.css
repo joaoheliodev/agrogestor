@@ -1194,3 +1194,17 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 .cc-btn-nowrap {
   white-space: nowrap;
 }
+
+.cc-alert-explain {
+  margin: 0 0 0.75rem;
+  padding: 0.625rem 0.875rem 0.625rem 1.75rem;
+  background-color: #fff1f1;
+  border-left: 3px solid var(--cds-support-error, #da1e28);
+  color: #750e13;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.cc-alert-explain li + li {
+  margin-top: 0.25rem;
+}

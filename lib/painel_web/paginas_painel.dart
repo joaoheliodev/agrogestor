@@ -244,8 +244,8 @@ extension on DadosTelaPainel {
     'desperdicio' => (
       titulo: 'Desperdício e Alertas',
       subtitulo:
-          'Compare a dose prevista pelo agrônomo com a dose realizada por '
-          'produto, talhão, equipamento e imprevisto.',
+          'Compare o que o agrônomo receitou com o que realmente saiu do galpão '
+          'por produto, talhão e equipamento.',
     ),
     'historico' => (
       titulo: 'Histórico e Auditoria',
@@ -1542,6 +1542,24 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
         '</p>',
       );
 
+      final explicacoes = <String>[
+        ...avisosDeReaplicacao(
+          chuva: item.chuva,
+          limiteChuvaHoras: dados.parametros.limiteChuvaHoras,
+          motivo: app.motivoReaplicacao,
+        ),
+        if (item.temSobredose)
+          'Dose aplicada acima do pedido pelo agrônomo (tolerância de '
+              '${formatarCompacto(dados.parametros.toleranciaSobredosePercentual)}%).',
+      ];
+      if (explicacoes.isNotEmpty) {
+        buffer.writeln('<ul class="cc-alert-explain">');
+        for (final exp in explicacoes) {
+          buffer.writeln('<li>${_esc(exp)}</li>');
+        }
+        buffer.writeln('</ul>');
+      }
+
       buffer.writeln('<ul style="margin:0;padding-left:1.25rem;">');
       for (final ins in app.insumos) {
         final u = _esc(ins.unidade.texto);
@@ -1575,11 +1593,11 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
     }
   }
 
-  // Tabela Carbon de Trilha de Auditoria
+  // Tabela Carbon de Últimas Alterações Registradas
   if (hist.auditoria.isNotEmpty) {
     buffer.writeln('<section class="cds--data-table-container cc-table-card">');
     buffer.writeln(
-      '<div class="cc-table-header"><h2>Trilha de Auditoria (Alterações Recentes)</h2></div>',
+      '<div class="cc-table-header"><h2>Últimas Alterações Registradas</h2></div>',
     );
     buffer.writeln('<div class="cc-table-scroll">');
     buffer.writeln(
@@ -1587,14 +1605,20 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
     );
     buffer.writeln('<thead><tr>');
     buffer.writeln('<th>Data</th>');
-    buffer.writeln('<th>Ação</th>');
+    buffer.writeln('<th>O que aconteceu</th>');
     buffer.writeln('<th>Resumo</th>');
     buffer.writeln('<th>Origem</th>');
     buffer.writeln('</tr></thead><tbody>');
     for (final ev in hist.auditoria.take(15)) {
+      final acaoTexto = switch (ev.acao) {
+        'CADASTRO' => 'Novo registro',
+        'ALTERACAO' => 'Correção',
+        'EXCLUSAO' => 'Exclusão',
+        _ => ev.acao,
+      };
       buffer.writeln('<tr>');
       buffer.writeln('<td class="cc-num">${formatarData(ev.dataHora)}</td>');
-      buffer.writeln('<td>${_tagCarbon('blue', ev.acao)}</td>');
+      buffer.writeln('<td>${_tagCarbon('blue', acaoTexto)}</td>');
       buffer.writeln('<td>${_esc(ev.resumo)}</td>');
       buffer.writeln('<td class="cc-subtext">${_esc(ev.origem)}</td>');
       buffer.writeln('</tr>');

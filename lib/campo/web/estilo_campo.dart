@@ -1317,4 +1317,46 @@ body.campo--admin .conteudo {
 .grupo--pronto {
   border-left-color: var(--cds-success);
 }
+
+/* Aviso imediato de chuva logo após aplicar */
+.aviso-chuva {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  background-color: var(--cds-warning-bg);
+  color: var(--cds-warning-text);
+  border-left: 5px solid var(--cds-warning);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Filtros simples na tela Meus lançamentos */
+.filtros-meus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.filtro-chip {
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  background-color: var(--cds-layer-01);
+  border: 2px solid var(--cds-border-strong);
+  color: var(--cds-text-primary);
+  cursor: pointer;
+}
+
+.filtro-chip[aria-pressed="true"] {
+  background-color: var(--cds-interactive);
+  border-color: var(--cds-interactive);
+  color: var(--cds-text-inverse);
+}
+
+.filtro-chip:focus-visible {
+  outline: 3px solid var(--cds-interactive);
+  outline-offset: 2px;
+}
 ''';

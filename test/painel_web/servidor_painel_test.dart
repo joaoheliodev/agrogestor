@@ -181,6 +181,18 @@ void main() {
     );
     expect(despHtml.corpo, contains('Orkestra SC'));
     expect(despHtml.corpo, contains('drone'));
+
+    final histHtml = await _requisitar(
+      cliente,
+      'GET',
+      base.replace(queryParameters: {'aba': 'historico'}),
+    );
+    expect(
+      histHtml.corpo,
+      contains('Choveu em menos de 3 h: REAPLICAR a aplicação.'),
+    );
+    expect(histHtml.corpo, contains('Últimas Alterações Registradas'));
+    expect(histHtml.corpo, contains('Novo registro'));
   });
 
   test('serve ativos locais do Carbon e fontes IBM Plex 100% offline e unifica /compras/', () async {
