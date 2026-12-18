@@ -566,4 +566,61 @@ void main() {
     expect(appComConf.location, isNot(contains('erro')));
     expect(await repos.aplicacoes.listarTodos(), hasLength(1));
   });
+
+  test('aba cadastros lista produtos, equipamentos, operacoes e troca PIN do trabalhador', () async {
+    final base = Uri.parse(servidor.url!);
+    await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/exemplo'),
+      corpoForm: '',
+    );
+
+    final cadHtml = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/?aba=cadastros'),
+    );
+    expect(cadHtml.status, HttpStatus.ok);
+    expect(cadHtml.corpo, contains('Orkestra SC'));
+    expect(cadHtml.corpo, contains('Drone DJI'));
+    expect(cadHtml.corpo, contains('Pulverização'));
+    expect(cadHtml.corpo, contains('/acao/trocar-pin-trabalhador'));
+    expect(cadHtml.corpo, contains('tipos_insumo_painel'));
+
+    final pessoas = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve('/campo/api/pessoas'),
+    );
+    final trab = (jsonDecode(pessoas.corpo) as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .firstWhere((p) => p['papel'] == 'trabalhador');
+
+    final troca = await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/trocar-pin-trabalhador'),
+      corpoForm: 'usuario_id=${trab['id']}&pin=987654',
+    );
+    expect(troca.status, HttpStatus.seeOther);
+    expect(troca.location, contains('aba=cadastros'));
+    expect(troca.location, isNot(contains('erro')));
+
+    final loginVelho = await cliente.postUrl(base.resolve('/campo/api/entrar'));
+    loginVelho.headers.contentType = ContentType.json;
+    loginVelho.write(
+      jsonEncode({'usuarioId': trab['id'], 'segredo': '123456'}),
+    );
+    final resVelho = await loginVelho.close();
+    await resVelho.drain<void>();
+    expect(resVelho.statusCode, HttpStatus.unauthorized);
+
+    final loginNovo = await cliente.postUrl(base.resolve('/campo/api/entrar'));
+    loginNovo.headers.contentType = ContentType.json;
+    loginNovo.write(jsonEncode({'usuarioId': trab['id'], 'segredo': '987654'}));
+    final resNovo = await loginNovo.close();
+    await resNovo.drain<void>();
+    expect(resNovo.statusCode, HttpStatus.ok);
+  });
 }

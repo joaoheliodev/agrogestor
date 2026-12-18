@@ -210,6 +210,27 @@ class ServidorPainel {
             ok: 'Trabalhador "${trabalhador.nome}" cadastrado para o celular!',
           );
 
+        case '/acao/trocar-pin-trabalhador':
+          abaDestino = 'cadastros';
+          final usuarioId = _campoInteiro(form, 'usuario_id', 'trabalhador');
+          final pin = _campo(form, 'pin');
+          final alvo = await _campoRepo.buscarUsuario(usuarioId);
+          if (alvo == null || alvo.administrador) {
+            throw const FormatException('Escolha um trabalhador válido.');
+          }
+          await _autenticacaoCampo.trocarSegredo(alvo, pin);
+          _repos.auditoria.registrar(
+            tabela: 'usuario_campo',
+            chaveRegistro: '${alvo.id}',
+            acao: 'ALTERACAO',
+            resumo: 'PIN de ${alvo.nome} trocado via Painel Web',
+          );
+          await _redirecionar(
+            req,
+            aba: 'cadastros',
+            ok: 'PIN de "${alvo.nome}" trocado! O trabalhador já pode entrar no celular.',
+          );
+
         case '/acao/aplicar':
           abaDestino = 'aplicar';
           final mensagem = await _acaoRegistrarAplicacao(form);
@@ -674,6 +695,7 @@ class ServidorPainel {
       operacoes: operacoes,
       safras: safras,
       trabalhadoresCampo: trabalhadoresCampo,
+      alertasPinCampo: await _autenticacaoCampo.usuariosComAlerta(),
       filtroSituacaoCampo: situacaoCodigo,
       lancamentosCampo: lancamentosFiltrados,
       nomesAutoresCampo: {

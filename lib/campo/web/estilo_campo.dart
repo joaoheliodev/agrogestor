@@ -1273,4 +1273,26 @@ body.campo--admin .conteudo {
   outline: 3px solid var(--cds-interactive);
   outline-offset: 2px;
 }
+
+/* Busca e estado vazio da fila de aprovações */
+.barra-fila__busca {
+  flex: 2 1 18rem;
+}
+
+.fila-vazia {
+  border-left: 4px solid var(--cds-interactive);
+}
+
+.fila-vazia__titulo {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--cds-text-primary);
+}
+
+.fila-vazia__texto {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--cds-text-secondary);
+}
 ''';

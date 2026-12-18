@@ -47,6 +47,7 @@ class DadosTelaPainel {
   final HistoricoFazenda? historico;
 
   final List<UsuarioCampo> trabalhadoresCampo;
+  final List<UsuarioCampo> alertasPinCampo;
   final String filtroSituacaoCampo;
   final List<LancamentoCampo> lancamentosCampo;
   final Map<int, String> nomesAutoresCampo;
@@ -75,6 +76,7 @@ class DadosTelaPainel {
     this.desperdicio,
     this.historico,
     this.trabalhadoresCampo = const [],
+    this.alertasPinCampo = const [],
     this.filtroSituacaoCampo = 'pendente',
     this.lancamentosCampo = const [],
     this.nomesAutoresCampo = const {},
@@ -2071,6 +2073,24 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
   </div>
 ''');
 
+  if (dados.alertasPinCampo.isNotEmpty) {
+    final avisos = [
+      for (final u in dados.alertasPinCampo)
+        u.bloqueios >= 5
+            ? '${u.nome} (travado por errar o PIN)'
+            : '${u.nome} (${u.bloqueios} bloqueios seguidos por PIN errado)',
+    ].join(', ');
+    _escreverNotificacaoCarbon(
+      buffer,
+      variante: 'error',
+      icone: iconeCarbonErro,
+      titulo: 'Atenção ao acesso no celular',
+      subtituloHtml:
+          '${_esc(avisos)}. Troque o PIN no quadro "6. Novo Trabalhador (Celular)" abaixo para liberar o acesso.',
+      isAlert: true,
+    );
+  }
+
   buffer.writeln('<div class="cc-grid-2">');
 
   // 1. Nova Área
@@ -2159,7 +2179,15 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       </div>
       <div class="cc-field">
         <label class="cds--label" for="c_ins_tipo">Tipo</label>
-        <input id="c_ins_tipo" class="cc-input" type="text" name="tipo" placeholder="Ex.: Fungicida" required>
+        <input id="c_ins_tipo" class="cc-input" type="text" name="tipo" list="tipos_insumo_painel" placeholder="Ex.: Fungicida" required>
+        <datalist id="tipos_insumo_painel">
+          <option value="Fungicida"></option>
+          <option value="Herbicida"></option>
+          <option value="Inseticida"></option>
+          <option value="Fertilizante"></option>
+          <option value="Adjuvante"></option>
+          <option value="Biológico"></option>
+        </datalist>
       </div>
       <div class="cc-field">
         <label class="cds--label" for="c_ins_marca">Marca (opcional)</label>
@@ -2167,8 +2195,17 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       </div>
       <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Produto</button>
     </form>
-  </section>
 ''');
+  if (dados.insumos.isNotEmpty) {
+    buffer.writeln('<ul class="cc-cad-list">');
+    for (final ins in dados.insumos) {
+      buffer.writeln(
+        '<li class="cc-cad-item">${_esc(descreverInsumo(ins))}</li>',
+      );
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 
   // 4. Novo Equipamento
   buffer.writeln('''
@@ -2197,8 +2234,17 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       </div>
       <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Equipamento</button>
     </form>
-  </section>
 ''');
+  if (dados.aplicadores.isNotEmpty) {
+    buffer.writeln('<ul class="cc-cad-list">');
+    for (final ap in dados.aplicadores) {
+      buffer.writeln(
+        '<li class="cc-cad-item">${_esc(ap.descreverCapacidade())}</li>',
+      );
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 
   // 5. Novo Trabalho (Operação)
   buffer.writeln('''
@@ -2211,8 +2257,15 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       </div>
       <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Operação</button>
     </form>
-  </section>
 ''');
+  if (dados.operacoes.isNotEmpty) {
+    buffer.writeln('<ul class="cc-cad-list">');
+    for (final op in dados.operacoes) {
+      buffer.writeln('<li class="cc-cad-item">${_esc(op.descricao)}</li>');
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 
   // 6. Novo Trabalhador (Celular)
   buffer.writeln('''
@@ -2236,6 +2289,27 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
       buffer.writeln('<li class="cc-cad-item">${_esc(u.nome)}</li>');
     }
     buffer.writeln('</ul>');
+    buffer.writeln('''
+    <form method="post" action="/acao/trocar-pin-trabalhador" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--cds-border-subtle-01,#e0e0e0);">
+      <h3 class="cc-section-title" style="font-size:1.0625rem;">Trocar PIN / Desbloquear trabalhador</h3>
+      <p class="cc-subtext" style="margin:0 0 0.75rem;">Esqueceu o PIN ou ficou travado? Dê um PIN novo (desbloqueia e desconecta os celulares dele).</p>
+      <div class="cc-field">
+        <label class="cds--label" for="trocar_pin_trab">Trabalhador</label>
+        <select id="trocar_pin_trab" class="cc-select" name="usuario_id" required>
+''');
+    for (final u in dados.trabalhadoresCampo) {
+      buffer.writeln('<option value="${u.id}">${_esc(u.nome)}</option>');
+    }
+    buffer.writeln('''
+        </select>
+      </div>
+      <div class="cc-field">
+        <label class="cds--label" for="trocar_pin_novo_painel">PIN novo (6 números)</label>
+        <input id="trocar_pin_novo_painel" class="cc-input cc-mono" type="text" name="pin" inputmode="numeric" minlength="6" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required>
+      </div>
+      <button type="submit" class="cds--btn cds--btn--secondary cc-btn">Trocar PIN</button>
+    </form>
+''');
   }
   buffer.writeln('</section>');
 

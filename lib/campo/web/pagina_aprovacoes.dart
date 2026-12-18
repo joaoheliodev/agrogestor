@@ -69,6 +69,10 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
         <option value="todos">Todos</option>
       </select>
     </label>
+    <label class="campo-form barra-fila__busca">
+      <span class="campo-form__rotulo">Buscar na fila</span>
+      <input class="campo-form__entrada" id="busca-fila" type="search" placeholder="Filtrar por nome, área, talhão ou produto...">
+    </label>
     <div class="barra-fila__acoes">
       <button type="button" class="botao botao--secundario" id="atualizar">Atualizar fila</button>
     </div>

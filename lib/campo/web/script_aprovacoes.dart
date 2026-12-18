@@ -115,6 +115,47 @@ async function sair() {
 
 // ---------------- Fila ----------------
 
+function criarEstadoVazioFila(titulo, descricao) {
+  const bloco = document.createElement('div');
+  bloco.className = 'painel-bloco fila-vazia';
+  const t = document.createElement('p');
+  t.className = 'fila-vazia__titulo';
+  t.textContent = titulo;
+  const d = document.createElement('p');
+  d.className = 'fila-vazia__texto';
+  d.textContent = descricao;
+  bloco.append(t, d);
+  return bloco;
+}
+
+function aplicarBuscaFila() {
+  const termo = ($('busca-fila') ? $('busca-fila').value : '').trim().toLowerCase();
+  const cartoes = Array.from($('lista').querySelectorAll('.cartao'));
+  const antigoVazio = $('lista').querySelector('.fila-vazia--busca');
+  if (antigoVazio) antigoVazio.remove();
+
+  if (!cartoes.length) return;
+  let visiveis = 0;
+  for (const c of cartoes) {
+    const combina = !termo || c.textContent.toLowerCase().includes(termo);
+    c.hidden = !combina;
+    if (combina) visiveis++;
+  }
+  if (!termo) {
+    $('resumo-fila').textContent = cartoes.length + ' lançamento(s)';
+  } else {
+    $('resumo-fila').textContent = visiveis + ' de ' + cartoes.length + ' lançamento(s)';
+  }
+  if (visiveis === 0 && termo) {
+    const aviso = criarEstadoVazioFila(
+      'Nenhum lançamento combina com a busca',
+      'Tente limpar a busca ou procurar por outro nome, área, talhão ou produto.',
+    );
+    aviso.classList.add('fila-vazia--busca');
+    $('lista').appendChild(aviso);
+  }
+}
+
 async function carregarFila() {
   const r = await api('GET', 'api/admin/lancamentos?situacao=' + $('filtro').value);
   if (r.status === 401 || r.status === 403) {
@@ -129,7 +170,16 @@ async function carregarFila() {
   const lista = $('lista');
   lista.replaceChildren();
   $('resumo-fila').textContent = r.corpo.length + ' lançamento(s)';
+  if (!r.corpo.length) {
+    const pendente = $('filtro').value === 'pendente';
+    lista.appendChild(criarEstadoVazioFila(
+      pendente ? 'Tudo em dia! Nenhum lançamento pendente agora.' : 'Nenhum lançamento encontrado neste filtro.',
+      pendente ? 'Quando os trabalhadores enviarem aplicações pelo celular, elas aparecem aqui.' : 'Escolha outra situação acima para consultar o histórico.',
+    ));
+    return;
+  }
   for (const l of r.corpo) lista.appendChild(cartao(l));
+  aplicarBuscaFila();
 }
 
 async function mostrarAlertas() {
@@ -863,6 +913,7 @@ async function iniciar() {
     $('senha').focus();
   });
   $('filtro').addEventListener('change', carregarFila);
+  $('busca-fila').addEventListener('input', aplicarBuscaFila);
   $('atualizar').addEventListener('click', async () => {
     await carregarCadastroBase();
     await carregarFila();
