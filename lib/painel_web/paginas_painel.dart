@@ -443,9 +443,15 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   final marcarUnicoAp = dados.aplicadores.length == 1;
   for (final ap in dados.aplicadores) {
     final checked = marcarUnicoAp ? ' checked' : '';
+    final attrCapL = ap.capacidadeMaximaL != null
+        ? ' data-capacidade-l="${ap.capacidadeMaximaL}"'
+        : '';
+    final attrCapKg = ap.capacidadeMaximaKg != null
+        ? ' data-capacidade-kg="${ap.capacidadeMaximaKg}"'
+        : '';
     buffer.writeln('''
       <label class="cc-check-card">
-        <input type="checkbox" name="aplicador_ids" value="${ap.id}"$checked>
+        <input type="checkbox" name="aplicador_ids" value="${ap.id}"$checked$attrCapL$attrCapKg>
         <span>${_esc(ap.descreverCapacidade())}</span>
       </label>
 ''');
@@ -536,6 +542,9 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
     '<label class="cds--label" for="dose_realizada">Quanto foi aplicado de verdade (opcional — deixe em branco se ainda vai aplicar)</label>'
     '<input id="dose_realizada" class="cc-input" type="text" name="dose_realizada" placeholder="Ex.: 345">'
     '</div>',
+  );
+  buffer.writeln(
+    '<div id="previa_calculo_aplicar" class="cc-selection-summary cc-calc-preview" aria-live="polite" hidden></div>',
   );
   buffer.writeln('</section>');
 

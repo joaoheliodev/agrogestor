@@ -217,6 +217,7 @@ const paginaCelular = r'''<!DOCTYPE html>
         <select class="campo-form__entrada produto__unidade"></select>
       </label>
     </div>
+    <p class="produto__dica-dose" hidden></p>
     <button type="button" class="botao botao--perigo produto__remover">Tirar este produto</button>
   </div>
 </template>

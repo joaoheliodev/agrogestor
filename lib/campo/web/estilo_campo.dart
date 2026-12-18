@@ -1225,4 +1225,21 @@ body.campo--admin .conteudo {
   border-color: var(--cds-interactive);
   color: var(--cds-info-text);
 }
+
+/* Prévia de dose por hectare ao preencher produto */
+.produto__dica-dose {
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--cds-info-bg);
+  color: var(--cds-info-text);
+  border-left: 4px solid var(--cds-interactive);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.produto__dica-dose--alerta {
+  background-color: var(--cds-warning-bg);
+  color: var(--cds-warning-text);
+  border-left-color: var(--cds-warning);
+}
 ''';

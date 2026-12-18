@@ -492,13 +492,62 @@ function alternarMarcarArea() {
   desenharTalhoes();
 }
 
+const ROTULO_UNIDADE = {
+  L: 'Litros (L)',
+  mL: 'Mililitros (mL)',
+  kg: 'Quilos (kg)',
+  g: 'Gramas (g)',
+};
+
+function areaTalhoesMarcados() {
+  return talhoesDaArea()
+    .filter((t) => estado && estado.talhoes.includes(t.id))
+    .reduce((s, t) => s + Number(t.hectares || 0), 0);
+}
+
+function atualizarPreviasDose() {
+  const ha = areaTalhoesMarcados();
+  for (const card of document.querySelectorAll('#lista-produtos .produto')) {
+    const dica = card.querySelector('.produto__dica-dose');
+    if (!dica) continue;
+    const qtd = numero(card.querySelector('.produto__qtd').value);
+    const unidade = card.querySelector('.produto__unidade').value || 'L';
+    if (!(ha > 0) || qtd === null || Number.isNaN(qtd) || !(qtd > 0)) {
+      dica.hidden = true;
+      dica.classList.remove('produto__dica-dose--alerta');
+      dica.textContent = '';
+      continue;
+    }
+    const base = (unidade === 'mL' || unidade === 'g') ? qtd / 1000 : qtd;
+    const porHa = base / ha;
+    const liquido = unidade === 'L' || unidade === 'mL';
+    const sigla = liquido ? 'L' : 'kg';
+    dica.hidden = false;
+    if (porHa > 50) {
+      dica.classList.add('produto__dica-dose--alerta');
+      dica.textContent = 'Atenção: dá ' + formatarNumero(porHa, 2) + ' ' + sigla +
+        ' por hectare. Confira a vírgula e se a medida é ' +
+        (liquido ? 'Litros ou Mililitros.' : 'Quilos ou Gramas.');
+    } else {
+      dica.classList.remove('produto__dica-dose--alerta');
+      dica.textContent = 'Nos talhões marcados (' + formatarNumero(ha, 2) +
+        ' ha): dá ' + formatarNumero(porHa, 2) + ' ' + sigla + ' por hectare.';
+    }
+  }
+}
+
 function atualizarResumoTalhoes() {
   const resumo = $('resumo-talhoes');
   const marcados = talhoesDaArea().filter((t) => estado.talhoes.includes(t.id));
-  if (!marcados.length) { resumo.hidden = true; return; }
+  if (!marcados.length) {
+    resumo.hidden = true;
+    atualizarPreviasDose();
+    return;
+  }
   const ha = marcados.reduce((s, t) => s + Number(t.hectares || 0), 0);
   resumo.textContent = marcados.length + ' talhão(ões) marcado(s), ' + formatarNumero(ha, 2) + ' ha no total';
   resumo.hidden = false;
+  atualizarPreviasDose();
 }
 
 function avisoVazio(pai, texto) {
@@ -566,6 +615,7 @@ function desenharProdutos() {
   const caixa = $('lista-produtos');
   caixa.replaceChildren();
   estado.produtos.forEach((p, indice) => caixa.appendChild(linhaProduto(p, indice)));
+  atualizarPreviasDose();
 }
 
 function linhaProduto(p, indice) {
@@ -584,7 +634,7 @@ function linhaProduto(p, indice) {
   const qtd = no.querySelector('.produto__qtd');
   qtd.value = p.qtd;
   const unidade = no.querySelector('.produto__unidade');
-  for (const u of (cadastro.unidades || ['L', 'mL', 'kg', 'g'])) opcao(unidade, u, u);
+  for (const u of (cadastro.unidades || ['L', 'mL', 'kg', 'g'])) opcao(unidade, u, ROTULO_UNIDADE[u] || u);
   if (!p.unidade) p.unidade = unidade.options[0] ? unidade.options[0].value : 'L';
   unidade.value = p.unidade;
 
@@ -595,8 +645,16 @@ function linhaProduto(p, indice) {
     salvarRascunho();
   });
   nome.addEventListener('input', () => { p.nome = nome.value; salvarRascunho(); });
-  qtd.addEventListener('input', () => { p.qtd = qtd.value; salvarRascunho(); });
-  unidade.addEventListener('change', () => { p.unidade = unidade.value; salvarRascunho(); });
+  qtd.addEventListener('input', () => {
+    p.qtd = qtd.value;
+    salvarRascunho();
+    atualizarPreviasDose();
+  });
+  unidade.addEventListener('change', () => {
+    p.unidade = unidade.value;
+    salvarRascunho();
+    atualizarPreviasDose();
+  });
   no.querySelector('.produto__remover').addEventListener('click', () => {
     if (estado.produtos.length <= 1) return;
     estado.produtos.splice(estado.produtos.indexOf(p), 1);

@@ -1157,3 +1157,9 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   align-items: center;
   gap: 0.375rem;
 }
+
+.cc-calc-preview {
+  margin-top: 0.25rem;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
