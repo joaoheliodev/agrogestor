@@ -1218,3 +1218,47 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 .cc-alert-explain li + li {
   margin-top: 0.25rem;
 }
+
+/* Impressão limpa para o galpão e o agrônomo */
+@media print {
+  header.cds--header,
+  .cc-mobile-menu,
+  .cc-mobile-backdrop,
+  .cc-notifications,
+  .cc-no-print,
+  .cc-tabs-bar,
+  .cc-period-bar,
+  .cc-stock-toolbar,
+  form,
+  button,
+  [data-preencher-estoque-id] {
+    display: none !important;
+  }
+
+  body.cds--g10 {
+    padding-top: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .cc-main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .cc-table-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .cc-table-scroll .cds--data-table thead th {
+    position: static;
+  }
+
+  .cc-tile,
+  .cc-chart-box,
+  .cds--data-table-container.cc-table-card {
+    break-inside: avoid;
+    border-color: #999999;
+  }
+}

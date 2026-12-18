@@ -1399,4 +1399,55 @@ body.campo--admin .conteudo {
     min-height: 0;
   }
 }
+
+/* Feedback tátil nítido sob sol forte e acessibilidade de movimento */
+.botao:active,
+.motivo-chip:active,
+.filtro-chip:active {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
+
+.marcar:active {
+  background-color: var(--cds-layer-hover-01);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Impressão limpa de aprovações para arquivo ou agrônomo */
+@media print {
+  .topo,
+  .abas-admin,
+  .barra-fila,
+  .cartao__decisao,
+  .menu-baixo,
+  .botao {
+    display: none !important;
+  }
+
+  body.campo {
+    background-color: #ffffff;
+    color: #000000;
+    padding-bottom: 0;
+  }
+
+  .conteudo {
+    max-width: none;
+    padding: 0;
+  }
+
+  .cartao {
+    break-inside: avoid;
+    border-color: #999999;
+  }
+}
 ''';

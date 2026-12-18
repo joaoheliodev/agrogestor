@@ -90,6 +90,7 @@ ${renderizarCabecalhoCarbon(abaAtiva: 'compras')}
         <span class="cc-subtext">até</span>
         <input type="date" id="fim" class="cc-input cc-input--light" style="width:auto" aria-label="Último dia">
       </div>
+      <button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-no-print" data-imprimir-pagina>Imprimir / Salvar PDF</button>
     </div>
   </header>
 

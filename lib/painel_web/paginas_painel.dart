@@ -117,6 +117,12 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
 
   buffer.writeln('<main id="main-content" class="cc-main" tabindex="-1">');
 
+  final podeImprimir = const {
+    'estoque',
+    'consumo',
+    'desperdicio',
+    'historico',
+  }.contains(dados.abaAtiva);
   buffer.writeln('''
   <header class="cc-page-header">
     <div>
@@ -128,6 +134,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       <span class="cds--tag cds--tag--blue cc-tag-full">
         <span class="cds--tag__label">Origem dos dados: ${_esc(dados.repositoriosDescricao)}</span>
       </span>
+      ${podeImprimir ? '<button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-no-print" data-imprimir-pagina>Imprimir / Salvar PDF</button>' : ''}
     </div>
   </header>
 ''');
