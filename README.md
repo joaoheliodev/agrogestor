@@ -117,12 +117,17 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   exportadas. Alguns testes trocam a tabela inteira de despesas e folha: só
   rodam com `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda.
   Use um MySQL de teste no seu computador.
-- **No navegador:** 52 cenários de um trabalhador perdido no celular e do
-  administrador aprovando (precisa de Node e Playwright):
+- **No navegador:** 65 cenários de um trabalhador perdido no celular e do
+  administrador aprovando, e 16 do painel do escritório (calculadora,
+  rascunho, estoque, impressão, troca de PIN, página de outro site). Precisa
+  de Node e Playwright, e cada servidor recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
   node test/navegador/usuario_perdido.mjs
+
+  dart run bin/painel.dart --exemplo &
+  node test/navegador/painel_no_navegador.mjs
   ```
 
 ---
@@ -178,4 +183,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS) e copia_de_seguranca.dart
 - **CSV de reserva:** o que foi gravado no CSV com o banco fora do ar não sobe
   sozinho para o MySQL.
 - **Estoque:** não tem ajuste de inventário (contagem física).
-- **Painel web** não tem login: fica só no computador do escritório.
+- **Painel web** não tem login: fica só no computador do escritório. Ele
+  recusa pedido que venha de página de outro site (formulário escondido) e
+  endereço que não seja `127.0.0.1`/`localhost`, mas qualquer pessoa sentada
+  no computador consegue usar tudo, inclusive trocar PIN de trabalhador.

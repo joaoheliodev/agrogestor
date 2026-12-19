@@ -1,0 +1,244 @@
+// Bateria do painel do computador num navegador de verdade: calculadora da
+// Nova Aplicação, rascunho que volta depois de erro, estoque, impressão,
+// cadastros, troca de PIN e a proteção contra página de outro site.
+//
+// Como rodar (precisa de Node 18+ e Playwright):
+//   1. num terminal:  dart run bin/painel.dart --exemplo
+//   2. noutro:        node test/navegador/painel_no_navegador.mjs
+// Opcional: PAINEL=http://127.0.0.1:8080  TELAS=pasta/para/capturas
+//
+// O painel precisa estar recém-aberto com --exemplo (memória limpa): os
+// testes contam os lançamentos que chegam do celular.
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PAINEL = process.env.PAINEL || 'http://127.0.0.1:8080';
+const TELAS = process.env.TELAS || '';
+if (TELAS) mkdirSync(TELAS, { recursive: true });
+
+let passou = 0;
+const falhas = [];
+async function caso(nome, fn) {
+  try {
+    await fn();
+    passou++;
+    console.log('  ok   ' + nome);
+  } catch (e) {
+    falhas.push(nome);
+    console.log('  FALHOU ' + nome + '\n         ' + String(e.message || e).split('\n')[0]);
+  }
+}
+function igual(atual, esperado, msg) {
+  if (JSON.stringify(atual) !== JSON.stringify(esperado)) {
+    throw new Error((msg || 'diferente') + ': veio ' + JSON.stringify(atual) + ', esperava ' + JSON.stringify(esperado));
+  }
+}
+function verdade(v, msg) { if (!v) throw new Error(msg || 'esperava verdadeiro'); }
+async function foto(pagina, nome) {
+  if (TELAS) await pagina.screenshot({ path: `${TELAS}/${nome}.png`, fullPage: true });
+}
+
+const navegador = await chromium.launch();
+const errosJs = [];
+const ctx = await navegador.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: TELAS ? 2 : 1 });
+const pa = await ctx.newPage();
+pa.setDefaultTimeout(8000);
+pa.on('pageerror', (e) => errosJs.push(e.message));
+pa.on('dialog', (d) => { errosJs.push('abriu janela ' + d.message()); d.dismiss(); });
+
+// Entra como o trabalhador de teste no /campo montado no painel e sai. Com
+// [enviar], manda um lançamento antes de sair e devolve o status do envio;
+// sem, devolve 'entrou'. Se o PIN não serve, devolve 'entrar:<status>'.
+async function comoTrabalhador(pin, enviar = false) {
+  return pa.evaluate(async ([segredo, mandar]) => {
+    const json = { 'Content-Type': 'application/json' };
+    const pessoas = await (await fetch('/campo/api/pessoas')).json();
+    const t = pessoas.find((p) => p.papel === 'trabalhador');
+    const e = await fetch('/campo/api/entrar', { method: 'POST', headers: json, body: JSON.stringify({ usuarioId: t.id, segredo }) });
+    if (e.status !== 200) return 'entrar:' + e.status;
+    try {
+      if (!mandar) return 'entrou';
+      const cad = await (await fetch('/campo/api/cadastro')).json();
+      const tal = cad.talhoes[0];
+      const r = await fetch('/campo/api/lancamentos', {
+        method: 'POST', headers: json, body: JSON.stringify({
+          codigo: 'painel-navegador-0001', data: new Date().toISOString().slice(0, 10),
+          areaId: tal.areaId, talhaoIds: [tal.id], operacaoId: cad.operacoes[0].id,
+          aplicadorIds: [cad.aplicadores[0].id], itens: [{ insumoId: cad.insumos[0].id, quantidade: 2, unidade: 'L' }],
+        }),
+      });
+      return r.status;
+    } finally {
+      await fetch('/campo/api/sair', { method: 'POST', headers: json, body: '{}' });
+    }
+  }, [pin, enviar]);
+}
+
+console.log('\nPAINEL: Nova Aplicação');
+
+await caso('sem lançamento do celular: nada de selo no menu', async () => {
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  igual(await pa.locator('.cc-nav-badge').count(), 0);
+});
+
+await caso('lançamento do celular esperando: selo no menu e aviso com link', async () => {
+  igual(await comoTrabalhador('123456', true), 200, 'envio pelo celular');
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  igual(await pa.locator('header .cc-nav-badge').first().innerText(), '1', 'selo');
+  await pa.click('text=Conferir lançamentos do celular (1)');
+  verdade(/aba=aprovacoes/.test(pa.url()), pa.url());
+});
+
+async function prepararAplicar() {
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  await pa.selectOption('#filtro_area_aplicar', { label: 'Sede' });
+  await pa.locator('input[name=talhao_ids][data-talhao-ha="2.8"]').check(); // Chico1
+}
+const previa = () => pa.innerText('#previa_calculo_aplicar');
+
+await caso('calculadora: líquido em L/ha mostra calda, viagens e o que sai do galpão', async () => {
+  await prepararAplicar();
+  await pa.fill('#taxa', '10');
+  await pa.selectOption('#unidade', 'L/ha');
+  await pa.fill('#dose_prevista', '0,5');
+  const t = await previa();
+  verdade(/2,8 ha/.test(t) && /Calda total: 28 L/.test(t) && /1 viagem/.test(t) && /1,4 L/.test(t), t);
+  await foto(pa, 'painel-calculadora');
+});
+
+await caso('calculadora: "1.000" é mil, como o servidor lê', async () => {
+  await pa.fill('#taxa', '1.000');
+  verdade(/Calda total: 2\.800 L/.test(await previa()), await previa());
+  await pa.fill('#taxa', 'dez');
+  verdade(await pa.locator('#previa_calculo_aplicar').isHidden(), 'mostrou conta com calda inválida');
+  await pa.fill('#taxa', '10');
+});
+
+await caso('calculadora: sólido não tem calda e conta viagens por kg', async () => {
+  await pa.selectOption('#unidade', 'kg/ha');
+  await pa.fill('#dose_prevista', '100');
+  let t = await previa();
+  verdade(!/Calda/.test(t), 'mostrou calda para sólido: ' + t);
+  verdade(/280 kg/.test(t) && /4 viagens/.test(t), t);
+  await pa.fill('#taxa', '');
+  t = await previa();
+  verdade(/280 kg/.test(t), 'sólido sem calda por ha sumiu: ' + t);
+});
+
+await caso('"Marcar todos desta área" marca e desmarca', async () => {
+  await prepararAplicar();
+  const grupo = pa.locator('.cc-area-group:not([hidden])');
+  const botao = grupo.locator('.cc-marcar-area-btn');
+  await botao.click();
+  const n = await grupo.locator('input[name=talhao_ids]').count();
+  igual(await grupo.locator('input[name=talhao_ids]:checked').count(), n, 'todos marcados');
+  igual(await botao.innerText(), 'Desmarcar todos');
+  await botao.click();
+  igual(await grupo.locator('input[name=talhao_ids]:checked').count(), 0, 'desmarcados');
+});
+
+await caso('erro ao salvar (calda absurda sem "Conferi") devolve o que foi digitado', async () => {
+  await prepararAplicar();
+  await pa.fill('#taxa', '5000');
+  await pa.selectOption('#unidade', 'L/ha');
+  await pa.fill('#dose_prevista', '0,5');
+  await pa.fill('#observacao', 'aplicado de manhã');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/aplicar"] button[type=submit]')]);
+  verdade(/erro=/.test(pa.url()), 'não voltou com erro: ' + pa.url());
+  igual(await pa.inputValue('#taxa'), '5000', 'calda');
+  igual(await pa.inputValue('#observacao'), 'aplicado de manhã', 'observação');
+  igual(await pa.locator('input[name=talhao_ids]:checked').count(), 1, 'talhão');
+  igual(await pa.inputValue('#filtro_area_aplicar'), await pa.locator('#filtro_area_aplicar option', { hasText: 'Sede' }).getAttribute('value'), 'área');
+});
+
+await caso('marcando "Conferi" a mesma aplicação grava e o rascunho some', async () => {
+  await pa.check('form[action="/acao/aplicar"] input[name=confirmado]');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/aplicar"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), 'não gravou: ' + decodeURIComponent(pa.url()));
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  igual(await pa.inputValue('#observacao'), '', 'rascunho voltou depois de gravar');
+});
+
+console.log('\nPAINEL: estoque, histórico e impressão');
+
+await caso('estoque: busca sem acento e "+ Entrada" preenche o formulário', async () => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  const linhas = await pa.locator('#tabela_estoque tbody tr').count();
+  verdade(linhas >= 1, 'estoque vazio');
+  await pa.fill('#filtro_texto_estoque', 'BORO');
+  const visiveis = pa.locator('#tabela_estoque tbody tr:not([hidden])');
+  verdade(await visiveis.count() >= 1, 'não achou Boro');
+  const botao = visiveis.locator('[data-preencher-estoque-id]').first();
+  await botao.click();
+  igual(await pa.inputValue('#est_insumo'), await botao.getAttribute('data-preencher-estoque-id'), 'produto');
+  await pa.fill('#filtro_texto_estoque', 'nada disso');
+  verdade(await pa.locator('#estoque_sem_resultado').isVisible(), 'sem frase de nada encontrado');
+});
+
+await caso('impressão esconde menu, formulários, botões e a coluna Ação', async () => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  await pa.emulateMedia({ media: 'print' });
+  try {
+    const escondidos = await pa.evaluate(() => ['header.cds--header', 'form', '[data-imprimir-pagina]', '#tabela_estoque th.cc-no-print']
+      .map((s) => { const el = document.querySelector(s); return !el || getComputedStyle(el).display === 'none'; }));
+    igual(escondidos, [true, true, true, true]);
+  } finally {
+    await pa.emulateMedia({ media: 'screen' });
+  }
+});
+
+await caso('histórico com títulos em palavras simples', async () => {
+  await pa.goto(PAINEL + '/?aba=historico');
+  verdade(await pa.locator('text=Últimas Alterações Registradas').count() === 1, 'título novo da auditoria');
+});
+
+console.log('\nPAINEL: cadastros e aprovações');
+
+await caso('cadastros: listas do que já existe e troca de PIN', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros');
+  verdade(await pa.locator('.cc-cad-item', { hasText: 'Boro Super' }).count() >= 1, 'lista de produtos');
+  await pa.fill('#trocar_pin_novo_painel', '135790');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/trocar-pin-trabalhador"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  igual(await comoTrabalhador('135790'), 'entrou', 'PIN novo');
+  igual(await comoTrabalhador('123456'), 'entrar:401', 'PIN velho');
+});
+
+await caso('página de outro site não troca PIN nem grava pelo painel', async () => {
+  const ctxOutro = await navegador.newContext();
+  const outro = await ctxOutro.newPage();
+  await outro.goto('data:text/html,<form id=f method=post action="' + PAINEL +
+    '/acao/trocar-pin-trabalhador"><input name=usuario_id value=1><input name=pin value=111111></form>' +
+    '<script>document.getElementById("f").submit()</script>');
+  await outro.waitForTimeout(1500);
+  await ctxOutro.close();
+  igual(await comoTrabalhador('111111'), 'entrar:401', 'outro site trocou o PIN');
+  igual(await comoTrabalhador('135790'), 'entrou', 'PIN de antes');
+});
+
+await caso('aprovação no painel: "Trabalho confirmado" e motivo rápido', async () => {
+  await pa.goto(PAINEL + '/?aba=aprovacoes');
+  verdade(await pa.locator('select[name=operacao_id]').count() >= 1, 'sem escolha do trabalho');
+  const chip = pa.locator('[data-motivo-rapido][data-alvo-motivo]').first();
+  await chip.click();
+  igual(await pa.inputValue('#' + await chip.getAttribute('data-alvo-motivo')), await chip.getAttribute('data-motivo-rapido'));
+  await foto(pa, 'painel-aprovacoes');
+});
+
+await caso('compras abre com botão de imprimir', async () => {
+  await pa.goto(PAINEL + '/compras/');
+  await pa.waitForSelector('[data-imprimir-pagina]');
+});
+
+await caso('nenhum erro de JavaScript nem janela de alerta', async () => {
+  igual(errosJs, [], 'erros');
+});
+
+await navegador.close();
+console.log(`\n${passou} passaram, ${falhas.length} falharam.`);
+if (falhas.length) {
+  console.log('Falharam: ' + falhas.join(' | '));
+  process.exit(1);
+}

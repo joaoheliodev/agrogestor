@@ -82,8 +82,11 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 ### Pensado para quem se perde
 
 - Antes de enviar, a tela **Confira antes de enviar** mostra tudo por extenso
-  e avisa o que parece errado (mais de 50 L ou kg por hectare, data de mais de
-  um mês, o que vai como "Outro"). Nada sai antes de "Está certo, enviar".
+  e avisa o que parece errado (mais de 50 L ou kg por hectare, ou mais de
+  1.000 kg por hectare de adubo e corretivo sólidos; data de mais de um mês; o
+  que vai como "Outro"). Nada sai antes de "Está certo, enviar". Enquanto a
+  pessoa digita, cada produto já mostra quanto dá por hectare nos talhões
+  marcados, com o mesmo aviso.
 - O que está sendo anotado fica guardado no celular (rascunho): fechar a
   página, a bateria acabar ou apertar Voltar não perde nada. O botão Voltar do
   celular volta de tela em vez de sair do site.
@@ -93,6 +96,11 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - Lançamento que o servidor não aceitou (lista velha no celular, por exemplo)
   fica em "Meus" com **Abrir para corrigir** (volta para o formulário) e
   **Descartar** (pede um segundo toque).
+- Lançamento recusado pelo administrador tem **Corrigir e enviar de novo**:
+  copia tudo (até tanques, chuva e observação) para o formulário. Se já tinha
+  uma anotação começada, o primeiro toque só avisa e o segundo troca.
+- O selo no topo diz "Com sinal" ou "Sem sinal". Fica "Sem sinal" também
+  quando o celular tem rede mas o envio não chega ao servidor.
 - Duas pessoas no mesmo celular: cada uma só envia o que ela anotou.
 - Valor fora do comum na aprovação (calda alta, dose dez vezes maior,
   aplicação igual no mesmo dia) não é proibido: a tela mostra o aviso e o
@@ -125,12 +133,17 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   mesmo assim", troca de PIN, dados com formato errado) e os abusos.
 - `dart test -t mysql test/campo` grava e aprova num MySQL de verdade (só
   num banco de teste, com `CADERNO_TESTE_PODE_APAGAR=sim`).
-- `test/navegador/usuario_perdido.mjs`: 52 cenários num navegador de verdade
+- `test/navegador/usuario_perdido.mjs`: 65 cenários num navegador de verdade
   simulando um trabalhador perdido (campos em branco, ordem errada, Voltar,
   área e talhão trocados, "Outro" em tudo, toque duplo, sinal caindo no meio
   do envio, servidor fora do ar, lista velha, sessão vencida, duas pessoas no
-  mesmo celular) e o administrador (resolver "Outros", aprovar mesmo assim,
-  duplo clique, recusar). Como rodar está no começo do arquivo.
+  mesmo celular, Mostrar PIN, Hoje/Ontem, dica de dose por hectare, aviso de
+  chuva, filtros de Meus, "Corrigir e enviar de novo") e o administrador
+  (resolver "Outros", aprovar mesmo assim, duplo clique, recusar, busca na
+  fila, motivos rápidos). Como rodar está no começo do arquivo.
+- `test/navegador/painel_no_navegador.mjs`: 16 cenários do painel do
+  escritório (aprovações vindas do celular, calculadora, rascunho, estoque,
+  impressão, troca de PIN e página de outro site tentando mexer no painel).
 
 ## Sem sinal
 

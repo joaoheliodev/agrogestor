@@ -117,6 +117,16 @@ await caso('PIN errado mostra erro e limpa o campo', async () => {
   igual(await cel.inputValue('#pin'), '', 'PIN não foi limpo');
 });
 
+await caso('Mostrar PIN mostra os números e esconde de novo', async () => {
+  await cel.fill('#pin', '123');
+  await cel.click('#mostrar-pin');
+  igual(await cel.getAttribute('#pin', 'type'), 'text', 'depois de Mostrar');
+  igual(await cel.getAttribute('#mostrar-pin', 'aria-pressed'), 'true', 'aria-pressed');
+  await cel.click('#mostrar-pin');
+  igual(await cel.getAttribute('#pin', 'type'), 'password', 'depois de Esconder');
+  await cel.click('#mostrar-pin'); // fica visível: "Não sou eu" e entrar escondem
+});
+
 await caso('"Não sou eu" volta para a lista de nomes', async () => {
   await cel.click('#trocar-pessoa');
   await cel.waitForSelector('#lista-pessoas button');
@@ -128,6 +138,7 @@ await caso('PIN certo entra na tela Nova', async () => {
   await cel.fill('#pin', '123456');
   await cel.click('#botao-entrar');
   await cel.waitForSelector('#tela-nova:not([hidden])');
+  igual(await cel.getAttribute('#pin', 'type'), 'password', 'PIN ficou visível depois de entrar');
 });
 
 console.log('\nCELULAR: formulário com usuário perdido');
@@ -506,10 +517,20 @@ await caso('senha errada não entra', async () => {
   await adm.waitForFunction(() => !document.querySelector('#mensagem').hidden);
 });
 
+await caso('Mostrar senha do administrador', async () => {
+  await adm.fill('#senha', 'admin1234');
+  await adm.click('#mostrar-senha');
+  igual(await adm.getAttribute('#senha', 'type'), 'text');
+  await adm.click('#mostrar-senha');
+  igual(await adm.getAttribute('#senha', 'type'), 'password');
+  await adm.click('#mostrar-senha');
+});
+
 await caso('senha certa mostra a fila com os pendentes', async () => {
   await adm.fill('#senha', 'admin1234');
   await adm.click('#form-entrar button[type=submit]');
   await adm.waitForSelector('#tela-fila:not([hidden]) .cartao');
+  igual(await adm.getAttribute('#senha', 'type'), 'password', 'senha ficou visível');
   const pendentes = (await apiAdmin('GET', '/api/admin/lancamentos')).corpo.length;
   igual(await adm.locator('#lista .cartao').count(), pendentes, 'cartões na tela');
 });
@@ -636,6 +657,174 @@ await caso('cadastros: trocar PIN de quem esqueceu', async () => {
   await adm.fill('#trocar-pin-novo', '777777');
   await adm.click('#form-trocar-pin button[type=submit]');
   await adm.waitForFunction(() => /PIN de Segundo trabalhador trocado/.test(document.querySelector('#mensagem').textContent));
+});
+
+console.log('\nCELULAR: atalhos, dicas e "Corrigir e enviar de novo"');
+
+const diaNoCelular = (menos) => cel.evaluate((m) => {
+  const d = new Date();
+  d.setDate(d.getDate() - m);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}, menos);
+
+await caso('Hoje e Ontem trocam o dia com um toque', async () => {
+  await cel.click('[data-tela=tela-nova]');
+  if (await cel.locator('#limpar-rascunho').isVisible()) await cel.click('#limpar-rascunho');
+  await cel.click('#data-ontem');
+  igual(await cel.inputValue('#data'), await diaNoCelular(1), 'Ontem');
+  verdade(await cel.locator('#data-ontem.botao--atalho-ativo').count() === 1, 'Ontem não ficou marcado');
+  await cel.click('#data-hoje');
+  igual(await cel.inputValue('#data'), await diaNoCelular(0), 'Hoje');
+});
+
+await caso('progresso diz quantas partes faltam', async () => {
+  const t = await cel.innerText('#progresso-form');
+  verdade(/Faltam \d de 4/.test(t), t);
+});
+
+await caso('dica de dose por hectare; laranja só quando foge do comum', async () => {
+  await cel.selectOption('#area', { label: 'Sede' });
+  await cel.locator('#lista-talhoes label', { hasText: 'Chico1' }).locator('input').check(); // 2,8 ha
+  await cel.selectOption('.produto__insumo >> nth=0', { label: 'Boro Super' });
+  await cel.selectOption('.produto__unidade >> nth=0', 'L');
+  await cel.fill('.produto__qtd >> nth=0', '5');
+  const dica = cel.locator('.produto__dica-dose >> nth=0');
+  await dica.waitFor({ state: 'visible' });
+  verdade(/2,8 ha.*1,79 L por hectare/.test(await dica.innerText()), await dica.innerText());
+  await cel.fill('.produto__qtd >> nth=0', '500'); // 178 L/ha: calda anotada como produto
+  igual(await cel.locator('.produto__dica-dose--alerta').count(), 1, 'sem alerta para 178 L/ha');
+  await cel.selectOption('.produto__unidade >> nth=0', 'kg');
+  await cel.fill('.produto__qtd >> nth=0', '300'); // 107 kg/ha de adubo é normal
+  igual(await cel.locator('.produto__dica-dose--alerta').count(), 0, 'alerta falso para adubo');
+  // o mesmo em fungicida é kg no lugar de g
+  await cel.selectOption('.produto__insumo >> nth=0', { label: 'Orkestra SC' });
+  igual(await cel.locator('.produto__dica-dose--alerta').count(), 1, 'sem alerta para 107 kg/ha de fungicida');
+  await cel.selectOption('.produto__insumo >> nth=0', { label: 'Boro Super' });
+  await cel.selectOption('.produto__unidade >> nth=0', 'L');
+  await cel.fill('.produto__qtd >> nth=0', '5');
+});
+
+await caso('aviso de chuva com menos de 3 horas', async () => {
+  await cel.selectOption('#choveu', 'sim');
+  await cel.fill('#horas-chuva', '2');
+  await cel.locator('#dica-chuva').waitFor({ state: 'visible' });
+  await cel.fill('#horas-chuva', '5');
+  await cel.locator('#dica-chuva').waitFor({ state: 'hidden' });
+  await cel.fill('#horas-chuva', '2');
+});
+
+await caso('progresso fica verde com tudo preenchido e o lançamento vai', async () => {
+  await cel.selectOption('#operacao', { index: 1 });
+  await cel.check('#lista-aplicadores input[name=aplicadores] >> nth=0');
+  await cel.fill('#tanques', '3');
+  await cel.fill('#observacao', 'conferir a bomba');
+  await cel.dispatchEvent('#observacao', 'input');
+  verdade(/Tudo preenchido/.test(await cel.innerText('#progresso-form')), await cel.innerText('#progresso-form'));
+  await conferir();
+  await cel.click('#confirmar-envio');
+  await cel.waitForFunction(() => /enviado/.test(document.querySelector('#mensagem').textContent), null, { timeout: 15000 });
+});
+
+{
+  const l = (await lancamentosNoServidor()).find((x) => x.observacao === 'conferir a bomba');
+  await apiAdmin('POST', '/api/admin/lancamentos/' + l.id + '/recusar', { motivo: 'Talhão errado' });
+}
+
+await caso('Meus: filtros separam recusados e avisam quando não tem nada', async () => {
+  await cel.click('[data-tela=tela-nova]');
+  await cel.fill('#observacao', 'anotação começada');
+  await cel.dispatchEvent('#observacao', 'input');
+  await Promise.all([
+    cel.waitForResponse((r) => r.url().includes('api/lancamentos/meus')),
+    cel.click('[data-tela=tela-meus]'),
+  ]);
+  await cel.waitForSelector('#filtros-meus:not([hidden])');
+  try {
+    await cel.click('[data-filtro-meus=recusado]');
+    const visiveis = cel.locator('#lista-meus > li:not([hidden])');
+    verdade(await visiveis.count() >= 1, 'recusados');
+    igual(await cel.locator('#lista-meus > li.lancamento--recusado:not([hidden])').count(), await visiveis.count(), 'só recusados');
+    await cel.click('[data-filtro-meus=celular]');
+    verdade(/Nada em "No celular"/.test(await cel.innerText('#lista-meus')), await cel.innerText('#lista-meus'));
+  } finally {
+    await cel.click('[data-filtro-meus=todos]');
+  }
+});
+
+const botaoCopiar = () => cel.locator('#lista-meus li.lancamento--recusado', { hasText: 'Talhão errado' }).locator('button');
+
+await caso('"Corrigir e enviar de novo" pede segundo toque se tem anotação começada', async () => {
+  await botaoCopiar().click();
+  verdade(/Toque de novo/.test(await botaoCopiar().innerText()), await botaoCopiar().innerText());
+  verdade(await visivel('#tela-meus'), 'trocou o formulário no primeiro toque');
+  await botaoCopiar().click();
+  await cel.waitForSelector('#tela-nova:not([hidden])');
+});
+
+await caso('a cópia do recusado traz tudo, até tanques, chuva e observação', async () => {
+  igual(await cel.locator('#area option:checked').innerText(), 'Sede', 'área');
+  igual(await cel.locator('#lista-talhoes input[name=talhao]:checked').count(), 1, 'talhões');
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '5', 'quantidade');
+  igual(await cel.inputValue('#tanques'), '3', 'tanques');
+  igual(await cel.inputValue('#choveu'), 'sim', 'choveu');
+  igual(await cel.inputValue('#horas-chuva'), '2', 'horas');
+  igual(await cel.inputValue('#observacao'), 'conferir a bomba', 'observação');
+  verdade((await msg()).includes('Talhão errado'), await msg());
+});
+
+await caso('servidor sem responder (com Wi-Fi): selo "Sem sinal" e "Meus (1)"', async () => {
+  igual(await cel.innerText('#status-sinal'), 'Com sinal', 'antes');
+  await cel.route('**/api/**', (r) => r.abort('connectionrefused'));
+  await cel.fill('#observacao', 'conferir a bomba (corrigido)');
+  await cel.dispatchEvent('#observacao', 'input');
+  await conferir();
+  await cel.click('#confirmar-envio');
+  await cel.waitForSelector('#aviso-fila:not([hidden])');
+  await cel.waitForFunction(() => document.querySelector('#status-sinal').textContent === 'Sem sinal');
+  igual(await cel.innerText('[data-tela=tela-meus]'), 'Meus (1)', 'aba Meus');
+  await cel.unroute('**/api/**');
+  await cel.evaluate(() => window.dispatchEvent(new Event('online')));
+  await cel.waitForFunction(() => document.querySelector('#aviso-fila').hidden, null, { timeout: 15000 });
+  igual(await cel.innerText('#status-sinal'), 'Com sinal', 'depois');
+  igual(await cel.innerText('[data-tela=tela-meus]'), 'Meus', 'aba Meus depois');
+});
+
+console.log('\nADMINISTRADOR: busca e motivos rápidos');
+
+await caso('busca da fila olha só os dados do lançamento, sem acento', async () => {
+  await adm.click('#aba-fila');
+  await adm.selectOption('#filtro', 'pendente');
+  await Promise.all([
+    adm.waitForResponse((r) => r.url().includes('api/admin/lancamentos')),
+    adm.click('#atualizar'),
+  ]);
+  await adm.waitForSelector('#lista .cartao');
+  try {
+    await adm.fill('#busca-fila', 'CONFERIR A BOMBA (CORRIGIDO)');
+    igual(await adm.locator('#lista .cartao:not([hidden])').count(), 1, 'cartão da observação');
+    // Todo talhão e produto aparece na parte de decidir de todo cartão: a busca
+    // não pode olhar ali.
+    for (const termo of ['chico1', 'encosta', 'orkestra', 'pulverizacao']) {
+      await adm.fill('#busca-fila', termo);
+      const errados = await adm.evaluate((t) => [...document.querySelectorAll('#lista .cartao')].filter((c) => {
+        const dados = (c.querySelector('.cartao__titulo').textContent + ' ' + c.querySelector('.cartao__dados').textContent)
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return dados.includes(t) === c.hidden;
+      }).length, termo);
+      igual(errados, 0, 'cartões errados para ' + termo);
+    }
+    await adm.fill('#busca-fila', 'nada com isso');
+    await adm.waitForSelector('.fila-vazia--busca');
+  } finally {
+    await adm.fill('#busca-fila', '');
+  }
+});
+
+await caso('motivo rápido preenche o campo de recusa', async () => {
+  const c = adm.locator('#lista .cartao').first();
+  await c.locator('[data-motivo-rapido="Lançamento repetido"]').click();
+  igual(await c.locator('.cartao__motivo').inputValue(), 'Lançamento repetido');
+  await c.locator('.cartao__motivo').fill('');
 });
 
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {
