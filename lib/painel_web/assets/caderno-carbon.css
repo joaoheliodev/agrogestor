@@ -1262,3 +1262,96 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
     border-color: #999999;
   }
 }
+
+/* Aba Ajuda do Administrador */
+.cc-help-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+@media (min-width: 960px) {
+  .cc-help-grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.cc-help-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.cc-help-head .cc-section-title {
+  margin: 0;
+}
+
+.cc-help-faq {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.cc-help-faq__item {
+  border: 1px solid var(--cds-border-subtle-01, #e0e0e0);
+  background-color: var(--cds-layer-02, #f4f4f4);
+  padding: 0.75rem 1rem;
+}
+
+.cc-help-faq__q {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.cc-help-faq__a {
+  margin: 0.5rem 0 0;
+  line-height: 1.5;
+}
+
+.cc-help-chat {
+  display: grid;
+  gap: 0.625rem;
+  margin-bottom: 1rem;
+}
+
+.cc-help-chat:empty {
+  display: none;
+}
+
+.cc-help-msg {
+  padding: 0.75rem 1rem;
+  background-color: var(--cds-layer-02, #f4f4f4);
+  border-left: 3px solid var(--cds-border-strong-01, #8d8d8d);
+}
+
+.cc-help-msg--user {
+  border-left-color: var(--cds-interactive, #0f62fe);
+}
+
+.cc-help-msg--assistant {
+  border-left-color: var(--cds-support-success, #24a148);
+}
+
+.cc-help-msg__role {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--cds-text-secondary, #525252);
+  margin-bottom: 0.25rem;
+}
+
+.cc-help-msg__text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.cc-help-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}

@@ -9,6 +9,8 @@ const scriptAprovacoes = r'''
 const $ = (id) => document.getElementById(id);
 let cadastro = null;
 let pessoas = [];
+let historicoAjudaAdmin = [];
+let perguntandoAjudaAdmin = false;
 
 function mensagem(texto, tipo) {
   const m = $('mensagem');
@@ -908,6 +910,102 @@ async function alternarAbaAdmin(idTela) {
   } else if (idTela === 'tela-cadastros') {
     await carregarCadastroBase();
     desenharCadastrosAdmin();
+  } else if (idTela === 'tela-ajuda') {
+    await carregarAjudaAdmin();
+  }
+}
+
+// ---------------- Ajuda do administrador ----------------
+
+function desenharFaqAdmin(listaFaq) {
+  const caixa = $('admin-ajuda-faq');
+  if (!caixa) return;
+  caixa.replaceChildren();
+  for (const item of (Array.isArray(listaFaq) ? listaFaq : [])) {
+    const det = document.createElement('details');
+    det.className = 'ajuda-faq__item';
+    const sum = document.createElement('summary');
+    sum.className = 'ajuda-faq__pergunta';
+    sum.textContent = item.pergunta;
+    const resp = document.createElement('p');
+    resp.className = 'ajuda-faq__resposta';
+    resp.textContent = item.resposta;
+    det.append(sum, resp);
+    caixa.appendChild(det);
+  }
+}
+
+function adicionarBalaoAdmin(papel, texto) {
+  const caixa = $('admin-ajuda-conversa');
+  if (!caixa) return;
+  const balao = document.createElement('div');
+  balao.className = 'ajuda-msg ajuda-msg--' + (papel === 'user' ? 'eu' : 'ia');
+  const rotulo = document.createElement('strong');
+  rotulo.className = 'ajuda-msg__rotulo';
+  rotulo.textContent = papel === 'user' ? 'Você' : 'Ajudante (Admin)';
+  const corpo = document.createElement('p');
+  corpo.className = 'ajuda-msg__texto';
+  corpo.textContent = texto;
+  balao.append(rotulo, corpo);
+  caixa.appendChild(balao);
+}
+
+async function carregarAjudaAdmin() {
+  try {
+    const r = await api('GET', 'api/admin/ajuda/info');
+    if (r.status === 401 || r.status === 403) {
+      mostrarEntrar();
+      return;
+    }
+    if (r.status === 200 && r.corpo) {
+      desenharFaqAdmin(r.corpo.faq);
+      $('admin-ajuda-status').textContent = r.corpo.ativo
+        ? 'Ajudante (DeepSeek) pronto — usa somente o manual do administrador. Nunca envie senhas, PINs reais ou salários.'
+        : 'O ajudante com IA ainda não está ativado (falta DEEPSEEK_API_KEY no .env). Use as perguntas rápidas acima.';
+    }
+  } catch (e) {
+    $('admin-ajuda-status').textContent = 'Não foi possível carregar a ajuda agora.';
+  }
+}
+
+async function enviarPerguntaAdmin(evento) {
+  evento.preventDefault();
+  if (perguntandoAjudaAdmin) return;
+  const campo = $('admin-ajuda-pergunta');
+  const pergunta = campo.value.trim();
+  if (!pergunta) {
+    campo.focus();
+    return;
+  }
+  perguntandoAjudaAdmin = true;
+  $('admin-ajuda-enviar').disabled = true;
+  adicionarBalaoAdmin('user', pergunta);
+  campo.value = '';
+  try {
+    const r = await api('POST', 'api/admin/ajuda', {
+      pergunta: pergunta,
+      historico: historicoAjudaAdmin.slice(-4),
+    });
+    if (r.status === 401 || r.status === 403) {
+      mostrarEntrar();
+      return;
+    }
+    if (r.status !== 200 || !r.corpo) {
+      adicionarBalaoAdmin('assistant', (r.corpo && r.corpo.erro) || 'Não consegui responder agora.');
+      return;
+    }
+    const resposta = String(r.corpo.resposta || '');
+    adicionarBalaoAdmin('assistant', resposta);
+    if (r.corpo.usouIa) {
+      historicoAjudaAdmin.push({ papel: 'user', texto: pergunta });
+      historicoAjudaAdmin.push({ papel: 'assistant', texto: resposta });
+      if (historicoAjudaAdmin.length > 4) historicoAjudaAdmin = historicoAjudaAdmin.slice(-4);
+    }
+  } catch (e) {
+    adicionarBalaoAdmin('assistant', 'Sem conexão agora. Tente de novo em instantes.');
+  } finally {
+    perguntandoAjudaAdmin = false;
+    $('admin-ajuda-enviar').disabled = false;
   }
 }
 
@@ -936,6 +1034,11 @@ async function iniciar() {
     await carregarFila();
   });
   $('sair').addEventListener('click', sair);
+  $('form-admin-ajuda').addEventListener('submit', enviarPerguntaAdmin);
+  $('admin-ajuda-limpar').addEventListener('click', () => {
+    historicoAjudaAdmin = [];
+    $('admin-ajuda-conversa').replaceChildren();
+  });
   for (const b of document.querySelectorAll('.aba-admin')) {
     b.addEventListener('click', () => alternarAbaAdmin(b.dataset.aba));
   }

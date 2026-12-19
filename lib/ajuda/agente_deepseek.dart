@@ -1,0 +1,348 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
+import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
+
+/// Endereço e modelo padrão da API da DeepSeek.
+const endpointDeepSeekPadrao = 'https://api.deepseek.com/chat/completions';
+const modeloDeepSeekPadrao = 'deepseek-flash';
+
+/// Limite máximo da pergunta e do histórico aceitos pelo agente.
+const tamanhoMaximoPergunta = 500;
+const tamanhoMaximoMensagemHistorico = 600;
+const maximoMensagensHistorico = 4;
+
+/// Resposta crua de uma chamada HTTP POST (injetável nos testes).
+class RespostaHttpAjuda {
+  final int status;
+  final String corpo;
+
+  const RespostaHttpAjuda(this.status, this.corpo);
+}
+
+/// Função HTTP usada pelo [AgenteAjuda].
+typedef EnviarPostAjuda = Future<RespostaHttpAjuda> Function(
+  Uri url,
+  Map<String, String> cabecalhos,
+  String corpoJson,
+);
+
+/// Uma mensagem curta do histórico enviada pelo navegador (append-only).
+class MensagemHistoricoAjuda {
+  final String papel;
+  final String texto;
+
+  const MensagemHistoricoAjuda(this.papel, this.texto);
+
+  Map<String, String> toJson() => {'role': papel, 'content': texto};
+}
+
+/// Resultado pronto para devolver em JSON à tela do celular ou do painel.
+class RespostaAgenteAjuda {
+  final String texto;
+  final bool usouIa;
+  final bool cacheHit;
+  final String? aviso;
+
+  const RespostaAgenteAjuda({
+    required this.texto,
+    required this.usouIa,
+    this.cacheHit = false,
+    this.aviso,
+  });
+
+  Map<String, Object?> toJson() => {
+    'resposta': texto,
+    'usouIa': usouIa,
+    'cacheHit': cacheHit,
+    if (aviso != null) 'aviso': aviso,
+  };
+}
+
+/// Configuração da chamada à API da DeepSeek (sempre vinda do ambiente ou
+/// `.env`, nunca gravada no repositório ou nas notas).
+class ConfiguracaoDeepSeek {
+  final String? apiKey;
+  final String modelo;
+  final Uri endpoint;
+  final Duration timeout;
+
+  const ConfiguracaoDeepSeek({
+    this.apiKey,
+    this.modelo = modeloDeepSeekPadrao,
+    required this.endpoint,
+    this.timeout = const Duration(seconds: 20),
+  });
+
+  bool get ativa => apiKey != null && apiKey!.trim().isNotEmpty;
+
+  /// Carrega de `Platform.environment` (prioridade) ou do arquivo `.env`.
+  factory ConfiguracaoDeepSeek.doAmbiente({
+    Map<String, String>? ambiente,
+    String caminhoEnv = '.env',
+  }) {
+    final env = ambiente ?? Platform.environment;
+    final doArquivo = <String, String>{};
+    if (ambiente == null) {
+      final arquivo = File(caminhoEnv);
+      if (arquivo.existsSync()) {
+        doArquivo.addAll(lerArquivoEnv(arquivo.readAsStringSync()));
+      }
+    }
+    String? ler(String chave) {
+      final a = env[chave]?.trim();
+      if (a != null && a.isNotEmpty) return a;
+      final b = doArquivo[chave]?.trim();
+      if (b != null && b.isNotEmpty) return b;
+      return null;
+    }
+
+    final endpointTexto = ler('DEEPSEEK_ENDPOINT') ?? endpointDeepSeekPadrao;
+    final endpoint =
+        Uri.tryParse(endpointTexto) ?? Uri.parse(endpointDeepSeekPadrao);
+    return ConfiguracaoDeepSeek(
+      apiKey: ler('DEEPSEEK_API_KEY'),
+      modelo: ler('DEEPSEEK_MODEL') ?? modeloDeepSeekPadrao,
+      endpoint: endpoint,
+    );
+  }
+}
+
+/// Agente de ajuda apoiado na API da DeepSeek com:
+/// - separação estrita de perfil ([PerfilAjuda.trabalhador] vs
+///   [PerfilAjuda.administrador]);
+/// - prefixo fixo para aproveitar o cache automático de contexto da DeepSeek;
+/// - limite simples de perguntas por usuário (protege o saldo);
+/// - fallback educado para o FAQ offline quando não há chave ou rede.
+class AgenteAjuda {
+  final ConfiguracaoDeepSeek configuracao;
+  final EnviarPostAjuda _enviarPost;
+  final DateTime Function() _agora;
+  final int limitePorMinuto;
+  final int limitePorHora;
+
+  final Map<String, List<DateTime>> _chamadasPorChave = {};
+
+  AgenteAjuda({
+    ConfiguracaoDeepSeek? configuracao,
+    EnviarPostAjuda? enviarPost,
+    DateTime Function()? agora,
+    this.limitePorMinuto = 10,
+    this.limitePorHora = 60,
+  }) : configuracao =
+           configuracao ??
+           ConfiguracaoDeepSeek(endpoint: Uri.parse(endpointDeepSeekPadrao)),
+       _enviarPost = enviarPost ?? _postPadrao,
+       _agora = agora ?? DateTime.now;
+
+  /// Agente sem chave (modo FAQ-only, padrão em testes).
+  factory AgenteAjuda.semChave() => AgenteAjuda(
+    configuracao: ConfiguracaoDeepSeek(
+      endpoint: Uri.parse(endpointDeepSeekPadrao),
+    ),
+  );
+
+  /// Agente configurado a partir das variáveis de ambiente / `.env`.
+  factory AgenteAjuda.doAmbiente() =>
+      AgenteAjuda(configuracao: ConfiguracaoDeepSeek.doAmbiente());
+
+  bool get ativo => configuracao.ativa;
+
+  /// Valida, limita e responde a [pergunta] usando somente o manual do
+  /// [perfil] informado.
+  Future<RespostaAgenteAjuda> responder({
+    required PerfilAjuda perfil,
+    required String pergunta,
+    required String chaveUsuario,
+    List<MensagemHistoricoAjuda> historico = const [],
+  }) async {
+    final limpa = pergunta.trim();
+    if (limpa.isEmpty) {
+      throw const FormatException('Escreva a sua dúvida antes de enviar.');
+    }
+    if (limpa.length > tamanhoMaximoPergunta) {
+      throw const FormatException(
+        'A pergunta está grande demais. Resuma em até $tamanhoMaximoPergunta '
+        'caracteres.',
+      );
+    }
+
+    if (!ativo) {
+      final complemento = perfil == PerfilAjuda.trabalhador
+          ? 'Use as perguntas rápidas desta tela ou fale com o administrador.'
+          : 'Use as perguntas rápidas desta tela.';
+      return RespostaAgenteAjuda(
+        texto:
+            'O ajudante com IA ainda não está ativado neste servidor. '
+            '$complemento',
+        usouIa: false,
+        aviso: 'sem_chave',
+      );
+    }
+
+    if (!_permitirChamada('${perfil.codigo}:$chaveUsuario')) {
+      return const RespostaAgenteAjuda(
+        texto:
+            'Muitas perguntas seguidas. Aguarde um minuto e tente de novo, '
+            'ou veja as perguntas rápidas acima.',
+        usouIa: false,
+        aviso: 'limite',
+      );
+    }
+
+    final mensagens = <Map<String, String>>[
+      {'role': 'system', 'content': perfil.promptSistema},
+      for (final m in _limparHistorico(historico)) m.toJson(),
+      {'role': 'user', 'content': limpa},
+    ];
+
+    final payload = jsonEncode({
+      'model': configuracao.modelo,
+      'messages': mensagens,
+      'stream': false,
+      'temperature': 0.2,
+      'max_tokens': 450,
+    });
+
+    try {
+      final resposta = await _enviarPost(configuracao.endpoint, {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ${configuracao.apiKey!.trim()}',
+      }, payload).timeout(configuracao.timeout);
+
+      if (resposta.status != 200) {
+        return RespostaAgenteAjuda(
+          texto:
+              'Não consegui consultar o ajudante agora. Use as perguntas '
+              'rápidas acima ou tente de novo em instantes.',
+          usouIa: false,
+          aviso: 'http_${resposta.status}',
+        );
+      }
+
+      final lido = jsonDecode(resposta.corpo);
+      if (lido is! Map) {
+        throw const FormatException('Resposta inesperada da API.');
+      }
+      final escolhas = lido['choices'];
+      final primeira = escolhas is List && escolhas.isNotEmpty
+          ? escolhas.first
+          : null;
+      final msg = primeira is Map ? primeira['message'] : null;
+      final conteudo = msg is Map ? msg['content'] : null;
+      if (conteudo is! String || conteudo.trim().isEmpty) {
+        return const RespostaAgenteAjuda(
+          texto:
+              'O ajudante devolveu uma resposta vazia. Tente perguntar de '
+              'outro jeito ou veja as perguntas rápidas acima.',
+          usouIa: false,
+          aviso: 'resposta_vazia',
+        );
+      }
+
+      final uso = lido['usage'];
+      final cacheTokens = uso is Map ? uso['prompt_cache_hit_tokens'] : null;
+      final cacheHit = cacheTokens is num && cacheTokens > 0;
+
+      return RespostaAgenteAjuda(
+        texto: conteudo.trim(),
+        usouIa: true,
+        cacheHit: cacheHit,
+      );
+    } on TimeoutException {
+      return const RespostaAgenteAjuda(
+        texto:
+            'O ajudante demorou para responder (internet lenta?). Use as '
+            'perguntas rápidas acima ou tente de novo.',
+        usouIa: false,
+        aviso: 'timeout',
+      );
+    } catch (_) {
+      return const RespostaAgenteAjuda(
+        texto:
+            'Não foi possível falar com o ajudante agora. Confira a internet '
+            'ou use as perguntas rápidas acima.',
+        usouIa: false,
+        aviso: 'erro_rede',
+      );
+    }
+  }
+
+  /// Lê com segurança o campo `historico` vindo de um JSON externo.
+  static List<MensagemHistoricoAjuda> lerHistoricoJson(Object? bruto) {
+    if (bruto is! List) {
+      return const [];
+    }
+    final itens = <MensagemHistoricoAjuda>[];
+    for (final e in bruto) {
+      if (e is! Map) continue;
+      final papel = (e['papel'] ?? e['role'])?.toString().trim();
+      final texto = (e['texto'] ?? e['content'])?.toString().trim();
+      if ((papel == 'user' || papel == 'assistant') &&
+          texto != null &&
+          texto.isNotEmpty) {
+        itens.add(MensagemHistoricoAjuda(papel!, texto));
+      }
+    }
+    return itens;
+  }
+
+  List<MensagemHistoricoAjuda> _limparHistorico(
+    List<MensagemHistoricoAjuda> historico,
+  ) {
+    final validos = <MensagemHistoricoAjuda>[];
+    for (final m in historico) {
+      if (m.papel != 'user' && m.papel != 'assistant') continue;
+      final t = m.texto.trim();
+      if (t.isEmpty) continue;
+      final cortado = t.length > tamanhoMaximoMensagemHistorico
+          ? t.substring(0, tamanhoMaximoMensagemHistorico)
+          : t;
+      validos.add(MensagemHistoricoAjuda(m.papel, cortado));
+    }
+    if (validos.length <= maximoMensagensHistorico) {
+      return validos;
+    }
+    return validos.sublist(validos.length - maximoMensagensHistorico);
+  }
+
+  bool _permitirChamada(String chave) {
+    final agora = _agora();
+    final limiteHora = agora.subtract(const Duration(hours: 1));
+    final limiteMinuto = agora.subtract(const Duration(minutes: 1));
+    final registro = (_chamadasPorChave[chave] ?? const <DateTime>[])
+        .where((t) => t.isAfter(limiteHora))
+        .toList();
+    final noMinuto = registro.where((t) => t.isAfter(limiteMinuto)).length;
+    if (noMinuto >= limitePorMinuto || registro.length >= limitePorHora) {
+      _chamadasPorChave[chave] = registro;
+      return false;
+    }
+    registro.add(agora);
+    _chamadasPorChave[chave] = registro;
+    return true;
+  }
+
+  static Future<RespostaHttpAjuda> _postPadrao(
+    Uri url,
+    Map<String, String> cabecalhos,
+    String corpoJson,
+  ) async {
+    final cliente = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final req = await cliente.postUrl(url);
+      cabecalhos.forEach(req.headers.set);
+      final bytes = utf8.encode(corpoJson);
+      req.headers.contentLength = bytes.length;
+      req.add(bytes);
+      final res = await req.close();
+      final texto = await utf8.decoder.bind(res).join();
+      return RespostaHttpAjuda(res.statusCode, texto);
+    } finally {
+      cliente.close(force: true);
+    }
+  }
+}

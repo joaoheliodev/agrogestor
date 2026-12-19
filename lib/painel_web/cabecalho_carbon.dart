@@ -15,6 +15,7 @@ const List<({String codigo, String rotulo, String href})> itensNavegacaoCarbon =
       (codigo: 'historico', rotulo: 'Histórico', href: '/?aba=historico'),
       (codigo: 'cadastros', rotulo: 'Cadastros', href: '/?aba=cadastros'),
       (codigo: 'compras', rotulo: 'Compras e Notas', href: '/compras/'),
+      (codigo: 'ajuda', rotulo: 'Ajuda', href: '/?aba=ajuda'),
     ];
 
 /// Gera o Carbon UI Shell Header fixo no topo (sem menu lateral no desktop e

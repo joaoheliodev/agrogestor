@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
+import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -42,6 +44,10 @@ class ServidorPainel {
 
   /// O painel de compras e notas fiscais, servido em `/compras/`.
   final ServidorCompras _compras;
+
+  /// Agente de ajuda (DeepSeek) do perfil administrador (compartilhado com
+  /// `/campo/` e `/campo/aprovacoes`).
+  final AgenteAjuda _agenteAjuda;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
@@ -57,10 +63,12 @@ class ServidorPainel {
     ComprasRepository? compras,
     CampoRepository? campo,
     String? chaveSessaoCampo,
+    AgenteAjuda? agenteAjuda,
   }) : parametros =
            parametros ??
            ParametrosOperacionais(toleranciaSobredosePercentual: 10),
-       _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()) {
+       _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()),
+       _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
@@ -76,6 +84,7 @@ class ServidorPainel {
       _campoRepo,
       _autenticacaoCampo,
       _aprovacaoCampo,
+      agenteAjuda: _agenteAjuda,
     );
   }
 
@@ -152,6 +161,20 @@ class ServidorPainel {
     }
     if (req.uri.path == '/aprovacoes') {
       await _redirecionar(req, aba: 'aprovacoes');
+      return;
+    }
+    if (req.uri.path == '/api/ajuda/info' && req.method == 'GET') {
+      await _enviarJson(req, {
+        'ativo': _agenteAjuda.ativo,
+        'perfil': PerfilAjuda.administrador.codigo,
+        'faq': [
+          for (final f in PerfilAjuda.administrador.faqOffline) f.toJson(),
+        ],
+      });
+      return;
+    }
+    if (req.uri.path == '/api/ajuda' && req.method == 'POST') {
+      await _tratarAjudaJson(req);
       return;
     }
     try {
@@ -751,6 +774,7 @@ class ServidorPainel {
       filtroTalhaoId: filtroTalhaoId,
       filtroInsumoId: filtroInsumoId,
       filtroApenasAlertas: filtroApenasAlertas,
+      ajudaAtiva: _agenteAjuda.ativo,
       estoque: abaAtiva == 'estoque'
           ? await consultas.consultarEstoque()
           : null,
@@ -783,6 +807,7 @@ class ServidorPainel {
       'desperdicio',
       'historico',
       'cadastros',
+      'ajuda',
     };
     return aba != null && abas.contains(aba) ? aba : 'aplicar';
   }
@@ -860,6 +885,68 @@ class ServidorPainel {
       throw FormatException('Número inválido para $rotulo (use 2,8 ou 2.8).');
     }
     return valor;
+  }
+
+  Future<void> _tratarAjudaJson(HttpRequest req) async {
+    final mime = req.headers.contentType?.mimeType;
+    if (mime != 'application/json') {
+      await req.drain<void>().catchError((_) {});
+      await _enviarJson(req, {
+        'erro': 'Envie os dados em JSON.',
+      }, status: HttpStatus.unsupportedMediaType);
+      return;
+    }
+    final bytes = <int>[];
+    await for (final pedaco in req) {
+      bytes.addAll(pedaco);
+      if (bytes.length > tamanhoMaximoPedido) {
+        await _enviarJson(req, {
+          'erro': 'Pedido grande demais.',
+        }, status: HttpStatus.requestEntityTooLarge);
+        return;
+      }
+    }
+    try {
+      final bruto = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+      if (bruto is! Map) {
+        throw const FormatException('Envie um objeto JSON.');
+      }
+      final pergunta = (bruto['pergunta'] ?? '').toString();
+      final historico = AgenteAjuda.lerHistoricoJson(bruto['historico']);
+      // Painel do escritório é exclusivo do administrador: usa sempre o manual
+      // de administrador, nunca o do trabalhador.
+      final r = await _agenteAjuda.responder(
+        perfil: PerfilAjuda.administrador,
+        pergunta: pergunta,
+        chaveUsuario: 'painel-admin',
+        historico: historico,
+      );
+      await _enviarJson(req, {
+        ...r.toJson(),
+        'perfil': PerfilAjuda.administrador.codigo,
+      });
+    } on FormatException catch (e) {
+      await _enviarJson(req, {
+        'erro': e.message,
+      }, status: HttpStatus.badRequest);
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel POST /api/ajuda', erro, pilha);
+      await _enviarJson(req, {
+        'erro': 'Não foi possível consultar o ajudante agora.',
+      }, status: HttpStatus.internalServerError);
+    }
+  }
+
+  Future<void> _enviarJson(
+    HttpRequest req,
+    Object? dados, {
+    int status = HttpStatus.ok,
+  }) async {
+    req.response.statusCode = status;
+    req.response.headers.contentType = ContentType.json;
+    req.response.headers.set('Cache-Control', 'no-store');
+    req.response.write(jsonEncode(dados));
+    await req.response.close();
   }
 
   Future<void> _enviarHtml(

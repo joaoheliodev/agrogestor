@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
+import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -97,6 +99,10 @@ class ServidorCampo {
   final Autenticacao autenticacao;
   final AprovacaoService aprovacao;
 
+  /// Agente de ajuda (DeepSeek) usado em `/api/ajuda` (perfil trabalhador)
+  /// e `/api/admin/ajuda` (perfil administrador).
+  final AgenteAjuda agenteAjuda;
+
   /// `true` quando o servidor está atrás do HTTPS (Caddy): o cookie ganha a
   /// marca `Secure` e só viaja criptografado.
   final bool cookieSeguro;
@@ -109,7 +115,8 @@ class ServidorCampo {
     this.autenticacao,
     this.aprovacao, {
     this.cookieSeguro = false,
-  });
+    AgenteAjuda? agenteAjuda,
+  }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
 
   /// Porta em que o servidor está ouvindo, depois de [iniciar].
   int? get porta => _servidor?.port;
@@ -264,6 +271,23 @@ class ServidorCampo {
           limite: 50,
         );
         return RespostaCampo.ok([for (final l in lista) _resumo(l)]);
+      case ('GET', '/api/ajuda/info'):
+        // Rota do celular: entrega SEMPRE apenas o perfil do trabalhador.
+        return RespostaCampo.ok({
+          'ativo': agenteAjuda.ativo,
+          'perfil': PerfilAjuda.trabalhador.codigo,
+          'faq': [
+            for (final f in PerfilAjuda.trabalhador.faqOffline) f.toJson(),
+          ],
+        });
+      case ('POST', '/api/ajuda'):
+        // Mesmo que um administrador abra a tela `/`, esta rota responde
+        // somente com o manual do trabalhador rural.
+        return _responderAjuda(
+          p,
+          perfil: PerfilAjuda.trabalhador,
+          chaveUsuario: 'trab-${usuario.id ?? usuario.nome.hashCode}',
+        );
     }
 
     if (!p.caminho.startsWith('/api/admin/')) {
@@ -275,7 +299,40 @@ class ServidorCampo {
     return _apiAdmin(p, usuario);
   }
 
+  Future<RespostaCampo> _responderAjuda(
+    PedidoCampo p, {
+    required PerfilAjuda perfil,
+    required String chaveUsuario,
+  }) async {
+    final dados = _objeto(p.corpo);
+    final pergunta = (dados['pergunta'] ?? '').toString();
+    final historico = AgenteAjuda.lerHistoricoJson(dados['historico']);
+    final r = await agenteAjuda.responder(
+      perfil: perfil,
+      pergunta: pergunta,
+      chaveUsuario: chaveUsuario,
+      historico: historico,
+    );
+    return RespostaCampo.ok({...r.toJson(), 'perfil': perfil.codigo});
+  }
+
   Future<RespostaCampo> _apiAdmin(PedidoCampo p, UsuarioCampo admin) async {
+    if (p.metodo == 'GET' && p.caminho == '/api/admin/ajuda/info') {
+      return RespostaCampo.ok({
+        'ativo': agenteAjuda.ativo,
+        'perfil': PerfilAjuda.administrador.codigo,
+        'faq': [
+          for (final f in PerfilAjuda.administrador.faqOffline) f.toJson(),
+        ],
+      });
+    }
+    if (p.metodo == 'POST' && p.caminho == '/api/admin/ajuda') {
+      return _responderAjuda(
+        p,
+        perfil: PerfilAjuda.administrador,
+        chaveUsuario: 'admin-${admin.id ?? admin.nome.hashCode}',
+      );
+    }
     if (p.metodo == 'GET' && p.caminho == '/api/admin/alertas') {
       return RespostaCampo.ok([
         for (final u in await autenticacao.usuariosComAlerta())
