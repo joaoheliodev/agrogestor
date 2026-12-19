@@ -1450,4 +1450,89 @@ body.campo--admin .conteudo {
     border-color: #999999;
   }
 }
+
+/* Tela de ajuda (celular e aprovações) */
+.ajuda-bloco {
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ajuda-bloco__titulo {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.ajuda-bloco__dica {
+  margin: 0;
+  color: var(--cds-text-secondary);
+  font-size: 0.9375rem;
+}
+
+.ajuda-faq {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.ajuda-faq__item {
+  border: 1px solid var(--cds-border-subtle);
+  background-color: var(--cds-layer-02);
+  padding: 0.625rem 0.75rem;
+}
+
+.ajuda-faq__pergunta {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 2.25rem;
+  display: list-item;
+}
+
+.ajuda-faq__resposta {
+  margin: 0.5rem 0 0;
+  color: var(--cds-text-primary);
+  line-height: 1.45;
+}
+
+.ajuda-conversa {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.ajuda-conversa:empty {
+  display: none;
+}
+
+.ajuda-msg {
+  padding: 0.625rem 0.875rem;
+  border-left: 4px solid var(--cds-border-strong);
+  background-color: var(--cds-layer-02);
+}
+
+.ajuda-msg--eu {
+  border-left-color: var(--cds-interactive);
+}
+
+.ajuda-msg--ia {
+  border-left-color: var(--cds-success);
+}
+
+.ajuda-msg__rotulo {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--cds-text-secondary);
+  margin-bottom: 0.25rem;
+}
+
+.ajuda-msg__texto {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.ajuda-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 ''';

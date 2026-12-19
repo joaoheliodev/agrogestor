@@ -203,6 +203,33 @@ const paginaCelular = r'''<!DOCTYPE html>
   <ul class="lista-lancamentos" id="lista-meus"></ul>
 </section>
 
+<!-- 5. Ajuda do trabalhador -->
+<section class="tela" id="tela-ajuda" hidden>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Ajuda</h2>
+    <p class="tela__subtitulo">Tire dúvidas rápidas sobre como anotar no celular. Funciona até sem sinal nas perguntas abaixo.</p>
+  </div>
+  <div class="painel-bloco ajuda-bloco">
+    <h3 class="ajuda-bloco__titulo">Perguntas rápidas</h3>
+    <div class="ajuda-faq" id="ajuda-faq"></div>
+  </div>
+  <div class="painel-bloco ajuda-bloco">
+    <h3 class="ajuda-bloco__titulo">Perguntar ao ajudante</h3>
+    <p class="ajuda-bloco__dica" id="ajuda-status">Quando houver sinal, escreva sua dúvida sobre o uso do app. Para dose ou produto, fale com o agrônomo ou administrador.</p>
+    <div class="ajuda-conversa" id="ajuda-conversa" aria-live="polite"></div>
+    <form class="formulario ajuda-form" id="form-ajuda">
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Sua dúvida</span>
+        <textarea class="campo-form__entrada" id="ajuda-pergunta" maxlength="500" rows="2" placeholder="Ex.: Como anoto dois produtos na mesma aplicação?"></textarea>
+      </label>
+      <div class="ajuda-acoes">
+        <button type="submit" class="botao botao--principal" id="ajuda-enviar">Perguntar</button>
+        <button type="button" class="botao botao--secundario" id="ajuda-limpar">Limpar conversa</button>
+      </div>
+    </form>
+  </div>
+</section>
+
 <template id="modelo-produto">
   <div class="produto">
     <label class="campo-form">
@@ -232,6 +259,7 @@ const paginaCelular = r'''<!DOCTYPE html>
 <nav class="menu-baixo" id="menu" hidden aria-label="Navegação do trabalhador">
   <button type="button" class="botao botao--menu" data-tela="tela-nova">Nova</button>
   <button type="button" class="botao botao--menu" data-tela="tela-meus">Meus</button>
+  <button type="button" class="botao botao--menu" data-tela="tela-ajuda">Ajuda</button>
   <button type="button" class="botao botao--menu" id="sair">Sair</button>
 </nav>
 </body>

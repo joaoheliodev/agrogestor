@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
@@ -54,6 +55,7 @@ class DadosTelaPainel {
   final Map<int, String> nomesAutoresCampo;
   final Map<int, SugestaoAprovacao> sugestoesCampo;
   final ({int pendentes, int aprovados, int recusados}) contagemCampo;
+  final bool ajudaAtiva;
 
   const DadosTelaPainel({
     required this.abaAtiva,
@@ -83,6 +85,7 @@ class DadosTelaPainel {
     this.nomesAutoresCampo = const {},
     this.sugestoesCampo = const {},
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
+    this.ajudaAtiva = false,
   });
 }
 
@@ -213,6 +216,8 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       _renderizarAbaHistorico(buffer, dados);
     case 'cadastros':
       _renderizarAbaCadastros(buffer, dados);
+    case 'ajuda':
+      _renderizarAbaAjuda(buffer, dados);
     case 'aplicar':
     default:
       _renderizarAbaAplicar(buffer, dados);
@@ -266,6 +271,12 @@ extension on DadosTelaPainel {
       subtitulo:
           'Cadastre áreas, talhões, produtos, equipamentos e operações antes '
           'de registrar as aplicações.',
+    ),
+    'ajuda' => (
+      titulo: 'Ajuda do Administrador',
+      subtitulo:
+          'Guia rápido exclusivo da administração (aprovações, cadastros, '
+          'PINs e abas do painel do escritório).',
     ),
     _ => (
       titulo: 'Nova Aplicação',
@@ -2395,5 +2406,66 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln('</section>');
 
   buffer.writeln('</div>');
+  buffer.writeln('</div>');
+}
+
+void _renderizarAbaAjuda(StringBuffer buffer, DadosTelaPainel dados) {
+  final tagClasse = dados.ajudaAtiva
+      ? 'cds--tag--green'
+      : 'cds--tag--warm-gray';
+  final tagTexto = dados.ajudaAtiva
+      ? 'IA DeepSeek ativa (perfil administrador)'
+      : 'Só perguntas rápidas (falta DEEPSEEK_API_KEY no .env)';
+
+  buffer.writeln('<div class="cc-help-grid">');
+  buffer.writeln(
+    '<section class="cc-tile" aria-labelledby="titulo-faq-admin">',
+  );
+  buffer.writeln(
+    '<div class="cc-help-head">'
+    '<h2 id="titulo-faq-admin" class="cc-section-title">Perguntas rápidas</h2>'
+    '<span class="cds--tag cds--tag--sm $tagClasse"><span class="cds--tag__label">${_esc(tagTexto)}</span></span>'
+    '</div>',
+  );
+  buffer.writeln('<div class="cc-help-faq">');
+  for (final item in PerfilAjuda.administrador.faqOffline) {
+    buffer.writeln(
+      '<details class="cc-help-faq__item">'
+      '<summary class="cc-help-faq__q">${_esc(item.pergunta)}</summary>'
+      '<p class="cc-help-faq__a">${_esc(item.resposta)}</p>'
+      '</details>',
+    );
+  }
+  buffer.writeln('</div>');
+  buffer.writeln('</section>');
+
+  buffer.writeln(
+    '<section class="cc-tile cc-no-print" aria-labelledby="titulo-chat-admin">',
+  );
+  buffer.writeln(
+    '<h2 id="titulo-chat-admin" class="cc-section-title">'
+    'Perguntar ao ajudante do administrador</h2>',
+  );
+  buffer.writeln(
+    '<p class="cc-section-subtitle">'
+    'Usa somente o manual do administrador (separado do manual do celular do '
+    'trabalhador). Nunca envie senhas, PINs reais, salários ou CPFs.</p>',
+  );
+  buffer.writeln(
+    '<div id="painel-ajuda-conversa" class="cc-help-chat" aria-live="polite"></div>',
+  );
+  buffer.writeln('''
+    <form id="form-painel-ajuda" class="cc-help-form">
+      <div class="cc-field">
+        <label class="cds--label" for="painel-ajuda-pergunta">Sua dúvida</label>
+        <textarea id="painel-ajuda-pergunta" class="cc-input" maxlength="500" rows="3" placeholder="Ex.: Como libero um trabalhador travado por PIN errado?"></textarea>
+      </div>
+      <div class="cc-help-actions">
+        <button type="submit" id="painel-ajuda-enviar" class="cds--btn cds--btn--primary cc-btn">Perguntar</button>
+        <button type="button" id="painel-ajuda-limpar" class="cds--btn cds--btn--secondary cc-btn">Limpar conversa</button>
+      </div>
+    </form>
+  ''');
+  buffer.writeln('</section>');
   buffer.writeln('</div>');
 }

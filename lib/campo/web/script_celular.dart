@@ -15,6 +15,7 @@ const CHAVE_FILA = 'campo.fila';
 const CHAVE_CADASTRO = 'campo.cadastro';
 const CHAVE_USUARIO = 'campo.usuario';
 const CHAVE_RASCUNHO = 'campo.rascunho';
+const CHAVE_FAQ = 'campo.ajuda.faq';
 const OUTRO = '__outro__';
 const LIMITE_QTD = 9999999;
 const TEMPO_LIMITE_MS = 20000;
@@ -30,6 +31,8 @@ let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
 let confirmandoDescarte = null;
 let confirmandoTroca = null;
 let filtroMeus = 'todos';
+let historicoAjuda = [];
+let perguntandoAjuda = false;
 // O celular pode dizer que tem rede (Wi-Fi da sede, 4G fraco) e mesmo assim
 // o pedido não chegar ao servidor. Isto guarda se o último pedido falhou.
 let servidorSemResposta = false;
@@ -100,7 +103,7 @@ async function api(metodo, caminho, dados) {
   }
 }
 
-const TELAS = ['tela-entrar', 'tela-nova', 'tela-conferir', 'tela-meus'];
+const TELAS = ['tela-entrar', 'tela-nova', 'tela-conferir', 'tela-meus', 'tela-ajuda'];
 
 function mostrarTela(id, semHistorico) {
   if (!TELAS.includes(id)) id = 'tela-nova';
@@ -116,6 +119,8 @@ function mostrarTela(id, semHistorico) {
   if (id === 'tela-meus') {
     filtroMeus = 'todos';
     desenharMeus();
+  } else if (id === 'tela-ajuda') {
+    carregarAjuda();
   }
   window.scrollTo(0, 0);
 }
@@ -1315,6 +1320,116 @@ async function desenharMeus() {
   }
 }
 
+// ---------------- Ajuda ----------------
+
+function desenharFaqAjuda(listaFaq) {
+  const caixa = $('ajuda-faq');
+  if (!caixa) return;
+  caixa.replaceChildren();
+  const itens = Array.isArray(listaFaq) ? listaFaq : [];
+  if (!itens.length) {
+    const p = document.createElement('p');
+    p.className = 'ajuda-bloco__dica';
+    p.textContent = 'As perguntas rápidas aparecem assim que o celular pegar sinal pela primeira vez.';
+    caixa.appendChild(p);
+    return;
+  }
+  for (const item of itens) {
+    const det = document.createElement('details');
+    det.className = 'ajuda-faq__item';
+    const sum = document.createElement('summary');
+    sum.className = 'ajuda-faq__pergunta';
+    sum.textContent = item.pergunta;
+    const resp = document.createElement('p');
+    resp.className = 'ajuda-faq__resposta';
+    resp.textContent = item.resposta;
+    det.append(sum, resp);
+    caixa.appendChild(det);
+  }
+}
+
+function adicionarBalaoAjuda(papel, texto) {
+  const caixa = $('ajuda-conversa');
+  if (!caixa) return;
+  const balao = document.createElement('div');
+  balao.className = 'ajuda-msg ajuda-msg--' + (papel === 'user' ? 'eu' : 'ia');
+  const rotulo = document.createElement('strong');
+  rotulo.className = 'ajuda-msg__rotulo';
+  rotulo.textContent = papel === 'user' ? 'Você' : 'Ajudante';
+  const corpo = document.createElement('p');
+  corpo.className = 'ajuda-msg__texto';
+  corpo.textContent = texto;
+  balao.append(rotulo, corpo);
+  caixa.appendChild(balao);
+}
+
+async function carregarAjuda() {
+  desenharFaqAjuda(lerLocal(CHAVE_FAQ, []));
+  if (!navigator.onLine) {
+    $('ajuda-status').textContent = 'Sem sinal agora. Use as perguntas rápidas acima — o ajudante volta quando o sinal voltar.';
+    return;
+  }
+  try {
+    const r = await api('GET', 'api/ajuda/info');
+    if (r.status === 200 && r.corpo) {
+      if (Array.isArray(r.corpo.faq)) {
+        gravarLocal(CHAVE_FAQ, r.corpo.faq);
+        desenharFaqAjuda(r.corpo.faq);
+      }
+      $('ajuda-status').textContent = r.corpo.ativo
+        ? 'Ajudante pronto. Pergunte só sobre o uso do app (nunca envie PIN ou senha).'
+        : 'O ajudante com IA ainda não está ativado. Use as perguntas rápidas acima ou fale com o administrador.';
+    }
+  } catch (e) {
+    $('ajuda-status').textContent = 'Sem conexão com o servidor agora. Use as perguntas rápidas acima.';
+  }
+}
+
+async function enviarPerguntaAjuda(evento) {
+  evento.preventDefault();
+  if (perguntandoAjuda) return;
+  const campo = $('ajuda-pergunta');
+  const pergunta = campo.value.trim();
+  if (!pergunta) {
+    campo.focus();
+    return;
+  }
+  if (!navigator.onLine) {
+    adicionarBalaoAjuda('assistant', 'Sem sinal agora. Use as perguntas rápidas acima ou tente quando o sinal voltar.');
+    return;
+  }
+  perguntandoAjuda = true;
+  $('ajuda-enviar').disabled = true;
+  adicionarBalaoAjuda('user', pergunta);
+  campo.value = '';
+  try {
+    const r = await api('POST', 'api/ajuda', {
+      pergunta: pergunta,
+      historico: historicoAjuda.slice(-4),
+    });
+    if (r.status === 401) {
+      await mostrarEntrar('Sua sessão venceu. Entre de novo para usar o ajudante.');
+      return;
+    }
+    if (r.status !== 200 || !r.corpo) {
+      adicionarBalaoAjuda('assistant', (r.corpo && r.corpo.erro) || 'Não consegui responder agora. Veja as perguntas rápidas acima.');
+      return;
+    }
+    const resposta = String(r.corpo.resposta || '');
+    adicionarBalaoAjuda('assistant', resposta);
+    if (r.corpo.usouIa) {
+      historicoAjuda.push({ papel: 'user', texto: pergunta });
+      historicoAjuda.push({ papel: 'assistant', texto: resposta });
+      if (historicoAjuda.length > 4) historicoAjuda = historicoAjuda.slice(-4);
+    }
+  } catch (e) {
+    adicionarBalaoAjuda('assistant', 'Sem conexão agora. Use as perguntas rápidas acima.');
+  } finally {
+    perguntandoAjuda = false;
+    $('ajuda-enviar').disabled = false;
+  }
+}
+
 // ---------------- Início ----------------
 
 async function iniciarLogado(u) {
@@ -1323,7 +1438,9 @@ async function iniciarLogado(u) {
   $('nome-usuario').hidden = false;
   await carregarCadastro();
   montarFormulario(false);
-  const inicial = location.hash === '#meus' ? 'tela-meus' : 'tela-nova';
+  const inicial = location.hash === '#meus'
+    ? 'tela-meus'
+    : (location.hash === '#ajuda' ? 'tela-ajuda' : 'tela-nova');
   history.replaceState({ tela: inicial }, '', '#' + inicial.replace('tela-', ''));
   mostrarTela(inicial, true);
   atualizarAvisos();
@@ -1376,6 +1493,11 @@ async function iniciar() {
   $('voltar-corrigir').addEventListener('click', voltarCorrigir);
   $('limpar-rascunho').addEventListener('click', limparRascunho);
   $('enviar-agora').addEventListener('click', enviarFila);
+  $('form-ajuda').addEventListener('submit', enviarPerguntaAjuda);
+  $('ajuda-limpar').addEventListener('click', () => {
+    historicoAjuda = [];
+    $('ajuda-conversa').replaceChildren();
+  });
   $('sair').addEventListener('click', sair);
   for (const b of document.querySelectorAll('[data-tela]')) {
     b.addEventListener('click', () => { mensagem(''); mostrarTela(b.dataset.tela); });

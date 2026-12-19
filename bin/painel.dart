@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -80,6 +81,7 @@ Future<void> main(List<String> argumentos) async {
       compras: compras,
       campo: campo,
       chaveSessaoCampo: _chaveCampoDoAmbiente(),
+      agenteAjuda: AgenteAjuda.doAmbiente(),
     );
 
     if (argumentos.contains('--exemplo')) {

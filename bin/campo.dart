@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -102,6 +103,7 @@ Future<void> main(List<String> argumentos) async {
       auth,
       aprovacao,
       cookieSeguro: argumentos.contains('--https'),
+      agenteAjuda: AgenteAjuda.doAmbiente(),
     );
     await servidor.iniciar(porta: porta, endereco: endereco);
     // Em 0.0.0.0 o celular usa o IP do computador na rede (veja com

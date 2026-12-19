@@ -33,6 +33,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
 <nav class="abas-admin" id="menu-admin" hidden aria-label="Seções da administração">
   <button type="button" class="aba-admin aba-admin--ativa" id="aba-fila" data-aba="tela-fila">Fila de aprovações</button>
   <button type="button" class="aba-admin" id="aba-cadastros" data-aba="tela-cadastros">Cadastros do trabalhador</button>
+  <button type="button" class="aba-admin" id="aba-ajuda" data-aba="tela-ajuda">Ajuda</button>
 </nav>
 
 <section class="tela" id="tela-entrar" hidden>
@@ -239,6 +240,32 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
         <button type="submit" class="botao botao--secundario">Trocar PIN</button>
       </form>
     </article>
+  </div>
+</section>
+
+<section class="tela" id="tela-ajuda" hidden>
+  <div class="tela__cabecalho">
+    <h2 class="tela__titulo">Ajuda do administrador</h2>
+    <p class="tela__subtitulo">Guia rápido exclusivo da administração (aprovações, cadastros, PINs e painel do escritório).</p>
+  </div>
+  <div class="painel-bloco ajuda-bloco">
+    <h3 class="ajuda-bloco__titulo">Perguntas rápidas</h3>
+    <div class="ajuda-faq" id="admin-ajuda-faq"></div>
+  </div>
+  <div class="painel-bloco ajuda-bloco">
+    <h3 class="ajuda-bloco__titulo">Perguntar ao ajudante do administrador</h3>
+    <p class="ajuda-bloco__dica" id="admin-ajuda-status">Usa somente o manual da administração. Nunca envie senhas, PINs reais ou salários.</p>
+    <div class="ajuda-conversa" id="admin-ajuda-conversa" aria-live="polite"></div>
+    <form class="formulario ajuda-form" id="form-admin-ajuda">
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Sua dúvida</span>
+        <textarea class="campo-form__entrada" id="admin-ajuda-pergunta" maxlength="500" rows="2" placeholder="Ex.: Como resolvo um item em amarelo fora do cadastro?"></textarea>
+      </label>
+      <div class="ajuda-acoes">
+        <button type="submit" class="botao botao--principal" id="admin-ajuda-enviar">Perguntar</button>
+        <button type="button" class="botao botao--secundario" id="admin-ajuda-limpar">Limpar conversa</button>
+      </div>
+    </form>
   </div>
 </section>
 
