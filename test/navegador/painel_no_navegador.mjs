@@ -232,6 +232,135 @@ await caso('compras abre com botão de imprimir', async () => {
   await pa.waitForSelector('[data-imprimir-pagina]');
 });
 
+console.log('\nPAINEL: Despesas, Correções e Parâmetros (desktop)');
+
+await caso('despesas: cadastra conta, lança conta do mês, cheque e dá baixa', async () => {
+  await pa.goto(PAINEL + '/?aba=despesas');
+  await pa.fill('#desp_cad_nome', 'Energia Teste');
+  await pa.selectOption('#desp_cad_tipo', 'Fixa');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/cadastrar-conta"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  await pa.selectOption('#lc_conta', 'Energia Teste');
+  await pa.fill('#lc_mes', '2026-12');
+  await pa.fill('#lc_valor', '1.200,00');
+  await pa.fill('#lc_venc', '15/12/2026');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-conta"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  await pa.selectOption('#lp_conta', 'Energia Teste');
+  await pa.selectOption('#lp_forma', 'Cheque');
+  verdade(await pa.locator('#lp_num_cheque').isVisible(), 'campo cheque não apareceu');
+  await pa.fill('#lp_num_cheque', '000999');
+  await pa.fill('#lp_quem', 'Fulano');
+  await pa.fill('#lp_valor', '1.200,00');
+  await pa.fill('#lp_data', '10/12/2026');
+  await pa.fill('#lp_mes', '2026-12');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-pagamento"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  await pa.goto(PAINEL + '/?aba=despesas');
+  verdade(await pa.locator('text=000999').count() >= 1, 'cheque não apareceu');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/dar-baixa"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  await foto(pa, 'painel-despesas');
+});
+
+await caso('correções: corrige área com prévia, bloqueia exclusão em uso e exclui livre', async () => {
+  await pa.goto(PAINEL + '/?aba=correcoes');
+  await pa.locator('a[href*="acao=corrigir&tipo=area"]').first().click();
+  await pa.fill('#cor_nome', 'Sede Atualizada');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/previa"] button[type=submit]')]);
+  verdade(await pa.locator('text=O que vai mudar').count() === 1, 'sem tela de prévia');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/confirmar"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  verdade(await pa.locator('text=Sede Atualizada').count() >= 1, 'nome não atualizou');
+
+  await pa.locator('a[href*="acao=excluir&tipo=area"]').first().click();
+  verdade(await pa.locator('text=Não dá para excluir agora').count() === 1, 'área em uso liberou exclusão');
+  igual(await pa.locator('form[action="/acao/correcoes/excluir"]').count(), 0, 'mostrou botão excluir para item em uso');
+
+  // Excluir talhão livre (Chico2 não tem aplicação).
+  await pa.goto(PAINEL + '/?aba=correcoes');
+  const excTalhao = pa.locator('tr', { hasText: 'Chico2' }).locator('a[href*="acao=excluir&tipo=talhao"]');
+  if (await excTalhao.count() > 0) {
+    await excTalhao.first().click();
+    verdade(await pa.locator('text=Confirmar exclusão').count() === 1, 'sem tela confirmar');
+    await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/excluir"] button[type=submit]')]);
+    verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  }
+  await foto(pa, 'painel-correcoes');
+});
+
+await caso('parâmetros: salva novos valores e persiste ao recarregar', async () => {
+  await pa.goto(PAINEL + '/?aba=parametros');
+  await pa.fill('#par_tolerancia', '15');
+  await pa.fill('#par_chuva', '4,5');
+  await pa.fill('#par_fator', '0,92');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/parametros/salvar"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  igual(await pa.inputValue('#par_tolerancia'), '15', 'tolerância');
+  igual(await pa.inputValue('#par_chuva'), '4,5', 'chuva');
+  igual(await pa.inputValue('#par_fator'), '0,92', 'fator');
+  await foto(pa, 'painel-parametros');
+});
+
+console.log('\nPAINEL: celular 360x740 (todas as abas)');
+
+await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () => {
+  const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: TELAS ? 2 : 1 });
+  const mob = await ctxMob.newPage();
+  mob.setDefaultTimeout(8000);
+  mob.on('pageerror', (e) => errosJs.push('mobile: ' + e.message));
+  mob.on('dialog', (d) => { errosJs.push('mobile dialog: ' + d.message()); d.dismiss(); });
+
+  await mob.goto(PAINEL + '/?aba=aplicar');
+  await mob.click('#btn-menu-mobile');
+  verdade(await mob.locator('#menu-mobile-painel').isVisible(), 'menu mobile não abriu');
+  await mob.keyboard.press('Escape');
+
+  const abas = [
+    '/?aba=aplicar',
+    '/?aba=aprovacoes',
+    '/?aba=estoque',
+    '/?aba=consumo',
+    '/?aba=desperdicio',
+    '/?aba=historico',
+    '/?aba=cadastros',
+    '/?aba=correcoes',
+    '/?aba=despesas',
+    '/?aba=parametros',
+    '/?aba=ajuda',
+    '/compras/',
+  ];
+  const problemas = [];
+  for (const rota of abas) {
+    await mob.goto(PAINEL + rota);
+    await mob.waitForLoadState('domcontentloaded');
+    const med = await mob.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+      btnBaixos: Array.from(document.querySelectorAll('.cc-main button, .cc-main a.cds--btn'))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && r.height < 43.5;
+        })
+        .map((el) => `${el.textContent.trim().slice(0, 24)}=${Math.round(el.getBoundingClientRect().height)}px`),
+    }));
+    if (med.scroll > med.inner) {
+      problemas.push(`${rota}: scrollWidth=${med.scroll} > innerWidth=${med.inner}`);
+    }
+    if (med.btnBaixos.length && rota !== '/compras/') {
+      problemas.push(`${rota}: botões baixos (${med.btnBaixos.join(', ')})`);
+    }
+    if (TELAS && (rota === '/?aba=despesas' || rota === '/?aba=correcoes' || rota === '/?aba=parametros')) {
+      await foto(mob, 'mobile-' + rota.split('=')[1]);
+    }
+  }
+  await ctxMob.close();
+  igual(problemas, [], 'problemas mobile');
+});
+
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {
   igual(errosJs, [], 'erros');
 });

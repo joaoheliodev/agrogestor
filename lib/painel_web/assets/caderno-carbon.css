@@ -1412,3 +1412,136 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
   flex-wrap: wrap;
   gap: 0.375rem;
 }
+
+/* Painel no celular (360px+): zero rolagem lateral na página, botões >= 44px */
+.cc-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 48rem) {
+  html,
+  body.cds--g10 {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  header.cds--header.cds--g10 .cds--header__name {
+    max-width: calc(100vw - 3.5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 0.75rem 0 0.25rem;
+  }
+
+  .cc-main {
+    width: 100%;
+    max-width: 100%;
+    padding: 1rem 0.75rem 3rem;
+    box-sizing: border-box;
+  }
+
+  .cc-page-header,
+  .cc-grid,
+  .cc-kpi-grid,
+  .cc-form-grid,
+  .cc-two-col,
+  .cc-cad-grid,
+  .cc-help-grid,
+  .cc-decision-grid,
+  .cc-stock-toolbar,
+  .cc-check-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .cc-page-header {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .cc-stock-toolbar {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .cc-tile,
+  .cc-kpi,
+  .cc-chart-box,
+  .cc-decision-box,
+  .cds--data-table-container.cc-table-card,
+  .cc-main > *,
+  .cc-grid > *,
+  .cc-two-col > *,
+  .cc-form-grid > *,
+  .cc-help-grid > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .cc-page-header__title,
+  .cc-section-title,
+  .cc-page-header__subtitle,
+  .cc-subtext,
+  .cc-dl dd,
+  .cds--inline-notification__subtitle {
+    overflow-wrap: anywhere;
+  }
+
+  /* Área de toque confortável (>= 44px) */
+  .cds--btn,
+  .cc-btn,
+  .cc-btn-sm,
+  .cc-marcar-area-btn,
+  .motivo-chip,
+  .cc-input,
+  .cc-select,
+  .cc-main button,
+  .cc-main input:not([type='checkbox']):not([type='radio']),
+  .cc-main select,
+  .cc-main summary,
+  .cc-help-actions a.cds--btn,
+  .cc-row-actions a.cds--btn {
+    min-height: 44px;
+  }
+
+  .cc-inline-baixa {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .cc-inline-baixa .cc-input,
+  .cc-filter-inline .cc-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cc-filter-inline {
+    width: 100%;
+  }
+
+  .cc-help-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cc-help-actions .cds--btn,
+  .cc-help-actions form,
+  .cc-help-actions form .cds--btn {
+    width: 100%;
+    max-inline-size: 100%;
+  }
+
+  .cds--inline-notification {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  pre,
+  code {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}
