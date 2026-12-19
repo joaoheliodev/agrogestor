@@ -36,11 +36,12 @@ class AmbienteCampo {
     final repos = Repositorios.memoria();
     final dados = await garantirDadosExemplo(repos);
     final campo = CampoRepositoryMemoria();
-    late AmbienteCampo ambiente;
+    final agoraInicial = DateTime(2026, 12, 12, 8);
+    AmbienteCampo? ambiente;
     final auth = Autenticacao(
       campo,
       chaveAssinatura: 'chave-de-teste-com-mais-de-16',
-      agora: () => ambiente.agora,
+      agora: () => ambiente?.agora ?? agoraInicial,
       voltas: 10,
     );
     final aprovacao = AprovacaoService(
@@ -68,7 +69,7 @@ class AmbienteCampo {
       ServidorCampo(repos, campo, auth, aprovacao),
       trabalhador,
       admin,
-      DateTime(2026, 12, 12, 8),
+      agoraInicial,
     );
     return ambiente;
   }

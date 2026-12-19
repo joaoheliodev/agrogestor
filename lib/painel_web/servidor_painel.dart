@@ -246,6 +246,7 @@ class ServidorPainel {
             nome: nome,
             papel: PapelUsuario.trabalhador,
             segredo: pin,
+            por: 'painel do escritório',
           );
           _repos.auditoria.registrar(
             tabela: 'usuario_campo',
@@ -267,7 +268,11 @@ class ServidorPainel {
           if (alvo == null || alvo.administrador) {
             throw const FormatException('Escolha um trabalhador válido.');
           }
-          await _autenticacaoCampo.trocarSegredo(alvo, pin);
+          await _autenticacaoCampo.trocarSegredo(
+            alvo,
+            pin,
+            por: 'painel do escritório',
+          );
           _repos.auditoria.registrar(
             tabela: 'usuario_campo',
             chaveRegistro: '${alvo.id}',
@@ -642,6 +647,7 @@ class ServidorPainel {
       nome: 'Administrador do Painel',
       papel: PapelUsuario.administrador,
       segredo: textoAleatorio(),
+      por: 'painel do escritório',
     );
   }
 

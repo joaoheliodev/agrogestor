@@ -297,3 +297,98 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 - Backup: o automático do RDS (passo 1.1) e, de vez em quando, uma cópia em
   CSV no seu computador com `dart run tool/copia_de_seguranca.dart` (sai sem
   o hash dos PINs e sem a folha).
+
+---
+
+## Monitoramento pelo Iosephus
+
+O AgroGestor manda dois logs para o CloudWatch da AWS, sem abrir nenhuma porta
+nova: a auditoria do MySQL (RDS) e o log de segurança do login do celular
+(`seguranca.log`). O `erros.log` **não** vai para a AWS porque pode conter
+nomes e valores.
+
+### 1. Auditoria do RDS (MySQL)
+
+1. No console da AWS, em **RDS > Grupos de opções** (Option groups), crie um
+   grupo com motor `mysql` e a mesma versão principal do seu banco (por
+   exemplo, `8.0` ou `8.4`).
+2. Dentro do grupo, adicione a opção **`MARIADB_AUDIT_PLUGIN`** com estas
+   configurações:
+   - `SERVER_AUDIT_EVENTS`: `CONNECT,QUERY_DDL,QUERY_DCL`
+   - `SERVER_AUDIT_EXCL_USERS`: `rdsadmin`
+   - **Não** ligue `QUERY` nem `QUERY_DML`: isso gravaria toda consulta do
+     app, com os valores, e aumentaria muito o custo do CloudWatch.
+3. Em **RDS > Bancos de dados > Modificar**, associe esse grupo de opções ao
+   banco (de preferência na janela de manutenção: ligar o plugin não reinicia
+   o banco, mas tirá-lo depois reinicia).
+4. Ainda em **Modificar**, na seção **Exportações de log** (Log exports),
+   marque **Log de auditoria** (Audit log). Os registros passam a aparecer no
+   grupo `/aws/rds/instance/<nome-do-banco>/audit`.
+
+Documentação oficial da AWS:
+<https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.MySQL.Options.AuditPlugin.html>
+
+### 2. Agente do CloudWatch na EC2 do celular (Ubuntu 24.04 x86)
+
+1. **Permissão da instância.** Associe um papel IAM (IAM Role) à EC2 do
+   celular. Para dar o mínimo necessário, crie uma política só para o grupo
+   `/agrogestor/campo/seguranca` (troque `REGIAO` e `CONTA` pelos seus):
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": [
+           "logs:CreateLogGroup",
+           "logs:PutRetentionPolicy"
+         ],
+         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/agrogestor/campo/seguranca"
+       },
+       {
+         "Effect": "Allow",
+         "Action": [
+           "logs:CreateLogStream",
+           "logs:DescribeLogStreams",
+           "logs:PutLogEvents"
+         ],
+         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/agrogestor/campo/seguranca:*"
+       }
+     ]
+   }
+   ```
+
+   Como alternativa mais simples, você pode anexar a política gerenciada
+   `CloudWatchAgentServerPolicy`.
+2. **Copiar a configuração.** No seu computador:
+
+   ```bash
+   scp -i ~/agrogestor.pem deploy/amazon-cloudwatch-agent.json ubuntu@IP-ELASTICO:~
+   ```
+
+   Esse arquivo manda apenas `/opt/agrogestor/logs/seguranca.log` para o grupo
+   `/agrogestor/campo/seguranca` (stream `{instance_id}`, retenção de 30 dias)
+   e roda o agente como o usuário `cwagent`, sem acesso ao `.env`.
+3. **Instalar e ligar o agente.** No servidor:
+
+   ```bash
+   wget https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+   sudo dpkg -i -E ./amazon-cloudwatch-agent.deb
+   sudo chmod o+rx /opt/agrogestor /opt/agrogestor/logs
+   sudo install -m 644 ~/amazon-cloudwatch-agent.json /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+   sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
+   sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -m ec2 -a status
+   ```
+
+   Se o `seguranca.log` já existir, o usuário `cwagent` só precisa de leitura
+   nele (`logs/` não contém o `.env`, que continua fechado com `chmod 600` para
+   o usuário `agrogestor`).
+
+Documentação oficial da AWS:
+<https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-commandline.html>
+
+### 3. Lado do Iosephus
+
+O cadastro do lado do Iosephus (organização, ativos e chave do coletor) fica no
+guia do próprio Iosephus.

@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:crypto/crypto.dart';
 
 /// Falha ao entrar: PIN errado, usuário bloqueado ou desativado.
@@ -77,12 +78,15 @@ class Autenticacao {
     required String nome,
     required PapelUsuario papel,
     required String segredo,
+    String? por,
+    int? porId,
+    String origem = '',
   }) async {
     validarSegredo(papel, segredo);
     final hash = await gerarHashSegredoSemTravar(segredo, voltas: voltas);
     // Um cadastro por vez: dois administradores criando o mesmo nome ao
     // mesmo tempo não passam os dois pela conferência.
-    return _umPorVez(_chaveCadastro, () async {
+    final criado = await _umPorVez(_chaveCadastro, () async {
       final existentes = await _repo.listarUsuarios();
       final normalizado = nome.trim().toLowerCase();
       if (existentes.any((u) => u.nome.toLowerCase() == normalizado)) {
@@ -92,11 +96,28 @@ class Autenticacao {
         UsuarioCampo(nome: nome, papel: papel, segredoHash: hash),
       );
     });
+    RegistroSeguranca.registrar(
+      'conta_criada',
+      quando: _agora(),
+      usuarioId: criado.id,
+      usuario: criado.nome,
+      papel: criado.papel.codigo,
+      porId: porId,
+      por: por,
+      ip: origem,
+    );
+    return criado;
   }
 
   /// Troca o PIN ou a senha, tira o bloqueio e derruba todas as sessões
   /// abertas (celular roubado ou perdido).
-  Future<void> trocarSegredo(UsuarioCampo usuario, String novo) async {
+  Future<void> trocarSegredo(
+    UsuarioCampo usuario,
+    String novo, {
+    String? por,
+    int? porId,
+    String origem = '',
+  }) async {
     validarSegredo(usuario.papel, novo);
     final hash = await gerarHashSegredoSemTravar(novo, voltas: voltas);
     await _alterar(usuario, (u) {
@@ -107,6 +128,16 @@ class Autenticacao {
         ..bloqueios = 0
         ..versaoSessao += 1;
     });
+    RegistroSeguranca.registrar(
+      'pin_trocado',
+      quando: _agora(),
+      usuarioId: usuario.id,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      porId: porId,
+      por: por,
+      ip: origem,
+    );
   }
 
   /// Derruba todas as sessões do usuário sem trocar o PIN.
@@ -199,6 +230,13 @@ class Autenticacao {
     final agora = _agora();
     _limparErrosAntigos(origem, agora);
     if ((_errosPorOrigem[origem]?.length ?? 0) >= errosPorEndereco) {
+      RegistroSeguranca.registrar(
+        'login_falhou',
+        quando: agora,
+        motivo: 'limite_endereco',
+        usuarioId: usuarioId,
+        ip: origem,
+      );
       throw const AcessoNegadoException(
         'Muitas tentativas erradas deste aparelho. Espere 15 minutos.',
       );
@@ -212,11 +250,29 @@ class Autenticacao {
       usuario = await _umPorVez(usuarioId, () async {
         final usuario = await _repo.buscarUsuario(usuarioId);
         if (usuario == null || !usuario.ativo) {
+          RegistroSeguranca.registrar(
+            'login_falhou',
+            quando: agora,
+            motivo: 'usuario_inexistente',
+            usuarioId: usuarioId,
+            usuario: usuario?.nome,
+            papel: usuario?.papel.codigo,
+            ip: origem,
+          );
           throw const AcessoNegadoException('Usuário ou PIN errado.');
         }
         if (travado(usuario)) {
           // Já travado não conta como erro do aparelho (não conferiu PIN).
           _tirarErro(origem, marca);
+          RegistroSeguranca.registrar(
+            'login_falhou',
+            quando: agora,
+            motivo: 'travado',
+            usuarioId: usuario.id ?? usuarioId,
+            usuario: usuario.nome,
+            papel: usuario.papel.codigo,
+            ip: origem,
+          );
           throw const AcessoNegadoException(
             'Acesso travado por muitos PINs errados. Peça ao administrador '
             'um PIN novo.',
@@ -225,6 +281,15 @@ class Autenticacao {
         final bloqueio = usuario.bloqueadoAte;
         if (bloqueio != null && bloqueio.isAfter(agora)) {
           _tirarErro(origem, marca);
+          RegistroSeguranca.registrar(
+            'login_falhou',
+            quando: agora,
+            motivo: 'bloqueado',
+            usuarioId: usuario.id ?? usuarioId,
+            usuario: usuario.nome,
+            papel: usuario.papel.codigo,
+            ip: origem,
+          );
           throw AcessoNegadoException(
             'Acesso bloqueado por errar o PIN $errosParaBloquear vezes. '
             'Tente de novo depois das ${_hora(bloqueio)}.',
@@ -233,7 +298,8 @@ class Autenticacao {
 
         if (!await conferirSegredoSemTravar(segredo, usuario.segredoHash)) {
           usuario.tentativasErradas++;
-          if (usuario.tentativasErradas >= errosParaBloquear) {
+          final bloqueou = usuario.tentativasErradas >= errosParaBloquear;
+          if (bloqueou) {
             // Cada bloqueio seguido dura o dobro: 15 min, 30 min, 1 h, 2 h...
             final duracao = tempoDeBloqueio * (1 << usuario.bloqueios);
             usuario
@@ -242,6 +308,25 @@ class Autenticacao {
               ..bloqueadoAte = agora.add(duracao);
           }
           await _repo.salvarUsuario(usuario);
+          RegistroSeguranca.registrar(
+            'login_falhou',
+            quando: agora,
+            motivo: 'pin_errado',
+            usuarioId: usuario.id ?? usuarioId,
+            usuario: usuario.nome,
+            papel: usuario.papel.codigo,
+            ip: origem,
+          );
+          if (bloqueou) {
+            RegistroSeguranca.registrar(
+              'usuario_bloqueado',
+              quando: agora,
+              usuarioId: usuario.id ?? usuarioId,
+              usuario: usuario.nome,
+              papel: usuario.papel.codigo,
+              ip: origem,
+            );
+          }
           throw const AcessoNegadoException('Usuário ou PIN errado.');
         }
 
@@ -264,6 +349,14 @@ class Autenticacao {
       _tirarErro(origem, marca);
       rethrow;
     }
+    RegistroSeguranca.registrar(
+      'login_ok',
+      quando: agora,
+      usuarioId: usuario.id ?? usuarioId,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      ip: origem,
+    );
     final expira = agora.add(duracaoDaSessao).millisecondsSinceEpoch ~/ 1000;
     final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira';
     return '$corpo.${_assinar(corpo)}';

@@ -223,7 +223,12 @@ Future<void> _novoUsuario(Autenticacao auth) async {
     stderr.writeln('Não confere. Nada foi gravado.');
     return;
   }
-  final u = await auth.criarUsuario(nome: nome, papel: papel, segredo: segredo);
+  final u = await auth.criarUsuario(
+    nome: nome,
+    papel: papel,
+    segredo: segredo,
+    por: 'terminal',
+  );
   stdout.writeln('Pronto: ${u.nome} (${u.papel.codigo}), número ${u.id}.');
 }
 
@@ -268,7 +273,7 @@ Future<void> _gerenciarUsuarios(
       stderr.writeln('Não confere. Nada foi trocado.');
       return;
     }
-    await auth.trocarSegredo(escolhido, novo);
+    await auth.trocarSegredo(escolhido, novo, por: 'terminal');
     stdout.writeln('Trocado.');
   }
 }
