@@ -45,7 +45,8 @@ class _CampoBancoFora implements CampoRepository {
       _base.inserirLancamento(l);
 
   @override
-  Future<LancamentoCampo?> buscarLancamento(int id) => _base.buscarLancamento(id);
+  Future<LancamentoCampo?> buscarLancamento(int id) =>
+      _base.buscarLancamento(id);
 
   @override
   Future<List<LancamentoCampo>> listarLancamentos({
@@ -320,51 +321,54 @@ void main() {
     expect(lerEventos(), isEmpty);
   });
 
-  test('conta_criada e pin_trocado registram por, por_id e ip sem segredo', () async {
-    final maria = await a.auth.criarUsuario(
-      nome: 'Maria',
-      papel: PapelUsuario.trabalhador,
-      segredo: '246810',
-      por: 'joao',
-      porId: a.admin.id,
-      origem: '10.0.0.5',
-    );
-    final hashInicial = maria.segredoHash;
-    await a.auth.trocarSegredo(
-      maria,
-      '135791',
-      por: 'terminal',
-      origem: '10.0.0.6',
-    );
+  test(
+    'conta_criada e pin_trocado registram por, por_id e ip sem segredo',
+    () async {
+      final maria = await a.auth.criarUsuario(
+        nome: 'Maria',
+        papel: PapelUsuario.trabalhador,
+        segredo: '246810',
+        por: 'joao',
+        porId: a.admin.id,
+        origem: '10.0.0.5',
+      );
+      final hashInicial = maria.segredoHash;
+      await a.auth.trocarSegredo(
+        maria,
+        '135791',
+        por: 'terminal',
+        origem: '10.0.0.6',
+      );
 
-    final bruto = arquivoLog().readAsStringSync();
-    expect(bruto, isNot(contains('246810')));
-    expect(bruto, isNot(contains('135791')));
-    expect(bruto, isNot(contains(hashInicial)));
-    expect(bruto, isNot(contains(maria.segredoHash)));
+      final bruto = arquivoLog().readAsStringSync();
+      expect(bruto, isNot(contains('246810')));
+      expect(bruto, isNot(contains('135791')));
+      expect(bruto, isNot(contains(hashInicial)));
+      expect(bruto, isNot(contains(maria.segredoHash)));
 
-    final eventos = lerEventos();
-    expect(eventos, hasLength(2));
-    expect(eventos[0], {
-      'quando': a.agora.toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
-      'evento': 'conta_criada',
-      'usuario_id': maria.id,
-      'usuario': 'Maria',
-      'papel': 'trabalhador',
-      'por_id': a.admin.id,
-      'por': 'joao',
-      'ip': '10.0.0.5',
-    });
-    expect(eventos[1], {
-      'quando': a.agora.toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
-      'evento': 'pin_trocado',
-      'usuario_id': maria.id,
-      'usuario': 'Maria',
-      'papel': 'trabalhador',
-      'por': 'terminal',
-      'ip': '10.0.0.6',
-    });
-  });
+      final eventos = lerEventos();
+      expect(eventos, hasLength(2));
+      expect(eventos[0], {
+        'quando': a.agora.toUtc().toIso8601String(),
+        'origem': 'agrogestor-campo',
+        'evento': 'conta_criada',
+        'usuario_id': maria.id,
+        'usuario': 'Maria',
+        'papel': 'trabalhador',
+        'por_id': a.admin.id,
+        'por': 'joao',
+        'ip': '10.0.0.5',
+      });
+      expect(eventos[1], {
+        'quando': a.agora.toUtc().toIso8601String(),
+        'origem': 'agrogestor-campo',
+        'evento': 'pin_trocado',
+        'usuario_id': maria.id,
+        'usuario': 'Maria',
+        'papel': 'trabalhador',
+        'por': 'terminal',
+        'ip': '10.0.0.6',
+      });
+    },
+  );
 }

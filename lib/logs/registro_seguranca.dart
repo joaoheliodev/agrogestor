@@ -56,11 +56,11 @@ class RegistroSeguranca {
       'quando': (quando ?? DateTime.now()).toUtc().toIso8601String(),
       'origem': 'agrogestor-campo',
       'evento': evento,
-      if (motivo != null) 'motivo': motivo,
-      if (usuarioId != null) 'usuario_id': usuarioId,
-      if (usuario != null) 'usuario': usuario,
-      if (papel != null) 'papel': papel,
-      if (porId != null) 'por_id': porId,
+      'motivo': ?motivo,
+      'usuario_id': ?usuarioId,
+      'usuario': ?usuario,
+      'papel': ?papel,
+      'por_id': ?porId,
       if (por != null && por.isNotEmpty) 'por': por,
       if (ip != null && ip.isNotEmpty) 'ip': ip,
     };
@@ -72,7 +72,8 @@ class RegistroSeguranca {
       if (arquivo.existsSync() && arquivo.lengthSync() > tamanhoMaximo) {
         arquivo.renameSync('$caminho.1');
       }
-      File(caminho).writeAsStringSync(linha, mode: FileMode.append, flush: true);
+      File(caminho)
+          .writeAsStringSync(linha, mode: FileMode.append, flush: true);
     } catch (_) {
       try {
         stderr.write('[log de segurança não gravado em $caminho] $linha');

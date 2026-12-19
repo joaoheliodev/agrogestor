@@ -65,10 +65,13 @@ void main() {
       ip: '',
     );
 
-    final json =
-        jsonDecode(File(RegistroSeguranca.caminho).readAsStringSync().trim())
-            as Map<String, Object?>;
-    expect(json.keys, unorderedEquals(['quando', 'origem', 'evento', 'motivo', 'usuario_id']));
+    final json = jsonDecode(
+      File(RegistroSeguranca.caminho).readAsStringSync().trim(),
+    ) as Map<String, Object?>;
+    expect(
+      json.keys,
+      unorderedEquals(['quando', 'origem', 'evento', 'motivo', 'usuario_id']),
+    );
     expect(json.containsKey('usuario'), isFalse);
     expect(json.containsKey('papel'), isFalse);
     expect(json.containsKey('por_id'), isFalse);

@@ -446,72 +446,69 @@ void main() {
     },
   );
 
-  test(
-    'cadastro e troca de PIN registram conta_criada e pin_trocado com por, por_id e ip',
-    () async {
-      final arquivoLog = File(RegistroSeguranca.caminho);
-      if (arquivoLog.existsSync()) {
-        arquivoLog.deleteSync();
-      }
-      final admin = await entrar(a.admin.id!, 'senha-forte');
+  test('cadastro e troca de PIN registram conta_criada e pin_trocado com por, por_id e ip', () async {
+    final arquivoLog = File(RegistroSeguranca.caminho);
+    if (arquivoLog.existsSync()) {
+      arquivoLog.deleteSync();
+    }
+    final admin = await entrar(a.admin.id!, 'senha-forte');
 
-      final rCriar = await a.servidor.responder(
-        PedidoCampo(
-          'POST',
-          '/api/admin/cadastros/trabalhador',
-          sessao: admin,
-          origem: '10.0.0.5',
-          corpo: jsonEncode({'nome': 'Maria', 'pin': '246810'}),
-        ),
-      );
-      expect(rCriar.status, 200, reason: '${rCriar.json}');
-      final mariaId = (rCriar.json as Map)['id'] as int;
+    final rCriar = await a.servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/cadastros/trabalhador',
+        sessao: admin,
+        origem: '10.0.0.5',
+        corpo: jsonEncode({'nome': 'Maria', 'pin': '246810'}),
+      ),
+    );
+    expect(rCriar.status, 200, reason: '${rCriar.json}');
+    final mariaId = (rCriar.json as Map)['id'] as int;
 
-      final rTrocar = await a.servidor.responder(
-        PedidoCampo(
-          'POST',
-          '/api/admin/cadastros/trocar-pin',
-          sessao: admin,
-          origem: '10.0.0.6',
-          corpo: jsonEncode({'usuarioId': mariaId, 'pin': '135791'}),
-        ),
-      );
-      expect(rTrocar.status, 200, reason: '${rTrocar.json}');
+    final rTrocar = await a.servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/cadastros/trocar-pin',
+        sessao: admin,
+        origem: '10.0.0.6',
+        corpo: jsonEncode({'usuarioId': mariaId, 'pin': '135791'}),
+      ),
+    );
+    expect(rTrocar.status, 200, reason: '${rTrocar.json}');
 
-      final bruto = arquivoLog.readAsStringSync();
-      expect(bruto, isNot(contains('246810')));
-      expect(bruto, isNot(contains('135791')));
-      expect(bruto, isNot(contains('senha-forte')));
-      expect(bruto, isNot(contains(admin)));
+    final bruto = arquivoLog.readAsStringSync();
+    expect(bruto, isNot(contains('246810')));
+    expect(bruto, isNot(contains('135791')));
+    expect(bruto, isNot(contains('senha-forte')));
+    expect(bruto, isNot(contains(admin)));
 
-      final eventos = [
-        for (final linha in LineSplitter.split(bruto))
-          jsonDecode(linha) as Map<String, Object?>,
-      ];
-      expect(eventos, hasLength(3));
-      expect(eventos[0]['evento'], 'login_ok');
-      expect(eventos[1], {
-        'quando': a.agora.toUtc().toIso8601String(),
-        'origem': 'agrogestor-campo',
-        'evento': 'conta_criada',
-        'usuario_id': mariaId,
-        'usuario': 'Maria',
-        'papel': 'trabalhador',
-        'por_id': a.admin.id,
-        'por': 'Chefe',
-        'ip': '10.0.0.5',
-      });
-      expect(eventos[2], {
-        'quando': a.agora.toUtc().toIso8601String(),
-        'origem': 'agrogestor-campo',
-        'evento': 'pin_trocado',
-        'usuario_id': mariaId,
-        'usuario': 'Maria',
-        'papel': 'trabalhador',
-        'por_id': a.admin.id,
-        'por': 'Chefe',
-        'ip': '10.0.0.6',
-      });
-    },
-  );
+    final eventos = [
+      for (final linha in LineSplitter.split(bruto))
+        jsonDecode(linha) as Map<String, Object?>,
+    ];
+    expect(eventos, hasLength(3));
+    expect(eventos[0]['evento'], 'login_ok');
+    expect(eventos[1], {
+      'quando': a.agora.toUtc().toIso8601String(),
+      'origem': 'agrogestor-campo',
+      'evento': 'conta_criada',
+      'usuario_id': mariaId,
+      'usuario': 'Maria',
+      'papel': 'trabalhador',
+      'por_id': a.admin.id,
+      'por': 'Chefe',
+      'ip': '10.0.0.5',
+    });
+    expect(eventos[2], {
+      'quando': a.agora.toUtc().toIso8601String(),
+      'origem': 'agrogestor-campo',
+      'evento': 'pin_trocado',
+      'usuario_id': mariaId,
+      'usuario': 'Maria',
+      'papel': 'trabalhador',
+      'por_id': a.admin.id,
+      'por': 'Chefe',
+      'ip': '10.0.0.6',
+    });
+  });
 }
