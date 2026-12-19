@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
@@ -270,6 +271,140 @@ void main() {
       );
       expect(r.status, 403);
       expect((await despesas.carregar()).contas, isEmpty);
+    });
+  });
+
+  group('Aba Correções (corrigir e excluir)', () {
+    test('corrige área com prévia antes/depois, bloqueia exclusão em uso e exclui livre', () async {
+      final ex = await garantirDadosExemplo(repos);
+
+      // Aba lista as áreas de exemplo.
+      final lista = await _req(
+        cliente,
+        'GET',
+        base.replace(queryParameters: {'aba': 'correcoes'}),
+      );
+      expect(lista.status, 200);
+      expect(lista.corpo, contains('Corrigir e Excluir Registros'));
+      expect(lista.corpo, contains(ex.sede.nome));
+
+      // Prévia de correção da área.
+      final prev = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=area&id=${ex.sede.id}&nome=${Uri.encodeQueryComponent('Sítio Novo')}',
+      );
+      expect(prev.status, 303);
+      expect(prev.location, contains('previa='));
+      // Ainda não mudou!
+      expect((await repos.areas.buscarPorId(ex.sede.id!))!.nome, 'Sede');
+
+      final uriPrev = base.resolve(prev.location!);
+      final htmlPrev = await _req(cliente, 'GET', uriPrev);
+      expect(htmlPrev.corpo, contains('O que vai mudar'));
+      expect(htmlPrev.corpo, contains('Sítio Novo'));
+
+      final conf = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uriPrev.queryParameters['previa']!)}',
+      );
+      expect(conf.status, 303);
+      expect(conf.location, contains('ok='));
+      expect((await repos.areas.buscarPorId(ex.sede.id!))!.nome, 'Sítio Novo');
+
+      // Talhão > 500 ha exige "Conferi, pode salvar".
+      final prevHa = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=talhao&id=${ex.chico1.id}&nome=${Uri.encodeQueryComponent('Chico1')}&hectares=900',
+      );
+      final uriPrevHa = base.resolve(prevHa.location!);
+      final htmlPrevHa = await _req(cliente, 'GET', uriPrevHa);
+      expect(htmlPrevHa.corpo, contains('Conferi, pode salvar'));
+      final semConf = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uriPrevHa.queryParameters['previa']!)}',
+      );
+      expect(semConf.status, 303);
+      expect(semConf.location, contains('erro='));
+      expect((await repos.talhoes.buscarPorId(ex.chico1.id!))!.hectares, 2.8);
+
+      // Área em uso (tem talhões): tela não oferece botão Excluir.
+      final excBloq = await _req(
+        cliente,
+        'GET',
+        base.replace(
+          queryParameters: {
+            'aba': 'correcoes',
+            'acao': 'excluir',
+            'tipo': 'area',
+            'id': '${ex.sede.id}',
+          },
+        ),
+      );
+      expect(excBloq.corpo, contains('Não dá para excluir agora'));
+      expect(
+        excBloq.corpo,
+        isNot(contains('action="/acao/correcoes/excluir"')),
+      );
+
+      // Talhão sem aplicação: mostra confirmação com "Não, voltar" e "Excluir".
+      final excLivre = await _req(
+        cliente,
+        'GET',
+        base.replace(
+          queryParameters: {
+            'aba': 'correcoes',
+            'acao': 'excluir',
+            'tipo': 'talhao',
+            'id': '${ex.chico2.id}',
+          },
+        ),
+      );
+      expect(excLivre.corpo, contains('Confirmar exclusão'));
+      expect(excLivre.corpo, contains('Não, voltar'));
+      expect(excLivre.corpo, contains('action="/acao/correcoes/excluir"'));
+
+      final exclui = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/excluir'),
+        corpoForm: 'tipo=talhao&id=${ex.chico2.id}',
+      );
+      expect(exclui.status, 303);
+      expect(exclui.location, contains('ok='));
+      expect(await repos.talhoes.buscarPorId(ex.chico2.id!), isNull);
+
+      // Auditoria registrou alteração e exclusão.
+      final ev = repos.auditoria.listar();
+      expect(
+        ev.any((e) => e.acao == 'ALTERACAO' && e.tabela == 'area'),
+        isTrue,
+      );
+      expect(
+        ev.any((e) => e.acao == 'EXCLUSAO' && e.tabela == 'talhao'),
+        isTrue,
+      );
+
+      // CSRF continua bloqueado.
+      final csrf = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/excluir'),
+        corpoForm: 'tipo=talhao&id=${ex.chico1.id}',
+        cabecalhos: {'origin': 'https://outro-site.example'},
+      );
+      expect(csrf.status, 403);
     });
   });
 }

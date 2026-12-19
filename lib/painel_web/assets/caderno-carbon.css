@@ -1406,3 +1406,9 @@ header.cds--header.cds--g100 a.cds--header__menu-item[aria-current="page"]::afte
 .cc-kpi--alert {
   border-left: 3px solid var(--cds-support-error, #da1e28);
 }
+
+.cc-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}

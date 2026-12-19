@@ -14,6 +14,7 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
@@ -58,6 +59,7 @@ class DadosTelaPainel {
   final ({int pendentes, int aprovados, int recusados}) contagemCampo;
   final bool ajudaAtiva;
   final DadosTelaDespesas? despesas;
+  final DadosTelaCorrecoes? correcoes;
 
   const DadosTelaPainel({
     required this.abaAtiva,
@@ -89,6 +91,7 @@ class DadosTelaPainel {
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
     this.ajudaAtiva = false,
     this.despesas,
+    this.correcoes,
   });
 }
 
@@ -223,6 +226,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       if (dados.despesas != null) {
         renderizarAbaDespesas(buffer, dados.despesas!);
       }
+    case 'correcoes':
+      if (dados.correcoes != null) {
+        renderizarAbaCorrecoes(buffer, dados.correcoes!);
+      }
     case 'ajuda':
       _renderizarAbaAjuda(buffer, dados);
     case 'aplicar':
@@ -278,6 +285,12 @@ extension on DadosTelaPainel {
       subtitulo:
           'Cadastre áreas, talhões, produtos, equipamentos e operações antes '
           'de registrar as aplicações.',
+    ),
+    'correcoes' => (
+      titulo: 'Corrigir e Excluir Registros',
+      subtitulo:
+          'Corrija áreas, talhões, produtos, equipamentos, operações e '
+          'aplicações vendo o "antes e depois", ou exclua o que não está em uso.',
     ),
     'despesas' => (
       titulo: 'Despesas e Cheques',

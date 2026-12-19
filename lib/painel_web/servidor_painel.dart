@@ -28,11 +28,13 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -58,6 +60,7 @@ class ServidorPainel {
   late final DespesasRepository _despesasRepo;
   late final DespesasService _despesasService;
   late final AcoesDespesas _acoesDespesas;
+  late final AcoesCorrecoes _acoesCorrecoes;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
@@ -89,6 +92,7 @@ class ServidorPainel {
             : DespesasRepositoryMemoria());
     _despesasService = DespesasService(_despesasRepo);
     _acoesDespesas = AcoesDespesas(_despesasService, _repos.auditoria);
+    _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
@@ -287,6 +291,29 @@ class ServidorPainel {
     var abaDestino = 'aplicar';
     try {
       switch (caminho) {
+        case '/acao/correcoes/previa':
+          abaDestino = 'correcoes';
+          final r = await _acoesCorrecoes.prepararPrevia(form);
+          if (r.token == null) {
+            await _redirecionar(req, aba: 'correcoes', ok: r.aviso);
+          } else {
+            await _redirecionar(
+              req,
+              aba: 'correcoes',
+              extra: {'previa': r.token!},
+            );
+          }
+
+        case '/acao/correcoes/confirmar':
+          abaDestino = 'correcoes';
+          final ok = await _acoesCorrecoes.confirmarPrevia(form);
+          await _redirecionar(req, aba: 'correcoes', ok: ok);
+
+        case '/acao/correcoes/excluir':
+          abaDestino = 'correcoes';
+          final ok = await _acoesCorrecoes.excluir(form);
+          await _redirecionar(req, aba: 'correcoes', ok: ok);
+
         case '/acao/despesas/dar-baixa':
         case '/acao/despesas/lancar-conta':
         case '/acao/despesas/lancar-pagamento':
@@ -880,6 +907,9 @@ class ServidorPainel {
       despesas: abaAtiva == 'despesas'
           ? await _carregarDespesasTela(queryParams)
           : null,
+      correcoes: abaAtiva == 'correcoes'
+          ? await _carregarCorrecoesTela(queryParams)
+          : null,
       estoque: abaAtiva == 'estoque'
           ? await consultas.consultarEstoque()
           : null,
@@ -912,10 +942,41 @@ class ServidorPainel {
       'desperdicio',
       'historico',
       'cadastros',
+      'correcoes',
       'despesas',
       'ajuda',
     };
     return aba != null && abas.contains(aba) ? aba : 'aplicar';
+  }
+
+  Future<DadosTelaCorrecoes> _carregarCorrecoesTela(
+    Map<String, String> q,
+  ) async {
+    final tipo = TipoRegistroCorrecao.deCodigo(q['tipo']);
+    final id = int.tryParse(q['id'] ?? '');
+    final modo = q['acao'];
+    final previaToken = q['previa'];
+    ConferenciaExclusao? conf;
+    if (modo == 'excluir' && tipo != null && id != null && id > 0) {
+      conf = await _acoesCorrecoes.conferirExclusao(tipo, id);
+    }
+    return DadosTelaCorrecoes(
+      listas: ListasCorrecoes(
+        areas: await _repos.areas.listarTodos(),
+        talhoes: await _repos.talhoes.listarTodos(),
+        insumos: await _repos.insumos.listarTodos(),
+        aplicadores: await _repos.aplicadores.listarTodos(),
+        operacoes: await _repos.operacoes.listarTodos(),
+        aplicacoes: await _repos.aplicacoes.listarTodos(),
+      ),
+      limiteChuvaHoras: parametros.limiteChuvaHoras,
+      acaoTipo: tipo,
+      acaoId: id,
+      acaoModo: modo,
+      previaToken: previaToken,
+      previa: _acoesCorrecoes.buscarPrevia(previaToken),
+      conferenciaExclusao: conf,
+    );
   }
 
   Future<DadosTelaDespesas> _carregarDespesasTela(Map<String, String> q) async {
