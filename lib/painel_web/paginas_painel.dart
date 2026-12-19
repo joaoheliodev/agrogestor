@@ -16,6 +16,7 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
@@ -60,6 +61,7 @@ class DadosTelaPainel {
   final bool ajudaAtiva;
   final DadosTelaDespesas? despesas;
   final DadosTelaCorrecoes? correcoes;
+  final DadosTelaParametros? parametrosTela;
 
   const DadosTelaPainel({
     required this.abaAtiva,
@@ -92,6 +94,7 @@ class DadosTelaPainel {
     this.ajudaAtiva = false,
     this.despesas,
     this.correcoes,
+    this.parametrosTela,
   });
 }
 
@@ -230,6 +233,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       if (dados.correcoes != null) {
         renderizarAbaCorrecoes(buffer, dados.correcoes!);
       }
+    case 'parametros':
+      if (dados.parametrosTela != null) {
+        renderizarAbaParametros(buffer, dados.parametrosTela!);
+      }
     case 'ajuda':
       _renderizarAbaAjuda(buffer, dados);
     case 'aplicar':
@@ -297,6 +304,12 @@ extension on DadosTelaPainel {
       subtitulo:
           'Acompanhe cheques aguardando desconto, contas do mês, vencimentos, '
           'comparativo anual e a planilha do Google (CSV).',
+    ),
+    'parametros' => (
+      titulo: 'Parâmetros da Fazenda',
+      subtitulo:
+          'Configure a tolerância de sobredose, o limite de horas para chuva '
+          'e o fator de compra sem mexer no código.',
     ),
     'ajuda' => (
       titulo: 'Ajuda do Administrador',

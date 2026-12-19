@@ -17,6 +17,7 @@ const List<({String codigo, String rotulo, String href})> itensNavegacaoCarbon =
       (codigo: 'correcoes', rotulo: 'Correções', href: '/?aba=correcoes'),
       (codigo: 'despesas', rotulo: 'Despesas', href: '/?aba=despesas'),
       (codigo: 'compras', rotulo: 'Compras e Notas', href: '/compras/'),
+      (codigo: 'parametros', rotulo: 'Parâmetros', href: '/?aba=parametros'),
       (codigo: 'ajuda', rotulo: 'Ajuda', href: '/?aba=ajuda'),
     ];
 

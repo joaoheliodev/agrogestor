@@ -373,7 +373,7 @@ class AcoesCorrecoes {
   ) async {
     final insumo = await _repos.insumos.exigirPorId(id, 'insumo');
     final nome = _obrigatorio(form, 'nome', 'nome do produto');
-    final tipo = _obrigatorio(form, 'tipo', 'tipo do produto');
+    final tipo = _obrigatorio(form, 'tipo_insumo', 'tipo do produto');
     final marca = _opcional(form, 'marca');
     final conferido = Insumo(nome: nome, tipo: tipo, marca: marca);
     for (final outro in await _repos.insumos.listarPorTipo(conferido.tipo)) {

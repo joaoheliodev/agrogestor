@@ -4,9 +4,13 @@ import 'dart:io';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
+import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart';
+import 'package:caderno_fazenda/services/dose_informada.dart';
+import 'package:caderno_fazenda/services/parametros_repository.dart';
 import 'package:test/test.dart';
 
 Future<({int status, String corpo, String? location})> _req(
@@ -48,17 +52,23 @@ void main() {
   late HttpClient cliente;
   late Repositorios repos;
   late DespesasRepositoryMemoria despesas;
+  late ParametrosRepositoryMemoria paramsRepo;
   late Uri base;
 
   setUp(() async {
     repos = Repositorios.memoria();
     despesas = DespesasRepositoryMemoria();
+    paramsRepo = ParametrosRepositoryMemoria();
     final statusBanco = ResultadoInicializacaoBanco(
       repositorios: repos,
       modo: ModoConexaoBanco.memoriaLocal,
       mensagemStatus: 'Teste local em memória',
     );
-    servidor = ServidorPainel(statusBanco, despesas: despesas);
+    servidor = ServidorPainel(
+      statusBanco,
+      despesas: despesas,
+      parametrosRepo: paramsRepo,
+    );
     await servidor.iniciar(porta: 0);
     base = Uri.parse(servidor.url!);
     cliente = HttpClient();
@@ -406,5 +416,204 @@ void main() {
       );
       expect(csrf.status, 403);
     });
+
+    test('corrige produto, equipamento, operação e aplicação (chuva, dose e exclusão)', () async {
+      final ex = await garantirDadosExemplo(repos);
+
+      // Corrigir produto (insumo).
+      final pIns = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=insumo&id=${ex.orkestra.id}&nome=Orkestra+SC'
+            '&tipo_insumo=Fungicida&marca=Marca+Teste',
+      );
+      expect(pIns.status, 303);
+      expect(pIns.location, contains('previa='));
+      final uIns = base.resolve(pIns.location!);
+      final cIns = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uIns.queryParameters['previa']!)}',
+      );
+      expect(cIns.status, 303);
+      expect(cIns.location, contains('ok='));
+      final insAtual = await repos.insumos.buscarPorId(ex.orkestra.id!);
+      expect(insAtual!.nome, 'Orkestra SC');
+      expect(insAtual.marca, 'Marca Teste');
+      final pOp = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=operacao&id=${ex.operacao.id}'
+            '&descricao=${Uri.encodeQueryComponent('Pulverização foliar')}',
+      );
+      final uOp = base.resolve(pOp.location!);
+      await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uOp.queryParameters['previa']!)}',
+      );
+      expect(
+        (await repos.operacoes.buscarPorId(ex.operacao.id!))!.descricao,
+        'Pulverização foliar',
+      );
+
+      // Corrigir equipamento (aplicador).
+      final pAp = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=aplicador&id=${ex.drone.id}'
+            '&modelo=${Uri.encodeQueryComponent('DJI T50')}&litros=40&kg=50',
+      );
+      final uAp = base.resolve(pAp.location!);
+      await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uAp.queryParameters['previa']!)}',
+      );
+      final apAtual = await repos.aplicadores.buscarPorId(ex.drone.id!);
+      expect(apAtual!.modelo, 'DJI T50');
+      expect(apAtual.capacidadeMaximaL, 40);
+
+      // Registrar aplicação para testar correção de chuva/dose e exclusão.
+      final appService = AplicacaoService(
+        repos.operacoes,
+        repos.aplicadores,
+        repos.talhoes,
+        repos.insumos,
+        repos.aplicacoes,
+        servidor.parametros,
+      );
+      final resApp = await appService.registrar(
+        data: DateTime(2026, 12, 10),
+        operacaoId: ex.operacao.id!,
+        aplicadorId: ex.drone.id!,
+        talhaoIds: [ex.chico1.id!],
+        taxaLitrosPorHa: 10,
+        doses: [
+          DoseInformada(
+            insumoId: ex.orkestra.id!,
+            dosePrevista: 0.5,
+            unidade: 'L/ha',
+          ),
+        ],
+      );
+      final app = resApp.aplicacao;
+
+      // Chuva em 1h (abaixo do limite de 3h) força motivo chuva; dose 10 L/ha
+      // (>10x prevista de 0,5) exige confirmação extra.
+      final pApp = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=aplicacao&id=${app.id}&data=2026-12-11'
+            '&observacao=${Uri.encodeQueryComponent('Chuva rápida')}'
+            '&horas_chuva=1&dose_${ex.orkestra.id}=10'
+            '&unidade_${ex.orkestra.id}=${Uri.encodeQueryComponent('L/ha')}',
+      );
+      expect(pApp.status, 303);
+      final uApp = base.resolve(pApp.location!);
+      final hApp = await _req(cliente, 'GET', uApp);
+      expect(hApp.corpo, contains('Conferi, pode salvar'));
+      expect(hApp.corpo, contains('motivo fica gravado como chuva'));
+
+      final cApp = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/confirmar'),
+        corpoForm:
+            'token=${Uri.encodeQueryComponent(uApp.queryParameters['previa']!)}'
+            '&confirmado=sim',
+      );
+      expect(cApp.status, 303);
+      expect(cApp.location, contains('ok='));
+      final appCorr = await repos.aplicacoes.buscarPorId(app.id!);
+      expect(appCorr!.motivoReaplicacao, MotivoReaplicacao.chuva);
+      expect(appCorr.insumos.single.doseRealizada, 10);
+
+      // Excluir aplicação apaga somente a aplicação; cadastros permanecem.
+      final excApp = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/excluir'),
+        corpoForm: 'tipo=aplicacao&id=${app.id}',
+      );
+      expect(excApp.status, 303);
+      expect(await repos.aplicacoes.buscarPorId(app.id!), isNull);
+      expect(await repos.talhoes.buscarPorId(ex.chico1.id!), isNotNull);
+    });
+  });
+
+  group('Aba Parâmetros da fazenda', () {
+    test(
+      'mostra valores, valida, salva sem reiniciar e bloqueia CSRF',
+      () async {
+        final tela = await _req(
+          cliente,
+          'GET',
+          base.replace(queryParameters: {'aba': 'parametros'}),
+        );
+        expect(tela.status, 200);
+        expect(tela.corpo, contains('Parâmetros da Fazenda'));
+        expect(tela.corpo, contains('10%'));
+        expect(tela.corpo, contains('0,95'));
+
+        // Valor inválido (tolerância negativa) recusa.
+        final inv = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/parametros/salvar'),
+          corpoForm: 'tolerancia=-5&limite_chuva=3&fator_compra=0,95',
+        );
+        expect(inv.status, 303);
+        expect(inv.location, contains('erro='));
+        expect(servidor.parametros.toleranciaSobredosePercentual, 10);
+
+        // Salva novos valores com vírgula brasileira e vale imediatamente.
+        final ok = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/parametros/salvar'),
+          corpoForm: 'tolerancia=15&limite_chuva=4,5&fator_compra=0,92',
+        );
+        expect(ok.status, 303);
+        expect(ok.location, contains('ok='));
+        expect(servidor.parametros.toleranciaSobredosePercentual, 15);
+        expect(servidor.parametros.limiteChuvaHoras, 4.5);
+        expect(servidor.parametros.fatorCompra, 0.92);
+        expect((await paramsRepo.carregar()).limiteChuvaHoras, 4.5);
+
+        // Auditoria gravada.
+        expect(
+          repos.auditoria.listar().any(
+            (e) => e.tabela == 'parametros_fazenda' && e.acao == 'ALTERACAO',
+          ),
+          isTrue,
+        );
+
+        // CSRF bloqueado.
+        final csrf = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/parametros/salvar'),
+          corpoForm: 'tolerancia=99&limite_chuva=1&fator_compra=1',
+          cabecalhos: {'origin': 'https://outro-site.example'},
+        );
+        expect(csrf.status, 403);
+        expect(servidor.parametros.toleranciaSobredosePercentual, 15);
+      },
+    );
   });
 }

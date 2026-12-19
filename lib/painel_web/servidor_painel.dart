@@ -30,12 +30,14 @@ import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -44,12 +46,17 @@ import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
+import 'package:caderno_fazenda/services/parametros_repository.dart';
+import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 
 /// Servidor HTTP local para o Painel Web Rural (sem dependências externas).
 class ServidorPainel {
   final ResultadoInicializacaoBanco statusBanco;
-  final ParametrosOperacionais parametros;
+  ParametrosOperacionais _parametros;
+
+  /// Parâmetros operacionais atualmente em uso (atualiza sem reiniciar).
+  ParametrosOperacionais get parametros => _parametros;
 
   /// O painel de compras e notas fiscais, servido em `/compras/`.
   final ServidorCompras _compras;
@@ -60,6 +67,8 @@ class ServidorPainel {
   late final DespesasRepository _despesasRepo;
   late final DespesasService _despesasService;
   late final AcoesDespesas _acoesDespesas;
+  late final ParametrosRepository _parametrosRepo;
+  late final AcoesParametros _acoesParametros;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
@@ -75,14 +84,13 @@ class ServidorPainel {
   ServidorPainel(
     this.statusBanco, {
     ParametrosOperacionais? parametros,
+    ParametrosRepository? parametrosRepo,
     ComprasRepository? compras,
     DespesasRepository? despesas,
     CampoRepository? campo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
-  }) : parametros =
-           parametros ??
-           ParametrosOperacionais(toleranciaSobredosePercentual: 10),
+  }) : _parametros = parametros ?? parametrosPadraoFazenda(),
        _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()),
        _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
     _despesasRepo =
@@ -92,6 +100,17 @@ class ServidorPainel {
             : DespesasRepositoryMemoria());
     _despesasService = DespesasService(_despesasRepo);
     _acoesDespesas = AcoesDespesas(_despesasService, _repos.auditoria);
+    _parametrosRepo =
+        parametrosRepo ??
+        escolherRepositorioDeParametros(
+          statusBanco.conexao,
+          padrao: _parametros,
+        );
+    _acoesParametros = AcoesParametros(
+      _parametrosRepo,
+      _repos.auditoria,
+      aoAtualizar: (novos) => _parametros = novos,
+    );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _autenticacaoCampo = Autenticacao(
@@ -129,6 +148,13 @@ class ServidorPainel {
 
   /// Sobe o servidor HTTP na porta informada (`0` usa porta livre automática).
   Future<void> iniciar({int porta = 8080, String? endereco}) async {
+    try {
+      _parametros = await _parametrosRepo.carregar();
+    } catch (erro, pilha) {
+      // Se um banco antigo ainda não rodou banco/parametros.sql, segue com o
+      // padrão sem derrubar o painel e registra no log para diagnóstico.
+      RegistroErros.registrar('painel carregar parametros', erro, pilha);
+    }
     final host = endereco ?? InternetAddress.loopbackIPv4.address;
     _soLocal =
         InternetAddress.tryParse(host)?.isLoopback ?? host == 'localhost';
@@ -291,6 +317,11 @@ class ServidorPainel {
     var abaDestino = 'aplicar';
     try {
       switch (caminho) {
+        case '/acao/parametros/salvar':
+          abaDestino = 'parametros';
+          final ok = await _acoesParametros.salvar(form, atuais: parametros);
+          await _redirecionar(req, aba: 'parametros', ok: ok);
+
         case '/acao/correcoes/previa':
           abaDestino = 'correcoes';
           final r = await _acoesCorrecoes.prepararPrevia(form);
@@ -910,6 +941,12 @@ class ServidorPainel {
       correcoes: abaAtiva == 'correcoes'
           ? await _carregarCorrecoesTela(queryParams)
           : null,
+      parametrosTela: abaAtiva == 'parametros'
+          ? DadosTelaParametros(
+              parametros: parametros,
+              origem: _parametrosRepo.origem,
+            )
+          : null,
       estoque: abaAtiva == 'estoque'
           ? await consultas.consultarEstoque()
           : null,
@@ -944,6 +981,7 @@ class ServidorPainel {
       'cadastros',
       'correcoes',
       'despesas',
+      'parametros',
       'ajuda',
     };
     return aba != null && abas.contains(aba) ? aba : 'aplicar';

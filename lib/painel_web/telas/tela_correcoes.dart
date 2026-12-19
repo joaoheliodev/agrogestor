@@ -319,7 +319,7 @@ bool _renderFormularioCorrigir(
         );
         buffer.writeln(
           '<div class="cc-field"><label class="cds--label" for="cor_tipo">Tipo</label>'
-          '<input id="cor_tipo" class="cc-input" type="text" name="tipo" value="${_esc(i.tipo)}" required></div>',
+          '<input id="cor_tipo" class="cc-input" type="text" name="tipo_insumo" value="${_esc(i.tipo)}" required></div>',
         );
         buffer.writeln(
           '<div class="cc-field"><label class="cds--label" for="cor_marca">Marca (opcional)</label>'
