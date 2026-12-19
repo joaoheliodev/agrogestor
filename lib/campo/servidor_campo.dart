@@ -515,6 +515,9 @@ class ServidorCampo {
           nome: nome,
           papel: PapelUsuario.trabalhador,
           segredo: pin,
+          por: admin.nome,
+          porId: admin.id,
+          origem: p.origem,
         );
         _repos.auditoria.registrar(
           tabela: 'usuario_campo',
@@ -534,6 +537,9 @@ class ServidorCampo {
         await autenticacao.trocarSegredo(
           alvo,
           (dados['pin'] ?? '').toString().trim(),
+          por: admin.nome,
+          porId: admin.id,
+          origem: p.origem,
         );
         _repos.auditoria.registrar(
           tabela: 'usuario_campo',
