@@ -177,6 +177,20 @@ class ContaDespesa {
     this.emUso = true,
     this.observacao = '',
   });
+
+  ContaDespesa copiar({
+    String? nome,
+    TipoConta? tipo,
+    bool? emUso,
+    String? observacao,
+  }) {
+    return ContaDespesa(
+      nome: nome ?? this.nome,
+      tipo: tipo ?? this.tipo,
+      emUso: emUso ?? this.emUso,
+      observacao: observacao ?? this.observacao,
+    );
+  }
 }
 
 /// Uma linha de "Contas do mês": o que a [conta] custou no [mes].
