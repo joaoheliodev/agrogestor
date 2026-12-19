@@ -453,7 +453,8 @@ body.campo--admin .conteudo {
   bottom: 0;
   z-index: 500;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   background-color: var(--cds-shell-bg);
   border-top: 1px solid var(--cds-shell-border);
   padding-bottom: env(safe-area-inset-bottom, 0px);
