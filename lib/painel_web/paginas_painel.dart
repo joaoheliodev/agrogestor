@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
@@ -697,7 +698,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
         <label class="cds--label" for="filtro_texto_estoque">Buscar produto</label>
         <input id="filtro_texto_estoque" class="cc-input cc-input--light" type="search" placeholder="Buscar produto no galpão...">
       </div>
-      <div class="cc-chip-list" style="margin-bottom:0;" aria-label="Filtrar por situação do estoque">
+      <div class="cc-chip-list" style="margin-bottom:0;" role="group" aria-label="Filtrar por situação do estoque">
         <button type="button" class="cc-chip-btn" data-filtro-estoque="todos" aria-pressed="true">Todos (${itens.length})</button>
         <button type="button" class="cc-chip-btn" data-filtro-estoque="alerta" aria-pressed="false">Precisam de atenção (${atencao + faltaRepor})</button>
         <button type="button" class="cc-chip-btn" data-filtro-estoque="disponivel" aria-pressed="false">Disponíveis ($disponiveis)</button>
@@ -716,7 +717,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
     buffer.writeln('<th class="cc-num">Planejado</th>');
     buffer.writeln('<th class="cc-num">Saldo Atual</th>');
     buffer.writeln('<th class="cc-num">Sugestão Repor</th>');
-    buffer.writeln('<th>Ação</th>');
+    buffer.writeln('<th class="cc-no-print">Ação</th>');
     buffer.writeln('</tr></thead><tbody>');
 
     for (final item in itens) {
@@ -766,7 +767,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
         );
       }
       buffer.writeln(
-        '<td><button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" '
+        '<td class="cc-no-print"><button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" '
         'data-preencher-estoque-id="${item.insumo.id}" data-preencher-estoque-un="$unidadeEntrada">'
         '+ Entrada</button></td>',
       );
@@ -2049,7 +2050,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '</div>',
       );
       buffer.writeln(
-        '<div class="cc-chip-list cc-motivos-rapidos" aria-label="Motivos rápidos para recusar">'
+        '<div class="cc-chip-list cc-motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar">'
         '<button type="button" class="cc-chip-btn" data-motivo-rapido="Quantidade errada, confira" data-alvo-motivo="motivo_$id">Quantidade errada</button>'
         '<button type="button" class="cc-chip-btn" data-motivo-rapido="Talhão errado" data-alvo-motivo="motivo_$id">Talhão errado</button>'
         '<button type="button" class="cc-chip-btn" data-motivo-rapido="Lançamento repetido" data-alvo-motivo="motivo_$id">Lançamento repetido</button>'
@@ -2136,19 +2137,37 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
 ''');
 
   if (dados.alertasPinCampo.isNotEmpty) {
-    final avisos = [
+    String descrever(UsuarioCampo u) {
+      final segredo = u.administrador ? 'a senha' : 'o PIN';
+      return Autenticacao.travado(u)
+          ? '${u.nome} (travado por errar $segredo)'
+          : '${u.nome} (${u.bloqueios} bloqueios seguidos por errar $segredo)';
+    }
+
+    final trabalhadores = [
       for (final u in dados.alertasPinCampo)
-        u.bloqueios >= 5
-            ? '${u.nome} (travado por errar o PIN)'
-            : '${u.nome} (${u.bloqueios} bloqueios seguidos por PIN errado)',
-    ].join(', ');
+        if (!u.administrador) descrever(u),
+    ];
+    final administradores = [
+      for (final u in dados.alertasPinCampo)
+        if (u.administrador) descrever(u),
+    ];
+    final partes = <String>[
+      if (trabalhadores.isNotEmpty)
+        '${_esc(trabalhadores.join(', '))}. Dê um PIN novo em "Trocar PIN / '
+            'Desbloquear trabalhador", no quadro 6 abaixo, para liberar o acesso.',
+      // A troca de senha de administrador não fica no painel (que não tem
+      // login): só no terminal do servidor do celular.
+      if (administradores.isNotEmpty)
+        '${_esc(administradores.join(', '))}. A senha de administrador se '
+            'troca no terminal: <code>dart run bin/campo.dart --mysql --usuarios</code>.',
+    ];
     _escreverNotificacaoCarbon(
       buffer,
       variante: 'error',
       icone: iconeCarbonErro,
       titulo: 'Atenção ao acesso no celular',
-      subtituloHtml:
-          '${_esc(avisos)}. Troque o PIN no quadro "6. Novo Trabalhador (Celular)" abaixo para liberar o acesso.',
+      subtituloHtml: partes.join(' '),
       isAlert: true,
     );
   }

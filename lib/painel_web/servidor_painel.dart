@@ -24,6 +24,7 @@ import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
+import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -96,6 +97,8 @@ class ServidorPainel {
   /// Sobe o servidor HTTP na porta informada (`0` usa porta livre automática).
   Future<void> iniciar({int porta = 8080, String? endereco}) async {
     final host = endereco ?? InternetAddress.loopbackIPv4.address;
+    _soLocal =
+        InternetAddress.tryParse(host)?.isLoopback ?? host == 'localhost';
     _servidor = await HttpServer.bind(host, porta);
     unawaited(_atender(_servidor!));
   }
@@ -112,7 +115,30 @@ class ServidorPainel {
     }
   }
 
+  /// Escutando só no próprio computador (o normal): aí o painel também
+  /// recusa endereço que não seja 127.0.0.1/localhost.
+  bool _soLocal = true;
+
   Future<void> _tratarRequisicao(HttpRequest req) async {
+    final recusa = motivoParaRecusarPedido(
+      metodo: req.method,
+      soLocal: _soLocal,
+      host: req.headers.value(HttpHeaders.hostHeader),
+      origem: req.headers.value('origin'),
+      secFetchSite: req.headers.value('sec-fetch-site'),
+    );
+    if (recusa != null) {
+      // Sem gravar em logs/erros.log: uma página de outro site aberta no
+      // navegador podia encher o disco mandando pedidos sem parar.
+      await req.drain<void>().catchError((_) {});
+      await _enviarHtml(
+        req,
+        '<p>Pedido recusado: o painel só aceita o que é feito na própria tela '
+        'do painel, aberta neste computador.</p>',
+        status: HttpStatus.forbidden,
+      );
+      return;
+    }
     if (await tentarServirAtivoCarbon(req, req.uri.path)) {
       return;
     }

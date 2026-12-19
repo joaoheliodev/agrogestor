@@ -11,9 +11,11 @@ Future<({int status, String corpo, String? location})> _requisitar(
   String metodo,
   Uri uri, {
   String? corpoForm,
+  Map<String, String> cabecalhos = const {},
 }) async {
   final req = await cliente.openUrl(metodo, uri);
   req.followRedirects = false;
+  cabecalhos.forEach(req.headers.set);
   if (corpoForm != null) {
     req.headers.contentType = ContentType(
       'application',
@@ -635,4 +637,79 @@ void main() {
     await resNovo.drain<void>();
     expect(resNovo.statusCode, HttpStatus.ok);
   });
+
+  test(
+    'página de outro site não troca PIN nem lê o painel por outro nome',
+    () async {
+      final base = Uri.parse(servidor.url!);
+      await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/exemplo'),
+        corpoForm: '',
+      );
+      final pessoas = await _requisitar(
+        cliente,
+        'GET',
+        base.resolve('/campo/api/pessoas'),
+      );
+      final trab = (jsonDecode(pessoas.corpo) as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((p) => p['papel'] == 'trabalhador');
+
+      // Formulário escondido noutro site: o navegador manda o Origin dele.
+      final deFora = await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/trocar-pin-trabalhador'),
+        corpoForm: 'usuario_id=${trab['id']}&pin=111111',
+        cabecalhos: {'origin': 'https://site-ruim.example'},
+      );
+      expect(deFora.status, HttpStatus.forbidden);
+
+      Future<int> entrar(String pin) async {
+        final req = await cliente.postUrl(base.resolve('/campo/api/entrar'));
+        req.headers.contentType = ContentType.json;
+        req.write(jsonEncode({'usuarioId': trab['id'], 'segredo': pin}));
+        final res = await req.close();
+        await res.drain<void>();
+        return res.statusCode;
+      }
+
+      expect(await entrar('111111'), HttpStatus.unauthorized);
+      expect(await entrar('123456'), HttpStatus.ok);
+
+      // Compras e o celular montado no painel também ficam protegidos.
+      final apagar = await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/compras/api/duplicadas/apagar'),
+        corpoForm: '{}',
+        cabecalhos: {'origin': 'null'},
+      );
+      expect(apagar.status, HttpStatus.forbidden);
+
+      // O próprio painel (mesmo endereço no Origin) continua funcionando.
+      final doPainel = await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/trocar-pin-trabalhador'),
+        corpoForm: 'usuario_id=${trab['id']}&pin=246810',
+        cabecalhos: {'origin': 'http://${base.authority}'},
+      );
+      expect(doPainel.status, HttpStatus.seeOther);
+      expect(doPainel.location, isNot(contains('erro')));
+      expect(await entrar('246810'), HttpStatus.ok);
+
+      // Domínio de fora apontado para 127.0.0.1 ("DNS rebinding").
+      final porOutroNome = await _requisitar(
+        cliente,
+        'GET',
+        base.resolve('/?aba=cadastros'),
+        cabecalhos: {'host': 'site-ruim.example:${base.port}'},
+      );
+      expect(porOutroNome.status, HttpStatus.forbidden);
+      expect(porOutroNome.corpo, isNot(contains('Trabalhador de teste')));
+    },
+  );
 }

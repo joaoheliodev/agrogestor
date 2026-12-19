@@ -28,7 +28,11 @@ let entrando = false;
 let estado = null;
 let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
 let confirmandoDescarte = null;
+let confirmandoTroca = null;
 let filtroMeus = 'todos';
+// O celular pode dizer que tem rede (Wi-Fi da sede, 4G fraco) e mesmo assim
+// o pedido não chegar ao servidor. Isto guarda se o último pedido falhou.
+let servidorSemResposta = false;
 
 // ---------------- Guardar no celular ----------------
 
@@ -80,7 +84,14 @@ async function api(metodo, caminho, dados) {
     opcoes.body = JSON.stringify(dados);
   }
   try {
-    const r = await fetch(caminho, opcoes);
+    let r;
+    try {
+      r = await fetch(caminho, opcoes);
+    } catch (e) {
+      marcarRespostaDoServidor(false);
+      throw e;
+    }
+    marcarRespostaDoServidor(true);
     let corpo = null;
     try { corpo = await r.json(); } catch (e) { corpo = null; }
     return { status: r.status, corpo: corpo };
@@ -126,15 +137,27 @@ function atualizarAvisos() {
   $('qtd-fila').textContent = String(n);
   $('aviso-fila').hidden = n === 0;
   $('aviso-offline').hidden = navigator.onLine;
-  const sinal = $('status-sinal');
-  if (sinal) {
-    const online = navigator.onLine;
-    sinal.textContent = online ? 'Com sinal' : 'Sem sinal';
-    sinal.classList.toggle('topo__sinal--online', online);
-    sinal.classList.toggle('topo__sinal--offline', !online);
-  }
+  atualizarSelo();
   const abaMeus = document.querySelector('[data-tela="tela-meus"]');
   if (abaMeus) abaMeus.textContent = n > 0 ? 'Meus (' + n + ')' : 'Meus';
+}
+
+function atualizarSelo() {
+  const sinal = $('status-sinal');
+  if (!sinal) return;
+  // A falha só conta enquanto tem coisa esperando para ir: é aí que o
+  // trabalhador precisa saber por que não foi.
+  const travado = servidorSemResposta && minhaFila().some((x) => !x.erro);
+  const online = navigator.onLine && !travado;
+  sinal.textContent = online ? 'Com sinal' : 'Sem sinal';
+  sinal.classList.toggle('topo__sinal--online', online);
+  sinal.classList.toggle('topo__sinal--offline', !online);
+}
+
+function marcarRespostaDoServidor(respondeu) {
+  if (servidorSemResposta === !respondeu) return;
+  servidorSemResposta = !respondeu;
+  atualizarSelo();
 }
 
 function destacar(idBloco) {
@@ -373,9 +396,12 @@ function atualizarProgressoFormulario() {
   }
   const faltam = etapas.length - prontas;
   el.classList.toggle('progresso-form--ok', faltam === 0);
-  el.textContent = faltam === 0
+  const texto = faltam === 0
     ? 'Tudo preenchido! Toque em "Conferir antes de enviar".'
     : 'Faltam ' + faltam + ' de ' + etapas.length + ' partes obrigatórias.';
+  // Só troca quando muda: a frase é lida em voz alta (aria-live) e não deve
+  // repetir a cada letra digitada.
+  if (el.textContent !== texto) el.textContent = texto;
 }
 
 function salvarRascunho() {
@@ -551,6 +577,26 @@ const ROTULO_UNIDADE = {
   g: 'Gramas (g)',
 };
 
+// Acima disto por hectare o celular pede para conferir: a dica do produto fica
+// laranja e a tela de conferir avisa. Defensivo fica em poucos litros ou
+// quilos por hectare (50 já é muito e pega quem escolheu kg em vez de g).
+// Adubo e corretivo sólidos passam fácil de 100 kg/ha: para eles o aviso só
+// vem acima de 1.000 kg/ha (vírgula esquecida).
+const ALERTA_POR_HA = 50;
+const ALERTA_POR_HA_ADUBO_SOLIDO = 1000;
+const PALAVRAS_DE_ADUBO = /fertiliz|adubo|corretiv|calcario|gesso|ureia|npk|esterco|composto|potassio|fosfato/;
+
+function semAcento(texto) {
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function limitePorHa(insumoId, nomeOutro, unidade) {
+  if (unidade !== 'kg' && unidade !== 'g') return ALERTA_POR_HA;
+  const ins = insumoId && insumoId !== OUTRO ? acharPorId('insumos', insumoId) : null;
+  const texto = semAcento(ins ? (ins.tipo || '') + ' ' + (ins.nome || '') : nomeOutro);
+  return PALAVRAS_DE_ADUBO.test(texto) ? ALERTA_POR_HA_ADUBO_SOLIDO : ALERTA_POR_HA;
+}
+
 function areaTalhoesMarcados() {
   return talhoesDaArea()
     .filter((t) => estado && estado.talhoes.includes(t.id))
@@ -564,6 +610,8 @@ function atualizarPreviasDose() {
     if (!dica) continue;
     const qtd = numero(card.querySelector('.produto__qtd').value);
     const unidade = card.querySelector('.produto__unidade').value || 'L';
+    const limite = limitePorHa(card.querySelector('.produto__insumo').value,
+      card.querySelector('.produto__nome-outro').value, unidade);
     if (!(ha > 0) || qtd === null || Number.isNaN(qtd) || !(qtd > 0)) {
       dica.hidden = true;
       dica.classList.remove('produto__dica-dose--alerta');
@@ -575,7 +623,7 @@ function atualizarPreviasDose() {
     const liquido = unidade === 'L' || unidade === 'mL';
     const sigla = liquido ? 'L' : 'kg';
     dica.hidden = false;
-    if (porHa > 50) {
+    if (porHa > limite) {
       dica.classList.add('produto__dica-dose--alerta');
       dica.textContent = 'Atenção: dá ' + formatarNumero(porHa, 2) + ' ' + sigla +
         ' por hectare. Confira a vírgula e se a medida é ' +
@@ -695,8 +743,13 @@ function linhaProduto(p, indice) {
     caixaOutro.hidden = p.insumo !== OUTRO;
     if (p.insumo === OUTRO) nome.focus();
     salvarRascunho();
+    atualizarPreviasDose(); // o limite do aviso depende do produto (adubo ou não)
   });
-  nome.addEventListener('input', () => { p.nome = nome.value; salvarRascunho(); });
+  nome.addEventListener('input', () => {
+    p.nome = nome.value;
+    salvarRascunho();
+    atualizarPreviasDose();
+  });
   qtd.addEventListener('input', () => {
     p.qtd = qtd.value;
     salvarRascunho();
@@ -848,7 +901,7 @@ function avisosDoLancamento(d) {
     for (const i of d.itens) {
       const base = (i.unidade === 'mL' || i.unidade === 'g') ? i.quantidade / 1000 : i.quantidade;
       const porHa = base / ha;
-      if (porHa > 50) {
+      if (porHa > limitePorHa(i.insumoId, i.produtoOutro, i.unidade)) {
         avisos.push('Deu ' + formatarNumero(porHa, 1) + ' ' + ((i.unidade === 'L' || i.unidade === 'mL') ? 'L' : 'kg') +
           ' por hectare de ' + nomeProduto(i) + '. Parece muito: confira a vírgula e a medida (L, mL, kg, g).');
       }
@@ -1076,8 +1129,32 @@ function preencherRascunhoDeLancamento(item) {
   return e;
 }
 
+// Se já tem uma anotação começada no formulário, o primeiro toque só avisa;
+// o segundo (em até 4 s) troca. Devolve true quando é para parar.
+function esperarSegundoToque(chave, botao) {
+  if (!botao) return false;
+  const guardado = lerLocal(CHAVE_RASCUNHO, null);
+  const meu = guardado && usuario && guardado.usuarioId === usuario.id;
+  if (!meu || !rascunhoTemConteudo(guardado)) return false;
+  if (confirmandoTroca === chave) {
+    confirmandoTroca = null;
+    return false;
+  }
+  confirmandoTroca = chave;
+  const textoOriginal = botao.textContent;
+  botao.textContent = 'Toque de novo: troca o que você começou a anotar';
+  setTimeout(() => {
+    if (confirmandoTroca === chave) {
+      confirmandoTroca = null;
+      botao.textContent = textoOriginal;
+    }
+  }, 4000);
+  return true;
+}
+
 // Coloca de volta no formulário um lançamento que não foi aceito.
-async function abrirParaCorrigir(item) {
+async function abrirParaCorrigir(item, botao) {
+  if (esperarSegundoToque('corrigir-' + item.codigo, botao)) return;
   await carregarCadastro(); // a lista pode ter mudado (era isso o erro)
   gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(item));
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
@@ -1088,7 +1165,8 @@ async function abrirParaCorrigir(item) {
 }
 
 // Copia um lançamento recusado para um novo rascunho (mantém o histórico).
-async function copiarRecusadoParaNovo(l) {
+async function copiarRecusadoParaNovo(l, botao) {
+  if (esperarSegundoToque('copiar-' + l.codigo, botao)) return;
   await carregarCadastro();
   gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(l));
   montarFormulario(false);
@@ -1147,14 +1225,25 @@ function aplicarFiltroMeus() {
   for (const b of document.querySelectorAll('#filtros-meus [data-filtro-meus]')) {
     b.setAttribute('aria-pressed', b.dataset.filtroMeus === filtroMeus ? 'true' : 'false');
   }
+  const antigo = caixa.querySelector('.lancamento--filtro-vazio');
+  if (antigo) antigo.remove();
+  let visiveis = 0;
   for (const li of caixa.children) {
     if (filtroMeus === 'todos') {
       li.hidden = false;
     } else if (filtroMeus === 'celular') {
-      li.hidden = !(li.classList.contains('lancamento--guardado') || li.classList.contains('lancamento--erro'));
+      li.hidden = !['guardado', 'erro', 'outro'].some((s) => li.classList.contains('lancamento--' + s));
     } else {
       li.hidden = !li.classList.contains('lancamento--' + filtroMeus);
     }
+    if (!li.hidden) visiveis++;
+  }
+  if (!visiveis && caixa.children.length) {
+    const li = document.createElement('li');
+    li.className = 'lancamento lancamento--filtro-vazio';
+    const rotulo = (FILTROS_MEUS.find(([v]) => v === filtroMeus) || [null, ''])[1];
+    li.textContent = 'Nada em "' + rotulo + '" agora. Toque em "Todos" para ver tudo.';
+    caixa.appendChild(li);
   }
 }
 
@@ -1195,7 +1284,7 @@ async function desenharMeus() {
       itens.push(itemLista(item, 'outro', 'Guardado por outra pessoa neste celular. Ela precisa entrar para enviar.'));
     } else if (item.erro) {
       itens.push(itemLista(item, 'erro', item.erro, [
-        ['Abrir para corrigir', 'botao--principal', () => abrirParaCorrigir(item)],
+        ['Abrir para corrigir', 'botao--principal', (b) => abrirParaCorrigir(item, b)],
         ['Descartar', 'botao--perigo', (b) => descartar(item, b)],
       ]));
     } else {
@@ -1207,7 +1296,7 @@ async function desenharMeus() {
     if (r.status === 200 && Array.isArray(r.corpo)) {
       for (const l of r.corpo) {
         const acoes = l.situacao === 'recusado'
-          ? [['Corrigir e enviar de novo', 'botao--secundario', () => copiarRecusadoParaNovo(l)]]
+          ? [['Corrigir e enviar de novo', 'botao--secundario', (b) => copiarRecusadoParaNovo(l, b)]]
           : null;
         itens.push(itemLista(l, l.situacao,
           l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null,
@@ -1292,7 +1381,11 @@ async function iniciar() {
     b.addEventListener('click', () => { mensagem(''); mostrarTela(b.dataset.tela); });
   }
   window.addEventListener('popstate', aoVoltar);
-  window.addEventListener('online', () => { atualizarAvisos(); enviarFila(); });
+  window.addEventListener('online', () => {
+    servidorSemResposta = false;
+    atualizarAvisos();
+    enviarFila();
+  });
   window.addEventListener('offline', atualizarAvisos);
   setInterval(enviarFila, 30000);
   atualizarAvisos();

@@ -199,7 +199,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     <h2 class="tela__titulo">Meus lançamentos</h2>
     <p class="tela__subtitulo">Acompanhe o que já foi enviado e o que ainda está no celular.</p>
   </div>
-  <div class="filtros-meus" id="filtros-meus" hidden aria-label="Filtrar meus lançamentos"></div>
+  <div class="filtros-meus" id="filtros-meus" role="group" hidden aria-label="Filtrar meus lançamentos"></div>
   <ul class="lista-lancamentos" id="lista-meus"></ul>
 </section>
 

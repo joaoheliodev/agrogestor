@@ -128,8 +128,25 @@ function criarEstadoVazioFila(titulo, descricao) {
   return bloco;
 }
 
+// Sem acento e sem maiúscula: "talhao" acha "Talhão".
+function semAcento(texto) {
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// Só o que o lançamento diz (título, situação e dados). A parte de decidir
+// tem a lista de todos os talhões e produtos para marcar e faria qualquer
+// busca achar todos os cartões.
+function textoDeBusca(cartao) {
+  if (!cartao.dataset.busca) {
+    const partes = ['.cartao__titulo', '.cartao__situacao', '.etiqueta--outro', '.cartao__dados']
+      .map((sel) => { const el = cartao.querySelector(sel); return el ? el.textContent : ''; });
+    cartao.dataset.busca = semAcento(partes.join(' '));
+  }
+  return cartao.dataset.busca;
+}
+
 function aplicarBuscaFila() {
-  const termo = ($('busca-fila') ? $('busca-fila').value : '').trim().toLowerCase();
+  const termo = semAcento(($('busca-fila') ? $('busca-fila').value : '').trim());
   const cartoes = Array.from($('lista').querySelectorAll('.cartao'));
   const antigoVazio = $('lista').querySelector('.fila-vazia--busca');
   if (antigoVazio) antigoVazio.remove();
@@ -137,7 +154,7 @@ function aplicarBuscaFila() {
   if (!cartoes.length) return;
   let visiveis = 0;
   for (const c of cartoes) {
-    const combina = !termo || c.textContent.toLowerCase().includes(termo);
+    const combina = !termo || textoDeBusca(c).includes(termo);
     c.hidden = !combina;
     if (combina) visiveis++;
   }

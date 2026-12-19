@@ -297,7 +297,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
             <span class="campo-form__rotulo">Motivo para recusar</span>
             <input class="campo-form__entrada cartao__motivo" type="text" maxlength="255" placeholder="Explique para o trabalhador ver no celular">
           </label>
-          <div class="motivos-rapidos" aria-label="Motivos rápidos para recusar">
+          <div class="motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar">
             <button type="button" class="motivo-chip" data-motivo-rapido="Quantidade errada, confira">Quantidade errada</button>
             <button type="button" class="motivo-chip" data-motivo-rapido="Talhão errado">Talhão errado</button>
             <button type="button" class="motivo-chip" data-motivo-rapido="Lançamento repetido">Lançamento repetido</button>

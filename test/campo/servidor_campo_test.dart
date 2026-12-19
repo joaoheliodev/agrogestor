@@ -98,6 +98,34 @@ void main() {
     expect(await a.repos.aplicacoes.listarTodos(), isEmpty);
   });
 
+  test(
+    'Meus traz tanques, chuva e observação (para "Corrigir e enviar de novo")',
+    () async {
+      final sessao = await entrar(a.trabalhador.id!, '123456');
+      final r = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/lancamentos',
+          sessao: sessao,
+          corpo: jsonEncode({
+            ...lancamentoJson(),
+            'tanques': 3,
+            'horasAteChuva': 2.5,
+            'observacao': 'conferir a bomba',
+          }),
+        ),
+      );
+      expect(r.status, 200, reason: '${r.json}');
+      final meus = await a.servidor.responder(
+        PedidoCampo('GET', '/api/lancamentos/meus', sessao: sessao),
+      );
+      final l = (meus.json as List).single as Map;
+      expect(l['tanques'], 3);
+      expect(l['horasAteChuva'], 2.5);
+      expect(l['observacao'], 'conferir a bomba');
+    },
+  );
+
   test('dado errado volta 400 com mensagem', () async {
     final sessao = await entrar(a.trabalhador.id!, '123456');
     final r = await a.servidor.responder(

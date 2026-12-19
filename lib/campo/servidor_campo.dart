@@ -759,6 +759,11 @@ class ServidorCampo {
     'trabalhadorIds': l.trabalhadorIds,
     'trabalhadorOutro': l.trabalhadorOutro,
     'itens': [for (final i in l.itens) _item(i)],
+    // O celular usa estes três para "Corrigir e enviar de novo" sem perder
+    // nada do que a pessoa anotou.
+    'tanques': l.tanques,
+    'horasAteChuva': l.horasAteChuva,
+    'observacao': l.observacao,
     'enviadoEm': l.enviadoEm.toIso8601String(),
   };
 
@@ -770,9 +775,6 @@ class ServidorCampo {
       ..._resumo(l),
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
-      'tanques': l.tanques,
-      'horasAteChuva': l.horasAteChuva,
-      'observacao': l.observacao,
       'aplicacaoId': l.aplicacaoId,
       'sugestao': _sugestao(await aprovacao.sugerir(l)),
     };
