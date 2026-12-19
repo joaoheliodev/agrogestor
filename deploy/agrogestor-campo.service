@@ -13,7 +13,7 @@ Wants=network-online.target
 Type=simple
 User=agrogestor
 Group=agrogestor
-# O programa lê o .env desta pasta e grava o log em logs/erros.log.
+# O programa lê o .env desta pasta e grava os logs em logs/erros.log e logs/seguranca.log.
 WorkingDirectory=/opt/agrogestor
 # --exigir-mysql: sem o banco, não abre (nunca cai para a memória e perde
 # lançamentos). --https: cookie Secure (o Caddy faz o HTTPS na frente).
