@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
+import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -24,10 +25,17 @@ import 'package:caderno_fazenda/util/encerramento.dart';
 ///   dart run bin/painel.dart --exemplo   (já inicia com dados e usuários de teste)
 ///   dart run bin/painel.dart --mysql     (tenta MySQL AWS; abre local se offline)
 ///   dart run bin/painel.dart --porta=8080
+///   painel --dominio=fazenda.duckdns.org   (online, atrás do Caddy; veja
+///                                          docs/deploy/LEIA-ME.md)
 Future<void> main(List<String> argumentos) async {
   var porta = 8080;
   var arquivoCompras = arquivoPadraoDeCompras;
+  String? dominio;
   for (final arg in argumentos) {
+    if (arg.startsWith('--dominio=')) {
+      dominio = arg.substring('--dominio='.length).trim();
+      continue;
+    }
     if (arg.startsWith('--arquivo=')) {
       arquivoCompras = arg.substring('--arquivo='.length);
       continue;
@@ -54,8 +62,39 @@ Future<void> main(List<String> argumentos) async {
     }
   }
 
-  final tentarMysql = argumentos.contains('--mysql');
-  final exigirMysql = argumentos.contains('--exigir-mysql');
+  final ambiente = _valoresDoAmbiente();
+  dominio ??= ambiente['AGROGESTOR_DOMINIO']?.trim();
+  if (dominio != null && dominio.isEmpty) {
+    dominio = null;
+  }
+  final online = dominio != null;
+  final chaveSessao = _chaveCampoDoAmbiente();
+  if (online) {
+    final problema = _problemaParaFicarOnline(
+      dominio,
+      exemplo: argumentos.contains('--exemplo'),
+      chaveSessao: chaveSessao,
+    );
+    if (problema != null) {
+      stderr.writeln('Não dá para abrir online: $problema');
+      exitCode = 64;
+      return;
+    }
+  }
+  final apk = ConfiguracaoApk.deValores(ambiente);
+  if (apk == null &&
+      ((ambiente['APK_PACOTE'] ?? '').isNotEmpty ||
+          (ambiente['APK_SHA256'] ?? '').isNotEmpty)) {
+    stderr.writeln(
+      'Aviso: APK_PACOTE ou APK_SHA256 com formato errado no .env; o APK vai '
+      'abrir com a barra do navegador até corrigir.',
+    );
+  }
+
+  // Online, sempre no MySQL de verdade: nada de cair para a memória e perder
+  // o que as pessoas anotarem.
+  final tentarMysql = argumentos.contains('--mysql') || online;
+  final exigirMysql = argumentos.contains('--exigir-mysql') || online;
   ResultadoInicializacaoBanco? inicio;
   ServidorPainel? servidor;
 
@@ -80,8 +119,10 @@ Future<void> main(List<String> argumentos) async {
       inicio,
       compras: compras,
       campo: campo,
-      chaveSessaoCampo: _chaveCampoDoAmbiente(),
+      chaveSessaoCampo: chaveSessao,
       agenteAjuda: AgenteAjuda.doAmbiente(),
+      dominios: {?dominio},
+      apk: apk,
     );
 
     if (argumentos.contains('--exemplo')) {
@@ -110,6 +151,18 @@ Future<void> main(List<String> argumentos) async {
     }
 
     await servidor.iniciar(porta: porta);
+    if (online) {
+      stdout.writeln('\nAgroGestor online em: https://$dominio/');
+      stdout.writeln(
+        '  (escutando em ${servidor.url}, atrás do Caddy; '
+        'administradores: dart run bin/campo.dart --mysql --usuarios)',
+      );
+      if (apk != null) {
+        stdout.writeln('  (APK ligado: ${apk.pacote})');
+      }
+      await esperarPedidoDeEncerrar();
+      return;
+    }
     stdout.writeln('\nPainel Web Rural pronto em: ${servidor.url}');
     stdout.writeln(
       'Aprovações do campo:        ${servidor.url}?aba=aprovacoes',
@@ -133,6 +186,38 @@ Future<void> main(List<String> argumentos) async {
     await servidor?.fechar();
     await inicio?.conexao?.fechar();
   }
+}
+
+/// Valores do `.env` da pasta atual, com as variáveis de ambiente por cima.
+Map<String, String> _valoresDoAmbiente() {
+  final arquivo = File('.env');
+  return {
+    if (arquivo.existsSync()) ...lerArquivoEnv(arquivo.readAsStringSync()),
+    ...Platform.environment,
+  };
+}
+
+/// Por que o painel não pode abrir online, ou `null` se pode.
+String? _problemaParaFicarOnline(
+  String dominio, {
+  required bool exemplo,
+  required String? chaveSessao,
+}) {
+  if (!RegExp(
+    r'^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+  ).hasMatch(dominio.toLowerCase())) {
+    return 'o domínio "$dominio" não parece um endereço de site '
+        '(ex.: fazenda.duckdns.org, sem https:// e sem barra).';
+  }
+  if (exemplo) {
+    return '--exemplo cria usuários de teste com senha conhecida e não pode '
+        'ser usado na internet.';
+  }
+  if (chaveSessao == null) {
+    return 'falta CAMPO_CHAVE_SESSAO no .env (pelo menos 16 letras). Sem ela, '
+        'todo mundo teria que entrar de novo a cada reinício do servidor.';
+  }
+  return null;
 }
 
 String? _chaveCampoDoAmbiente() {
@@ -162,4 +247,7 @@ Uso:
   dart run bin/painel.dart --porta=9000 escolhe outra porta
   dart run bin/painel.dart --arquivo=x.csv  outro arquivo de compras
                                         (padrão: dados/notas_fiscais.csv)
+  painel --dominio=fazenda.duckdns.org  online, atrás do Caddy: pede senha
+                                        de administrador, só MySQL
+                                        (ou AGROGESTOR_DOMINIO no .env)
   dart run bin/painel.dart --ajuda      mostra esta mensagem''';

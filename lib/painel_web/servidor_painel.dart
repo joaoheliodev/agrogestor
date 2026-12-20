@@ -24,7 +24,9 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
+import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -54,6 +56,17 @@ class ServidorPainel {
   late final ServidorCampo _servidorCampo;
   HttpServer? _servidor;
 
+  /// Endereços públicos do site (ex.: `fazenda.duckdns.org`). Com algum,
+  /// o painel está **online**: pede a senha de administrador, o cookie só
+  /// viaja no HTTPS e as telas viram app instalável.
+  final Set<String> dominios;
+
+  /// APK assinado deste site, para o `/.well-known/assetlinks.json`.
+  final ConfiguracaoApk? apk;
+
+  /// `true` quando o painel está na internet (veja [dominios]).
+  bool get online => dominios.isNotEmpty;
+
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
   /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
   /// registro pelo celular (`/campo/`) no mesmo servidor.
@@ -64,7 +77,10 @@ class ServidorPainel {
     CampoRepository? campo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
-  }) : parametros =
+    Set<String> dominios = const {},
+    this.apk,
+  }) : dominios = {for (final d in dominios) d.trim().toLowerCase()},
+       parametros =
            parametros ??
            ParametrosOperacionais(toleranciaSobredosePercentual: 10),
        _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()),
@@ -85,6 +101,8 @@ class ServidorPainel {
       _autenticacaoCampo,
       _aprovacaoCampo,
       agenteAjuda: _agenteAjuda,
+      cookieSeguro: online,
+      ajustarPagina: online ? comAppInstalavel : null,
     );
   }
 
@@ -132,6 +150,7 @@ class ServidorPainel {
     final recusa = motivoParaRecusarPedido(
       metodo: req.method,
       soLocal: _soLocal,
+      dominios: dominios,
       host: req.headers.value(HttpHeaders.hostHeader),
       origem: req.headers.value('origin'),
       secFetchSite: req.headers.value('sec-fetch-site'),
@@ -143,20 +162,30 @@ class ServidorPainel {
       await _enviarHtml(
         req,
         '<p>Pedido recusado: o painel só aceita o que é feito na própria tela '
-        'do painel, aberta neste computador.</p>',
+        'do painel.</p>',
         status: HttpStatus.forbidden,
       );
+      return;
+    }
+    if (online && await tentarServirAppInstalavel(req, apk: apk)) {
       return;
     }
     if (await tentarServirAtivoCarbon(req, req.uri.path)) {
       return;
     }
-    if (req.uri.path == '/compras' || req.uri.path.startsWith('/compras/')) {
-      await _compras.atender(req, prefixo: '/compras');
-      return;
-    }
     if (req.uri.path == '/campo' || req.uri.path.startsWith('/campo/')) {
       await _servidorCampo.atender(req, prefixo: '/campo');
+      return;
+    }
+    UsuarioCampo? admin;
+    if (online) {
+      admin = await _conferirAcessoOnline(req);
+      if (admin == null) {
+        return;
+      }
+    }
+    if (req.uri.path == '/compras' || req.uri.path.startsWith('/compras/')) {
+      await _compras.atender(req, prefixo: '/compras');
       return;
     }
     if (req.uri.path == '/aprovacoes') {
@@ -180,7 +209,7 @@ class ServidorPainel {
     try {
       if (req.method == 'POST') {
         final formulario = await _lerFormulario(req);
-        await _tratarPost(req, formulario);
+        await _tratarPost(req, formulario, admin);
         return;
       }
 
@@ -196,6 +225,7 @@ class ServidorPainel {
         filtroInsumoId: int.tryParse(q['insumo_id'] ?? ''),
         filtroApenasAlertas: q['alertas'] == '1',
         filtroSituacaoCampo: q['situacao'],
+        usuarioLogado: admin?.nome,
       );
       await _enviarHtml(req, renderizarPaginaPainel(dados));
     } catch (erro, pilha) {
@@ -214,8 +244,11 @@ class ServidorPainel {
   Future<void> _tratarPost(
     HttpRequest req,
     Map<String, List<String>> form,
+    UsuarioCampo? admin,
   ) async {
     final caminho = req.uri.path;
+    // Quem fez, para o log de segurança: online é o administrador logado.
+    final por = admin?.nome ?? 'painel do escritório';
     var abaDestino = 'aplicar';
     try {
       switch (caminho) {
@@ -230,12 +263,12 @@ class ServidorPainel {
 
         case '/acao/aprovar-campo':
           abaDestino = 'aprovacoes';
-          final mensagem = await _acaoAprovarCampo(form);
+          final mensagem = await _acaoAprovarCampo(form, admin);
           await _redirecionar(req, aba: 'aprovacoes', ok: mensagem);
 
         case '/acao/recusar-campo':
           abaDestino = 'aprovacoes';
-          final mensagem = await _acaoRecusarCampo(form);
+          final mensagem = await _acaoRecusarCampo(form, admin);
           await _redirecionar(req, aba: 'aprovacoes', ok: mensagem);
 
         case '/acao/cadastro-trabalhador':
@@ -246,7 +279,9 @@ class ServidorPainel {
             nome: nome,
             papel: PapelUsuario.trabalhador,
             segredo: pin,
-            por: 'painel do escritório',
+            por: por,
+            porId: admin?.id,
+            origem: _origemDoPedido(req),
           );
           _repos.auditoria.registrar(
             tabela: 'usuario_campo',
@@ -271,7 +306,9 @@ class ServidorPainel {
           await _autenticacaoCampo.trocarSegredo(
             alvo,
             pin,
-            por: 'painel do escritório',
+            por: por,
+            porId: admin?.id,
+            origem: _origemDoPedido(req),
           );
           _repos.auditoria.registrar(
             tabela: 'usuario_campo',
@@ -549,7 +586,10 @@ class ServidorPainel {
     return 'Dose aplicada da aplicação #$aplicacaoId atualizada!';
   }
 
-  Future<String> _acaoAprovarCampo(Map<String, List<String>> form) async {
+  Future<String> _acaoAprovarCampo(
+    Map<String, List<String>> form,
+    UsuarioCampo? logado,
+  ) async {
     final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
     final taxa = _campoNumero(form, 'taxa', 'calda por hectare');
     final operacaoTexto = _campoOpcional(form, 'operacao_id');
@@ -610,7 +650,7 @@ class ServidorPainel {
       }
     }
 
-    final admin = await _obterAdminCampo();
+    final admin = logado ?? await _obterAdminCampo();
     final resultado = await _aprovacaoCampo.aprovar(
       id,
       admin,
@@ -627,12 +667,178 @@ class ServidorPainel {
     return 'Lançamento #$id aprovado! Virou a aplicação #${resultado.aplicacao.id}.';
   }
 
-  Future<String> _acaoRecusarCampo(Map<String, List<String>> form) async {
+  Future<String> _acaoRecusarCampo(
+    Map<String, List<String>> form,
+    UsuarioCampo? logado,
+  ) async {
     final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
     final motivo = _campo(form, 'motivo');
-    final admin = await _obterAdminCampo();
+    final admin = logado ?? await _obterAdminCampo();
     await _aprovacaoCampo.recusar(id, admin, motivo);
     return 'Lançamento #$id recusado.';
+  }
+
+  /// Online, só o administrador logado passa daqui. Devolve o administrador
+  /// ou `null` depois de já ter respondido (página de entrada, formulário de
+  /// senha, redirecionamento ou recusa).
+  Future<UsuarioCampo?> _conferirAcessoOnline(HttpRequest req) async {
+    final caminho = req.uri.path;
+    final UsuarioCampo? usuario;
+    try {
+      usuario = await _autenticacaoCampo.usuarioDaSessao(_cookieSessao(req));
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel sessão $caminho', erro, pilha);
+      await req.drain<void>().catchError((_) {});
+      await _enviarHtml(
+        req,
+        '<p>O servidor está sem o banco agora. Tente de novo em alguns '
+        'minutos. <a href="/">Voltar</a></p>',
+        status: HttpStatus.serviceUnavailable,
+      );
+      return null;
+    }
+    if (caminho == '/entrar') {
+      await _tratarEntrar(req, usuario);
+      return null;
+    }
+    if (caminho == '/sair') {
+      await req.drain<void>().catchError((_) {});
+      req.response.statusCode = HttpStatus.seeOther;
+      req.response.headers
+        ..add(
+          HttpHeaders.setCookieHeader,
+          textoDoCookieDeSessao('', seguro: online),
+        )
+        ..set(HttpHeaders.locationHeader, '/');
+      await req.response.close();
+      return null;
+    }
+    if (usuario != null && usuario.administrador) {
+      return usuario;
+    }
+    await req.drain<void>().catchError((_) {});
+    if (req.method == 'GET' && caminho == '/') {
+      if (usuario != null) {
+        // Trabalhador logado: o app dele é o caderno do campo.
+        req.response.statusCode = HttpStatus.seeOther;
+        req.response.headers.set(HttpHeaders.locationHeader, '/campo/');
+        await req.response.close();
+        return null;
+      }
+      if (req.uri.query.isEmpty) {
+        await _enviarHtml(req, renderizarPaginaEntrada(), jaTemApp: true);
+        return null;
+      }
+    }
+    if (req.method == 'GET' || req.method == 'HEAD') {
+      req.response.statusCode = HttpStatus.seeOther;
+      req.response.headers.set(HttpHeaders.locationHeader, '/entrar');
+      await req.response.close();
+      return null;
+    }
+    if (caminho.startsWith('/api/')) {
+      await _enviarJson(req, {
+        'erro': 'Entre de novo com a sua senha.',
+      }, status: HttpStatus.unauthorized);
+      return null;
+    }
+    await _enviarHtml(
+      req,
+      '<p>A sua sessão acabou e nada foi gravado. '
+      '<a href="/entrar">Entre de novo com a sua senha</a>.</p>',
+      status: HttpStatus.unauthorized,
+    );
+    return null;
+  }
+
+  /// Formulário de senha do administrador (`GET`) e a tentativa (`POST`).
+  Future<void> _tratarEntrar(HttpRequest req, UsuarioCampo? usuario) async {
+    if (req.method != 'POST') {
+      await req.drain<void>().catchError((_) {});
+      if (usuario != null && usuario.administrador) {
+        req.response.statusCode = HttpStatus.seeOther;
+        req.response.headers.set(HttpHeaders.locationHeader, '/');
+        await req.response.close();
+        return;
+      }
+      await _enviarHtml(
+        req,
+        renderizarPaginaLogin(administradores: await _administradores()),
+        jaTemApp: true,
+      );
+      return;
+    }
+    final form = await _lerFormulario(req);
+    final id = int.tryParse(_campoOpcional(form, 'usuario_id') ?? '');
+    final senha = form['senha']?.firstOrNull ?? '';
+    Future<void> recusar(String mensagem) async => _enviarHtml(
+      req,
+      renderizarPaginaLogin(
+        administradores: await _administradores(),
+        erro: mensagem,
+        escolhido: id,
+      ),
+      status: HttpStatus.unauthorized,
+      jaTemApp: true,
+    );
+    if (id == null) {
+      await recusar('Escolha o seu nome.');
+      return;
+    }
+    final alvo = await _campoRepo.buscarUsuario(id);
+    if (alvo == null || !alvo.administrador) {
+      // Trabalhador não entra no painel, nem com o PIN certo (e o PIN não é
+      // conferido aqui, para este formulário não virar um jeito de chutar).
+      await recusar('Nome ou senha errados.');
+      return;
+    }
+    final String sessao;
+    try {
+      sessao = await _autenticacaoCampo.entrar(
+        id,
+        senha,
+        origem: _origemDoPedido(req),
+      );
+    } on AcessoNegadoException catch (erro) {
+      await recusar(mensagemDeLoginDoPainel(erro.mensagem));
+      return;
+    }
+    req.response.statusCode = HttpStatus.seeOther;
+    req.response.headers
+      ..add(
+        HttpHeaders.setCookieHeader,
+        textoDoCookieDeSessao(sessao, seguro: online),
+      )
+      ..set(HttpHeaders.locationHeader, '/');
+    await req.response.close();
+  }
+
+  Future<List<UsuarioCampo>> _administradores() async => [
+    for (final u in await _campoRepo.listarUsuarios())
+      if (u.administrador && u.ativo) u,
+  ];
+
+  static String? _cookieSessao(HttpRequest req) {
+    try {
+      for (final c in req.cookies) {
+        if (c.name == cookieSessao) {
+          return c.value;
+        }
+      }
+    } on Exception {
+      // Cabeçalho Cookie malformado: vale como sem sessão.
+    }
+    return null;
+  }
+
+  /// IP de quem pediu (atrás do Caddy, o que ele repassou).
+  static String _origemDoPedido(HttpRequest req) {
+    final direto = req.connectionInfo?.remoteAddress;
+    return origemDoPedido(
+      direto?.address ?? '',
+      diretoEhLocal: direto?.isLoopback ?? false,
+      repassado: req.headers.value('x-forwarded-for'),
+    );
   }
 
   Future<UsuarioCampo> _obterAdminCampo() async {
@@ -699,6 +905,7 @@ class ServidorPainel {
     int? filtroInsumoId,
     bool filtroApenasAlertas = false,
     String? filtroSituacaoCampo,
+    String? usuarioLogado,
   }) async {
     final consultas = ConsultaFazendaService(_repos, () => parametros);
     final areas = await _repos.areas.listarTodos();
@@ -739,6 +946,7 @@ class ServidorPainel {
 
     return DadosTelaPainel(
       abaAtiva: abaAtiva,
+      usuarioLogado: usuarioLogado,
       statusBanco: statusBanco,
       parametros: parametros,
       mensagemOk: mensagemOk,
@@ -953,10 +1161,17 @@ class ServidorPainel {
     HttpRequest req,
     String html, {
     int status = HttpStatus.ok,
+    bool jaTemApp = false,
   }) async {
     req.response.statusCode = status;
-    req.response.headers.contentType = ContentType.html;
-    req.response.write(html);
+    req.response.headers
+      ..contentType = ContentType.html
+      ..set('X-Content-Type-Options', 'nosniff')
+      ..set('X-Frame-Options', 'DENY')
+      ..set('Referrer-Policy', 'same-origin')
+      // Telas com dados da fazenda não ficam guardadas no navegador.
+      ..set('Cache-Control', 'no-store');
+    req.response.write(online && !jaTemApp ? comAppInstalavel(html) : html);
     await req.response.close();
   }
 

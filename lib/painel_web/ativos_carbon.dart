@@ -20,6 +20,26 @@ final Map<String, ({String arquivo, String contentType})> _ativosPermitidos = {
     arquivo: 'ui-shell.js',
     contentType: 'application/javascript; charset=utf-8',
   ),
+  '/assets/entrada.css': (
+    arquivo: 'entrada.css',
+    contentType: 'text/css; charset=utf-8',
+  ),
+  '/icones/icone-192.png': (
+    arquivo: 'icones/icone-192.png',
+    contentType: 'image/png',
+  ),
+  '/icones/icone-512.png': (
+    arquivo: 'icones/icone-512.png',
+    contentType: 'image/png',
+  ),
+  '/icones/icone-mascara-512.png': (
+    arquivo: 'icones/icone-mascara-512.png',
+    contentType: 'image/png',
+  ),
+  '/icones/icone-apple-180.png': (
+    arquivo: 'icones/icone-apple-180.png',
+    contentType: 'image/png',
+  ),
   '/assets/favicon.svg': (
     arquivo: 'favicon.svg',
     contentType: 'image/svg+xml; charset=utf-8',
@@ -131,6 +151,14 @@ Future<Uint8List?> _lerBytesAtivo(String arquivoRelativo) async {
     if (resolvido != null && resolvido.scheme == 'file')
       File.fromUri(resolvido),
     File('lib/painel_web/assets/$arquivoRelativo'),
+    // Programa compilado no servidor (/opt/agrogestor): os arquivos ficam
+    // na pasta `assets` ao lado dele, ou onde AGROGESTOR_ASSETS mandar.
+    if (Platform.environment['AGROGESTOR_ASSETS'] case final pasta?)
+      File('$pasta/$arquivoRelativo'),
+    File(
+      '${File(Platform.resolvedExecutable).parent.path}/assets/'
+      '$arquivoRelativo',
+    ),
   ];
 
   for (final file in candidatos) {

@@ -25,6 +25,10 @@ String _esc(Object? valor) => _htmlEscape.convert(valor?.toString() ?? '');
 /// Dados já carregados para renderizar qualquer aba do Painel Rural.
 class DadosTelaPainel {
   final String abaAtiva;
+
+  /// Nome do administrador logado (painel online); `null` no computador do
+  /// escritório, onde o painel não tem login.
+  final String? usuarioLogado;
   final ResultadoInicializacaoBanco statusBanco;
   final ParametrosOperacionais parametros;
   final String? mensagemOk;
@@ -59,6 +63,7 @@ class DadosTelaPainel {
 
   const DadosTelaPainel({
     required this.abaAtiva,
+    this.usuarioLogado,
     required this.statusBanco,
     required this.parametros,
     required this.areas,
@@ -116,6 +121,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       badgeStatus: offline ? 'Modo local (sem AWS)' : 'Banco AWS online',
       statusAlerta: offline,
       pendentesCampo: dados.contagemCampo.pendentes,
+      usuarioLogado: dados.usuarioLogado,
     ),
   );
 

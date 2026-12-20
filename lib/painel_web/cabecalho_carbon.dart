@@ -25,6 +25,7 @@ String renderizarCabecalhoCarbon({
   String? badgeStatus,
   bool statusAlerta = false,
   int pendentesCampo = 0,
+  String? usuarioLogado,
 }) {
   final buffer = StringBuffer();
   buffer.writeln(
@@ -75,6 +76,18 @@ String renderizarCabecalhoCarbon({
       '  <div class="cds--header__global cc-header-global-status">'
       '<span class="cds--tag cds--tag--sm $tagClasse"><span class="cds--tag__label">${_esc(badgeStatus)}</span></span>'
       '</div>',
+    );
+  }
+
+  if (usuarioLogado != null) {
+    // Painel online: quem está logado e o botão de sair (POST, para uma
+    // página de outro site não conseguir deslogar ninguém com um link).
+    buffer.writeln(
+      '  <form method="post" action="/sair" class="cds--header__global cc-header-sair" '
+      'style="align-items:center;gap:8px;padding:0 8px;color:#f4f4f4">'
+      '<span class="cc-header-sair__nome">${_esc(usuarioLogado)}</span>'
+      '<button type="submit" class="cds--btn cds--btn--ghost cds--btn--sm">Sair</button>'
+      '</form>',
     );
   }
 

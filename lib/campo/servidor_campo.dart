@@ -107,6 +107,10 @@ class ServidorCampo {
   /// marca `Secure` e só viaja criptografado.
   final bool cookieSeguro;
 
+  /// Ajuste nas páginas antes de enviar (o painel online usa para ligar as
+  /// telas ao app instalável). Sem ele, as páginas vão como estão.
+  final String Function(String html)? ajustarPagina;
+
   HttpServer? _servidor;
 
   ServidorCampo(
@@ -115,6 +119,7 @@ class ServidorCampo {
     this.autenticacao,
     this.aprovacao, {
     this.cookieSeguro = false,
+    this.ajustarPagina,
     AgenteAjuda? agenteAjuda,
   }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
 
@@ -188,7 +193,13 @@ class ServidorCampo {
     if (p.metodo == 'GET') {
       final arquivo = arquivoWeb(p.caminho);
       if (arquivo != null) {
-        return RespostaCampo(200, texto: arquivo.conteudo, tipo: arquivo.tipo);
+        final ajuste = ajustarPagina;
+        final pagina = arquivo.tipo == ContentType.html && ajuste != null;
+        return RespostaCampo(
+          200,
+          texto: pagina ? ajuste(arquivo.conteudo) : arquivo.conteudo,
+          tipo: arquivo.tipo,
+        );
       }
     }
     if (!p.caminho.startsWith('/api/')) {
