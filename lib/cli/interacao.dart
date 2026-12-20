@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
@@ -473,7 +473,7 @@ class Interacao {
   ///
   /// Trata os quatro grupos de erro que existem no projeto:
   /// - [PersistenciaException]: falha ao falar com o banco;
-  /// - [AgroGestorException]: regra do domínio (dado inválido, registro que
+  /// - [SystemAgroException]: regra do domínio (dado inválido, registro que
   ///   não existe...);
   /// - [CaldaException] e [DesperdicioException]: as funções de cálculo da
   ///   lógica de programação, que têm exceções próprias;
@@ -488,7 +488,7 @@ class Interacao {
     } on PersistenciaException catch (erro) {
       aviso('Não foi possível acessar os dados: ${erro.mensagem}');
       linha('      Causa técnica: ${erro.causa}');
-    } on AgroGestorException catch (erro) {
+    } on SystemAgroException catch (erro) {
       aviso('Não foi possível concluir: $erro');
     } on CaldaException catch (erro) {
       aviso('Erro de cálculo: ${erro.message}');

@@ -10,7 +10,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
@@ -227,7 +227,7 @@ class ServidorCampo {
         );
       }
       return RespostaCampo.erro(400, e.mensagem);
-    } on AgroGestorException catch (e) {
+    } on SystemAgroException catch (e) {
       return RespostaCampo.erro(400, e.mensagem);
     } on FormatException catch (e) {
       return RespostaCampo.erro(400, 'Dados com formato errado: ${e.message}');

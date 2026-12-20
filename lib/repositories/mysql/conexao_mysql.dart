@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
@@ -146,7 +146,7 @@ class ConexaoMysql {
   ///
   /// [operacao] diz o que estava sendo feito (ex.: `salvar área`) e vai para a
   /// mensagem da [PersistenciaException]. Exceções do próprio projeto
-  /// ([AgroGestorException], como `RegistroNaoEncontradoException`) passam
+  /// ([SystemAgroException], como `RegistroNaoEncontradoException`) passam
   /// sem alteração.
   ///
   /// Um [usar] por vez: se outro pedido está usando a conexão, este espera a
@@ -180,7 +180,7 @@ class ConexaoMysql {
     await _garantirConectado();
     try {
       return await acao(_conexao);
-    } on AgroGestorException {
+    } on SystemAgroException {
       rethrow;
     } catch (erro, pilha) {
       RegistroErros.registrar(operacao, erro, pilha);

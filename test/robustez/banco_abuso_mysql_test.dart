@@ -3,7 +3,7 @@ library;
 
 import 'dart:io';
 
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
@@ -74,10 +74,10 @@ void main() {
         try {
           final a = await repos.areas.salvar(Area(nome: 'A' * 101));
           areasCriadas.add(a.id!);
-        } on AgroGestorException catch (e) {
+        } on SystemAgroException catch (e) {
           erro = e;
         }
-        expect(erro, isA<AgroGestorException>());
+        expect(erro, isA<SystemAgroException>());
         expect(erro, isNot(isA<PersistenciaException>()));
       });
 
@@ -124,7 +124,7 @@ void main() {
               );
           await repos.aplicacoes.remover(r.aplicacao.id!);
           return r;
-        } on AgroGestorException catch (e) {
+        } on SystemAgroException catch (e) {
           return e;
         }
       }
@@ -132,7 +132,7 @@ void main() {
       test('observação de 255 letras cabe', () async {
         expect(
           await registrar(obs: 'x' * 255),
-          isNot(isA<AgroGestorException>()),
+          isNot(isA<SystemAgroException>()),
         );
       });
       test('observação de 300 letras é recusada com frase (P6)', () async {
@@ -168,7 +168,7 @@ void main() {
               ],
             ),
           );
-        } on AgroGestorException catch (e) {
+        } on SystemAgroException catch (e) {
           erro = e;
         }
         expect(erro, isA<DadoInvalidoException>());

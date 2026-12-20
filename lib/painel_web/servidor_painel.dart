@@ -17,7 +17,7 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -329,7 +329,7 @@ class ServidorPainel {
           extra: {if (res.previaToken != null) 'previa': res.previaToken!},
           ancora: res.focoSecao,
         );
-      } on AgroGestorException catch (erro) {
+      } on SystemAgroException catch (erro) {
         await _redirecionar(req, aba: 'despesas', erro: erro.mensagem);
       } on FormatException catch (erro) {
         await _redirecionar(req, aba: 'despesas', erro: erro.message);
@@ -777,7 +777,7 @@ class ServidorPainel {
           ? ' Se está certo, marque "Conferi" e aprove de novo.'
           : ' Se está certo, marque "Conferi" e salve de novo.';
       await _redirecionar(req, aba: abaDestino, erro: '${erro.mensagem}.$dica');
-    } on AgroGestorException catch (erro) {
+    } on SystemAgroException catch (erro) {
       await _redirecionar(req, aba: abaDestino, erro: erro.mensagem);
     } on FormatException catch (erro) {
       await _redirecionar(req, aba: abaDestino, erro: erro.message);
@@ -1462,7 +1462,7 @@ class ServidorPainel {
       );
     } on FormatException catch (erro) {
       await _redirecionar(req, aba: 'folha', erro: erro.message);
-    } on AgroGestorException catch (erro) {
+    } on SystemAgroException catch (erro) {
       await _redirecionar(req, aba: 'folha', erro: erro.mensagem);
     } catch (erro) {
       // Só o tipo do erro vai para o log: a mensagem pode ter um pedaço da

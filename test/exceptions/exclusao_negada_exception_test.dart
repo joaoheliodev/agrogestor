@@ -1,13 +1,13 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/exclusao_negada_exception.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('ExclusaoNegadaException', () {
-    test('e uma AgroGestorException', () {
+    test('e uma SystemAgroException', () {
       var excecao = ExclusaoNegadaException('talhão Chico1', 'em uso');
 
-      expect(excecao, isA<AgroGestorException>());
+      expect(excecao, isA<SystemAgroException>());
     });
 
     test('mensagem inclui o registro e o motivo', () {
@@ -25,10 +25,10 @@ void main() {
       expect(excecao.motivo, 'usado na aplicação 3; exclua-a antes');
     });
 
-    test('pode ser capturada como AgroGestorException', () {
+    test('pode ser capturada como SystemAgroException', () {
       expect(
         () => throw ExclusaoNegadaException('área Sede', 'tem talhões'),
-        throwsA(isA<AgroGestorException>()),
+        throwsA(isA<SystemAgroException>()),
       );
     });
   });

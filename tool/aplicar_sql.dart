@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -190,7 +190,7 @@ Future<void> main(List<String> argumentos) async {
     }
     stderr.writeln('Causa técnica: ${erro.causa}');
     exitCode = 1;
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     exitCode = 1;
   } finally {

@@ -1,4 +1,4 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Roda [acao] e devolve a mensagem da exceção do sistema que ela lançou.
 ///
@@ -7,7 +7,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 String? mensagemDoErro(void Function() acao) {
   try {
     acao();
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     return erro.mensagem;
   }
   return null;
@@ -17,7 +17,7 @@ String? mensagemDoErro(void Function() acao) {
 Future<String?> mensagemDoErroAsync(Future<void> Function() acao) async {
   try {
     await acao();
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     return erro.mensagem;
   }
   return null;

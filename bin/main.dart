@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -50,7 +50,7 @@ Future<void> main(List<String> argumentos) async {
     stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     stderr.writeln('Causa técnica: ${erro.causa}');
     exitCode = 1;
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     stderr.writeln('\nFALHOU: ${diagnosticarErroBanco(erro)}');
     exitCode = 1;
   } finally {
@@ -179,7 +179,7 @@ Future<void> _tentar(String descricao, Future<void> Function() acao) async {
   try {
     await acao();
     print('  $descricao: aceito');
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     print('  $descricao -> $erro');
   }
 }

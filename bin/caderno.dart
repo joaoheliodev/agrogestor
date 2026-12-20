@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
@@ -98,7 +98,7 @@ Future<void> main(List<String> argumentos) async {
     stderr.writeln('Causa técnica: ${erro.causa}');
     stderr.writeln(_dicaDeConexao);
     exitCode = 1;
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     stderr.writeln('\nFALHOU: $erro');
     stderr.writeln(_dicaDeConexao);
     exitCode = 1;

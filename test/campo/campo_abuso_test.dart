@@ -4,7 +4,7 @@ import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:test/test.dart';
 
 import 'ajuda_campo.dart';
@@ -70,7 +70,7 @@ void main() {
       test('PIN fraco ou estranho "$pin" é recusado ao criar', () {
         expect(
           () => Autenticacao.validarSegredo(PapelUsuario.trabalhador, pin),
-          throwsA(isA<AgroGestorException>()),
+          throwsA(isA<SystemAgroException>()),
         );
       });
     }
@@ -379,7 +379,7 @@ void main() {
       for (final m in ['', '   ', 'x' * 300]) {
         expect(
           () => a.aprovacao.recusar(l.id!, a.admin, m),
-          throwsA(isA<AgroGestorException>()),
+          throwsA(isA<SystemAgroException>()),
         );
       }
     });

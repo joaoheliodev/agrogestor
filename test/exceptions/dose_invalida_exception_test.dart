@@ -1,11 +1,11 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('DoseInvalidaException', () {
-    test('e uma AgroGestorException', () {
-      expect(DoseInvalidaException(-2, 'L/ha'), isA<AgroGestorException>());
+    test('e uma SystemAgroException', () {
+      expect(DoseInvalidaException(-2, 'L/ha'), isA<SystemAgroException>());
     });
 
     test('mensagem segue o padrao e inclui o valor recebido', () {
@@ -23,10 +23,10 @@ void main() {
       expect(excecao.mensagem, 'Dose inválida: 0.5 kg/ha');
     });
 
-    test('pode ser capturada como AgroGestorException', () {
+    test('pode ser capturada como SystemAgroException', () {
       expect(
         () => throw DoseInvalidaException(-2, 'L/ha'),
-        throwsA(isA<AgroGestorException>()),
+        throwsA(isA<SystemAgroException>()),
       );
     });
   });

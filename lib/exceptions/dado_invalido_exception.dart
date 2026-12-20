@@ -1,4 +1,4 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Lançada quando um campo de uma entidade não é aceito pela regra de negócio
 /// (por exemplo, nome vazio, tipo de aplicador desconhecido ou capacidade
@@ -6,7 +6,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 ///
 /// Mensagem: `Dado inválido: <campo> (<motivo>)`.
 /// Exemplo: `Dado inválido: nome da área (não pode ser vazio)`.
-class DadoInvalidoException extends AgroGestorException {
+class DadoInvalidoException extends SystemAgroException {
   /// Nome do campo recusado (ex.: `nome da área`).
   final String campo;
 

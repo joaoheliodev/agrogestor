@@ -1,10 +1,10 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Lançada quando a dose informada de um insumo não é aceita pela regra de
 /// negócio (por exemplo, dose negativa ou zero).
 ///
 /// Mensagem: `Dose inválida: <dose> <unidade>`. Exemplo: `Dose inválida: -2 L/ha`.
-class DoseInvalidaException extends AgroGestorException {
+class DoseInvalidaException extends SystemAgroException {
   /// Valor da dose recebida.
   final num dose;
 

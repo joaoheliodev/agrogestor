@@ -1,13 +1,13 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('DadoInvalidoException', () {
-    test('e uma AgroGestorException', () {
+    test('e uma SystemAgroException', () {
       var excecao = DadoInvalidoException('nome', 'vazio');
 
-      expect(excecao, isA<AgroGestorException>());
+      expect(excecao, isA<SystemAgroException>());
     });
 
     test('mensagem segue o padrao e inclui o campo e o motivo', () {
@@ -19,10 +19,10 @@ void main() {
       expect(excecao.motivo, 'vazio');
     });
 
-    test('pode ser capturada como AgroGestorException', () {
+    test('pode ser capturada como SystemAgroException', () {
       expect(
         () => throw DadoInvalidoException('nome', 'vazio'),
-        throwsA(isA<AgroGestorException>()),
+        throwsA(isA<SystemAgroException>()),
       );
     });
   });

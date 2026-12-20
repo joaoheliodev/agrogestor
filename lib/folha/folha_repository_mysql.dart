@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/consultas_folha.dart';
@@ -279,7 +279,7 @@ Future<InicioFolha> abrirRepositorioDaFolha({
       'Não conectei no banco da folha (${erro.causa}). A folha fica em '
       '$arquivo por enquanto.',
     );
-  } on AgroGestorException catch (erro) {
+  } on SystemAgroException catch (erro) {
     return InicioFolha(
       local,
       'Configuração do banco da folha com problema ($erro). A folha fica em '

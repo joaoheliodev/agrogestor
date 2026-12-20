@@ -5,7 +5,7 @@ import 'dart:math';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:crypto/crypto.dart';
@@ -13,7 +13,7 @@ import 'package:crypto/crypto.dart';
 /// Falha ao entrar: PIN errado, usuário bloqueado ou desativado.
 ///
 /// A mensagem já vem pronta para mostrar na tela do celular.
-class AcessoNegadoException extends AgroGestorException {
+class AcessoNegadoException extends SystemAgroException {
   const AcessoNegadoException(super.mensagem);
 }
 

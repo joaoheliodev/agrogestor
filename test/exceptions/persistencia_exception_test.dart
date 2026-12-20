@@ -1,13 +1,13 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('PersistenciaException', () {
-    test('e uma AgroGestorException', () {
+    test('e uma SystemAgroException', () {
       expect(
         PersistenciaException('salvar talhão'),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
     });
 
@@ -28,10 +28,10 @@ void main() {
       expect(excecao.mensagem, isNot(contains('MySQL')));
     });
 
-    test('pode ser capturada como AgroGestorException', () {
+    test('pode ser capturada como SystemAgroException', () {
       expect(
         () => throw PersistenciaException('salvar talhão'),
-        throwsA(isA<AgroGestorException>()),
+        throwsA(isA<SystemAgroException>()),
       );
     });
   });

@@ -1,4 +1,4 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Lançada quando um registro não pode ser excluído porque outros registros
 /// dependem dele (por exemplo, um talhão que já foi usado numa aplicação, ou
@@ -10,7 +10,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 /// Mensagem: `Exclusão negada: <registro> (<motivo>)`.
 /// Exemplo: `Exclusão negada: talhão Chico1 (usado na aplicação 3; exclua-a
 /// antes)`.
-class ExclusaoNegadaException extends AgroGestorException {
+class ExclusaoNegadaException extends SystemAgroException {
   /// O registro que não pôde ser excluído (ex.: `talhão Chico1`).
   final String registro;
 

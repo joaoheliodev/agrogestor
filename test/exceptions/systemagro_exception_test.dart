@@ -1,13 +1,13 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:test/test.dart';
 
 /// Subclasse só para teste, já que a classe-base é abstrata.
-class _ExcecaoDeTeste extends AgroGestorException {
+class _ExcecaoDeTeste extends SystemAgroException {
   _ExcecaoDeTeste(super.mensagem);
 }
 
 void main() {
-  group('AgroGestorException', () {
+  group('SystemAgroException', () {
     test('implementa Exception', () {
       expect(_ExcecaoDeTeste('Erro: 1'), isA<Exception>());
     });

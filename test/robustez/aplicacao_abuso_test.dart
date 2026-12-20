@@ -1,5 +1,5 @@
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 /// Registro de aplicação com tudo o que um usuário apressado pode digitar.
 ///
 /// Regra de ouro conferida em todos os casos: ou grava uma aplicação que faz
-/// sentido, ou recusa com um erro do sistema (AgroGestorException, que vira
+/// sentido, ou recusa com um erro do sistema (SystemAgroException, que vira
 /// uma frase na tela). Nunca um erro técnico ("Erro inesperado") e nunca
 /// grava pela metade.
 void main() {
@@ -62,7 +62,7 @@ void main() {
         horasAteChuva: chuva,
         observacao: observacao,
       );
-    } on AgroGestorException catch (e) {
+    } on SystemAgroException catch (e) {
       return e;
     }
   }
@@ -73,27 +73,27 @@ void main() {
   group('taxa de calda (L/ha)', () {
     for (final taxa in [0.0, -1.0, -0.0, double.nan, double.infinity]) {
       test('recusa $taxa', () async {
-        expect(await registrar(taxa: taxa), isA<AgroGestorException>());
+        expect(await registrar(taxa: taxa), isA<SystemAgroException>());
         expect(await totalGravado(), 0);
       });
     }
     for (final taxa in [0.001, 1.0, 20.0, 400.0]) {
       test('aceita $taxa', () async {
-        expect(await registrar(taxa: taxa), isNot(isA<AgroGestorException>()));
+        expect(await registrar(taxa: taxa), isNot(isA<SystemAgroException>()));
       });
     }
     test(
       'taxa absurda (1e20 L/ha) recusa com frase, sem erro técnico',
       () async {
         final r = await registrar(taxa: 1e20);
-        expect(r, isA<AgroGestorException>());
+        expect(r, isA<SystemAgroException>());
         expect(await totalGravado(), 0);
       },
     );
     test(
       'taxa fora da realidade (50.000 L/ha) pede confirmação ou é recusada',
       () async {
-        expect(await registrar(taxa: 50000), isA<AgroGestorException>());
+        expect(await registrar(taxa: 50000), isA<SystemAgroException>());
       },
     );
   });
@@ -111,7 +111,7 @@ void main() {
       test('recusa prevista $prevista', () async {
         expect(
           await registrar(doses: [dose(prevista, 'L/ha')]),
-          isA<AgroGestorException>(),
+          isA<SystemAgroException>(),
         );
       });
     }
@@ -119,14 +119,14 @@ void main() {
       test('recusa realizada $real', () async {
         expect(
           await registrar(doses: [dose(0.3, 'L/ha', real: real)]),
-          isA<AgroGestorException>(),
+          isA<SystemAgroException>(),
         );
       });
     }
     test('realizada zero (não aplicou) é aceita', () async {
       expect(
         await registrar(doses: [dose(0.3, 'L/ha', real: 0)]),
-        isNot(isA<AgroGestorException>()),
+        isNot(isA<SystemAgroException>()),
       );
     });
 
@@ -144,7 +144,7 @@ void main() {
       test('unidade "$u" é entendida', () async {
         expect(
           await registrar(doses: [dose(0.3, u)]),
-          isNot(isA<AgroGestorException>()),
+          isNot(isA<SystemAgroException>()),
         );
       });
     }
@@ -163,18 +163,18 @@ void main() {
       test('unidade "$u" é recusada com frase', () async {
         expect(
           await registrar(doses: [dose(0.3, u)]),
-          isA<AgroGestorException>(),
+          isA<SystemAgroException>(),
         );
       });
     }
     test('o mesmo produto duas vezes é recusado', () async {
       expect(
         await registrar(doses: [dose(0.3, 'L/ha'), dose(0.5, 'L/ha')]),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
     });
     test('lista de doses vazia é recusada', () async {
-      expect(await registrar(doses: []), isA<AgroGestorException>());
+      expect(await registrar(doses: []), isA<SystemAgroException>());
     });
     test('produto que não existe é recusado', () async {
       expect(
@@ -187,7 +187,7 @@ void main() {
             ),
           ],
         ),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
     });
     test(
@@ -195,7 +195,7 @@ void main() {
       () async {
         expect(
           await registrar(doses: [dose(0.3, 'L/ha', real: 300)]),
-          isA<AgroGestorException>(),
+          isA<SystemAgroException>(),
         );
       },
     );
@@ -203,40 +203,40 @@ void main() {
 
   group('talhões', () {
     test('lista vazia é recusada', () async {
-      expect(await registrar(talhoes: []), isA<AgroGestorException>());
+      expect(await registrar(talhoes: []), isA<SystemAgroException>());
     });
     test('talhão repetido é recusado', () async {
       expect(
         await registrar(talhoes: [ex.chico1.id!, ex.chico1.id!]),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
     });
     for (final id in [0, -1, 999999]) {
       test('talhão $id que não existe é recusado', () async {
-        expect(await registrar(talhoes: [id]), isA<AgroGestorException>());
+        expect(await registrar(talhoes: [id]), isA<SystemAgroException>());
         expect(await totalGravado(), 0);
       });
     }
     test('operação e equipamento que não existem são recusados', () async {
-      expect(await registrar(operacao: 999), isA<AgroGestorException>());
-      expect(await registrar(aplicador: 999), isA<AgroGestorException>());
+      expect(await registrar(operacao: 999), isA<SystemAgroException>());
+      expect(await registrar(aplicador: 999), isA<SystemAgroException>());
     });
   });
 
   group('chuva', () {
     for (final h in [-1.0, double.nan, double.infinity]) {
       test('recusa $h horas', () async {
-        expect(await registrar(chuva: h), isA<AgroGestorException>());
+        expect(await registrar(chuva: h), isA<SystemAgroException>());
       });
     }
     test('0 horas (choveu logo) pede reaplicação', () async {
       final r = await registrar(chuva: 0);
-      expect(r, isNot(isA<AgroGestorException>()));
+      expect(r, isNot(isA<SystemAgroException>()));
       final gravada = (await repos.aplicacoes.listarTodos()).single;
       expect(gravada.motivoReaplicacao, isNotNull);
     });
     test('mais de 10.000 horas (mais de um ano) é recusado', () async {
-      expect(await registrar(chuva: 10000), isA<AgroGestorException>());
+      expect(await registrar(chuva: 10000), isA<SystemAgroException>());
     });
   });
 
@@ -244,7 +244,7 @@ void main() {
     test('29/02 de ano bissexto é aceito', () async {
       expect(
         await registrar(data: DateTime(2024, 2, 29)),
-        isNot(isA<AgroGestorException>()),
+        isNot(isA<SystemAgroException>()),
       );
     });
     test('horário do dia é descartado (só o dia fica)', () async {
@@ -255,11 +255,11 @@ void main() {
     test('data no futuro distante ou antes de 2000 é recusada', () async {
       expect(
         await registrar(data: DateTime(26, 1, 1)),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
       expect(
         await registrar(data: DateTime(2099, 1, 1)),
-        isA<AgroGestorException>(),
+        isA<SystemAgroException>(),
       );
     });
   });
@@ -280,7 +280,7 @@ void main() {
       () async {
         expect(
           await registrar(observacao: 'x' * 300),
-          isA<AgroGestorException>(),
+          isA<SystemAgroException>(),
         );
       },
     );
@@ -321,10 +321,10 @@ void main() {
       Object? segunda;
       try {
         await manut.excluirAplicacao(id);
-      } on AgroGestorException catch (e) {
+      } on SystemAgroException catch (e) {
         segunda = e;
       }
-      expect(segunda, isA<AgroGestorException>());
+      expect(segunda, isA<SystemAgroException>());
     });
     test('excluir talhão que tem aplicação é negado', () async {
       await registrar();
@@ -339,10 +339,10 @@ void main() {
       Object? erro;
       try {
         await manut.excluirTalhao(ex.chico1.id!);
-      } on AgroGestorException catch (e) {
+      } on SystemAgroException catch (e) {
         erro = e;
       }
-      expect(erro, isA<AgroGestorException>());
+      expect(erro, isA<SystemAgroException>());
       expect(await repos.talhoes.buscarPorId(ex.chico1.id!), isNotNull);
     });
     test('excluir produto usado em aplicação é negado', () async {
@@ -358,10 +358,10 @@ void main() {
       Object? erro;
       try {
         await manut.excluirInsumo(ex.orkestra.id!);
-      } on AgroGestorException catch (e) {
+      } on SystemAgroException catch (e) {
         erro = e;
       }
-      expect(erro, isA<AgroGestorException>());
+      expect(erro, isA<SystemAgroException>());
     });
   });
 
@@ -376,33 +376,33 @@ void main() {
           nome: nome,
           hectares: ha,
         );
-      } on AgroGestorException catch (e) {
+      } on SystemAgroException catch (e) {
         return e;
       }
     }
 
     for (final ha in [0.0, -2.0, double.nan, double.infinity]) {
       test('recusa $ha ha', () async {
-        expect(await cadastrar('Novo', ha), isA<AgroGestorException>());
+        expect(await cadastrar('Novo', ha), isA<SystemAgroException>());
       });
     }
     for (final nome in ['', '   ', '\n']) {
       test('recusa nome "${nome.replaceAll('\n', r'\n')}"', () async {
-        expect(await cadastrar(nome, 1), isA<AgroGestorException>());
+        expect(await cadastrar(nome, 1), isA<SystemAgroException>());
       });
     }
     test('nome repetido na mesma área é recusado', () async {
-      expect(await cadastrar('Chico1', 1), isA<AgroGestorException>());
+      expect(await cadastrar('Chico1', 1), isA<SystemAgroException>());
     });
     test(
       'nome repetido com outra caixa ("CHICO1", "chico1 ") é recusado',
       () async {
-        expect(await cadastrar('CHICO1', 1), isA<AgroGestorException>());
-        expect(await cadastrar('chico1 ', 1), isA<AgroGestorException>());
+        expect(await cadastrar('CHICO1', 1), isA<SystemAgroException>());
+        expect(await cadastrar('chico1 ', 1), isA<SystemAgroException>());
       },
     );
     test('talhão maior que 10.000 ha pede confirmação', () async {
-      expect(await cadastrar('Grande', 28000), isA<AgroGestorException>());
+      expect(await cadastrar('Grande', 28000), isA<SystemAgroException>());
     });
   });
 
@@ -415,7 +415,7 @@ void main() {
         talhoes: const [],
         insumos: const [],
       ),
-      throwsA(isA<AgroGestorException>()),
+      throwsA(isA<SystemAgroException>()),
     );
   });
 }

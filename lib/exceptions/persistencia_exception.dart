@@ -1,4 +1,4 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Lançada pelos repositórios quando falha a comunicação com o banco de dados.
 ///
@@ -7,7 +7,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 ///
 /// Mensagem: `Erro de persistência: <operação>`.
 /// Exemplo: `Erro de persistência: salvar talhão`.
-class PersistenciaException extends AgroGestorException {
+class PersistenciaException extends SystemAgroException {
   /// Operação que estava sendo feita no banco (ex.: `salvar talhão`).
   final String operacao;
 

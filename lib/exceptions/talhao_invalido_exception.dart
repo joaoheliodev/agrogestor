@@ -1,4 +1,4 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 
 /// Lançada quando um dado do talhão não é aceito pela regra de negócio (por
 /// exemplo, área em hectares negativa ou zero, ou talhão inexistente).
@@ -6,7 +6,7 @@ import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 /// Mensagem: `Talhão inválido: <valor>` ou, com motivo,
 /// `Talhão inválido: <valor> (<motivo>)`.
 /// Exemplo: `Talhão inválido: -3 ha (área deve ser maior que zero)`.
-class TalhaoInvalidoException extends AgroGestorException {
+class TalhaoInvalidoException extends SystemAgroException {
   /// Valor recebido que tornou o talhão inválido.
   final Object? valor;
 

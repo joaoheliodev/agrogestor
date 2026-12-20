@@ -1,11 +1,11 @@
-import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/talhao_invalido_exception.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('TalhaoInvalidoException', () {
-    test('e uma AgroGestorException', () {
-      expect(TalhaoInvalidoException('-3 ha'), isA<AgroGestorException>());
+    test('e uma SystemAgroException', () {
+      expect(TalhaoInvalidoException('-3 ha'), isA<SystemAgroException>());
     });
 
     test('mensagem segue o padrao e inclui o valor recebido', () {
@@ -29,10 +29,10 @@ void main() {
       expect(excecao.motivo, 'área deve ser maior que zero');
     });
 
-    test('pode ser capturada como AgroGestorException', () {
+    test('pode ser capturada como SystemAgroException', () {
       expect(
         () => throw TalhaoInvalidoException(99, motivo: 'id não encontrado'),
-        throwsA(isA<AgroGestorException>()),
+        throwsA(isA<SystemAgroException>()),
       );
     });
   });
