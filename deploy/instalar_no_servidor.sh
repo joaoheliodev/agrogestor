@@ -19,6 +19,17 @@ passo() { echo; echo "==> $*"; }
 [[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
   parar "endereço inválido: $DOMINIO"
 
+# Antes de mexer em qualquer coisa: o programa abre neste Linux? Um Dart
+# compilado para um glibc mais novo (o do pacman, no Arch) gera programas
+# que o Ubuntu não consegue abrir.
+for programa in painel campo testar_conexao; do
+  saida_ldd="$(ldd "$ORIGEM/$programa" 2>&1 || true)"
+  if grep -q 'not found' <<<"$saida_ldd"; then
+    grep 'not found' <<<"$saida_ldd" >&2 || true
+    parar "o $programa não abre neste servidor (foi compilado para um Linux mais novo). Compile com o Dart oficial do Google: veja \"Dart oficial\" em docs/deploy/LEIA-ME.md. Nada foi instalado."
+  fi
+done
+
 if ! command -v caddy >/dev/null; then
   passo "Instalando o Caddy (HTTPS)"
   apt-get update -qq

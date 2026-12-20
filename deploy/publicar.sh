@@ -7,6 +7,9 @@
 #
 #   bash deploy/publicar.sh ubuntu@IP-ELASTICO systemagro.duckdns.org [~/.ssh/systemagro.pem]
 #
+# Precisa do Dart oficial do Google (o do pacman não serve: veja "Dart
+# oficial" em docs/deploy/LEIA-ME.md).
+#
 # Primeira vez: o servidor ainda não tem .env. Diga qual arquivo mandar com
 # ENV_SERVIDOR=caminho/do/.env (com DB_HOST, DB_USER=systemagro_app,
 # DB_PASSWORD...). O servidor acerta sozinho o resto (domínio, certificado
@@ -29,7 +32,14 @@ passo() { echo; echo "==> $*"; }
 [[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
   parar "endereço inválido: $DOMINIO (sem https:// e sem barra)."
 [[ -f "$CHAVE_SSH" ]] || parar "não achei a chave SSH $CHAVE_SSH."
-command -v dart >/dev/null || parar "falta o Dart (no Arch: sudo pacman -S dart)."
+command -v dart >/dev/null ||
+  parar "falta o Dart oficial do Google (veja \"Dart oficial\" em docs/deploy/LEIA-ME.md)."
+# O dart do pacman (Arch) é compilado para o glibc do Arch, mais novo que o do
+# Ubuntu do servidor: lá o programa nem abre ("GLIBC_2.xx not found").
+if command -v pacman >/dev/null &&
+  pacman -Qqo "$(readlink -f "$(command -v dart)")" >/dev/null 2>&1; then
+  parar "o Dart do pacman não serve para o servidor (feito para um glibc mais novo). Use o Dart oficial do Google: veja \"Dart oficial\" em docs/deploy/LEIA-ME.md."
+fi
 if [[ -n "${ENV_SERVIDOR:-}" && ! -f "$ENV_SERVIDOR" ]]; then
   parar "ENV_SERVIDOR aponta para um arquivo que não existe: $ENV_SERVIDOR"
 fi

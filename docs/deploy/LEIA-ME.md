@@ -182,6 +182,18 @@ git pull
 ENV_SERVIDOR=~/caminho/do/.env bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
 ```
 
+**Dart oficial.** O `publicar.sh` precisa do Dart oficial do Google, que gera
+programas que abrem em qualquer Linux. O `dart` do pacman (Arch) é compilado
+para o glibc do Arch, mais novo que o do Ubuntu do servidor, e lá o programa
+para com `GLIBC_2.xx not found`. No Arch, baixe o oficial numa pasta à parte
+(não precisa desinstalar o do pacman) e use só para publicar:
+
+```bash
+curl -LO https://storage.googleapis.com/dart-archive/channels/stable/release/3.13.7/sdk/dartsdk-linux-x64-release.zip
+unzip -q -o dartsdk-linux-x64-release.zip -d ~/dart-oficial && rm dartsdk-linux-x64-release.zip
+PATH=~/dart-oficial/dart-sdk/bin:$PATH ENV_SERVIDOR=.env bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
+```
+
 O `deploy/publicar.sh` compila o programa no seu computador (roda em
 qualquer Linux 64 bits x86 recente), copia para a EC2 e roda lá o
 `deploy/instalar_no_servidor.sh`, que:
@@ -303,7 +315,8 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 | O que aparece | O que fazer |
 |---|---|
 | `FALHOU: Banco de dados na AWS está offline` no `testar_conexao` ou no `journalctl` | Falta a regra do passo 2.2 no grupo de segurança do RDS, ou o `DB_HOST` está errado. |
-| `Access denied` | Usuário ou senha do `.env` errados. |
+| `Access denied` | Usuário ou senha do `.env` errados. Para não errar a senha, gere uma com `openssl rand -hex 16`, ponha no `.env` e cole a mesma (Ctrl+Shift+V) quando o `roles.sql` pedir. |
+| `GLIBC_2.xx not found` ou "não abre neste servidor" | O programa foi compilado com o Dart do pacman. Publique com o Dart oficial (veja "Dart oficial" no passo 4). |
 | `O banco está atrasado em relação ao programa` | Rode os scripts que ele listar (passo 1.3). |
 | O site não abre ou dá erro de certificado | Portas 80 e 443 fechadas no grupo de segurança da EC2, ou o DuckDNS com outro IP. Veja `journalctl -u caddy`. |
 | Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/systemagro/.env`. |
