@@ -28,9 +28,13 @@ import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 /// `DROP SCHEMA` são recusados, a menos que se passe `--permitir-drop-database`.
 ///
 /// Senha de usuário novo (como em `banco/roles.sql`) vai no arquivo como um
-/// marcador, por exemplo `'<SENHA_DO_AGROGESTOR_APP>'`. O script pede essa
+/// marcador, por exemplo `'<SENHA_DO_SYSTEMAGRO_APP>'`. O script pede essa
 /// senha no terminal, duas vezes e sem mostrar, e troca o marcador só na hora
 /// de mandar o comando ao banco. Assim a senha não fica em arquivo nenhum.
+///
+/// Nomes de banco vão como `<NOME_DO_BANCO>` (`DB_NAME`) e
+/// `<NOME_DO_BANCO_DA_FOLHA>` (`DB_FOLHA_NAME`, ou `fazenda_folha` se faltar).
+/// Só letras, números e `_` (até 64 caracteres) são aceitos.
 Future<void> main(List<String> argumentos) async {
   final permitirDrop = argumentos.contains('--permitir-drop-database');
   final caminhos = argumentos.where((a) => !a.startsWith('--')).toList();
@@ -78,6 +82,27 @@ Future<void> main(List<String> argumentos) async {
         ...Platform.environment,
       },
     );
+    final marcadoresBanco = marcadoresDeBanco(comandos);
+    final bancos = <String, String>{};
+    for (final marcador in marcadoresBanco) {
+      final nome = marcador == '<NOME_DO_BANCO_DA_FOLHA>'
+          ? nomeBancoDaFolha()
+          : base.nomeBanco;
+      final problema = problemaNoNomeDoBanco(nome);
+      if (problema != null) {
+        stderr.writeln(
+          'Recusado ($marcador = "$nome"): $problema Nada foi executado.',
+        );
+        exitCode = 1;
+        return;
+      }
+      bancos[marcador] = nome;
+      stdout.writeln('Usando banco $nome para $marcador.');
+    }
+    final comandosComBanco = [
+      for (final comando in comandos) trocarMarcadoresDeBanco(comando, bancos),
+    ];
+
     final usuario = usuarioAdministrador();
     final senha = _lerEscondido(
       'Senha do usuário $usuario (não aparece ao digitar): ',
@@ -89,7 +114,7 @@ Future<void> main(List<String> argumentos) async {
     }
 
     final senhasNovas = <String, String>{};
-    for (final marcador in marcadoresDeSenha(comandos)) {
+    for (final marcador in marcadoresDeSenha(comandosComBanco)) {
       stdout.writeln(
         'O arquivo cria um usuário com a senha $marcador. Escolha essa senha '
         '(pelo menos 12 caracteres, sem espaço, aspas nem barra invertida).',
@@ -109,12 +134,13 @@ Future<void> main(List<String> argumentos) async {
       senhasNovas[marcador] = nova;
     }
     final paraExecutar = [
-      for (final comando in comandos) trocarMarcadores(comando, senhasNovas),
+      for (final comando in comandosComBanco)
+        trocarMarcadores(comando, senhasNovas),
     ];
     if (paraExecutar.any(_senhaDeModelo.hasMatch)) {
       stderr.writeln(
         'Recusado: o arquivo ainda tem uma senha de modelo (IDENTIFIED BY '
-        "'<...>'). Use um marcador como '<SENHA_DO_AGROGESTOR_APP>', que este "
+        "'<...>'). Use um marcador como '<SENHA_DO_SYSTEMAGRO_APP>', que este "
         'script pede no terminal. Nada foi executado.',
       );
       exitCode = 1;
@@ -138,9 +164,12 @@ Future<void> main(List<String> argumentos) async {
       '${comandos.length} comandos para executar.\n',
     );
 
-    for (var i = 0; i < comandos.length; i++) {
-      // Na tela vai o comando com o marcador, nunca com a senha.
-      stdout.writeln('[${i + 1}/${comandos.length}] ${_resumo(comandos[i])}');
+    for (var i = 0; i < comandosComBanco.length; i++) {
+      // Na tela vai o comando com o nome do banco, nunca com a senha.
+      stdout.writeln(
+        '[${i + 1}/${comandosComBanco.length}] '
+        '${_resumo(comandosComBanco[i])}',
+      );
       final comando = paraExecutar[i];
       try {
         await banco.usar(
@@ -203,7 +232,58 @@ final _dropBanco = RegExp(r'^DROP\s+(DATABASE|SCHEMA)\b', caseSensitive: false);
 /// Senha de modelo que sobrou num comando, como `IDENTIFIED BY '<senha>'`.
 final _senhaDeModelo = RegExp(r"IDENTIFIED\s+BY\s+'<", caseSensitive: false);
 
-/// Marcador de senha num arquivo `.sql`, como `<SENHA_DO_AGROGESTOR_APP>`.
+/// Marcador de nome de banco (`<NOME_DO_BANCO>` ou `<NOME_DO_BANCO_DA_FOLHA>`).
+final _marcadorDeBanco = RegExp(r'<NOME_DO_BANCO(?:_DA_FOLHA)?>');
+
+/// Marcadores de nome de banco nos [comandos], sem repetir, na ordem.
+List<String> marcadoresDeBanco(Iterable<String> comandos) {
+  final vistos = <String>{};
+  for (final comando in comandos) {
+    for (final achado in _marcadorDeBanco.allMatches(comando)) {
+      vistos.add(achado[0]!);
+    }
+  }
+  return vistos.toList();
+}
+
+/// Por que [nome] não serve como nome de banco MySQL, ou `null` se serve.
+///
+/// Aceita apenas letras, números e `_` (de 1 a 64 caracteres).
+String? problemaNoNomeDoBanco(String nome) {
+  if (!RegExp(r'^[A-Za-z0-9_]{1,64}$').hasMatch(nome)) {
+    return 'O nome do banco deve ter só letras, números e "_" (até 64 caracteres).';
+  }
+  return null;
+}
+
+/// Nome do banco da folha: `DB_FOLHA_NAME` do ambiente ou do `.env`;
+/// sem nada, `fazenda_folha` (mesmo padrão de `FolhaRepositoryMysql`).
+String nomeBancoDaFolha({Map<String, String>? ambiente}) {
+  final doAmbiente = (ambiente ?? Platform.environment)['DB_FOLHA_NAME'];
+  if (doAmbiente != null && doAmbiente.trim().isNotEmpty) {
+    return doAmbiente.trim();
+  }
+  for (final nome in const ['.env.local', '.env']) {
+    final arquivo = File(nome);
+    if (arquivo.existsSync()) {
+      final valor = lerArquivoEnv(arquivo.readAsStringSync())['DB_FOLHA_NAME'];
+      if (valor != null && valor.trim().isNotEmpty) {
+        return valor.trim();
+      }
+    }
+  }
+  return 'fazenda_folha';
+}
+
+/// Troca cada marcador de [bancos] no [comando] pelo nome do banco.
+/// Marcador ausente em [bancos] fica como está.
+String trocarMarcadoresDeBanco(String comando, Map<String, String> bancos) {
+  return comando.replaceAllMapped(_marcadorDeBanco, (achado) {
+    return bancos[achado[0]] ?? achado[0]!;
+  });
+}
+
+/// Marcador de senha num arquivo `.sql`, como `<SENHA_DO_SYSTEMAGRO_APP>`.
 final _marcadorDeSenha = RegExp(r'<SENHA_[A-Z0-9_]+>');
 
 /// Marcadores de senha dos [comandos], cada um uma vez, na ordem em que

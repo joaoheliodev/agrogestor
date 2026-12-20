@@ -143,10 +143,22 @@ Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
 /// O que falta, comparando [pecasDoBanco] com as [tabelas] e [colunas]
 /// (`tabela.coluna`, em minúsculas) que o banco tem.
 ///
+/// Banco sem nenhuma tabela: basta rodar `banco/systemagro.sql`, que já cria
+/// tudo de uma vez (sem nome de banco escrito dentro).
+///
 /// Banco sem nenhuma tabela do celular: basta o `lancamentos_campo.sql`, que
 /// já cria a versão completa. O `lancamentos_campo_atualizar.sql` é só para
 /// quem rodou a versão antiga, e daria "Duplicate" num banco novo.
 List<PecaDoBanco> pecasQueFaltam(Set<String> tabelas, Set<String> colunas) {
+  if (tabelas.isEmpty) {
+    return const [
+      PecaDoBanco(
+        'nenhuma tabela',
+        'systemagro.sql',
+        'estrutura completa do banco',
+      ),
+    ];
+  }
   final faltando = [
     for (final p in pecasDoBanco)
       if (p.coluna == null

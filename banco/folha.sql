@@ -3,10 +3,10 @@
 -- Tabelas da folha de pagamento (abas "Folha 2026"/"Folha 2025").
 --
 -- ATENÇÃO: salário é dado pessoal (LGPD). As tabelas ficam num banco
--- (schema) separado, `fazenda_folha`, que só o usuário próprio da folha
--- lê (modelo no fim deste arquivo). O usuário do aplicativo
--- (agrogestor_app) tem acesso a caderno_fazenda.*, e por isso a folha
--- NÃO fica dentro de caderno_fazenda.
+-- (schema) separado (`DB_FOLHA_NAME` no .env, padrão `fazenda_folha`),
+-- que só o usuário próprio da folha lê. O usuário do aplicativo
+-- (systemagro_app) só tem acesso ao banco do programa, e por isso a
+-- folha NÃO fica dentro dele.
 --
 -- Guardam só o que vem da contabilidade: um lançamento por funcionário
 -- e mês, as ocorrências e as guias do mês. Os resumos ("a pagar no
@@ -22,11 +22,11 @@
 -- (o terminal do mysql num Linux sem locale UTF-8, por exemplo).
 SET NAMES utf8mb4;
 
-CREATE DATABASE IF NOT EXISTS fazenda_folha
+CREATE DATABASE IF NOT EXISTS `<NOME_DO_BANCO_DA_FOLHA>`
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;
 
-USE fazenda_folha;
+USE `<NOME_DO_BANCO_DA_FOLHA>`;
 
 CREATE TABLE IF NOT EXISTS folha_funcionario (
     id_folha_funcionario INT          NOT NULL AUTO_INCREMENT,
