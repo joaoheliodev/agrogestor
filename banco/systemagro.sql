@@ -1,0 +1,851 @@
+-- ============================================================
+-- banco/systemagro.sql
+-- Cria TODA a estrutura do banco do SystemAgro em um arquivo só,
+-- no banco em que a conexão já está (sem CREATE DATABASE, DROP
+-- DATABASE nem USE, e sem nome de banco escrito dentro).
+--
+-- O QUE CRIA:
+--   * As 11 tabelas principais (área, talhão, operação, aplicador,
+--     insumo, aplicação já com horas_ate_chuva e motivo_reaplicacao,
+--     aplicacao_talhao, aplicacao_insumo, compra, item_compra e
+--     historico_alteracoes);
+--   * notas fiscais (nota_fiscal_item);
+--   * despesas e cheques (conta_despesa, conta_mes, pagamento_despesa);
+--   * registro pelo celular (usuario_campo, lancamento_campo e 4 ligações);
+--   * parâmetros operacionais (parametros_fazenda);
+--   * os 14 triggers de auditoria e imutabilidade do histórico (sem DEFINER);
+--   * as 2 operações padrão: Adubação e Pulverização (só se faltarem).
+--
+-- Pode rodar mais de uma vez sem apagar dados e sem duplicar nada.
+--
+-- COMO RODAR (na raiz do projeto, com DB_* no .env apontando para o RDS):
+--   dart run tool/aplicar_sql.dart banco/systemagro.sql
+--
+-- ATENÇÃO (AWS RDS): com backup automático ligado, o RDS ativa o log
+-- binário e só permite criar triggers se o grupo de parâmetros do banco
+-- tiver `log_bin_trust_function_creators = 1` (o usuário `admin` do RDS
+-- não tem `SUPER`). Sem isso, o MySQL para com o erro 1419 (o aplicar_sql
+-- também avisa).
+-- ============================================================
+
+-- Garante que acentos (Adubação, Pulverização, Variável, Débito, galão...)
+-- cheguem certos mesmo se o cliente estiver em latin1.
+SET NAMES utf8mb4;
+
+-- ============================================================
+-- TABELAS PRINCIPAIS (11 tabelas)
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- AREA: agrupa os talhoes (ex.: sede)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS area (
+    id_area    INT          NOT NULL AUTO_INCREMENT,
+    nome       VARCHAR(100) NOT NULL,
+    descricao  VARCHAR(255) NULL,
+
+    CONSTRAINT pk_area PRIMARY KEY (id_area)
+);
+
+-- ------------------------------------------------------------
+-- TALHAO: area (1) -> talhao (N). Nome unico so dentro da area.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS talhao (
+    id_talhao    INT           NOT NULL AUTO_INCREMENT,
+    id_area      INT           NOT NULL,
+    nome         VARCHAR(100)  NOT NULL,
+    hectares     DECIMAL(10,2) NOT NULL,
+    localizacao  VARCHAR(255)  NULL,
+
+    CONSTRAINT pk_talhao PRIMARY KEY (id_talhao),
+    CONSTRAINT uk_talhao_area_nome UNIQUE (id_area, nome),
+    CONSTRAINT fk_talhao_area
+        FOREIGN KEY (id_area) REFERENCES area (id_area),
+    CONSTRAINT ck_talhao_hectares CHECK (hectares > 0)
+);
+
+-- ------------------------------------------------------------
+-- OPERACAO: tipo de trabalho (pulverizacao, adubacao etc.)
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS operacao (
+    id_operacao  INT          NOT NULL AUTO_INCREMENT,
+    nome         VARCHAR(100) NOT NULL,
+    descricao    VARCHAR(255) NULL,
+
+    CONSTRAINT pk_operacao PRIMARY KEY (id_operacao),
+    CONSTRAINT uk_operacao_nome UNIQUE (nome)
+);
+
+-- ------------------------------------------------------------
+-- APLICADOR: trator, drone ou bomba costal.
+-- Capacidade e o MAXIMO (em litros e em kg).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aplicador (
+    id_aplicador           INT           NOT NULL AUTO_INCREMENT,
+    modelo                 VARCHAR(100)  NOT NULL,
+    tipo                   ENUM('trator', 'drone', 'bomba costal') NOT NULL,
+    capacidade_max_litros  DECIMAL(10,2) NULL,
+    capacidade_max_kg      DECIMAL(10,2) NULL,
+
+    CONSTRAINT pk_aplicador PRIMARY KEY (id_aplicador),
+    CONSTRAINT ck_aplicador_litros
+        CHECK (capacidade_max_litros IS NULL OR capacidade_max_litros > 0),
+    CONSTRAINT ck_aplicador_kg
+        CHECK (capacidade_max_kg IS NULL OR capacidade_max_kg > 0)
+);
+
+-- ------------------------------------------------------------
+-- INSUMO: nome, marca e tipo. SEM unidade de medida
+-- (a unidade fica em item_compra).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS insumo (
+    id_insumo  INT          NOT NULL AUTO_INCREMENT,
+    nome       VARCHAR(150) NOT NULL,
+    marca      VARCHAR(100) NULL,
+    tipo       VARCHAR(80)  NOT NULL,
+
+    CONSTRAINT pk_insumo PRIMARY KEY (id_insumo)
+);
+
+-- ------------------------------------------------------------
+-- APLICACAO: um aplicador por aplicacao (pendencia dos dois
+-- equipamentos em aberto, ver der_completo.md).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aplicacao (
+    id_aplicacao    INT          NOT NULL AUTO_INCREMENT,
+    id_operacao     INT          NOT NULL,
+    id_aplicador    INT          NOT NULL,
+    data_aplicacao  DATE         NOT NULL,
+    observacao          VARCHAR(255) NULL,
+    horas_ate_chuva     DECIMAL(6,2) NULL,
+    motivo_reaplicacao  VARCHAR(20)  NULL,
+
+    CONSTRAINT pk_aplicacao PRIMARY KEY (id_aplicacao),
+    CONSTRAINT fk_aplicacao_operacao
+        FOREIGN KEY (id_operacao) REFERENCES operacao (id_operacao),
+    CONSTRAINT fk_aplicacao_aplicador
+        FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador),
+    CONSTRAINT chk_aplicacao_horas_chuva
+        CHECK (horas_ate_chuva IS NULL OR horas_ate_chuva >= 0),
+    CONSTRAINT chk_aplicacao_motivo_reaplicacao
+        CHECK (motivo_reaplicacao IS NULL
+               OR motivo_reaplicacao IN ('chuva', 'sol', 'vento', 'outro'))
+);
+
+-- ------------------------------------------------------------
+-- APLICACAO_TALHAO: N:N entre aplicacao e talhao.
+-- A regra "toda aplicacao tem ao menos um talhao" fica na
+-- aplicacao, o banco so garante as chaves estrangeiras.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aplicacao_talhao (
+    id_aplicacao  INT NOT NULL,
+    id_talhao     INT NOT NULL,
+
+    CONSTRAINT pk_aplicacao_talhao PRIMARY KEY (id_aplicacao, id_talhao),
+    CONSTRAINT fk_aptalhao_aplicacao
+        FOREIGN KEY (id_aplicacao) REFERENCES aplicacao (id_aplicacao)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_aptalhao_talhao
+        FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
+);
+
+-- ------------------------------------------------------------
+-- APLICACAO_INSUMO: N:N entre aplicacao e insumo, com a dose.
+-- Unidade da dose: L/ha (liquido) ou kg/ha (solido).
+-- dose_realizada pode ficar vazia ate a aplicacao ser feita.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aplicacao_insumo (
+    id_aplicacao    INT           NOT NULL,
+    id_insumo       INT           NOT NULL,
+    dose_prevista   DECIMAL(10,3) NOT NULL,
+    dose_realizada  DECIMAL(10,3) NULL,
+    unidade_dose    ENUM('L/ha', 'kg/ha') NOT NULL,
+
+    CONSTRAINT pk_aplicacao_insumo PRIMARY KEY (id_aplicacao, id_insumo),
+    CONSTRAINT fk_apinsumo_aplicacao
+        FOREIGN KEY (id_aplicacao) REFERENCES aplicacao (id_aplicacao)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_apinsumo_insumo
+        FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
+    CONSTRAINT ck_apinsumo_prevista CHECK (dose_prevista >= 0),
+    CONSTRAINT ck_apinsumo_realizada
+        CHECK (dose_realizada IS NULL OR dose_realizada >= 0)
+);
+
+-- ------------------------------------------------------------
+-- COMPRA: cabecalho da compra de insumos
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS compra (
+    id_compra    INT         NOT NULL AUTO_INCREMENT,
+    data_compra  DATE        NOT NULL,
+    numero_nota  VARCHAR(50) NULL,
+
+    CONSTRAINT pk_compra PRIMARY KEY (id_compra)
+);
+
+-- ------------------------------------------------------------
+-- ITEM_COMPRA: quantidade, unidade de medida e preco unitario
+-- (opcional). A mesma compra pode ter duas linhas do mesmo
+-- insumo, por isso nao ha UNIQUE em (id_compra, id_insumo).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS item_compra (
+    id_item_compra  INT           NOT NULL AUTO_INCREMENT,
+    id_compra       INT           NOT NULL,
+    id_insumo       INT           NOT NULL,
+    quantidade      DECIMAL(12,3) NOT NULL,
+    unidade_medida  ENUM('litro', 'galão', 'kg', 'grama', 'tonelada', 'unidade') NOT NULL,
+    preco_unitario  DECIMAL(12,2) NULL,
+
+    CONSTRAINT pk_item_compra PRIMARY KEY (id_item_compra),
+    CONSTRAINT fk_itemcompra_compra
+        FOREIGN KEY (id_compra) REFERENCES compra (id_compra)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_itemcompra_insumo
+        FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
+    CONSTRAINT ck_itemcompra_quantidade CHECK (quantidade > 0),
+    CONSTRAINT ck_itemcompra_preco
+        CHECK (preco_unitario IS NULL OR preco_unitario >= 0)
+);
+
+-- ------------------------------------------------------------
+-- HISTORICO_ALTERACOES: tabela tecnica de auditoria (nao e
+-- entidade do negocio, sem chave estrangeira). Os triggers de
+-- auditoria vao preencher esta tabela.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS historico_alteracoes (
+    id_historico     BIGINT       NOT NULL AUTO_INCREMENT,
+    tabela_afetada   VARCHAR(64)  NOT NULL,
+    chave_registro   VARCHAR(100) NOT NULL,
+    acao             ENUM('INSERT', 'UPDATE', 'DELETE') NOT NULL,
+    dados_anteriores JSON         NULL,
+    dados_novos      JSON         NULL,
+    usuario          VARCHAR(100) NOT NULL,
+    data_hora        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_historico_alteracoes PRIMARY KEY (id_historico)
+);
+
+-- ============================================================
+-- NOTAS FISCAIS (1 tabela)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS nota_fiscal_item (
+    id_nota_fiscal_item INT           NOT NULL AUTO_INCREMENT,
+    produto             VARCHAR(150)  NOT NULL,
+    data_compra         DATE          NULL,
+    quantidade          DECIMAL(14,4) NULL,
+    unidade             VARCHAR(20)   NOT NULL DEFAULT 'Unidade',
+    especie             VARCHAR(60)   NOT NULL DEFAULT '',
+    descricao           VARCHAR(80)   NOT NULL DEFAULT '',
+    loja                VARCHAR(120)  NOT NULL DEFAULT '',
+    numero_nf           VARCHAR(50)   NOT NULL DEFAULT '',
+    valor_unidade       DECIMAL(14,2) NULL,
+    valor_total         DECIMAL(14,2) NULL,
+    origem              VARCHAR(40)   NOT NULL DEFAULT 'Nota fiscal',
+    link                VARCHAR(500)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_nota_fiscal_item PRIMARY KEY (id_nota_fiscal_item),
+    CONSTRAINT ck_nfi_quantidade CHECK (quantidade IS NULL OR quantidade >= 0),
+    CONSTRAINT ck_nfi_valor_total CHECK (valor_total IS NULL OR valor_total >= 0),
+    CONSTRAINT ck_nfi_valor_unidade CHECK (valor_unidade IS NULL OR valor_unidade >= 0),
+
+    -- Índices das consultas (por período, por loja/nota, por produto).
+    INDEX idx_nfi_data (data_compra),
+    INDEX idx_nfi_nota (loja, numero_nf),
+    INDEX idx_nfi_produto (produto)
+);
+
+-- ============================================================
+-- DESPESAS E CHEQUES (3 tabelas)
+-- ============================================================
+
+-- Cada tipo de despesa: Aluguel, Combustível, Compras, Drone...
+CREATE TABLE IF NOT EXISTS conta_despesa (
+    id_conta_despesa INT          NOT NULL AUTO_INCREMENT,
+    nome             VARCHAR(80)  NOT NULL,
+    tipo             ENUM('Fixa', 'Variável') NOT NULL DEFAULT 'Variável',
+    em_uso           BOOLEAN      NOT NULL DEFAULT TRUE,
+    observacao       VARCHAR(255) NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_conta_despesa PRIMARY KEY (id_conta_despesa),
+    CONSTRAINT uq_conta_despesa_nome UNIQUE (nome)
+);
+
+-- Quanto cada conta custou em um mês e quando vence.
+-- O mês fica guardado como o dia 1 dele (2026-10-01 = outubro de 2026).
+CREATE TABLE IF NOT EXISTS conta_mes (
+    id_conta_mes     INT           NOT NULL AUTO_INCREMENT,
+    id_conta_despesa INT           NOT NULL,
+    mes_referencia   DATE          NOT NULL,
+    valor            DECIMAL(14,2) NOT NULL,
+    vencimento       DATE          NULL,
+    observacao       VARCHAR(255)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_conta_mes PRIMARY KEY (id_conta_mes),
+    CONSTRAINT uq_conta_mes UNIQUE (id_conta_despesa, mes_referencia),
+    CONSTRAINT fk_contames_conta
+        FOREIGN KEY (id_conta_despesa) REFERENCES conta_despesa (id_conta_despesa),
+    CONSTRAINT ck_contames_valor CHECK (valor >= 0),
+    CONSTRAINT ck_contames_dia1 CHECK (DAY(mes_referencia) = 1)
+);
+
+-- Cada pagamento (cheque, pix, boleto...) de uma conta do mês.
+CREATE TABLE IF NOT EXISTS pagamento_despesa (
+    id_pagamento_despesa INT           NOT NULL AUTO_INCREMENT,
+    id_conta_mes         INT           NOT NULL,
+    forma                ENUM('Boleto', 'Débito automático', 'Transferência',
+                              'Pix', 'Cheque') NOT NULL,
+    valor                DECIMAL(14,2) NOT NULL,
+    data_pagamento       DATE          NULL,   -- ou da entrega do cheque
+    numero_cheque        VARCHAR(20)   NULL,
+    quem_recebeu         VARCHAR(120)  NOT NULL DEFAULT '',
+    data_desconto        DATE          NULL,   -- dia em que o cheque caiu
+    observacao           VARCHAR(255)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_pagamento_despesa PRIMARY KEY (id_pagamento_despesa),
+    CONSTRAINT fk_pagamento_contames
+        FOREIGN KEY (id_conta_mes) REFERENCES conta_mes (id_conta_mes)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_pagamento_valor CHECK (valor >= 0),
+    -- Número e dia do desconto só fazem sentido em cheque.
+    CONSTRAINT ck_pagamento_cheque CHECK (
+        forma = 'Cheque' OR (numero_cheque IS NULL AND data_desconto IS NULL)
+    ),
+
+    -- Achar um cheque pelo número e listar os que ainda não caíram.
+    INDEX idx_pagamento_cheque (numero_cheque),
+    INDEX idx_pagamento_desconto (forma, data_desconto)
+);
+
+-- ============================================================
+-- REGISTRO PELO CELULAR (6 tabelas)
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- USUARIO_CAMPO: quem usa o registro pelo celular.
+-- segredo_hash = PBKDF2 do PIN (trabalhador) ou da senha
+-- (administrador); o PIN e a senha nunca são gravados.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS usuario_campo (
+    id_usuario_campo   INT           NOT NULL AUTO_INCREMENT,
+    nome               VARCHAR(80)   NOT NULL,
+    papel              ENUM('trabalhador', 'administrador') NOT NULL,
+    segredo_hash       VARCHAR(200)  NOT NULL,
+    ativo              BOOLEAN       NOT NULL DEFAULT TRUE,
+    tentativas_erradas INT           NOT NULL DEFAULT 0,
+    bloqueado_ate      DATETIME      NULL,
+    bloqueios          INT           NOT NULL DEFAULT 0,
+    versao_sessao      INT           NOT NULL DEFAULT 1,
+
+    CONSTRAINT pk_usuario_campo PRIMARY KEY (id_usuario_campo),
+    CONSTRAINT uq_usuario_campo_nome UNIQUE (nome)
+);
+
+-- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO: a aplicação como veio do celular.
+-- codigo = gerado no celular; impede gravar duas vezes quando
+-- o sinal cai no meio do envio e o celular manda de novo.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo (
+    id_lancamento_campo INT           NOT NULL AUTO_INCREMENT,
+    codigo              VARCHAR(64)   NOT NULL,
+    id_usuario_campo    INT           NOT NULL,
+    data_aplicacao      DATE          NOT NULL,
+    id_area             INT           NULL,
+    area_outro          VARCHAR(120)  NULL,
+    id_operacao         INT           NULL,
+    operacao_outro      VARCHAR(120)  NULL,
+    id_aplicador        INT           NULL,
+    aplicador_outro     VARCHAR(120)  NULL,
+    talhao_outro        VARCHAR(120)  NULL,
+    trabalhador_outro   VARCHAR(120)  NULL,
+    tanques             DECIMAL(8,2)  NULL,
+    horas_ate_chuva     DECIMAL(6,2)  NULL,
+    observacao          VARCHAR(255)  NULL,
+    enviado_em          DATETIME      NOT NULL,
+    situacao            ENUM('pendente', 'aprovado', 'recusado')
+                                      NOT NULL DEFAULT 'pendente',
+    motivo_recusa       VARCHAR(255)  NULL,
+    decidido_por        INT           NULL,
+    decidido_em         DATETIME      NULL,
+    id_aplicacao        INT           NULL,
+
+    CONSTRAINT pk_lancamento_campo PRIMARY KEY (id_lancamento_campo),
+    CONSTRAINT uq_lancamento_campo_codigo UNIQUE (codigo),
+    CONSTRAINT fk_lancamento_usuario
+        FOREIGN KEY (id_usuario_campo)
+        REFERENCES usuario_campo (id_usuario_campo),
+    CONSTRAINT fk_lancamento_area
+        FOREIGN KEY (id_area) REFERENCES area (id_area),
+    CONSTRAINT fk_lancamento_operacao
+        FOREIGN KEY (id_operacao) REFERENCES operacao (id_operacao),
+    CONSTRAINT fk_lancamento_aplicador
+        FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador),
+    CONSTRAINT fk_lancamento_decidido_por
+        FOREIGN KEY (decidido_por)
+        REFERENCES usuario_campo (id_usuario_campo),
+    CONSTRAINT fk_lancamento_aplicacao
+        FOREIGN KEY (id_aplicacao) REFERENCES aplicacao (id_aplicacao)
+        ON DELETE SET NULL,
+    CONSTRAINT ck_lancamento_operacao
+        CHECK (id_operacao IS NOT NULL OR operacao_outro IS NOT NULL),
+    CONSTRAINT ck_lancamento_tanques CHECK (tanques IS NULL OR tanques > 0),
+    CONSTRAINT ck_lancamento_chuva
+        CHECK (horas_ate_chuva IS NULL OR horas_ate_chuva >= 0),
+    INDEX ix_lancamento_campo_situacao (situacao, id_lancamento_campo)
+);
+
+-- Campos "_outro": o que o trabalhador escreveu quando a área,
+-- o talhão, o trabalho, o equipamento ou a pessoa não estava na
+-- lista do celular. O administrador liga ao cadastro (ou
+-- cadastra) antes de aprovar.
+
+-- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO_TALHAO: talhões do lançamento (N:N).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_talhao (
+    id_lancamento_campo INT NOT NULL,
+    id_talhao           INT NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_talhao
+        PRIMARY KEY (id_lancamento_campo, id_talhao),
+    CONSTRAINT fk_lctalhao_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_lctalhao_talhao
+        FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
+);
+
+-- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO_APLICADOR: equipamentos do lançamento (N:N).
+-- Uma operação no campo pode usar mais de um aplicador.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_aplicador (
+    id_lancamento_campo INT NOT NULL,
+    id_aplicador        INT NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_aplicador
+        PRIMARY KEY (id_lancamento_campo, id_aplicador),
+    CONSTRAINT fk_lcaplicador_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_lcaplicador_aplicador
+        FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador)
+);
+
+-- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO_TRABALHADOR: quem aplicou (N:N). Uma operação
+-- pode ter mais de uma pessoa; quem enviou sempre está aqui.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_trabalhador (
+    id_lancamento_campo INT NOT NULL,
+    id_usuario_campo    INT NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_trabalhador
+        PRIMARY KEY (id_lancamento_campo, id_usuario_campo),
+    CONSTRAINT fk_lctrab_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_lctrab_usuario
+        FOREIGN KEY (id_usuario_campo)
+        REFERENCES usuario_campo (id_usuario_campo)
+);
+
+-- ------------------------------------------------------------
+-- LANCAMENTO_CAMPO_ITEM: produtos e quanto foi gasto no total.
+-- id_insumo fica vazio quando o produto ainda não estava no
+-- cadastro; aí produto_outro guarda o nome que o trabalhador
+-- escreveu, e o administrador resolve antes de aprovar.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_item (
+    id_lancamento_campo_item INT           NOT NULL AUTO_INCREMENT,
+    id_lancamento_campo      INT           NOT NULL,
+    id_insumo                INT           NULL,
+    produto_outro            VARCHAR(80)   NULL,
+    quantidade               DECIMAL(10,3) NOT NULL,
+    unidade                  ENUM('L', 'mL', 'kg', 'g') NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_item
+        PRIMARY KEY (id_lancamento_campo_item),
+    CONSTRAINT fk_lcitem_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_lcitem_insumo
+        FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
+    CONSTRAINT ck_lcitem_quantidade CHECK (quantidade > 0),
+    CONSTRAINT ck_lcitem_produto
+        CHECK (id_insumo IS NOT NULL OR produto_outro IS NOT NULL)
+);
+
+-- ============================================================
+-- PARÂMETROS DA FAZENDA (1 tabela)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS parametros_fazenda (
+    id_parametros              TINYINT      NOT NULL DEFAULT 1,
+    tolerancia_sobredose_pct   DECIMAL(8,2) NOT NULL DEFAULT 10.00,
+    limite_chuva_horas         DECIMAL(6,2) NOT NULL DEFAULT 3.00,
+    fator_compra               DECIMAL(6,4) NOT NULL DEFAULT 0.9500,
+    atualizado_em              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                            ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_parametros_fazenda PRIMARY KEY (id_parametros),
+    CONSTRAINT ck_parametros_linha_unica CHECK (id_parametros = 1),
+    CONSTRAINT ck_parametros_tolerancia CHECK (tolerancia_sobredose_pct >= 0),
+    CONSTRAINT ck_parametros_chuva CHECK (limite_chuva_horas > 0),
+    CONSTRAINT ck_parametros_fator CHECK (fator_compra > 0)
+);
+
+-- ============================================================
+-- TRIGGERS DE AUDITORIA E IMUTABILIDADE (14 triggers)
+-- ============================================================
+
+DELIMITER $$
+
+-- ------------------------------------------------------------
+-- AUDITORIA (12 triggers)
+-- ------------------------------------------------------------
+
+-- aplicacao
+
+DROP TRIGGER IF EXISTS trg_aplicacao_ai$$
+CREATE TRIGGER trg_aplicacao_ai
+AFTER INSERT ON aplicacao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao',
+        NEW.id_aplicacao,
+        'INSERT',
+        NULL,
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_operacao', NEW.id_operacao,
+            'id_aplicador', NEW.id_aplicador,
+            'data_aplicacao', NEW.data_aplicacao,
+            'observacao', NEW.observacao
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_au$$
+CREATE TRIGGER trg_aplicacao_au
+AFTER UPDATE ON aplicacao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao',
+        NEW.id_aplicacao,
+        'UPDATE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_operacao', OLD.id_operacao,
+            'id_aplicador', OLD.id_aplicador,
+            'data_aplicacao', OLD.data_aplicacao,
+            'observacao', OLD.observacao
+        ),
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_operacao', NEW.id_operacao,
+            'id_aplicador', NEW.id_aplicador,
+            'data_aplicacao', NEW.data_aplicacao,
+            'observacao', NEW.observacao
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_ad$$
+CREATE TRIGGER trg_aplicacao_ad
+AFTER DELETE ON aplicacao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao',
+        OLD.id_aplicacao,
+        'DELETE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_operacao', OLD.id_operacao,
+            'id_aplicador', OLD.id_aplicador,
+            'data_aplicacao', OLD.data_aplicacao,
+            'observacao', OLD.observacao
+        ),
+        NULL,
+        USER(),
+        NOW()
+    );
+END$$
+
+-- aplicacao_insumo
+
+DROP TRIGGER IF EXISTS trg_aplicacao_insumo_ai$$
+CREATE TRIGGER trg_aplicacao_insumo_ai
+AFTER INSERT ON aplicacao_insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_insumo',
+        NEW.id_aplicacao,
+        'INSERT',
+        NULL,
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_insumo', NEW.id_insumo,
+            'dose_prevista', NEW.dose_prevista,
+            'dose_realizada', NEW.dose_realizada,
+            'unidade_dose', NEW.unidade_dose
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_insumo_au$$
+CREATE TRIGGER trg_aplicacao_insumo_au
+AFTER UPDATE ON aplicacao_insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_insumo',
+        NEW.id_aplicacao,
+        'UPDATE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_insumo', OLD.id_insumo,
+            'dose_prevista', OLD.dose_prevista,
+            'dose_realizada', OLD.dose_realizada,
+            'unidade_dose', OLD.unidade_dose
+        ),
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_insumo', NEW.id_insumo,
+            'dose_prevista', NEW.dose_prevista,
+            'dose_realizada', NEW.dose_realizada,
+            'unidade_dose', NEW.unidade_dose
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_insumo_ad$$
+CREATE TRIGGER trg_aplicacao_insumo_ad
+AFTER DELETE ON aplicacao_insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_insumo',
+        OLD.id_aplicacao,
+        'DELETE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_insumo', OLD.id_insumo,
+            'dose_prevista', OLD.dose_prevista,
+            'dose_realizada', OLD.dose_realizada,
+            'unidade_dose', OLD.unidade_dose
+        ),
+        NULL,
+        USER(),
+        NOW()
+    );
+END$$
+
+-- aplicacao_talhao
+
+DROP TRIGGER IF EXISTS trg_aplicacao_talhao_ai$$
+CREATE TRIGGER trg_aplicacao_talhao_ai
+AFTER INSERT ON aplicacao_talhao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_talhao',
+        NEW.id_aplicacao,
+        'INSERT',
+        NULL,
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_talhao', NEW.id_talhao
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_talhao_au$$
+CREATE TRIGGER trg_aplicacao_talhao_au
+AFTER UPDATE ON aplicacao_talhao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_talhao',
+        NEW.id_aplicacao,
+        'UPDATE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_talhao', OLD.id_talhao
+        ),
+        JSON_OBJECT(
+            'id_aplicacao', NEW.id_aplicacao,
+            'id_talhao', NEW.id_talhao
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_aplicacao_talhao_ad$$
+CREATE TRIGGER trg_aplicacao_talhao_ad
+AFTER DELETE ON aplicacao_talhao
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'aplicacao_talhao',
+        OLD.id_aplicacao,
+        'DELETE',
+        JSON_OBJECT(
+            'id_aplicacao', OLD.id_aplicacao,
+            'id_talhao', OLD.id_talhao
+        ),
+        NULL,
+        USER(),
+        NOW()
+    );
+END$$
+
+-- insumo
+
+DROP TRIGGER IF EXISTS trg_insumo_ai$$
+CREATE TRIGGER trg_insumo_ai
+AFTER INSERT ON insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'insumo',
+        NEW.id_insumo,
+        'INSERT',
+        NULL,
+        JSON_OBJECT(
+            'id_insumo', NEW.id_insumo,
+            'nome', NEW.nome,
+            'marca', NEW.marca,
+            'tipo', NEW.tipo
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_insumo_au$$
+CREATE TRIGGER trg_insumo_au
+AFTER UPDATE ON insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'insumo',
+        NEW.id_insumo,
+        'UPDATE',
+        JSON_OBJECT(
+            'id_insumo', OLD.id_insumo,
+            'nome', OLD.nome,
+            'marca', OLD.marca,
+            'tipo', OLD.tipo
+        ),
+        JSON_OBJECT(
+            'id_insumo', NEW.id_insumo,
+            'nome', NEW.nome,
+            'marca', NEW.marca,
+            'tipo', NEW.tipo
+        ),
+        USER(),
+        NOW()
+    );
+END$$
+
+DROP TRIGGER IF EXISTS trg_insumo_ad$$
+CREATE TRIGGER trg_insumo_ad
+AFTER DELETE ON insumo
+FOR EACH ROW
+BEGIN
+    INSERT INTO historico_alteracoes
+        (tabela_afetada, chave_registro, acao, dados_anteriores, dados_novos, usuario, data_hora)
+    VALUES (
+        'insumo',
+        OLD.id_insumo,
+        'DELETE',
+        JSON_OBJECT(
+            'id_insumo', OLD.id_insumo,
+            'nome', OLD.nome,
+            'marca', OLD.marca,
+            'tipo', OLD.tipo
+        ),
+        NULL,
+        USER(),
+        NOW()
+    );
+END$$
+
+-- ------------------------------------------------------------
+-- IMUTABILIDADE (2 triggers): ninguem edita nem apaga o historico
+-- ------------------------------------------------------------
+DROP TRIGGER IF EXISTS trg_historico_alteracoes_bu$$
+CREATE TRIGGER trg_historico_alteracoes_bu
+BEFORE UPDATE ON historico_alteracoes
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'historico_alteracoes é imutável: não é permitido alterar linhas';
+END$$
+
+DROP TRIGGER IF EXISTS trg_historico_alteracoes_bd$$
+CREATE TRIGGER trg_historico_alteracoes_bd
+BEFORE DELETE ON historico_alteracoes
+FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'historico_alteracoes é imutável: não é permitido apagar linhas';
+END$$
+
+DELIMITER ;
+
+-- ============================================================
+-- OPERAÇÕES PADRÃO (entram só se ainda não existirem)
+-- ============================================================
+INSERT INTO operacao (nome, descricao)
+SELECT 'Adubação', 'Aplicação de fertilizante'
+  FROM DUAL
+ WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Adubação');
+
+INSERT INTO operacao (nome, descricao)
+SELECT 'Pulverização', 'Aplicação de defensivo ou foliar em calda'
+  FROM DUAL
+ WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Pulverização');
