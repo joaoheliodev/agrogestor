@@ -19,7 +19,7 @@
 --
 -- Pode rodar de novo: cria o usuário se faltar e põe a senha digitada.
 -- Rodar de novo, então, TROCA a senha: mude no .env e reinicie o
--- serviço (sudo systemctl restart agrogestor).
+-- serviço (sudo systemctl restart systemagro).
 -- ============================================================
 
 CREATE USER IF NOT EXISTS 'agrogestor_app'@'%'

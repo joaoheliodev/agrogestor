@@ -1,4 +1,4 @@
-# AgroGestor · Caderno de Campo da fazenda
+# SystemAgro · Caderno de Campo da fazenda
 
 Sistema da fazenda de café para controlar o que se gasta em insumos: aplicações
 por talhão, estoque no galpão, compras e notas fiscais, despesas e cheques e
@@ -25,13 +25,13 @@ testar.
 
 ### Online: site no PC e app no celular
 
-Com `--dominio=fazenda.duckdns.org` (ou `AGROGESTOR_DOMINIO` no `.env`), o
+Com `--dominio=fazenda.duckdns.org` (ou `SYSTEMAGRO_DOMINIO` no `.env`), o
 painel vira o sistema online:
 
 - a página inicial pergunta **"Quem vai usar?"**: o trabalhador vai para o
   celular (PIN) e o administrador entra com a senha dele;
 - sem login, nada do painel abre; a sessão do administrador dura 12 horas;
-- o dono (`AGROGESTOR_DONO`) cuida dos administradores na aba **Equipe** e é
+- o dono (`SYSTEMAGRO_DONO`) cuida dos administradores na aba **Equipe** e é
   o único que vê a **Folha**, com a senha pedida de novo;
 - o celular e o painel podem ser **instalados** como app (Android, iPhone e
   PC), e a tela do celular abre sem sinal depois da primeira vez;
@@ -64,8 +64,8 @@ Precisa do Dart 3.13 ou mais novo. No Arch Linux:
 
 ```bash
 sudo pacman -S dart git
-git clone https://github.com/joaoheliodev/agrogestor.git
-cd agrogestor
+git clone https://github.com/joaoheliodev/systemagro.git
+cd systemagro
 dart pub get
 
 dart run bin/caderno.dart              # menu no terminal (memória)
@@ -114,7 +114,7 @@ Em resumo:
    snapshot e rodar os scripts novos.
 2. Criar a EC2, um IP fixo e um endereço no DuckDNS.
 3. No computador: `deploy/publicar.sh` compila, copia para a EC2 e instala o
-   serviço (`deploy/agrogestor.service`) e o Caddy (HTTPS) de uma vez. O mesmo
+   serviço (`deploy/systemagro.service`) e o Caddy (HTTPS) de uma vez. O mesmo
    comando atualiza depois.
 4. Criar o primeiro administrador no servidor (`campo --mysql --novo-usuario`),
    com a senha digitada por você.

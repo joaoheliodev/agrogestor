@@ -100,7 +100,7 @@ flowchart TD
 
     subgraph BI["BUSINESS INTELLIGENCE (Power BI)"]
         PBI["TRATAMENTO<br/>Power Query e modelo estrela<br/>usuário bi_leitura, modo Importar<br/>PI-019 e PI-021"]
-        DASH[/"SAÍDA<br/>Dashboard AgroGestor<br/>KPIs de desperdício, PI-024"/]
+        DASH[/"SAÍDA<br/>Dashboard SystemAgro<br/>KPIs de desperdício, PI-024"/]
     end
 
     MYSQL -->|"somente leitura"| PBI

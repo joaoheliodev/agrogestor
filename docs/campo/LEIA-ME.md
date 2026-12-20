@@ -174,7 +174,7 @@ Online, quem vai para a internet é o painel (`bin/painel.dart --dominio=...`),
 que serve esta tela em `/campo/` com o mesmo login por PIN, cookie `Secure` e
 o app instalável. Servidor na EC2 com Caddy (HTTPS) e DuckDNS, gravando no
 RDS: passo a passo em [`docs/deploy/LEIA-ME.md`](../deploy/LEIA-ME.md). O
-serviço do systemd (`deploy/agrogestor.service`) já vem com
+serviço do systemd (`deploy/systemagro.service`) já vem com
 `TZ=America/Sao_Paulo`, e o modo online sempre exige o MySQL.
 
 - Banco fora do ar: o servidor responde 503 e o celular guarda o lançamento

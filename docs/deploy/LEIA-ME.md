@@ -1,19 +1,19 @@
 # Colocar no ar
 
-Este guia põe o **AgroGestor inteiro na internet**, com HTTPS, gravando no
+Este guia põe o **SystemAgro inteiro na internet**, com HTTPS, gravando no
 MySQL da AWS (RDS): o caderno do campo (PIN) e o painel do escritório (senha
 de administrador), abertos no PC e no celular como app instalável. Ninguém
 precisa de terminal no dia a dia.
 
 ```
-celular / PC ──HTTPS──> EC2 [ Caddy :443 ──> AgroGestor :8080 ] ──TLS──> RDS (MySQL)
+celular / PC ──HTTPS──> EC2 [ Caddy :443 ──> SystemAgro :8080 ] ──TLS──> RDS (MySQL)
                               painel com senha, /campo com PIN, /compras
 ```
 
 - O **Caddy** pede e renova o certificado HTTPS sozinho.
-- O **AgroGestor** é um programa só (`painel`, com o caderno do campo dentro),
+- O **SystemAgro** é um programa só (`painel`, com o caderno do campo dentro),
   rodando como serviço do Linux: volta sozinho se cair e quando a EC2
-  reinicia. Com `AGROGESTOR_DOMINIO` no `.env` ele fica no **modo online**:
+  reinicia. Com `SYSTEMAGRO_DOMINIO` no `.env` ele fica no **modo online**:
   pede senha de administrador no painel, o cookie só viaja no HTTPS, só abre
   com o MySQL e recusa pedidos de outro endereço.
 - O **RDS** só aceita conexão da EC2.
@@ -45,7 +45,7 @@ grava o log binário, e aí o MySQL só deixa criar os triggers de auditoria se
 `log_bin_trust_function_creators` estiver em 1 (o `admin` do RDS não tem
 `SUPER`). Em **RDS > Grupos de parâmetros > Criar** (Parameter groups >
 Create): tipo de mecanismo **MySQL Community**, família **mysql8.4**, tipo
-**DB Parameter Group**, nome `agrogestor-mysql84`. Depois abra o grupo,
+**DB Parameter Group**, nome `systemagro-mysql84`. Depois abra o grupo,
 **Editar**, procure `log_bin_trust_function_creators`, ponha **1** e salve.
 Sem isso, o primeiro script para com o erro 1419 (o `aplicar_sql` avisa).
 
@@ -53,22 +53,22 @@ Sem isso, o primeiro script para com o erro 1419 (o `aplicar_sql` avisa).
 
 | Campo | O que escolher |
 |---|---|
-| Mecanismo | **MySQL**. Não use Aurora: a "Express configuration" cria um Aurora **PostgreSQL** com login só por IAM, que o AgroGestor não usa |
+| Mecanismo | **MySQL**. Não use Aurora: a "Express configuration" cria um Aurora **PostgreSQL** com login só por IAM, que o SystemAgro não usa |
 | Método | **Full configuration** (configuração completa) |
 | Versão | a 8.4 mais nova |
 | Modelo | Free tier (nível gratuito) |
-| Identificador | `agrogestor-db` |
+| Identificador | `systemagro-db` |
 | Usuário mestre | `admin`, credenciais **Self managed** (o Secrets Manager troca a senha sozinho e o `.env` pararia de funcionar). A senha você digita e guarda |
 | Classe | `db.t4g.micro` (ou `db.t3.micro`), 20 GB gp3 |
 | Conectividade | acesso público **Sim**, grupo de segurança novo com 3306 só do **Meu IP** (para rodar os scripts do seu computador) |
-| Configuração adicional | nome do banco inicial **`caderno_fazenda`**; grupo de parâmetros `agrogestor-mysql84`; backup automático ligado (7 dias, ou o que o plano deixar); proteção contra exclusão ligada |
+| Configuração adicional | nome do banco inicial **`caderno_fazenda`**; grupo de parâmetros `systemagro-mysql84`; backup automático ligado (7 dias, ou o que o plano deixar); proteção contra exclusão ligada |
 
 > **Conta no plano gratuito (Free plan) da AWS:** ela fecha sozinha depois de 6
 > meses ou quando os créditos acabam, e aí o site e o banco param. Antes da data
 > que aparece no painel de custos, clique em **Upgrade plan**; os créditos que
 > sobrarem continuam valendo.
 
-**c) Rodar os scripts.** No seu computador, na raiz do agrogestor, com o
+**c) Rodar os scripts.** No seu computador, na raiz do systemagro, com o
 `global-bundle.pem` na raiz e um `.env` com o endereço do banco novo:
 `DB_HOST=` (o endpoint que aparece no RDS), `DB_PORT=3306`,
 `DB_NAME=caderno_fazenda` e `DB_SSL_CA=global-bundle.pem`. `DB_USER` e
@@ -110,8 +110,8 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    - Marque **Ativar proteção contra exclusão** (Enable deletion protection).
    - Continuar > **Aplicar imediatamente** (Apply immediately).
 2. **Snapshot antes dos scripts.** **Ações > Tirar snapshot** (Take
-   snapshot), com um nome como `antes-agrogestor-2026-12`.
-3. **Rodar os scripts novos.** No seu computador, na pasta do agrogestor, com o
+   snapshot), com um nome como `antes-systemagro-2026-12`.
+3. **Rodar os scripts novos.** No seu computador, na pasta do systemagro, com o
    `.env` do RDS e o `global-bundle.pem` na raiz:
 
    ```bash
@@ -144,10 +144,10 @@ No console, em **EC2 > Executar instância** (Launch instance):
 
 | Campo | O que escolher |
 |---|---|
-| Nome | `agrogestor` |
+| Nome | `systemagro` |
 | Imagem | **Ubuntu Server 24.04 LTS**, arquitetura **64 bits (x86)** |
 | Tipo | `t3.micro` basta |
-| Par de chaves | crie um (`agrogestor.pem`) e guarde bem: é a chave para entrar no servidor |
+| Par de chaves | crie um (`systemagro.pem`) e guarde bem: é a chave para entrar no servidor |
 | Rede | a mesma VPC do RDS |
 | Grupo de segurança | crie um com: **SSH (22)** só do **Meu IP**; **HTTP (80)** e **HTTPS (443)** de qualquer lugar |
 
@@ -177,32 +177,32 @@ Da raiz do repositório, no seu computador:
 
 ```bash
 git pull
-ENV_SERVIDOR=~/caminho/do/.env bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/agrogestor.pem
+ENV_SERVIDOR=~/caminho/do/.env bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
 ```
 
 O `deploy/publicar.sh` compila o programa no seu computador (roda em
 qualquer Linux 64 bits x86 recente), copia para a EC2 e roda lá o
 `deploy/instalar_no_servidor.sh`, que:
 
-1. instala o Caddy (se faltar) e cria o usuário restrito `agrogestor`;
-2. põe o programa e as telas em `/opt/agrogestor` (as telas ficam em
-   `/opt/agrogestor/assets`);
+1. instala o Caddy (se faltar) e cria o usuário restrito `systemagro`;
+2. põe o programa e as telas em `/opt/systemagro` (as telas ficam em
+   `/opt/systemagro/assets`);
 3. na primeira vez, instala o `.env` que você mandou (`chmod 600`) e acerta
-   sozinho `AGROGESTOR_DOMINIO`, `DB_SSL_CA` (baixa o certificado do RDS),
+   sozinho `SYSTEMAGRO_DOMINIO`, `DB_SSL_CA` (baixa o certificado do RDS),
    `APP_ENV=producao` e `CAMPO_CHAVE_SESSAO` (gerada com `openssl`); apaga as
    linhas `DB_ADMIN_*`, porque a senha de administrador do banco não fica no
    servidor. Nas atualizações, o `.env` de lá não é trocado;
 4. confere a conexão com o RDS (`testar_conexao`) e para se falhar;
-5. instala e liga o serviço `agrogestor` (`deploy/agrogestor.service`) e
+5. instala e liga o serviço `systemagro` (`deploy/systemagro.service`) e
    desliga o antigo `agrogestor-campo`, se existir;
-6. põe o seu endereço no Caddy e espera o AgroGestor responder.
+6. põe o seu endereço no Caddy e espera o SystemAgro responder.
 
 O `.env` que você manda precisa ter pelo menos `DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USER=agrogestor_app` e `DB_PASSWORD`. Use o usuário do
 programa, **nunca** o `admin`. Coloque também:
 
-- `AGROGESTOR_DONO=` com o nome que você vai dar ao seu administrador no
-  passo 5 (ex.: `AGROGESTOR_DONO=João`). Só o dono cria administradores pelo
+- `SYSTEMAGRO_DONO=` com o nome que você vai dar ao seu administrador no
+  passo 5 (ex.: `SYSTEMAGRO_DONO=João`). Só o dono cria administradores pelo
   site e vê a folha.
 - Para a folha online (opcional): `DB_FOLHA_USER` e `DB_FOLHA_PASSWORD`, o
   usuário só da folha ([`docs/folha/LEIA-ME.md`](../folha/LEIA-ME.md)), com
@@ -223,10 +223,10 @@ Na primeira vez, o instalador avisa que falta administrador. Crie o seu (a
 senha só passa pelo seu teclado):
 
 ```bash
-ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd /opt/agrogestor && sudo -u agrogestor ./campo --mysql --novo-usuario'
+ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO 'cd /opt/systemagro && sudo -u systemagro ./campo --mysql --novo-usuario'
 ```
 
-Escolha **administrador**, o mesmo nome que está em `AGROGESTOR_DONO` e uma
+Escolha **administrador**, o mesmo nome que está em `SYSTEMAGRO_DONO` e uma
 senha com pelo menos 8 letras. Depois disso, tudo é pelo site:
 
 - outros administradores: aba **Equipe** (só você cria, troca a senha deles e
@@ -234,7 +234,7 @@ senha com pelo menos 8 letras. Depois disso, tudo é pelo site:
 - trabalhadores: aba **Cadastros** (nome e PIN de 6 números); quem sair da
   fazenda você desativa na aba **Equipe**.
 
-Se esqueceu o `AGROGESTOR_DONO`, o instalador avisa e mostra o comando para
+Se esqueceu o `SYSTEMAGRO_DONO`, o instalador avisa e mostra o comando para
 acrescentar.
 
 ## 6. Usar
@@ -262,10 +262,10 @@ acrescentar.
 - O app se atualiza sozinho quando o servidor é atualizado.
 - **APK (opcional):** com o site no ar, rode no seu computador
   `bash deploy/apk/gerar_apk.sh fazenda-cafe.duckdns.org`. Ele baixa o
-  Android SDK, cria a chave que assina o APK em `~/agrogestor-apk` (guarde
+  Android SDK, cria a chave que assina o APK em `~/systemagro-apk` (guarde
   cópia da chave e do arquivo da senha: sem eles não dá para atualizar o app)
   e mostra duas linhas, `APK_PACOTE=...` e `APK_SHA256=...`, para pôr no
-  `/opt/agrogestor/.env` (depois `sudo systemctl restart agrogestor`). Elas
+  `/opt/systemagro/.env` (depois `sudo systemctl restart systemagro`). Elas
   ligam o `https://SEU-ENDERECO/.well-known/assetlinks.json`; sem ele o APK
   abre com a barra do navegador em cima. Mande o APK por WhatsApp ou cabo.
 - Desde 30/09/2026, no Brasil, apps instalados pelas lojas (Play Store
@@ -280,7 +280,7 @@ O mesmo comando do passo 4, sem o `ENV_SERVIDOR`:
 
 ```bash
 git pull
-bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/agrogestor.pem
+bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
 ```
 
 Se a versão nova trouxer script SQL, rode antes (passo 1.3, com snapshot).
@@ -289,10 +289,10 @@ Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
 ## Ver o que está acontecendo
 
 ```bash
-systemctl status agrogestor                      # está rodando?
-journalctl -u agrogestor -n 100                  # o que ele escreveu
-sudo cat /opt/agrogestor/logs/erros.log          # erros com detalhe
-sudo tail /opt/agrogestor/logs/seguranca.log     # logins e bloqueios
+systemctl status systemagro                      # está rodando?
+journalctl -u systemagro -n 100                  # o que ele escreveu
+sudo cat /opt/systemagro/logs/erros.log          # erros com detalhe
+sudo tail /opt/systemagro/logs/seguranca.log     # logins e bloqueios
 journalctl -u caddy -n 50                        # HTTPS e certificado
 ```
 
@@ -304,16 +304,16 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 | `Access denied` | Usuário ou senha do `.env` errados. |
 | `O banco está atrasado em relação ao programa` | Rode os scripts que ele listar (passo 1.3). |
 | O site não abre ou dá erro de certificado | Portas 80 e 443 fechadas no grupo de segurança da EC2, ou o DuckDNS com outro IP. Veja `journalctl -u caddy`. |
-| Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/agrogestor/.env`. |
+| Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/systemagro/.env`. |
 | Trabalhador travado depois de errar o PIN | Troque o PIN dele na aba Cadastros do painel. |
-| Administrador travado depois de errar a senha | Outro administrador troca a senha, ou no servidor: `cd /opt/agrogestor && sudo -u agrogestor ./campo --mysql --usuarios`. |
-| `Pedido recusado` ao abrir o site | O `AGROGESTOR_DOMINIO` do `.env` não é o endereço que o navegador usou. Rode o `publicar.sh` com o endereço certo. |
+| Administrador travado depois de errar a senha | Outro administrador troca a senha, ou no servidor: `cd /opt/systemagro && sudo -u systemagro ./campo --mysql --usuarios`. |
+| `Pedido recusado` ao abrir o site | O `SYSTEMAGRO_DOMINIO` do `.env` não é o endereço que o navegador usou. Rode o `publicar.sh` com o endereço certo. |
 | O APK abre com a barra de endereço em cima | Faltam `APK_PACOTE` e `APK_SHA256` no `.env` do servidor (veja App instalável e APK). |
 | Horário dos lançamentos 3 horas adiantado | O serviço foi instalado sem a linha `Environment=TZ=America/Sao_Paulo`. |
 
 ## Segurança, em resumo
 
-- O `.env` do servidor só é lido pelo usuário `agrogestor` (`chmod 600`), e o
+- O `.env` do servidor só é lido pelo usuário `systemagro` (`chmod 600`), e o
   serviço só consegue escrever na pasta `logs/`.
 - O programa só escuta em `127.0.0.1`: de fora, só o Caddy chega nele.
 - PIN e senha ficam só como hash; 5 erros bloqueiam o usuário, 20 erros do
@@ -321,7 +321,7 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 - O painel só abre com senha de administrador (sessão de 12 horas); o
   trabalhador só entra no caderno do campo, com PIN (sessão de 30 dias).
 - Criar, desativar ou trocar a senha de administrador: só o dono
-  (`AGROGESTOR_DONO`), com a senha dele digitada de novo. Senha errada nessa
+  (`SYSTEMAGRO_DONO`), com a senha dele digitada de novo. Senha errada nessa
   hora conta como erro de login.
 - Folha: só o dono, só online, com a senha de novo; fecha em 10 minutos
   parada. Nenhum valor nem nome da folha vai para os logs, e o nome do
@@ -340,7 +340,7 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 
 ## Monitoramento pelo Iosephus
 
-O AgroGestor manda dois logs para o CloudWatch da AWS, sem abrir nenhuma porta
+O SystemAgro manda dois logs para o CloudWatch da AWS, sem abrir nenhuma porta
 nova: a auditoria do MySQL (RDS) e o log de segurança do login do celular
 (`seguranca.log`). O `erros.log` **não** vai para a AWS porque pode conter
 nomes e valores.
@@ -370,7 +370,7 @@ Documentação oficial da AWS:
 
 1. **Permissão da instância.** Associe um papel IAM (IAM Role) à EC2 do
    celular. Para dar o mínimo necessário, crie uma política só para o grupo
-   `/agrogestor/campo/seguranca` (troque `REGIAO` e `CONTA` pelos seus):
+   `/systemagro/campo/seguranca` (troque `REGIAO` e `CONTA` pelos seus):
 
    ```json
    {
@@ -382,7 +382,7 @@ Documentação oficial da AWS:
            "logs:CreateLogGroup",
            "logs:PutRetentionPolicy"
          ],
-         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/agrogestor/campo/seguranca"
+         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/systemagro/campo/seguranca"
        },
        {
          "Effect": "Allow",
@@ -391,7 +391,7 @@ Documentação oficial da AWS:
            "logs:DescribeLogStreams",
            "logs:PutLogEvents"
          ],
-         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/agrogestor/campo/seguranca:*"
+         "Resource": "arn:aws:logs:REGIAO:CONTA:log-group:/systemagro/campo/seguranca:*"
        }
      ]
    }
@@ -402,18 +402,18 @@ Documentação oficial da AWS:
 2. **Copiar a configuração.** No seu computador:
 
    ```bash
-   scp -i ~/agrogestor.pem deploy/amazon-cloudwatch-agent.json ubuntu@IP-ELASTICO:~
+   scp -i ~/systemagro.pem deploy/amazon-cloudwatch-agent.json ubuntu@IP-ELASTICO:~
    ```
 
-   Esse arquivo manda apenas `/opt/agrogestor/logs/seguranca.log` para o grupo
-   `/agrogestor/campo/seguranca` (stream `{instance_id}`, retenção de 30 dias)
+   Esse arquivo manda apenas `/opt/systemagro/logs/seguranca.log` para o grupo
+   `/systemagro/campo/seguranca` (stream `{instance_id}`, retenção de 30 dias)
    e roda o agente como o usuário `cwagent`, sem acesso ao `.env`.
 3. **Instalar e ligar o agente.** No servidor:
 
    ```bash
    wget https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
    sudo dpkg -i -E ./amazon-cloudwatch-agent.deb
-   sudo chmod o+rx /opt/agrogestor /opt/agrogestor/logs
+   sudo chmod o+rx /opt/systemagro /opt/systemagro/logs
    sudo install -m 644 ~/amazon-cloudwatch-agent.json /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
    sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json
    sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -m ec2 -a status
@@ -421,7 +421,7 @@ Documentação oficial da AWS:
 
    Se o `seguranca.log` já existir, o usuário `cwagent` só precisa de leitura
    nele (`logs/` não contém o `.env`, que continua fechado com `chmod 600` para
-   o usuário `agrogestor`).
+   o usuário `systemagro`).
 
 Documentação oficial da AWS:
 <https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-commandline.html>

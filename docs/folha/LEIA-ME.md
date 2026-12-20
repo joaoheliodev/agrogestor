@@ -15,7 +15,7 @@ fechamento, quando pagar, guias de INSS e FGTS, custo do mês e o histórico de 
 
 - No computador: `dart run bin/caderno.dart` e a opção **14** ("Folha de pagamento").
 - Online: aba **Folha** do painel, que só aparece para o administrador cujo nome está em
-  `AGROGESTOR_DONO` no `.env` do servidor. Ela pede a senha dele de novo e fecha sozinha
+  `SYSTEMAGRO_DONO` no `.env` do servidor. Ela pede a senha dele de novo e fecha sozinha
   depois de 10 minutos parada, ao clicar em **Fechar a folha** ou ao sair. Tem tudo o que o
   menu tem (resumo do mês, quanto pagar a cada um, ano mês a mês, ano por funcionário,
   histórico, ocorrências, conferir erros e trazer o CSV, com conferência antes de gravar).
