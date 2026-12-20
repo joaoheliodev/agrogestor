@@ -15,6 +15,7 @@ banco/
 ├── schema.sql                        as 11 tabelas (PI-012). COMEÇA COM DROP DATABASE: apaga o banco
 ├── triggers.sql                      14 triggers: auditoria + histórico imutável (PI-018)
 ├── alter_aplicacao_reaplicacao.sql   2 colunas em aplicacao: horas_ate_chuva e motivo_reaplicacao
+├── parametros.sql                    parâmetros da fazenda (sobredose, chuva, fator de compra), uma linha só
 ├── seeds/                            carga inicial, para banco VAZIO (PI-017)
 │   ├── 01_base_RECONSTRUIDO.sql      provisório (o 01_base.sql oficial ainda não chegou)
 │   ├── 02_areas_operacoes.sql
@@ -47,7 +48,7 @@ pelo terminal (usado para os triggers).
 |---|---|---|
 | **A. Banco novo no seu computador** (MySQL 8.0.16 ou mais novo) | `recriar_do_zero/tudo_em_um.sql` → `testes/conferencia.sql` → `alter_aplicacao_reaplicacao.sql` → (opcional) `povoamento/povoamento_caderno_de_campo.sql` | `tudo_em_um.sql` **apaga** o banco `caderno_fazenda`. No Workbench, abrir o arquivo e clicar no raio **sem selecionar nenhuma linha**. |
 | **B. O banco que já está no ar (RDS da equipe)** | **Nunca** `schema.sql` nem `tudo_em_um.sql`. Para carregar dados: `povoamento/povoamento_caderno_de_campo.sql`. Se as aplicações estiverem com números pulados: `povoamento/corrigir_ids.sql` (usuário do DBA). Triggers: `dart run tool/aplicar_sql.dart banco/triggers.sql` | Qualquer arquivo com `DROP DATABASE` apaga os dados da equipe. |
-| **D. Atualizar o RDS para o AgroGestor** (notas, despesas, celular) | `dart run bin/testar_conexao.dart` diz o que falta. Num banco do PI: `notas_fiscais.sql` → `despesas.sql` → `lancamentos_campo.sql` (cada um com `dart run tool/aplicar_sql.dart banco/<arquivo>`). Folha, se for usar: `folha.sql`. Passo a passo em [`docs/deploy/LEIA-ME.md`](../docs/deploy/LEIA-ME.md). | Snapshot do RDS antes. Todos podem rodar de novo sem estragar nada; `lancamentos_campo_atualizar.sql` só para quem rodou a versão antiga do celular. |
+| **D. Atualizar o RDS para o AgroGestor** (notas, despesas, celular) | `dart run bin/testar_conexao.dart` diz o que falta. Num banco do PI: `notas_fiscais.sql` → `despesas.sql` → `lancamentos_campo.sql` → `parametros.sql` (cada um com `dart run tool/aplicar_sql.dart banco/<arquivo>`). Folha, se for usar: `folha.sql`. Passo a passo em [`docs/deploy/LEIA-ME.md`](../docs/deploy/LEIA-ME.md). | Snapshot do RDS antes. Todos podem rodar de novo sem estragar nada; `lancamentos_campo_atualizar.sql` só para quem rodou a versão antiga do celular. |
 | **C. Ensaio e apresentação** | ensaiar no terminal → `povoamento/apagar_so_os_exemplos.sql` → `povoamento/corrigir_ids.sql` (antes de apresentar, para a numeração não pular) → apresentar → `povoamento/desfazer_dados_ficticios.sql` | O número de uma linha apagada não volta sozinho. |
 
 **Regra de ouro:** só `povoamento/` e `alter_aplicacao_reaplicacao.sql` foram escritos para rodar **num banco que já tem dados**.

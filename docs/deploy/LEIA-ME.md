@@ -56,6 +56,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
    dart run tool/aplicar_sql.dart banco/despesas.sql
    dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql
+   dart run tool/aplicar_sql.dart banco/parametros.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
