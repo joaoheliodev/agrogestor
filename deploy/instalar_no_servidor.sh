@@ -58,11 +58,17 @@ if [[ ! -f "$ENV" ]]; then
     parar "o servidor ainda não tem $ENV. Rode o publicar.sh com ENV_SERVIDOR=caminho/do/.env"
   install -m 600 -o systemagro -g systemagro /tmp/systemagro.env "$ENV"
 fi
+# Conserta o que uma versão antiga deste script fazia com um .env salvo sem
+# quebra de linha no fim: a linha nova grudava na última
+# (APK_SHA256=SYSTEMAGRO_DOMINIO=...) e o programa subia sem o domínio.
+sed -i -E 's/^([A-Z_0-9]+=)((SYSTEMAGRO_DOMINIO|DB_SSL_ENABLED|DB_SSL_CA|APP_ENV|CAMPO_CHAVE_SESSAO)=)/\1\n\2/' "$ENV"
 definir() {
   local chave="$1" valor="$2"
   if grep -q "^$chave=" "$ENV"; then
     sed -i "s#^$chave=.*#$chave=$valor#" "$ENV"
   else
+    # .env sem quebra de linha no fim: põe uma antes de acrescentar.
+    [[ -z "$(tail -c1 "$ENV")" ]] || echo >>"$ENV"
     printf '%s=%s\n' "$chave" "$valor" >>"$ENV"
   fi
 }
@@ -74,6 +80,8 @@ grep -Eq '^CAMPO_CHAVE_SESSAO=.{16,}' "$ENV" ||
   definir CAMPO_CHAVE_SESSAO "$(openssl rand -hex 32)"
 # A senha de administrador do banco não fica no servidor.
 sed -i '/^DB_ADMIN_/d' "$ENV"
+grep -q "^SYSTEMAGRO_DOMINIO=$DOMINIO\$" "$ENV" ||
+  parar "não consegui gravar SYSTEMAGRO_DOMINIO=$DOMINIO no $ENV."
 chown systemagro:systemagro "$ENV"
 chmod 600 "$ENV"
 
