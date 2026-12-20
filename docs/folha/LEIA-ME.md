@@ -9,11 +9,20 @@ fechamento, quando pagar, guias de INSS e FGTS, custo do mês e o histórico de 
 > - Testes e exemplos usam só pessoas e valores inventados
 >   (`test/folha/arquivos/aba_exemplo.csv`).
 > - Depois de trazer a folha, apague o CSV baixado da pasta Downloads.
-> - O painel e o menu rodam só no computador (127.0.0.1).
+> - No computador, o menu do terminal; online, a aba **Folha** do painel, só para o dono.
 
 ## Como abrir
 
-`dart run bin/caderno.dart` e a opção **14** ("Folha de pagamento").
+- No computador: `dart run bin/caderno.dart` e a opção **14** ("Folha de pagamento").
+- Online: aba **Folha** do painel, que só aparece para o administrador cujo nome está em
+  `AGROGESTOR_DONO` no `.env` do servidor. Ela pede a senha dele de novo e fecha sozinha
+  depois de 10 minutos parada, ao clicar em **Fechar a folha** ou ao sair. Tem tudo o que o
+  menu tem (resumo do mês, quanto pagar a cada um, ano mês a mês, ano por funcionário,
+  histórico, ocorrências, conferir erros e trazer o CSV, com conferência antes de gravar).
+  Online, a folha só usa o banco `fazenda_folha`: sem `DB_FOLHA_USER` e
+  `DB_FOLHA_PASSWORD` no servidor, a aba explica o que falta (nunca grava num arquivo do
+  servidor). Nenhum valor nem nome da folha vai para os logs.
+- O painel no computador (sem login) não mostra a folha.
 
 ## Onde a folha fica guardada
 
@@ -35,7 +44,9 @@ O Caderno **nunca** usa o usuário do aplicativo (`DB_USER`) para a folha. O ban
    `banco/folha_usuario.local.sql` (não vai para o git), troque a senha e rode
    `dart run tool/aplicar_sql.dart banco/folha_usuario.local.sql`.
 3. No `.env`: `DB_FOLHA_USER=folha_fazenda` e `DB_FOLHA_PASSWORD=<a senha>`
-   (e `DB_FOLHA_NAME` se o banco tiver outro nome).
+   (e `DB_FOLHA_NAME` se o banco tiver outro nome). Para a aba online, as mesmas duas
+   linhas vão no `.env` do servidor, e o usuário da folha precisa poder entrar a partir da
+   EC2 (o modelo usa `'%'`, e o grupo de segurança do RDS só deixa a EC2 chegar).
 4. `dart run bin/caderno.dart --mysql`. O topo do menu da folha diz onde ela está.
 
 ## Trazer a folha da planilha

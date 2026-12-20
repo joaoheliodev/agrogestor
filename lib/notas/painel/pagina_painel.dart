@@ -20,7 +20,9 @@ final String paginaDoPainel =
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/carbon.min.css">
 <link rel="stylesheet" href="/assets/caderno-carbon.css">
+<link rel="stylesheet" href="/assets/menu-mais.css">
 <script src="/assets/ui-shell.js" defer></script>
+<script src="/assets/menu-mais.js" defer></script>
 </head>
 <body class="cds--g10">
 ${renderizarCabecalhoCarbon(abaAtiva: 'compras')}

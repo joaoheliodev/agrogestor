@@ -8,6 +8,7 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -97,6 +98,7 @@ Future<void> main(List<String> argumentos) async {
   final exigirMysql = argumentos.contains('--exigir-mysql') || online;
   ResultadoInicializacaoBanco? inicio;
   ServidorPainel? servidor;
+  InicioFolha? folha;
 
   try {
     if (tentarMysql) {
@@ -115,6 +117,32 @@ Future<void> main(List<String> argumentos) async {
     final CampoRepository campo = inicio.conexao == null
         ? CampoRepositoryMemoria()
         : CampoRepositoryMysql(inicio.conexao!);
+
+    // A folha (salários) só abre online, só no banco próprio dela e só para
+    // o dono (AGROGESTOR_DONO). Nunca num arquivo do servidor.
+    final dono = ambiente['AGROGESTOR_DONO']?.trim();
+    String? motivoFolha;
+    if (online) {
+      folha = await abrirRepositorioDaFolha(tentarMysql: true);
+      if (folha.conexao == null) {
+        final temUsuario =
+            (ambiente['DB_FOLHA_USER'] ?? '').trim().isNotEmpty &&
+            (ambiente['DB_FOLHA_PASSWORD'] ?? '').isNotEmpty;
+        motivoFolha = temUsuario
+            ? 'Não conectei no banco da folha. Confira DB_FOLHA_USER, '
+                  'DB_FOLHA_PASSWORD e o banco fazenda_folha (detalhe no log '
+                  'do serviço).'
+            : 'Falta o banco da folha: rode banco/folha.sql e preencha '
+                  'DB_FOLHA_USER e DB_FOLHA_PASSWORD no .env do servidor.';
+        stdout.writeln('Folha de pagamento desligada: ${folha.aviso}');
+      }
+      if (dono == null || dono.isEmpty) {
+        stdout.writeln(
+          'Aviso: sem AGROGESTOR_DONO no .env, ninguém cria administradores '
+          'pelo site e a folha fica fechada.',
+        );
+      }
+    }
     servidor = ServidorPainel(
       inicio,
       compras: compras,
@@ -123,6 +151,9 @@ Future<void> main(List<String> argumentos) async {
       agenteAjuda: AgenteAjuda.doAmbiente(),
       dominios: {?dominio},
       apk: apk,
+      dono: dono,
+      folha: folha?.conexao == null ? null : folha!.repositorio,
+      motivoFolhaDesligada: motivoFolha,
     );
 
     if (argumentos.contains('--exemplo')) {
@@ -184,6 +215,7 @@ Future<void> main(List<String> argumentos) async {
     exitCode = 1;
   } finally {
     await servidor?.fechar();
+    await folha?.conexao?.fechar();
     await inicio?.conexao?.fechar();
   }
 }

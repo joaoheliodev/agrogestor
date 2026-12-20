@@ -20,6 +20,14 @@ final Map<String, ({String arquivo, String contentType})> _ativosPermitidos = {
     arquivo: 'ui-shell.js',
     contentType: 'application/javascript; charset=utf-8',
   ),
+  '/assets/menu-mais.css': (
+    arquivo: 'menu-mais.css',
+    contentType: 'text/css; charset=utf-8',
+  ),
+  '/assets/menu-mais.js': (
+    arquivo: 'menu-mais.js',
+    contentType: 'application/javascript; charset=utf-8',
+  ),
   '/assets/entrada.css': (
     arquivo: 'entrada.css',
     contentType: 'text/css; charset=utf-8',

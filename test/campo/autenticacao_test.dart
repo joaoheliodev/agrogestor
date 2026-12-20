@@ -63,8 +63,12 @@ void main() {
   test('sessão alterada, vencida ou de usuário desativado não vale', () async {
     final sessao = await a.auth.entrar(a.trabalhador.id!, '123456');
     final partes = sessao.split('.');
-    final trocada = '${a.admin.id}.${partes[1]}.${partes[2]}';
+    expect(partes, hasLength(5));
+    // Troca o número do usuário e mantém a assinatura antiga.
+    final trocada = [a.admin.id, ...partes.skip(1)].join('.');
     expect(await a.auth.usuarioDaSessao(trocada), isNull);
+    // Duas entradas no mesmo segundo dão sessões diferentes.
+    expect(await a.auth.entrar(a.trabalhador.id!, '123456'), isNot(sessao));
     expect(await a.auth.usuarioDaSessao('lixo'), isNull);
 
     a.trabalhador.ativo = false;

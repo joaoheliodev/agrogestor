@@ -1,0 +1,98 @@
+/* Menu "Mais" do topo: as abas que não cabem na barra (notebook de 1280 a
+   1536 px) vão para uma lista em vez de ficar escondidas à direita.
+   O menu-mais.js decide quais. Sem JavaScript, a barra rola para o lado. */
+
+.cc-menu-mais {
+  position: relative;
+  display: none;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+@media (min-width: 66rem) {
+  .cc-menu-mais.cc-tem-itens {
+    display: flex;
+  }
+}
+
+.cc-menu-mais__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 3rem;
+  padding: 0 1rem;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--cds-text-secondary, #c6c6c6);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cc-menu-mais__botao:hover,
+.cc-menu-mais__botao[aria-expanded="true"] {
+  background-color: var(--cds-layer-hover-01, #353535);
+  color: var(--cds-text-primary, #f4f4f4);
+}
+
+.cc-menu-mais__botao:focus-visible {
+  border-color: var(--cds-focus, #ffffff);
+  outline: none;
+}
+
+.cc-menu-mais__botao.cc-atual {
+  color: var(--cds-text-primary, #f4f4f4);
+  font-weight: 600;
+  box-shadow: inset 0 -3px 0 var(--cds-border-interactive, #0f62fe);
+}
+
+.cc-menu-mais__lista {
+  position: absolute;
+  top: 3rem;
+  right: 0;
+  min-width: 14rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  background: #262626;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  z-index: 8000;
+}
+
+.cc-menu-mais__lista a {
+  display: block;
+  padding: 0.75rem 1rem;
+  color: var(--cds-text-secondary, #c6c6c6);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cc-menu-mais__lista a:hover,
+.cc-menu-mais__lista a:focus-visible {
+  background: #393939;
+  color: var(--cds-text-primary, #f4f4f4);
+  outline: none;
+}
+
+.cc-menu-mais__lista a[aria-current="page"] {
+  color: var(--cds-text-primary, #f4f4f4);
+  font-weight: 600;
+}
+
+header.cds--header .cds--header__menu-bar > li.cc-fora {
+  display: none;
+}
+
+/* Nome de quem está logado e o selo do banco: numa linha só. */
+.cc-header-sair__nome {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cc-header-global-status .cds--tag {
+  white-space: nowrap;
+}

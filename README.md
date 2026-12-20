@@ -16,7 +16,7 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | Abas Nova Aplicação, Aprovações, Estoque, Talhão e Safra, Desperdício, Histórico, Cadastros, Correções, Despesas, Compras e Notas, Parâmetros e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
+| **Painel web** (`bin/painel.dart`) | Abas Nova Aplicação, Aprovações, Estoque, Talhão e Safra, Desperdício, Histórico, Cadastros, Correções, Despesas, Compras e Notas, Parâmetros, Equipe e Ajuda; online, a Folha (só o dono). Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
 | **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
@@ -31,6 +31,8 @@ painel vira o sistema online:
 - a página inicial pergunta **"Quem vai usar?"**: o trabalhador vai para o
   celular (PIN) e o administrador entra com a senha dele;
 - sem login, nada do painel abre; a sessão do administrador dura 12 horas;
+- o dono (`AGROGESTOR_DONO`) cuida dos administradores na aba **Equipe** e é
+  o único que vê a **Folha**, com a senha pedida de novo;
 - o celular e o painel podem ser **instalados** como app (Android, iPhone e
   PC), e a tela do celular abre sem sinal depois da primeira vez;
 - o APK do Android sai do próprio site (`deploy/apk/gerar_apk.sh`).
@@ -137,8 +139,8 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 - **No navegador:** 65 cenários de um trabalhador perdido no celular e do
   administrador aprovando, 20 do painel do escritório (calculadora, rascunho,
   estoque, impressão, troca de PIN, despesas, correções, parâmetros, tela de
-  360 px, página de outro site) e 17 do sistema online (entrada, login,
-  sessão, app instalável, sem sinal). Precisa de Node e Playwright, e cada
+  360 px, página de outro site) e 21 do sistema online (entrada, login,
+  sessão, equipe, folha, menu "Mais", app instalável, sem sinal). Precisa de Node e Playwright, e cada
   servidor recém-aberto:
 
   ```bash
@@ -198,8 +200,6 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart 
   tolerância de sobredose, doses sólidas por 1000 L (`g/1000L`, `kg/1000L`) e a
   capacidade do trator.
 - **Celular:** foto opcional.
-- **Online:** ainda faltam as telas de administradores (criar, trocar senha,
-  desativar) e da folha de pagamento.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
   outros e as pessoas vão na observação.
 - **Despesas e folha** regravam a tabela inteira ao salvar. No painel, as

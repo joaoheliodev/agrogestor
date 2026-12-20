@@ -16,6 +16,8 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
@@ -66,6 +68,14 @@ class DadosTelaPainel {
   final DadosTelaDespesas? despesas;
   final DadosTelaCorrecoes? correcoes;
   final DadosTelaParametros? parametrosTela;
+  final DadosTelaEquipe? equipe;
+  final DadosTelaFolha? folha;
+
+  /// Painel na internet, com login.
+  final bool online;
+
+  /// Mostra a aba Folha no menu (só para o dono, online).
+  final bool mostrarFolha;
 
   const DadosTelaPainel({
     required this.abaAtiva,
@@ -100,6 +110,10 @@ class DadosTelaPainel {
     this.despesas,
     this.correcoes,
     this.parametrosTela,
+    this.equipe,
+    this.folha,
+    this.online = false,
+    this.mostrarFolha = false,
   });
 }
 
@@ -119,7 +133,9 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/carbon.min.css">
   <link rel="stylesheet" href="/assets/caderno-carbon.css">
+  <link rel="stylesheet" href="/assets/menu-mais.css">
   <script src="/assets/ui-shell.js" defer></script>
+  <script src="/assets/menu-mais.js" defer></script>
 </head>
 <body class="cds--g10">
 ''');
@@ -131,6 +147,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       statusAlerta: offline,
       pendentesCampo: dados.contagemCampo.pendentes,
       usuarioLogado: dados.usuarioLogado,
+      mostrarFolha: dados.mostrarFolha,
     ),
   );
 
@@ -201,7 +218,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   }
   buffer.writeln('</section>');
 
-  if (dados.talhoes.isEmpty && dados.insumos.isEmpty) {
+  if (dados.talhoes.isEmpty && dados.insumos.isEmpty && !dados.online) {
     buffer.writeln('''
     <section class="cc-tile" style="margin-bottom: 1.5rem;">
       <h2 class="cc-section-title">Primeira vez usando?</h2>
@@ -242,6 +259,14 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
     case 'parametros':
       if (dados.parametrosTela != null) {
         renderizarAbaParametros(buffer, dados.parametrosTela!);
+      }
+    case 'equipe':
+      if (dados.equipe != null) {
+        renderizarAbaEquipe(buffer, dados.equipe!);
+      }
+    case 'folha':
+      if (dados.folha != null) {
+        renderizarAbaFolha(buffer, dados.folha!);
       }
     case 'ajuda':
       _renderizarAbaAjuda(buffer, dados);
@@ -316,6 +341,18 @@ extension on DadosTelaPainel {
       subtitulo:
           'Configure a tolerância de sobredose, o limite de horas para chuva '
           'e o fator de compra sem mexer no código.',
+    ),
+    'equipe' => (
+      titulo: 'Equipe',
+      subtitulo:
+          'Quem usa o celular e o painel: desative quem saiu da fazenda, '
+          'troque a sua senha e (o dono) cuide dos administradores.',
+    ),
+    'folha' => (
+      titulo: 'Folha de Pagamento',
+      subtitulo:
+          'Quanto pagar e quando, resumos do ano e a planilha da '
+          'contabilidade. Só o dono vê, com a senha pedida de novo.',
     ),
     'ajuda' => (
       titulo: 'Ajuda do Administrador',
@@ -2406,8 +2443,9 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
 
   // 6. Novo Trabalhador (Celular)
   buffer.writeln('''
-  <section class="cc-tile">
+  <section class="cc-tile" id="sec-trabalhadores-campo">
     <h2 class="cc-section-title">6. Novo Trabalhador (Celular)</h2>
+    <p class="cc-subtext" style="margin:0 0 0.75rem;">Para desativar quem saiu da fazenda, use a aba <a href="/?aba=equipe">Equipe</a>.</p>
     <form method="post" action="/acao/cadastro-trabalhador">
       <div class="cc-field">
         <label class="cds--label" for="c_trab_nome">Nome do trabalhador</label>

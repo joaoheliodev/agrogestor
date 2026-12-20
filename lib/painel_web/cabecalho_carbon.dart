@@ -18,8 +18,25 @@ const List<({String codigo, String rotulo, String href})> itensNavegacaoCarbon =
       (codigo: 'despesas', rotulo: 'Despesas', href: '/?aba=despesas'),
       (codigo: 'compras', rotulo: 'Compras e Notas', href: '/compras/'),
       (codigo: 'parametros', rotulo: 'Parâmetros', href: '/?aba=parametros'),
+      (codigo: 'equipe', rotulo: 'Equipe', href: '/?aba=equipe'),
       (codigo: 'ajuda', rotulo: 'Ajuda', href: '/?aba=ajuda'),
     ];
+
+/// A aba da folha de pagamento: só aparece para o dono, no painel online.
+const ({String codigo, String rotulo, String href}) itemNavegacaoFolha = (
+  codigo: 'folha',
+  rotulo: 'Folha',
+  href: '/?aba=folha',
+);
+
+List<({String codigo, String rotulo, String href})> _itensDoMenu(
+  bool mostrarFolha,
+) => [
+  for (final item in itensNavegacaoCarbon) ...[
+    item,
+    if (mostrarFolha && item.codigo == 'despesas') itemNavegacaoFolha,
+  ],
+];
 
 /// Gera o Carbon UI Shell Header fixo no topo (sem menu lateral no desktop e
 /// com menu hambúrguer recolhível em telas pequenas).
@@ -29,7 +46,9 @@ String renderizarCabecalhoCarbon({
   bool statusAlerta = false,
   int pendentesCampo = 0,
   String? usuarioLogado,
+  bool mostrarFolha = false,
 }) {
+  final itens = _itensDoMenu(mostrarFolha);
   final buffer = StringBuffer();
   buffer.writeln(
     '<a class="cds--skip-to-content" href="#main-content">Ir para o conteúdo principal</a>',
@@ -59,7 +78,7 @@ String renderizarCabecalhoCarbon({
     <ul class="cds--header__menu-bar" role="menubar">
 ''');
 
-  for (final item in itensNavegacaoCarbon) {
+  for (final item in itens) {
     final ativo = item.codigo == abaAtiva;
     final current = ativo ? ' aria-current="page"' : '';
     final badgePendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0
@@ -72,8 +91,22 @@ String renderizarCabecalhoCarbon({
 
   buffer.writeln('    </ul>');
   buffer.writeln('  </nav>');
+  // As abas que não cabem na barra vão para "Mais" (menu-mais.js).
+  buffer.writeln(
+    '  <div class="cc-menu-mais">'
+    '<button type="button" class="cc-menu-mais__botao" aria-expanded="false" '
+    'aria-haspopup="true" aria-controls="menu-mais-lista">Mais '
+    '<svg width="12" height="12" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">'
+    '<path d="M16 22 6 12l1.4-1.4 8.6 8.6 8.6-8.6L26 12z"/></svg></button>'
+    '<ul id="menu-mais-lista" class="cc-menu-mais__lista" hidden></ul>'
+    '</div>',
+  );
 
-  if (badgeStatus != null && badgeStatus.trim().isNotEmpty) {
+  // Online o banco é sempre o da AWS (sem ele o servidor nem abre): o selo
+  // só ocuparia o lugar das abas.
+  if (usuarioLogado == null &&
+      badgeStatus != null &&
+      badgeStatus.trim().isNotEmpty) {
     final tagClasse = statusAlerta ? 'cds--tag--warm-gray' : 'cds--tag--green';
     buffer.writeln(
       '  <div class="cds--header__global cc-header-global-status">'
@@ -102,7 +135,7 @@ String renderizarCabecalhoCarbon({
     '<nav id="menu-mobile-painel" class="cc-mobile-menu cds--g100" aria-label="Menu no celular" hidden>',
   );
   buffer.writeln('  <ul class="cc-mobile-menu__list">');
-  for (final item in itensNavegacaoCarbon) {
+  for (final item in itens) {
     final ativo = item.codigo == abaAtiva;
     final current = ativo ? ' aria-current="page"' : '';
     final badgePendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0

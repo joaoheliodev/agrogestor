@@ -89,11 +89,19 @@ passo "Esperando o AgroGestor responder"
 for _ in $(seq 1 30); do
   if curl -fsS -H "Host: $DOMINIO" http://127.0.0.1:8080/offline >/dev/null 2>&1; then
     echo "OK: o AgroGestor está no ar em https://$DOMINIO/"
-    if ! (cd "$PASTA" && sudo -u agrogestor ./campo --mysql --usuarios 2>/dev/null |
+    # </dev/null: a lista pergunta um número e não pode ficar esperando.
+    if ! (cd "$PASTA" && sudo -u agrogestor ./campo --mysql --usuarios </dev/null 2>/dev/null |
       grep -qi administrador); then
       echo
       echo "Falta o primeiro administrador. Rode, do PC:"
       echo "  ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd $PASTA && sudo -u agrogestor ./campo --mysql --novo-usuario'"
+    fi
+    if ! grep -Eq '^AGROGESTOR_DONO=.+' "$ENV"; then
+      echo
+      echo "Aviso: falta AGROGESTOR_DONO no .env (o nome do seu administrador)."
+      echo "Sem ele, ninguém cria administradores pelo site e a folha fica fechada."
+      echo "  ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO \\"
+      echo "    \"echo 'AGROGESTOR_DONO=Seu Nome' | sudo tee -a $ENV >/dev/null && sudo systemctl restart agrogestor\""
     fi
     exit 0
   fi

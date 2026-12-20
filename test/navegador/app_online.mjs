@@ -29,6 +29,16 @@ async function caso(nome, fn) {
 }
 function verdade(cond, msg) { if (!cond) throw new Error(msg || 'esperava verdade'); }
 function igual(a, b, msg) { if (a !== b) throw new Error(`${msg || ''} esperava ${JSON.stringify(b)}, veio ${JSON.stringify(a)}`); }
+// Clica numa aba do topo: na barra, ou no menu "Mais" quando não coube.
+async function abrirAba(p, href) {
+  const naBarra = p.locator(`header .cds--header__menu-bar a[href="${href}"]`);
+  if (await naBarra.isVisible()) {
+    await naBarra.click();
+    return;
+  }
+  await p.click('.cc-menu-mais__botao');
+  await p.click(`.cc-menu-mais__lista a[href="${href}"]`);
+}
 async function foto(p, nome) { if (TELAS) await p.screenshot({ path: `${TELAS}/${nome}.png`, fullPage: true }); }
 
 const navegador = await chromium.launch();
@@ -93,6 +103,64 @@ await caso('cadastro funciona logado', async () => {
   igual(resposta, 303, 'resposta do cadastro');
 });
 
+await caso('no notebook (1280 px), as abas que não cabem ficam em "Mais"', async () => {
+  await pa.goto(BASE + '/?aba=aplicar');
+  const naBarra = await pa.locator('header .cds--header__menu-bar a[href="/?aba=folha"]').isVisible();
+  verdade(!naBarra, 'Folha devia estar em "Mais" em 1280 px');
+  await pa.click('.cc-menu-mais__botao');
+  verdade(await pa.locator('.cc-menu-mais__lista a[href="/?aba=equipe"]').isVisible(), 'Equipe no "Mais"');
+  await pa.keyboard.press('Escape');
+  verdade(await pa.locator('.cc-menu-mais__lista').isHidden(), 'Esc fecha o "Mais"');
+  const sobra = await pa.evaluate(() => {
+    const nav = document.querySelector('header .cds--header__menu-bar');
+    const limite = nav.getBoundingClientRect().right + 1;
+    return [...nav.querySelectorAll(':scope > li')].filter((li) => li.offsetParent && li.getBoundingClientRect().right > limite).length;
+  });
+  igual(sobra, 0, 'abas cortadas na barra');
+});
+
+await caso('Equipe: o dono cria um administrador com a própria senha', async () => {
+  await pa.goto(BASE + '/?aba=equipe');
+  await pa.fill('#na_nome', 'Gerente Navegador');
+  await pa.fill('#na_nova', 'senha-do-gerente');
+  await pa.fill('#na_repetida', 'senha-do-gerente');
+  await pa.fill('#na_dono', 'senha-errada-0');
+  await pa.click('#form-novo-admin button[type=submit]');
+  await pa.waitForSelector('text=A sua senha não confere');
+  await pa.fill('#na_nome', 'Gerente Navegador');
+  await pa.fill('#na_nova', 'senha-do-gerente');
+  await pa.fill('#na_repetida', 'senha-do-gerente');
+  await pa.fill('#na_dono', 'senha-forte-1');
+  await pa.click('#form-novo-admin button[type=submit]');
+  await pa.waitForSelector('text=Administrador "Gerente Navegador" criado');
+  verdade(await pa.locator('#sec-administradores td', { hasText: 'Gerente Navegador' }).count() === 1, 'novo administrador na lista');
+  await foto(pa, 'online-7-equipe');
+});
+
+await caso('Folha: só abre com a senha de novo e mostra quanto pagar', async () => {
+  await abrirAba(pa, '/?aba=folha');
+  await pa.waitForSelector('#folha_senha');
+  verdade(await pa.locator('text=Funcionária Navegador Um').count() === 0, 'mostrou a folha sem senha');
+  await pa.fill('#folha_senha', 'senha-errada-0');
+  await pa.click('#sec-abrir-folha button[type=submit]');
+  await pa.waitForSelector('text=Senha errada. A folha continua fechada.');
+  await pa.fill('#folha_senha', 'senha-forte-1');
+  await pa.click('#sec-abrir-folha button[type=submit]');
+  await pa.waitForSelector('#sec-a-pagar');
+  verdade(await pa.locator('#sec-a-pagar', { hasText: 'R$ 2.345,67' }).count() === 1, 'líquido da funcionária');
+  await pa.selectOption('#folha_func', { label: 'Funcionário Navegador Dois' });
+  await pa.click('#sec-historico button[type=submit]');
+  await pa.waitForSelector('#sec-historico table');
+  verdade(!pa.url().includes('Navegador'), 'nome no endereço: ' + pa.url());
+  await foto(pa, 'online-8-folha');
+});
+
+await caso('Folha: fechar pede a senha de novo', async () => {
+  await pa.click('text=Fechar a folha');
+  await pa.waitForSelector('#folha_senha');
+  verdade(await pa.locator('text=Funcionária Navegador Um').count() === 0, 'folha continuou aberta');
+});
+
 await caso('Sair volta para a porta de entrada e o painel pede senha de novo', async () => {
   await pa.goto(BASE + '/');
   await pa.click('.cc-header-sair button');
@@ -115,15 +183,22 @@ await caso('administrador no celular: abas cabem em 360 px com o botão Sair', a
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errosJs.push('admin-celular: ' + e.message));
   await p.goto(BASE + '/entrar');
+  await p.selectOption('#usuario_id', { label: 'Administradora Teste' });
   await p.fill('#senha', 'senha-forte-1');
   await p.click('button[type=submit]');
   await p.waitForSelector('.cc-header-sair button');
+  await p.goto(BASE + '/?aba=folha');
+  await p.fill('#folha_senha', 'senha-forte-1');
+  await p.click('#sec-abrir-folha button[type=submit]');
+  await p.waitForSelector('#sec-a-pagar');
   const largas = [];
-  for (const aba of ['aplicar', 'aprovacoes', 'estoque', 'historico', 'cadastros', 'despesas', 'correcoes', 'parametros']) {
+  for (const aba of ['aplicar', 'aprovacoes', 'estoque', 'historico', 'cadastros', 'despesas', 'correcoes', 'parametros', 'equipe', 'folha']) {
     await p.goto(BASE + '/?aba=' + aba);
     const sobra = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (sobra > 0) largas.push(`${aba} (+${sobra}px)`);
   }
+  verdade(await p.locator('#sec-a-pagar').isVisible(), 'folha aberta no celular');
+  await foto(p, 'online-9-folha-celular');
   verdade(await p.locator('.cc-header-sair button').isVisible(), 'botão Sair escondido');
   await foto(p, 'online-6-admin-celular');
   await ctx.close();

@@ -130,7 +130,16 @@ qualquer Linux 64 bits x86 recente), copia para a EC2 e roda lá o
 
 O `.env` que você manda precisa ter pelo menos `DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USER=agrogestor_app` e `DB_PASSWORD`. Use o usuário do
-programa, **nunca** o `admin`.
+programa, **nunca** o `admin`. Coloque também:
+
+- `AGROGESTOR_DONO=` com o nome que você vai dar ao seu administrador no
+  passo 5 (ex.: `AGROGESTOR_DONO=João`). Só o dono cria administradores pelo
+  site e vê a folha.
+- Para a folha online (opcional): `DB_FOLHA_USER` e `DB_FOLHA_PASSWORD`, o
+  usuário só da folha ([`docs/folha/LEIA-ME.md`](../folha/LEIA-ME.md)), com
+  permissão para entrar a partir da EC2. Sem eles, a aba Folha explica o que
+  falta e o resto funciona normal. A folha nunca é guardada em arquivo no
+  servidor.
 
 O serviço já vem com o fuso de São Paulo (a EC2 vem em UTC; sem isso, depois
 das 21h o "dia de hoje" sairia errado). Sem o banco ele não abre, em vez de
@@ -148,9 +157,16 @@ senha só passa pelo seu teclado):
 ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd /opt/agrogestor && sudo -u agrogestor ./campo --mysql --novo-usuario'
 ```
 
-Escolha **administrador** e uma senha com pelo menos 8 letras. Os
-trabalhadores você cadastra depois pelo painel, na aba **Cadastros**
-(nome e PIN de 6 números).
+Escolha **administrador**, o mesmo nome que está em `AGROGESTOR_DONO` e uma
+senha com pelo menos 8 letras. Depois disso, tudo é pelo site:
+
+- outros administradores: aba **Equipe** (só você cria, troca a senha deles e
+  desativa; cada ação pede a sua senha de novo);
+- trabalhadores: aba **Cadastros** (nome e PIN de 6 números); quem sair da
+  fazenda você desativa na aba **Equipe**.
+
+Se esqueceu o `AGROGESTOR_DONO`, o instalador avisa e mostra o comando para
+acrescentar.
 
 ## 6. Usar
 
@@ -158,8 +174,14 @@ trabalhadores você cadastra depois pelo painel, na aba **Cadastros**
   - **Sou do campo:** toca no nome e digita o PIN. Funciona sem sinal: o que
     for anotado fica no celular e vai sozinho quando o sinal voltar.
   - **Sou administrador:** escolhe o nome e digita a senha. Abre o painel
-    completo (aprovações, estoque, histórico, cadastros, compras). A sessão
-    dura 12 horas; o botão **Sair** fica no alto.
+    completo (aprovações, estoque, histórico, cadastros, despesas, compras,
+    equipe). A sessão dura 12 horas; o botão **Sair** fica no alto. No
+    notebook, as abas que não cabem no alto ficam em **Mais**.
+- **Folha** (só você): aparece no menu só para o dono. Pede a sua senha de
+  novo, fecha sozinha depois de 10 minutos parada e ao sair. Mostra quanto
+  pagar e quando, os resumos do ano, o histórico de cada funcionário e traz
+  a aba "Folha 2026" da planilha (CSV), com conferência antes de gravar.
+- **Minha senha:** cada administrador troca a própria na aba **Equipe**.
 - O trabalhador logado que abre o endereço vai direto para o caderno dele.
 
 ## App instalável e APK
@@ -229,6 +251,12 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
   mesmo endereço bloqueiam o endereço.
 - O painel só abre com senha de administrador (sessão de 12 horas); o
   trabalhador só entra no caderno do campo, com PIN (sessão de 30 dias).
+- Criar, desativar ou trocar a senha de administrador: só o dono
+  (`AGROGESTOR_DONO`), com a senha dele digitada de novo. Senha errada nessa
+  hora conta como erro de login.
+- Folha: só o dono, só online, com a senha de novo; fecha em 10 minutos
+  parada. Nenhum valor nem nome da folha vai para os logs, e o nome do
+  funcionário não aparece no endereço da página.
 - Cookie `Secure`, `HttpOnly` e `SameSite=Strict`; pedido vindo de outro site
   ou para outro endereço é recusado.
 - Telas com dados da fazenda não ficam guardadas no navegador; o aparelho só

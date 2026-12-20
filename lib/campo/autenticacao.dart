@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
@@ -62,7 +63,7 @@ class Autenticacao {
   /// confere a assinatura: serve só para o cookie vencer junto com ela.
   static int? segundosParaVencer(String sessao, DateTime agora) {
     final partes = sessao.split('.');
-    if (partes.length != 4) {
+    if (partes.length != 5) {
       return null;
     }
     final expira = int.tryParse(partes[2]);
@@ -78,6 +79,7 @@ class Autenticacao {
   static const errosPorEndereco = 20;
 
   final _errosPorOrigem = <String, List<_Tentativa>>{};
+  static final _aleatorio = Random.secure();
 
   Autenticacao(
     this._repo, {
@@ -170,6 +172,37 @@ class Autenticacao {
     await _alterar(usuario, (u) => u.versaoSessao += 1);
   }
 
+  /// Desativa (saiu da fazenda, celular perdido) ou reativa o acesso.
+  ///
+  /// Desativar derruba as sessões abertas; reativar não as traz de volta.
+  Future<void> alterarAtivo(
+    UsuarioCampo usuario,
+    bool ativo, {
+    String? por,
+    int? porId,
+    String origem = '',
+  }) async {
+    await _alterar(usuario, (u) {
+      if (u.ativo == ativo) {
+        return;
+      }
+      u.ativo = ativo;
+      if (!ativo) {
+        u.versaoSessao += 1;
+      }
+    });
+    RegistroSeguranca.registrar(
+      ativo ? 'conta_reativada' : 'conta_desativada',
+      quando: _agora(),
+      usuarioId: usuario.id,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      porId: porId,
+      por: por,
+      ip: origem,
+    );
+  }
+
   /// Muda o usuário na vez dele: relê do banco, aplica [mudanca], grava e
   /// copia o resultado para [usuario]. Assim uma tentativa de PIN errado que
   /// chegou junto não regrava o PIN velho por cima do novo.
@@ -187,6 +220,7 @@ class Autenticacao {
       await _repo.salvarUsuario(atual);
       if (!identical(atual, usuario)) {
         usuario
+          ..ativo = atual.ativo
           ..segredoHash = atual.segredoHash
           ..tentativasErradas = atual.tentativasErradas
           ..bloqueadoAte = atual.bloqueadoAte
@@ -253,6 +287,59 @@ class Autenticacao {
     String origem = '',
   }) async {
     final agora = _agora();
+    final usuario = await _conferirSegredo(usuarioId, segredo, origem, agora);
+    RegistroSeguranca.registrar(
+      'login_ok',
+      quando: agora,
+      usuarioId: usuario.id ?? usuarioId,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      ip: origem,
+    );
+    final expira =
+        agora.add(duracaoPara(usuario)).millisecondsSinceEpoch ~/ 1000;
+    // Um pedaço ao acaso: dois aparelhos que entram no mesmo segundo
+    // recebem sessões diferentes (a folha aberta é presa a uma só).
+    final acaso = base64UrlEncode(
+      List<int>.generate(9, (_) => _aleatorio.nextInt(256)),
+    );
+    final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira.$acaso';
+    return '$corpo.${_assinar(corpo)}';
+  }
+
+  /// Pede a senha de novo antes de algo sensível (abrir a folha, criar
+  /// administrador). Conta erro e bloqueia como no login: não serve para
+  /// chutar a senha de quem esqueceu o painel aberto.
+  ///
+  /// [motivo] vai para o log de segurança (ex.: `abrir_folha`). Lança
+  /// [AcessoNegadoException] se a senha não conferir.
+  Future<UsuarioCampo> confirmarSenha(
+    int usuarioId,
+    String segredo, {
+    required String motivo,
+    String origem = '',
+  }) async {
+    final agora = _agora();
+    final usuario = await _conferirSegredo(usuarioId, segredo, origem, agora);
+    RegistroSeguranca.registrar(
+      'senha_confirmada',
+      quando: agora,
+      motivo: motivo,
+      usuarioId: usuario.id ?? usuarioId,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      ip: origem,
+    );
+    return usuario;
+  }
+
+  /// Confere o segredo com os limites de erro do usuário e do aparelho.
+  Future<UsuarioCampo> _conferirSegredo(
+    int usuarioId,
+    String segredo,
+    String origem,
+    DateTime agora,
+  ) async {
     _limparErrosAntigos(origem, agora);
     if ((_errosPorOrigem[origem]?.length ?? 0) >= errosPorEndereco) {
       RegistroSeguranca.registrar(
@@ -374,18 +461,7 @@ class Autenticacao {
       _tirarErro(origem, marca);
       rethrow;
     }
-    RegistroSeguranca.registrar(
-      'login_ok',
-      quando: agora,
-      usuarioId: usuario.id ?? usuarioId,
-      usuario: usuario.nome,
-      papel: usuario.papel.codigo,
-      ip: origem,
-    );
-    final expira =
-        agora.add(duracaoPara(usuario)).millisecondsSinceEpoch ~/ 1000;
-    final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira';
-    return '$corpo.${_assinar(corpo)}';
+    return usuario;
   }
 
   /// Devolve o usuário da [sessao], ou null se ela for inválida, tiver
@@ -395,13 +471,13 @@ class Autenticacao {
       return null;
     }
     final partes = sessao.split('.');
-    if (partes.length != 4) {
+    if (partes.length != 5) {
       return null;
     }
-    final corpo = '${partes[0]}.${partes[1]}.${partes[2]}';
+    final corpo = '${partes[0]}.${partes[1]}.${partes[2]}.${partes[3]}';
     if (!iguaisEmTempoConstante(
       utf8.encode(_assinar(corpo)),
-      utf8.encode(partes[3]),
+      utf8.encode(partes[4]),
     )) {
       return null;
     }

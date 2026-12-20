@@ -22,6 +22,7 @@ import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
+import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
@@ -30,6 +31,8 @@ import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -39,6 +42,8 @@ import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -72,6 +77,8 @@ class ServidorPainel {
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
   late final AcoesCorrecoes _acoesCorrecoes;
+  late final AcoesEquipe _acoesEquipe;
+  late final AcoesFolha _acoesFolha;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
@@ -89,11 +96,18 @@ class ServidorPainel {
   /// `true` quando o painel está na internet (veja [dominios]).
   bool get online => dominios.isNotEmpty;
 
+  /// Nome do administrador que é o dono (`AGROGESTOR_DONO`). Só ele cuida
+  /// dos administradores e vê a folha (e só online).
+  final String? dono;
+
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
   /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
   /// registro pelo celular (`/campo/`) no mesmo servidor.
   /// Sem [despesas], usa MySQL quando `statusBanco.conexao != null` e memória
   /// nos demais casos.
+  ///
+  /// [folha] é o banco da folha de pagamento: só é usado online e só pelo
+  /// [dono]. Sem ele, a aba Folha explica [motivoFolhaDesligada].
   ServidorPainel(
     this.statusBanco, {
     ParametrosOperacionais? parametros,
@@ -105,7 +119,11 @@ class ServidorPainel {
     AgenteAjuda? agenteAjuda,
     Set<String> dominios = const {},
     this.apk,
-  }) : dominios = {for (final d in dominios) d.trim().toLowerCase()},
+    String? dono,
+    FolhaRepository? folha,
+    String? motivoFolhaDesligada,
+  }) : dono = (dono?.trim().isEmpty ?? true) ? null : dono!.trim(),
+       dominios = {for (final d in dominios) d.trim().toLowerCase()},
        _parametros = parametros ?? parametrosPadraoFazenda(),
        _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()),
        _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
@@ -132,6 +150,16 @@ class ServidorPainel {
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
       chaveAssinatura: chaveSessaoCampo ?? textoAleatorio(),
+    );
+    _acoesEquipe = AcoesEquipe(
+      _autenticacaoCampo,
+      _campoRepo,
+      _repos.auditoria,
+      dono: this.dono,
+    );
+    _acoesFolha = AcoesFolha(
+      online ? folha : null,
+      motivoDesligada: motivoFolhaDesligada,
     );
     _aprovacaoCampo = AprovacaoService(
       _campoRepo,
@@ -188,7 +216,19 @@ class ServidorPainel {
 
   Future<void> _atender(HttpServer servidor) async {
     await for (final req in servidor) {
-      await _tratarRequisicao(req);
+      try {
+        await _tratarRequisicao(req);
+      } catch (erro, pilha) {
+        // Um pedido que deu errado fora das telas não pode derrubar o
+        // painel inteiro (o laço parava e ninguém mais era atendido).
+        RegistroErros.registrar('painel ${req.uri.path}', erro, pilha);
+        try {
+          req.response.statusCode = HttpStatus.internalServerError;
+          await req.response.close();
+        } catch (_) {
+          // A resposta já tinha começado ou a conexão caiu.
+        }
+      }
     }
   }
 
@@ -303,6 +343,10 @@ class ServidorPainel {
       }
       return;
     }
+    if (req.method == 'POST' && req.uri.path == '/acao/folha/importar-previa') {
+      await _tratarUploadFolha(req, admin);
+      return;
+    }
     try {
       if (req.method == 'POST') {
         final formulario = await _lerFormulario(req);
@@ -322,7 +366,8 @@ class ServidorPainel {
         filtroInsumoId: int.tryParse(q['insumo_id'] ?? ''),
         filtroApenasAlertas: q['alertas'] == '1',
         filtroSituacaoCampo: q['situacao'],
-        usuarioLogado: admin?.nome,
+        logado: admin,
+        sessao: _cookieSessao(req),
         queryParams: q,
       );
       await _enviarHtml(req, renderizarPaginaPainel(dados));
@@ -424,7 +469,116 @@ class ServidorPainel {
             await _redirecionar(req, aba: 'despesas', ok: res.ok);
           }
 
+        case '/acao/equipe/alternar-trabalhador':
+          abaDestino = 'equipe';
+          final ok = await _acoesEquipe.alternarTrabalhador(
+            form,
+            admin: admin,
+            origem: _origemDoPedido(req),
+          );
+          await _redirecionar(
+            req,
+            aba: 'equipe',
+            ok: ok,
+            ancora: 'sec-trabalhadores',
+          );
+
+        case '/acao/equipe/minha-senha':
+          abaDestino = 'equipe';
+          if (admin == null) {
+            throw const FormatException(
+              'No computador, sem login, a senha se troca pelo terminal.',
+            );
+          }
+          final resultado = await _acoesEquipe.trocarMinhaSenha(
+            form,
+            admin: admin,
+            origem: _origemDoPedido(req),
+          );
+          // A folha aberta era da sessão antiga: fecha junto.
+          _acoesFolha.fechar(_cookieSessao(req));
+          req.response.headers.add(
+            HttpHeaders.setCookieHeader,
+            textoDoCookieDeSessao(resultado.sessaoNova!, seguro: online),
+          );
+          await _redirecionar(req, aba: 'equipe', ok: resultado.mensagem);
+
+        case '/acao/equipe/novo-administrador':
+        case '/acao/equipe/senha-administrador':
+        case '/acao/equipe/alternar-administrador':
+          abaDestino = 'equipe';
+          final origem = _origemDoPedido(req);
+          final ok = await switch (caminho) {
+            '/acao/equipe/novo-administrador' => _acoesEquipe.novoAdministrador(
+              form,
+              logado: online ? admin : null,
+              origem: origem,
+            ),
+            '/acao/equipe/senha-administrador' =>
+              _acoesEquipe.trocarSenhaAdministrador(
+                form,
+                logado: online ? admin : null,
+                origem: origem,
+              ),
+            _ => _acoesEquipe.alternarAdministrador(
+              form,
+              logado: online ? admin : null,
+              origem: origem,
+            ),
+          };
+          await _redirecionar(
+            req,
+            aba: 'equipe',
+            ok: ok,
+            ancora: 'sec-administradores',
+          );
+
+        case '/acao/folha/abrir':
+          abaDestino = 'folha';
+          await _abrirFolha(req, form, admin);
+          await _redirecionar(req, aba: 'folha');
+
+        case '/acao/folha/fechar':
+          _acoesFolha.fechar(_cookieSessao(req));
+          await _redirecionar(req, aba: 'folha', ok: 'Folha fechada.');
+
+        case '/acao/folha/importar-confirmar':
+          abaDestino = 'folha';
+          final sessao = _cookieSessao(req);
+          final problema = _problemaParaMexerNaFolha(admin, sessao);
+          if (problema != null) {
+            throw FormatException(problema);
+          }
+          final String ok;
+          try {
+            ok = await _acoesFolha.confirmarImportacao(
+              form['previa']?.firstOrNull,
+              sessao: sessao!,
+            );
+          } on FormatException {
+            rethrow;
+          } catch (erro) {
+            // Só o tipo do erro vai para o log: a mensagem do banco pode ter
+            // um nome ou um valor da folha.
+            RegistroErros.registrar(
+              'painel folha gravar',
+              erro.runtimeType.toString(),
+              null,
+            );
+            throw const FormatException(
+              'Não foi possível gravar a folha agora. Nada foi mudado; tente '
+              'de novo em alguns minutos.',
+            );
+          }
+          await _redirecionar(req, aba: 'folha', ok: ok);
+
         case '/acao/exemplo':
+          if (online) {
+            throw const FormatException(
+              'Online não se carregam dados de exemplo: iriam para o banco da '
+              'fazenda.',
+            );
+          }
           await garantirDadosExemplo(_repos);
           await _garantirUsuariosExemploCampo();
           await _redirecionar(
@@ -875,6 +1029,7 @@ class ServidorPainel {
     }
     if (caminho == '/sair') {
       await req.drain<void>().catchError((_) {});
+      _acoesFolha.fechar(_cookieSessao(req));
       req.response.statusCode = HttpStatus.seeOther;
       req.response.headers
         ..add(
@@ -1077,7 +1232,8 @@ class ServidorPainel {
     int? filtroInsumoId,
     bool filtroApenasAlertas = false,
     String? filtroSituacaoCampo,
-    String? usuarioLogado,
+    UsuarioCampo? logado,
+    String? sessao,
     Map<String, String> queryParams = const {},
   }) async {
     final consultas = ConsultaFazendaService(_repos, () => parametros);
@@ -1119,7 +1275,21 @@ class ServidorPainel {
 
     return DadosTelaPainel(
       abaAtiva: abaAtiva,
-      usuarioLogado: usuarioLogado,
+      usuarioLogado: logado?.nome,
+      online: online,
+      mostrarFolha: online && ehDonoDaFazenda(logado, dono),
+      equipe: abaAtiva == 'equipe'
+          ? DadosTelaEquipe(
+              usuarios: usuariosCampo,
+              logado: logado,
+              dono: dono,
+              online: online,
+              agora: DateTime.now(),
+            )
+          : null,
+      folha: abaAtiva == 'folha'
+          ? await _carregarFolhaTela(logado, sessao, queryParams)
+          : null,
       statusBanco: statusBanco,
       parametros: parametros,
       mensagemOk: mensagemOk,
@@ -1191,6 +1361,125 @@ class ServidorPainel {
     );
   }
 
+  Future<DadosTelaFolha> _carregarFolhaTela(
+    UsuarioCampo? logado,
+    String? sessao,
+    Map<String, String> q,
+  ) async {
+    if (!online) {
+      return const DadosTelaFolha(estado: EstadoTelaFolha.soOnline);
+    }
+    if (!ehDonoDaFazenda(logado, dono)) {
+      return DadosTelaFolha(estado: EstadoTelaFolha.soDono, dono: dono);
+    }
+    if (!_acoesFolha.ligada) {
+      return DadosTelaFolha(
+        estado: EstadoTelaFolha.desligada,
+        motivoDesligada: _acoesFolha.motivoDesligada,
+      );
+    }
+    if (!_acoesFolha.aberta(sessao)) {
+      return const DadosTelaFolha(estado: EstadoTelaFolha.fechada);
+    }
+    final token = q['previa'];
+    return DadosTelaFolha(
+      estado: EstadoTelaFolha.aberta,
+      dados: await _acoesFolha.carregar(),
+      origem: _acoesFolha.origem,
+      mesPedido: q['mes'],
+      anoPedido: q['ano'],
+      funcionarioPedido: q['func'],
+      previa: _acoesFolha.previa(token, sessao),
+      previaToken: token,
+    );
+  }
+
+  /// Confere a senha do dono de novo e abre a folha para esta sessão.
+  Future<void> _abrirFolha(
+    HttpRequest req,
+    Map<String, List<String>> form,
+    UsuarioCampo? admin,
+  ) async {
+    final sessao = _cookieSessao(req);
+    if (!online || !ehDonoDaFazenda(admin, dono) || sessao == null) {
+      throw const FormatException('Só o dono abre a folha.');
+    }
+    if (!_acoesFolha.ligada) {
+      throw const FormatException('A folha não está ligada neste servidor.');
+    }
+    try {
+      await _autenticacaoCampo.confirmarSenha(
+        admin!.id!,
+        form['senha']?.firstOrNull ?? '',
+        motivo: 'abrir_folha',
+        origem: _origemDoPedido(req),
+      );
+    } on AcessoNegadoException catch (erro) {
+      final texto = mensagemDeLoginDoPainel(erro.mensagem);
+      throw FormatException(
+        texto == 'Nome ou senha errados.'
+            ? 'Senha errada. A folha continua fechada.'
+            : texto,
+      );
+    }
+    _acoesFolha.abrir(sessao);
+  }
+
+  /// O dono com a folha aberta nesta sessão, ou a mensagem do porquê não.
+  String? _problemaParaMexerNaFolha(UsuarioCampo? admin, String? sessao) {
+    if (!online || !ehDonoDaFazenda(admin, dono)) {
+      return 'Só o dono mexe na folha.';
+    }
+    if (!_acoesFolha.ligada) {
+      return 'A folha não está ligada neste servidor.';
+    }
+    if (!_acoesFolha.aberta(sessao)) {
+      return 'A folha fechou (10 minutos parada). Digite a senha de novo.';
+    }
+    return null;
+  }
+
+  /// Envio do CSV da folha (multipart), antes do leitor de formulário comum.
+  Future<void> _tratarUploadFolha(HttpRequest req, UsuarioCampo? admin) async {
+    final sessao = _cookieSessao(req);
+    final problema = _problemaParaMexerNaFolha(admin, sessao);
+    if (problema != null) {
+      await req.drain<void>().catchError((_) {});
+      await _redirecionar(req, aba: 'folha', erro: problema);
+      return;
+    }
+    try {
+      final arquivos = await lerUploadCsv(req);
+      final token = await _acoesFolha.prepararImportacao(
+        arquivos,
+        sessao: sessao!,
+      );
+      await _redirecionar(
+        req,
+        aba: 'folha',
+        extra: {'previa': token},
+        ancora: 'sec-previa-folha',
+      );
+    } on FormatException catch (erro) {
+      await _redirecionar(req, aba: 'folha', erro: erro.message);
+    } on AgroGestorException catch (erro) {
+      await _redirecionar(req, aba: 'folha', erro: erro.mensagem);
+    } catch (erro) {
+      // Só o tipo do erro vai para o log: a mensagem pode ter um pedaço da
+      // planilha (salário, nome).
+      RegistroErros.registrar(
+        'painel folha importar',
+        erro.runtimeType.toString(),
+        null,
+      );
+      await _redirecionar(
+        req,
+        aba: 'folha',
+        erro: 'Não foi possível ler o arquivo da folha.',
+      );
+    }
+  }
+
   String _abaValida(String? aba) {
     const abas = {
       'aplicar',
@@ -1203,6 +1492,8 @@ class ServidorPainel {
       'correcoes',
       'despesas',
       'parametros',
+      'equipe',
+      'folha',
       'ajuda',
     };
     return aba != null && abas.contains(aba) ? aba : 'aplicar';
