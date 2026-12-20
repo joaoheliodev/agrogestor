@@ -26,6 +26,11 @@ import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 ///
 /// O arquivo roda até o primeiro erro e para. Comandos `DROP DATABASE` e
 /// `DROP SCHEMA` são recusados, a menos que se passe `--permitir-drop-database`.
+///
+/// Senha de usuário novo (como em `banco/roles.sql`) vai no arquivo como um
+/// marcador, por exemplo `'<SENHA_DO_AGROGESTOR_APP>'`. O script pede essa
+/// senha no terminal, duas vezes e sem mostrar, e troca o marcador só na hora
+/// de mandar o comando ao banco. Assim a senha não fica em arquivo nenhum.
 Future<void> main(List<String> argumentos) async {
   final permitirDrop = argumentos.contains('--permitir-drop-database');
   final caminhos = argumentos.where((a) => !a.startsWith('--')).toList();
@@ -63,11 +68,55 @@ Future<void> main(List<String> argumentos) async {
 
   ConexaoMysql? banco;
   try {
-    final base = ConfiguracaoBanco.carregar();
+    // Aqui quem entra é o administrador: DB_USER e DB_PASSWORD (o usuário do
+    // programa) não são usados, e num banco novo esse usuário nem existe
+    // ainda. Por isso podem faltar no .env.
+    final base = ConfiguracaoBanco.carregar(
+      ambiente: {
+        'DB_USER': 'nao-usado',
+        'DB_PASSWORD': 'nao-usado',
+        ...Platform.environment,
+      },
+    );
     final usuario = usuarioAdministrador();
-    final senha = _pedirSenha(usuario);
+    final senha = _lerEscondido(
+      'Senha do usuário $usuario (não aparece ao digitar): ',
+    );
     if (senha.isEmpty) {
       stderr.writeln('Senha vazia. Nada foi executado.');
+      exitCode = 1;
+      return;
+    }
+
+    final senhasNovas = <String, String>{};
+    for (final marcador in marcadoresDeSenha(comandos)) {
+      stdout.writeln(
+        'O arquivo cria um usuário com a senha $marcador. Escolha essa senha '
+        '(pelo menos 12 caracteres, sem espaço, aspas nem barra invertida).',
+      );
+      final nova = _lerEscondido('Senha nova (não aparece ao digitar): ');
+      final problema = problemaNaSenhaNova(nova);
+      if (problema != null) {
+        stderr.writeln('$problema Nada foi executado.');
+        exitCode = 1;
+        return;
+      }
+      if (_lerEscondido('Repita a mesma senha: ') != nova) {
+        stderr.writeln('As duas senhas não são iguais. Nada foi executado.');
+        exitCode = 1;
+        return;
+      }
+      senhasNovas[marcador] = nova;
+    }
+    final paraExecutar = [
+      for (final comando in comandos) trocarMarcadores(comando, senhasNovas),
+    ];
+    if (paraExecutar.any(_senhaDeModelo.hasMatch)) {
+      stderr.writeln(
+        'Recusado: o arquivo ainda tem uma senha de modelo (IDENTIFIED BY '
+        "'<...>'). Use um marcador como '<SENHA_DO_AGROGESTOR_APP>', que este "
+        'script pede no terminal. Nada foi executado.',
+      );
       exitCode = 1;
       return;
     }
@@ -90,28 +139,41 @@ Future<void> main(List<String> argumentos) async {
     );
 
     for (var i = 0; i < comandos.length; i++) {
-      final comando = comandos[i];
-      stdout.writeln('[${i + 1}/${comandos.length}] ${_resumo(comando)}');
+      // Na tela vai o comando com o marcador, nunca com a senha.
+      stdout.writeln('[${i + 1}/${comandos.length}] ${_resumo(comandos[i])}');
+      final comando = paraExecutar[i];
       try {
         await banco.usar(
           'executar o comando ${i + 1}',
           (conexao) => conexao.execute(comando),
         );
       } on PersistenciaException catch (erro) {
-        stderr.writeln('\nFALHOU no comando ${i + 1}: ${erro.causa}');
+        final causa = _semSenhas('${erro.causa}', senhasNovas);
+        stderr.writeln('\nFALHOU no comando ${i + 1}: $causa');
+        if (causa.contains('1419') ||
+            causa.contains('log_bin_trust_function_creators')) {
+          stderr.writeln(
+            '\nO RDS só deixa criar trigger com backup ligado se o grupo de '
+            'parâmetros do banco tiver log_bin_trust_function_creators = 1. '
+            'Veja "Banco novo do zero" em docs/deploy/LEIA-ME.md.',
+          );
+        }
         exitCode = 1;
         return;
       }
     }
 
     await banco.usar('conferir os triggers', (conexao) async {
+      // O arquivo pode ter trocado de banco com USE (a folha faz isso).
       final resultado = await conexao.execute(
-        'SELECT COUNT(1) AS triggers FROM information_schema.triggers '
-        'WHERE trigger_schema = DATABASE()',
+        'SELECT DATABASE() AS banco, (SELECT COUNT(1) FROM '
+        'information_schema.triggers WHERE trigger_schema = DATABASE()) '
+        'AS triggers',
       );
       for (final linha in resultado.rows) {
+        final banco = linha.assoc()['banco'] ?? base.nomeBanco;
         final total = linha.assoc()['triggers'];
-        stdout.writeln('\nOK. Triggers no schema ${base.nomeBanco}: $total');
+        stdout.writeln('\nOK. Triggers no schema $banco: $total');
       }
     });
   } on PersistenciaException catch (erro) {
@@ -138,15 +200,69 @@ Future<void> main(List<String> argumentos) async {
 
 final _dropBanco = RegExp(r'^DROP\s+(DATABASE|SCHEMA)\b', caseSensitive: false);
 
+/// Senha de modelo que sobrou num comando, como `IDENTIFIED BY '<senha>'`.
+final _senhaDeModelo = RegExp(r"IDENTIFIED\s+BY\s+'<", caseSensitive: false);
+
+/// Marcador de senha num arquivo `.sql`, como `<SENHA_DO_AGROGESTOR_APP>`.
+final _marcadorDeSenha = RegExp(r'<SENHA_[A-Z0-9_]+>');
+
+/// Marcadores de senha dos [comandos], cada um uma vez, na ordem em que
+/// aparecem. Os comentários já saíram na divisão dos comandos, então um
+/// marcador citado só em comentário não conta.
+List<String> marcadoresDeSenha(Iterable<String> comandos) {
+  final vistos = <String>{};
+  for (final comando in comandos) {
+    for (final achado in _marcadorDeSenha.allMatches(comando)) {
+      vistos.add(achado[0]!);
+    }
+  }
+  return vistos.toList();
+}
+
+/// Por que a [senha] não serve para um usuário novo, ou `null` se serve.
+///
+/// Espaço, aspas e barra invertida são recusados porque a mesma senha vai
+/// para o `.env` do servidor, onde eles mudam o valor lido.
+String? problemaNaSenhaNova(String senha) {
+  if (senha.length < 12) {
+    return 'A senha precisa ter pelo menos 12 caracteres.';
+  }
+  if (RegExp(r'''[\s'"`\\]''').hasMatch(senha)) {
+    return 'A senha não pode ter espaço, aspas nem barra invertida.';
+  }
+  return null;
+}
+
+/// Troca cada marcador de [senhas] no [comando] pela senha, escapada para
+/// ficar dentro de aspas simples do SQL. Marcador sem senha fica como está.
+String trocarMarcadores(String comando, Map<String, String> senhas) {
+  return comando.replaceAllMapped(_marcadorDeSenha, (achado) {
+    final senha = senhas[achado[0]];
+    if (senha == null) {
+      return achado[0]!;
+    }
+    return senha.replaceAll(r'\', r'\\').replaceAll("'", "''");
+  });
+}
+
+/// Tira do [texto] (uma mensagem de erro) qualquer senha de [senhas].
+String _semSenhas(String texto, Map<String, String> senhas) {
+  var limpo = texto;
+  senhas.forEach((marcador, senha) {
+    limpo = limpo.replaceAll(senha, marcador);
+  });
+  return limpo;
+}
+
 /// Primeira linha do [comando], cortada para caber na tela.
 String _resumo(String comando) {
   final primeira = comando.split('\n').first.trim();
   return primeira.length > 70 ? '${primeira.substring(0, 67)}...' : primeira;
 }
 
-/// Lê a senha no terminal sem mostrar o que é digitado.
-String _pedirSenha(String usuario) {
-  stdout.write('Senha do usuário $usuario (não aparece ao digitar): ');
+/// Lê uma linha no terminal sem mostrar o que é digitado.
+String _lerEscondido(String pergunta) {
+  stdout.write(pergunta);
   final temTerminal = stdin.hasTerminal;
   try {
     if (temTerminal) {

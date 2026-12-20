@@ -40,13 +40,13 @@ O Caderno **nunca** usa o usuário do aplicativo (`DB_USER`) para a folha. O ban
 
 1. Criar o banco e as tabelas, como administrador:
    `dart run tool/aplicar_sql.dart banco/folha.sql`
-2. Criar o usuário da folha: copie o modelo do fim de `banco/folha.sql` para
-   `banco/folha_usuario.local.sql` (não vai para o git), troque a senha e rode
-   `dart run tool/aplicar_sql.dart banco/folha_usuario.local.sql`.
+2. Criar o usuário da folha: `dart run tool/aplicar_sql.dart banco/folha_usuario.sql`.
+   O script pede a senha nova no terminal (duas vezes, sem mostrar); ela não fica em
+   arquivo nenhum. Use uma senha diferente da do usuário do aplicativo.
 3. No `.env`: `DB_FOLHA_USER=folha_fazenda` e `DB_FOLHA_PASSWORD=<a senha>`
    (e `DB_FOLHA_NAME` se o banco tiver outro nome). Para a aba online, as mesmas duas
    linhas vão no `.env` do servidor, e o usuário da folha precisa poder entrar a partir da
-   EC2 (o modelo usa `'%'`, e o grupo de segurança do RDS só deixa a EC2 chegar).
+   EC2 (o script usa `'%'`, e o grupo de segurança do RDS só deixa a EC2 chegar).
 4. `dart run bin/caderno.dart --mysql`. O topo do menu da folha diz onde ela está.
 
 ## Trazer a folha da planilha

@@ -95,19 +95,7 @@ CREATE TABLE IF NOT EXISTS folha_ocorrencia (
 );
 
 -- ------------------------------------------------------------
--- Usuário só da folha (MODELO: não rode com a senha daqui).
---
--- Copie as linhas abaixo para banco/folha_usuario.local.sql (o
--- .gitignore não deixa *.local.sql ir para o git), troque o nome do
--- banco e a senha, e rode com:
---   dart run tool/aplicar_sql.dart banco/folha_usuario.local.sql
--- Depois ponha no .env: DB_FOLHA_USER=folha_fazenda e
--- DB_FOLHA_PASSWORD=<a senha> (DB_FOLHA_NAME, se não usar fazenda_folha).
---
--- CREATE USER 'folha_fazenda'@'%' IDENTIFIED BY '<senha forte>' REQUIRE SSL;
--- GRANT SELECT, INSERT, UPDATE, DELETE ON fazenda_folha.* TO 'folha_fazenda'@'%';
---
--- Confira que o usuário do aplicativo NÃO enxerga a folha (não pode
--- aparecer fazenda_folha nem *.* na lista):
---   SHOW GRANTS FOR 'agrogestor_app'@'%';
+-- Usuário só da folha: está em banco/folha_usuario.sql, que pede a
+-- senha no terminal. Rode depois deste arquivo:
+--   dart run tool/aplicar_sql.dart banco/folha_usuario.sql
 -- ------------------------------------------------------------

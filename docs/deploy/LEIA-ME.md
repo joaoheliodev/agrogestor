@@ -23,15 +23,84 @@ celular / PC ──HTTPS──> EC2 [ Caddy :443 ──> AgroGestor :8080 ] ─�
 Os testes do modo online (senha, porta de entrada, app instalável, caderno
 abrindo sem sinal) estão em `test/painel_web/painel_online_test.dart` e
 `test/navegador/app_online.mjs`. O que não dá para ensaiar fora da AWS: o
-console (passos 1.1, 1.2 e 2), o DuckDNS e o certificado do Let's Encrypt.
+console (passos 1 e 2), o DuckDNS e o certificado do Let's Encrypt. A
+sequência do banco novo (passo 1) foi ensaiada num MySQL 8 com log binário
+ligado e um administrador sem `SUPER`, como o `admin` do RDS.
 
-Você vai precisar de: acesso ao console da AWS, o `.env` que já usa com o RDS,
+Você vai precisar de: acesso ao console da AWS, o `.env` com o endereço do RDS,
 a senha do administrador do RDS (para rodar os scripts) e, no seu computador
 (Arch), o Dart, o `ssh` e a chave `.pem` da EC2.
 
 ---
 
-## 1. RDS: proteger e atualizar o banco
+## 1. RDS: o banco
+
+Duas situações: um **banco novo** (você acabou de criar o RDS e ele está
+vazio) ou um **banco que já existe** (o que veio do Projeto Integrador).
+
+### Banco novo do zero
+
+**a) Grupo de parâmetros, antes de criar o banco.** Com o backup ligado, o RDS
+grava o log binário, e aí o MySQL só deixa criar os triggers de auditoria se
+`log_bin_trust_function_creators` estiver em 1 (o `admin` do RDS não tem
+`SUPER`). Em **RDS > Grupos de parâmetros > Criar** (Parameter groups >
+Create): tipo de mecanismo **MySQL Community**, família **mysql8.4**, tipo
+**DB Parameter Group**, nome `agrogestor-mysql84`. Depois abra o grupo,
+**Editar**, procure `log_bin_trust_function_creators`, ponha **1** e salve.
+Sem isso, o primeiro script para com o erro 1419 (o `aplicar_sql` avisa).
+
+**b) Criar o banco.** **RDS > Bancos de dados > Criar banco de dados**:
+
+| Campo | O que escolher |
+|---|---|
+| Mecanismo | **MySQL**. Não use Aurora: a "Express configuration" cria um Aurora **PostgreSQL** com login só por IAM, que o AgroGestor não usa |
+| Método | **Full configuration** (configuração completa) |
+| Versão | a 8.4 mais nova |
+| Modelo | Free tier (nível gratuito) |
+| Identificador | `agrogestor-db` |
+| Usuário mestre | `admin`, credenciais **Self managed** (o Secrets Manager troca a senha sozinho e o `.env` pararia de funcionar). A senha você digita e guarda |
+| Classe | `db.t4g.micro` (ou `db.t3.micro`), 20 GB gp3 |
+| Conectividade | acesso público **Sim**, grupo de segurança novo com 3306 só do **Meu IP** (para rodar os scripts do seu computador) |
+| Configuração adicional | nome do banco inicial **`caderno_fazenda`**; grupo de parâmetros `agrogestor-mysql84`; backup automático ligado (7 dias, ou o que o plano deixar); proteção contra exclusão ligada |
+
+> **Conta no plano gratuito (Free plan) da AWS:** ela fecha sozinha depois de 6
+> meses ou quando os créditos acabam, e aí o site e o banco param. Antes da data
+> que aparece no painel de custos, clique em **Upgrade plan**; os créditos que
+> sobrarem continuam valendo.
+
+**c) Rodar os scripts.** No seu computador, na raiz do agrogestor, com o
+`global-bundle.pem` na raiz e um `.env` com o endereço do banco novo:
+`DB_HOST=` (o endpoint que aparece no RDS), `DB_PORT=3306`,
+`DB_NAME=caderno_fazenda` e `DB_SSL_CA=global-bundle.pem`. `DB_USER` e
+`DB_PASSWORD` ficam para o fim (o usuário do programa ainda não existe).
+Cada comando pede a senha do `admin`:
+
+```bash
+dart run tool/aplicar_sql.dart --permitir-drop-database banco/recriar_do_zero/tudo_em_um.sql
+dart run tool/aplicar_sql.dart banco/alter_aplicacao_reaplicacao.sql
+dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
+dart run tool/aplicar_sql.dart banco/despesas.sql
+dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql
+dart run tool/aplicar_sql.dart banco/parametros.sql
+dart run tool/aplicar_sql.dart banco/roles.sql            # pede a senha nova do agrogestor_app
+dart run tool/aplicar_sql.dart banco/folha.sql            # folha (opcional)
+dart run tool/aplicar_sql.dart banco/folha_usuario.sql    # pede a senha nova do folha_fazenda
+```
+
+- O `tudo_em_um.sql` apaga e recria o `caderno_fazenda` (por isso o
+  `--permitir-drop-database`; num banco novo não há nada a perder) e já traz
+  os cadastros do Projeto Integrador: a área Sede, 5 talhões, 43 insumos e 11
+  aplicadores. Confira em **Cadastros** e **Correções** depois de entrar.
+- `roles.sql` e `folha_usuario.sql` têm só um marcador no lugar da senha: o
+  script pede a senha no terminal, duas vezes e sem mostrar, e ela não fica
+  em arquivo nenhum. Pelo menos 12 caracteres, sem espaço, aspas nem barra
+  invertida. Use senhas diferentes para os dois usuários e para o `admin`.
+- No fim, ponha no `.env` `DB_USER=agrogestor_app` e `DB_PASSWORD=` com a
+  senha que você escolheu (e, se criou a folha, `DB_FOLHA_USER=folha_fazenda`
+  e `DB_FOLHA_PASSWORD=`), e rode `dart run bin/testar_conexao.dart`: tem que
+  terminar com "OK". Esse é o `.env` que vai para o servidor no passo 4.
+
+### Banco que já existe (veio do Projeto Integrador)
 
 No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
 
@@ -263,7 +332,7 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
   guarda a tela do caderno do campo (sem dados) para abrir sem sinal.
 - `--exemplo` (usuários de teste com PIN conhecido) é recusado com o banco e
   no modo online.
-- Backup: o automático do RDS (passo 1.1) e, de vez em quando, uma cópia em
+- Backup: o automático do RDS (passo 1) e, de vez em quando, uma cópia em
   CSV no seu computador com `dart run tool/copia_de_seguranca.dart` (sai sem
   o hash dos PINs e sem a folha).
 
