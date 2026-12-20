@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:caderno_fazenda/config/variaveis_ambiente.dart';
+
 /// Entrega estática offline dos arquivos CSS, JS, ícone e fontes IBM Plex do
 /// IBM Carbon Design System a partir de `lib/painel_web/assets/`.
 ///
@@ -159,9 +161,9 @@ Future<Uint8List?> _lerBytesAtivo(String arquivoRelativo) async {
     if (resolvido != null && resolvido.scheme == 'file')
       File.fromUri(resolvido),
     File('lib/painel_web/assets/$arquivoRelativo'),
-    // Programa compilado no servidor (/opt/agrogestor): os arquivos ficam
-    // na pasta `assets` ao lado dele, ou onde AGROGESTOR_ASSETS mandar.
-    if (Platform.environment['AGROGESTOR_ASSETS'] case final pasta?)
+    // Programa compilado no servidor (/opt/systemagro): os arquivos ficam
+    // na pasta `assets` ao lado dele, ou onde SYSTEMAGRO_ASSETS mandar.
+    if (lerVariavelSystemAgro(Platform.environment, 'ASSETS') case final pasta?)
       File('$pasta/$arquivoRelativo'),
     File(
       '${File(Platform.resolvedExecutable).parent.path}/assets/'

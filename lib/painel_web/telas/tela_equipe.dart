@@ -15,7 +15,7 @@ class DadosTelaEquipe {
   /// Administrador logado (online), ou null no computador sem login.
   final UsuarioCampo? logado;
 
-  /// Nome do dono (`AGROGESTOR_DONO`), ou null.
+  /// Nome do dono (`SYSTEMAGRO_DONO`), ou null.
   final String? dono;
 
   /// Painel na internet, com login.
@@ -170,7 +170,7 @@ void _secaoAdministradores(
   if (dono.isEmpty) {
     buffer.writeln(
       '<p class="cc-alert-explain" role="status">O servidor ainda não sabe quem '
-      'é o dono. Coloque <code>AGROGESTOR_DONO=</code> com o nome do seu '
+      'é o dono. Coloque <code>SYSTEMAGRO_DONO=</code> com o nome do seu '
       'administrador no <code>.env</code> do servidor e reinicie. Até lá, '
       'ninguém cria administradores aqui e a folha fica fechada.</p>',
     );

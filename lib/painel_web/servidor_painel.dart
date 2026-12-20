@@ -96,7 +96,7 @@ class ServidorPainel {
   /// `true` quando o painel está na internet (veja [dominios]).
   bool get online => dominios.isNotEmpty;
 
-  /// Nome do administrador que é o dono (`AGROGESTOR_DONO`). Só ele cuida
+  /// Nome do administrador que é o dono (`SYSTEMAGRO_DONO`). Só ele cuida
   /// dos administradores e vê a folha (e só online).
   final String? dono;
 

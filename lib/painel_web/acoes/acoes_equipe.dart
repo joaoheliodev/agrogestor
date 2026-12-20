@@ -4,10 +4,10 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 
-/// Quem é o dono, pelo nome do administrador em `AGROGESTOR_DONO`.
+/// Quem é o dono, pelo nome do administrador em `SYSTEMAGRO_DONO`.
 ///
 /// Só o dono cria administradores, troca a senha deles e vê a folha. Sem
-/// `AGROGESTOR_DONO`, ninguém é dono (essas partes ficam desligadas).
+/// `SYSTEMAGRO_DONO`, ninguém é dono (essas partes ficam desligadas).
 bool ehDonoDaFazenda(UsuarioCampo? usuario, String? dono) {
   final nome = dono?.trim().toLowerCase() ?? '';
   return usuario != null &&
@@ -37,7 +37,7 @@ class AcoesEquipe {
   final CampoRepository _repo;
   final AuditoriaMemoria _auditoria;
 
-  /// Nome do dono (`AGROGESTOR_DONO`), ou null.
+  /// Nome do dono (`SYSTEMAGRO_DONO`), ou null.
   final String? dono;
 
   AcoesEquipe(this._auth, this._repo, this._auditoria, {this.dono});
@@ -180,7 +180,7 @@ class AcoesEquipe {
   UsuarioCampo _exigirDono(UsuarioCampo? logado) {
     if ((dono ?? '').trim().isEmpty) {
       throw const FormatException(
-        'O servidor ainda não sabe quem é o dono: coloque AGROGESTOR_DONO '
+        'O servidor ainda não sabe quem é o dono: coloque SYSTEMAGRO_DONO '
         'no .env do servidor.',
       );
     }

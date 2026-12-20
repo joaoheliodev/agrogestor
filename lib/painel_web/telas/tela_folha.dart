@@ -71,7 +71,7 @@ void renderizarAbaFolha(StringBuffer buffer, DadosTelaFolha tela) {
         'Só o dono vê a folha',
         dono.isEmpty
             ? 'O servidor ainda não sabe quem é o dono: coloque '
-                  'AGROGESTOR_DONO no .env do servidor.'
+                  'SYSTEMAGRO_DONO no .env do servidor.'
             : 'A folha tem salários e fica só com $dono.',
       );
     case EstadoTelaFolha.desligada:

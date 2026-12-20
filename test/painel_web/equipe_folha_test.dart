@@ -117,7 +117,7 @@ String? _mensagem(_Resposta r, String chave) {
 }
 
 ({String boundary, List<int> corpo}) _envioCsv(String nome, String conteudo) {
-  const boundary = '----agrogestorTeste123';
+  const boundary = '----systemagroTeste123';
   final corpo = utf8.encode(
     '--$boundary\r\n'
     'Content-Disposition: form-data; name="arquivo"; filename="$nome"\r\n'
@@ -498,7 +498,7 @@ void main() {
     test('avisa e não deixa criar administrador', () async {
       final sessao = await entrar(dono, 'senha-forte-1');
       final corpo = await tela('equipe', sessao);
-      expect(corpo, contains('AGROGESTOR_DONO'));
+      expect(corpo, contains('SYSTEMAGRO_DONO'));
       expect(corpo, isNot(contains('href="/?aba=folha"')));
       final r = await _pedir(
         cliente,
@@ -512,7 +512,7 @@ void main() {
         }),
         sessao: sessao,
       );
-      expect(_mensagem(r, 'erro'), contains('AGROGESTOR_DONO'));
+      expect(_mensagem(r, 'erro'), contains('SYSTEMAGRO_DONO'));
       expect(await tela('folha', sessao), contains('Só o dono vê a folha'));
     });
   });

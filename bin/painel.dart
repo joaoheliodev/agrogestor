@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
+import 'package:caderno_fazenda/config/variaveis_ambiente.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
@@ -64,10 +65,7 @@ Future<void> main(List<String> argumentos) async {
   }
 
   final ambiente = _valoresDoAmbiente();
-  dominio ??= ambiente['AGROGESTOR_DOMINIO']?.trim();
-  if (dominio != null && dominio.isEmpty) {
-    dominio = null;
-  }
+  dominio ??= lerVariavelSystemAgro(ambiente, 'DOMINIO');
   final online = dominio != null;
   final chaveSessao = _chaveCampoDoAmbiente();
   if (online) {
@@ -119,8 +117,8 @@ Future<void> main(List<String> argumentos) async {
         : CampoRepositoryMysql(inicio.conexao!);
 
     // A folha (salários) só abre online, só no banco próprio dela e só para
-    // o dono (AGROGESTOR_DONO). Nunca num arquivo do servidor.
-    final dono = ambiente['AGROGESTOR_DONO']?.trim();
+    // o dono (SYSTEMAGRO_DONO). Nunca num arquivo do servidor.
+    final dono = lerVariavelSystemAgro(ambiente, 'DONO');
     String? motivoFolha;
     if (online) {
       folha = await abrirRepositorioDaFolha(tentarMysql: true);
@@ -138,7 +136,7 @@ Future<void> main(List<String> argumentos) async {
       }
       if (dono == null || dono.isEmpty) {
         stdout.writeln(
-          'Aviso: sem AGROGESTOR_DONO no .env, ninguém cria administradores '
+          'Aviso: sem SYSTEMAGRO_DONO no .env, ninguém cria administradores '
           'pelo site e a folha fica fechada.',
         );
       }
@@ -183,7 +181,7 @@ Future<void> main(List<String> argumentos) async {
 
     await servidor.iniciar(porta: porta);
     if (online) {
-      stdout.writeln('\nAgroGestor online em: https://$dominio/');
+      stdout.writeln('\nSystemAgro online em: https://$dominio/');
       stdout.writeln(
         '  (escutando em ${servidor.url}, atrás do Caddy; '
         'administradores: dart run bin/campo.dart --mysql --usuarios)',
@@ -281,5 +279,5 @@ Uso:
                                         (padrão: dados/notas_fiscais.csv)
   painel --dominio=fazenda.duckdns.org  online, atrás do Caddy: pede senha
                                         de administrador, só MySQL
-                                        (ou AGROGESTOR_DOMINIO no .env)
+                                        (ou SYSTEMAGRO_DOMINIO no .env)
   dart run bin/painel.dart --ajuda      mostra esta mensagem''';
