@@ -168,14 +168,14 @@ celular depois da primeira abertura com sinal.
   aceita JSON e recusa pedido de outro site.
 - Cabeçalhos de proteção (CSP, `X-Frame-Options`, `nosniff`); texto do usuário
   sempre entra na página como texto, nunca como HTML.
-- Este servidor é separado do painel da fazenda: só ele vai para a internet.
-
 ## No ar (AWS)
 
-Servidor na EC2 com Caddy (HTTPS) e DuckDNS, gravando no RDS: passo a passo em
-[`docs/deploy/LEIA-ME.md`](../deploy/LEIA-ME.md). O serviço do systemd
-(`deploy/agrogestor-campo.service`) já vem com `TZ=America/Sao_Paulo` e
-`--exigir-mysql`.
+Online, quem vai para a internet é o painel (`bin/painel.dart --dominio=...`),
+que serve esta tela em `/campo/` com o mesmo login por PIN, cookie `Secure` e
+o app instalável. Servidor na EC2 com Caddy (HTTPS) e DuckDNS, gravando no
+RDS: passo a passo em [`docs/deploy/LEIA-ME.md`](../deploy/LEIA-ME.md). O
+serviço do systemd (`deploy/agrogestor.service`) já vem com
+`TZ=America/Sao_Paulo`, e o modo online sempre exige o MySQL.
 
 - Banco fora do ar: o servidor responde 503 e o celular guarda o lançamento
   na fila e manda sozinho depois (com 400 ele marcaria como recusado).

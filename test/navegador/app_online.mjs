@@ -110,6 +110,26 @@ await caso('sem sinal no PC, o painel mostra "Sem conexão" com atalho ao cadern
   await pc.setOffline(false);
 });
 
+await caso('administrador no celular: abas cabem em 360 px com o botão Sair', async () => {
+  const ctx = await navegador.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errosJs.push('admin-celular: ' + e.message));
+  await p.goto(BASE + '/entrar');
+  await p.fill('#senha', 'senha-forte-1');
+  await p.click('button[type=submit]');
+  await p.waitForSelector('.cc-header-sair button');
+  const largas = [];
+  for (const aba of ['aplicar', 'aprovacoes', 'estoque', 'historico', 'cadastros', 'despesas', 'correcoes', 'parametros']) {
+    await p.goto(BASE + '/?aba=' + aba);
+    const sobra = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (sobra > 0) largas.push(`${aba} (+${sobra}px)`);
+  }
+  verdade(await p.locator('.cc-header-sair button').isVisible(), 'botão Sair escondido');
+  await foto(p, 'online-6-admin-celular');
+  await ctx.close();
+  igual(largas.length, 0, 'rolam para o lado: ' + largas.join(', '));
+});
+
 // ----------------------------------------------------------- CELULAR
 console.log('\nONLINE: celular do trabalhador, com e sem sinal');
 const celular = await navegador.newContext({

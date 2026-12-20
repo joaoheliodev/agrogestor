@@ -13,6 +13,10 @@ import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
+import 'package:caderno_fazenda/despesas/despesas_service.dart';
+import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/agrogestor_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -24,11 +28,18 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
+import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -37,12 +48,17 @@ import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
+import 'package:caderno_fazenda/services/parametros_repository.dart';
+import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 
 /// Servidor HTTP local para o Painel Web Rural (sem dependências externas).
 class ServidorPainel {
   final ResultadoInicializacaoBanco statusBanco;
-  final ParametrosOperacionais parametros;
+  ParametrosOperacionais _parametros;
+
+  /// Parâmetros operacionais atualmente em uso (atualiza sem reiniciar).
+  ParametrosOperacionais get parametros => _parametros;
 
   /// O painel de compras e notas fiscais, servido em `/compras/`.
   final ServidorCompras _compras;
@@ -50,6 +66,12 @@ class ServidorPainel {
   /// Agente de ajuda (DeepSeek) do perfil administrador (compartilhado com
   /// `/campo/` e `/campo/aprovacoes`).
   final AgenteAjuda _agenteAjuda;
+  late final DespesasRepository _despesasRepo;
+  late final DespesasService _despesasService;
+  late final AcoesDespesas _acoesDespesas;
+  late final ParametrosRepository _parametrosRepo;
+  late final AcoesParametros _acoesParametros;
+  late final AcoesCorrecoes _acoesCorrecoes;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
@@ -70,21 +92,42 @@ class ServidorPainel {
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
   /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
   /// registro pelo celular (`/campo/`) no mesmo servidor.
+  /// Sem [despesas], usa MySQL quando `statusBanco.conexao != null` e memória
+  /// nos demais casos.
   ServidorPainel(
     this.statusBanco, {
     ParametrosOperacionais? parametros,
+    ParametrosRepository? parametrosRepo,
     ComprasRepository? compras,
+    DespesasRepository? despesas,
     CampoRepository? campo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
     Set<String> dominios = const {},
     this.apk,
   }) : dominios = {for (final d in dominios) d.trim().toLowerCase()},
-       parametros =
-           parametros ??
-           ParametrosOperacionais(toleranciaSobredosePercentual: 10),
+       _parametros = parametros ?? parametrosPadraoFazenda(),
        _compras = ServidorCompras(compras ?? ComprasRepositoryMemoria()),
        _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
+    _despesasRepo =
+        despesas ??
+        (statusBanco.conexao != null
+            ? DespesasRepositoryMysql(statusBanco.conexao!)
+            : DespesasRepositoryMemoria());
+    _despesasService = DespesasService(_despesasRepo);
+    _acoesDespesas = AcoesDespesas(_despesasService, _repos.auditoria);
+    _parametrosRepo =
+        parametrosRepo ??
+        escolherRepositorioDeParametros(
+          statusBanco.conexao,
+          padrao: _parametros,
+        );
+    _acoesParametros = AcoesParametros(
+      _parametrosRepo,
+      _repos.auditoria,
+      aoAtualizar: (novos) => _parametros = novos,
+    );
+    _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
@@ -123,6 +166,13 @@ class ServidorPainel {
 
   /// Sobe o servidor HTTP na porta informada (`0` usa porta livre automática).
   Future<void> iniciar({int porta = 8080, String? endereco}) async {
+    try {
+      _parametros = await _parametrosRepo.carregar();
+    } catch (erro, pilha) {
+      // Se um banco antigo ainda não rodou banco/parametros.sql, segue com o
+      // padrão sem derrubar o painel e registra no log para diagnóstico.
+      RegistroErros.registrar('painel carregar parametros', erro, pilha);
+    }
     final host = endereco ?? InternetAddress.loopbackIPv4.address;
     _soLocal =
         InternetAddress.tryParse(host)?.isLoopback ?? host == 'localhost';
@@ -206,6 +256,53 @@ class ServidorPainel {
       await _tratarAjudaJson(req);
       return;
     }
+    if (req.method == 'GET' && req.uri.path.startsWith('/exportar/despesas/')) {
+      final arquivo = req.uri.path.substring('/exportar/despesas/'.length);
+      final exp = await _acoesDespesas.exportarCsv(arquivo);
+      if (exp == null) {
+        await _enviarHtml(
+          req,
+          '<p>Arquivo não encontrado.</p>',
+          status: HttpStatus.notFound,
+        );
+        return;
+      }
+      req.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType('text', 'csv', charset: 'utf-8')
+        ..headers.set(
+          'Content-Disposition',
+          'attachment; filename="${exp.nome}"',
+        )
+        ..write(exp.csv);
+      await req.response.close();
+      return;
+    }
+    if (req.method == 'POST' &&
+        req.uri.path == '/acao/despesas/importar-previa') {
+      try {
+        final arquivos = await lerUploadCsv(req);
+        final res = await _acoesDespesas.prepararImportacao(arquivos);
+        await _redirecionar(
+          req,
+          aba: 'despesas',
+          extra: {if (res.previaToken != null) 'previa': res.previaToken!},
+          ancora: res.focoSecao,
+        );
+      } on AgroGestorException catch (erro) {
+        await _redirecionar(req, aba: 'despesas', erro: erro.mensagem);
+      } on FormatException catch (erro) {
+        await _redirecionar(req, aba: 'despesas', erro: erro.message);
+      } catch (erro, pilha) {
+        RegistroErros.registrar('painel upload csv despesas', erro, pilha);
+        await _redirecionar(
+          req,
+          aba: 'despesas',
+          erro: 'Não foi possível ler os arquivos CSV. O detalhe ficou em logs/erros.log.',
+        );
+      }
+      return;
+    }
     try {
       if (req.method == 'POST') {
         final formulario = await _lerFormulario(req);
@@ -226,6 +323,7 @@ class ServidorPainel {
         filtroApenasAlertas: q['alertas'] == '1',
         filtroSituacaoCampo: q['situacao'],
         usuarioLogado: admin?.nome,
+        queryParams: q,
       );
       await _enviarHtml(req, renderizarPaginaPainel(dados));
     } catch (erro, pilha) {
@@ -252,6 +350,80 @@ class ServidorPainel {
     var abaDestino = 'aplicar';
     try {
       switch (caminho) {
+        case '/acao/parametros/salvar':
+          abaDestino = 'parametros';
+          final ok = await _acoesParametros.salvar(
+            form,
+            atuais: parametros,
+            por: por,
+          );
+          await _redirecionar(req, aba: 'parametros', ok: ok);
+
+        case '/acao/correcoes/previa':
+          abaDestino = 'correcoes';
+          final r = await _acoesCorrecoes.prepararPrevia(form);
+          if (r.token == null) {
+            await _redirecionar(req, aba: 'correcoes', ok: r.aviso);
+          } else {
+            await _redirecionar(
+              req,
+              aba: 'correcoes',
+              extra: {'previa': r.token!},
+            );
+          }
+
+        case '/acao/correcoes/confirmar':
+          abaDestino = 'correcoes';
+          final ok = await _acoesCorrecoes.confirmarPrevia(form, por: por);
+          await _redirecionar(req, aba: 'correcoes', ok: ok);
+
+        case '/acao/correcoes/excluir':
+          abaDestino = 'correcoes';
+          final ok = await _acoesCorrecoes.excluir(form, por: por);
+          await _redirecionar(req, aba: 'correcoes', ok: ok);
+
+        case '/acao/despesas/dar-baixa':
+        case '/acao/despesas/lancar-conta':
+        case '/acao/despesas/lancar-pagamento':
+        case '/acao/despesas/cadastrar-conta':
+        case '/acao/despesas/alternar-conta':
+        case '/acao/despesas/importar-confirmar':
+          abaDestino = 'despesas';
+          final res = await switch (caminho) {
+            '/acao/despesas/dar-baixa' => _acoesDespesas.darBaixa(
+              form,
+              por: por,
+            ),
+            '/acao/despesas/lancar-conta' => _acoesDespesas.lancarConta(
+              form,
+              por: por,
+            ),
+            '/acao/despesas/lancar-pagamento' => _acoesDespesas.lancarPagamento(
+              form,
+              por: por,
+            ),
+            '/acao/despesas/cadastrar-conta' => _acoesDespesas.cadastrarConta(
+              form,
+              por: por,
+            ),
+            '/acao/despesas/alternar-conta' => _acoesDespesas.alternarConta(
+              form,
+              por: por,
+            ),
+            _ => _acoesDespesas.confirmarImportacao(form, por: por),
+          };
+          if (res.avisoConfirmacao != null) {
+            final token = _acoesDespesas.guardarAviso(res);
+            await _redirecionar(
+              req,
+              aba: 'despesas',
+              extra: {'aviso': token},
+              ancora: res.focoSecao,
+            );
+          } else {
+            await _redirecionar(req, aba: 'despesas', ok: res.ok);
+          }
+
         case '/acao/exemplo':
           await garantirDadosExemplo(_repos);
           await _garantirUsuariosExemploCampo();
@@ -906,6 +1078,7 @@ class ServidorPainel {
     bool filtroApenasAlertas = false,
     String? filtroSituacaoCampo,
     String? usuarioLogado,
+    Map<String, String> queryParams = const {},
   }) async {
     final consultas = ConsultaFazendaService(_repos, () => parametros);
     final areas = await _repos.areas.listarTodos();
@@ -983,6 +1156,18 @@ class ServidorPainel {
       filtroInsumoId: filtroInsumoId,
       filtroApenasAlertas: filtroApenasAlertas,
       ajudaAtiva: _agenteAjuda.ativo,
+      despesas: abaAtiva == 'despesas'
+          ? await _carregarDespesasTela(queryParams)
+          : null,
+      correcoes: abaAtiva == 'correcoes'
+          ? await _carregarCorrecoesTela(queryParams)
+          : null,
+      parametrosTela: abaAtiva == 'parametros'
+          ? DadosTelaParametros(
+              parametros: parametros,
+              origem: _parametrosRepo.origem,
+            )
+          : null,
       estoque: abaAtiva == 'estoque'
           ? await consultas.consultarEstoque()
           : null,
@@ -1015,9 +1200,68 @@ class ServidorPainel {
       'desperdicio',
       'historico',
       'cadastros',
+      'correcoes',
+      'despesas',
+      'parametros',
       'ajuda',
     };
     return aba != null && abas.contains(aba) ? aba : 'aplicar';
+  }
+
+  Future<DadosTelaCorrecoes> _carregarCorrecoesTela(
+    Map<String, String> q,
+  ) async {
+    final tipo = TipoRegistroCorrecao.deCodigo(q['tipo']);
+    final id = int.tryParse(q['id'] ?? '');
+    final modo = q['acao'];
+    final previaToken = q['previa'];
+    ConferenciaExclusao? conf;
+    if (modo == 'excluir' && tipo != null && id != null && id > 0) {
+      conf = await _acoesCorrecoes.conferirExclusao(tipo, id);
+    }
+    return DadosTelaCorrecoes(
+      listas: ListasCorrecoes(
+        areas: await _repos.areas.listarTodos(),
+        talhoes: await _repos.talhoes.listarTodos(),
+        insumos: await _repos.insumos.listarTodos(),
+        aplicadores: await _repos.aplicadores.listarTodos(),
+        operacoes: await _repos.operacoes.listarTodos(),
+        aplicacoes: await _repos.aplicacoes.listarTodos(),
+      ),
+      limiteChuvaHoras: parametros.limiteChuvaHoras,
+      acaoTipo: tipo,
+      acaoId: id,
+      acaoModo: modo,
+      previaToken: previaToken,
+      previa: _acoesCorrecoes.buscarPrevia(previaToken),
+      conferenciaExclusao: conf,
+    );
+  }
+
+  Future<DadosTelaDespesas> _carregarDespesasTela(Map<String, String> q) async {
+    final agora = DateTime.now();
+    final hoje = DateTime(agora.year, agora.month, agora.day);
+    final dados = await _despesasService.carregar();
+    final mesReq = Competencia.ler(q['mes'] ?? '');
+    final mesSel = mesReq ?? Competencia.de(hoje);
+    final anoReq = int.tryParse(q['ano'] ?? '');
+    final anoSel = (anoReq != null && anoReq >= 1900 && anoReq <= 2999)
+        ? anoReq
+        : hoje.year;
+    final previaToken = q['previa'];
+    final aviso = _acoesDespesas.buscarAviso(q['aviso']);
+    return DadosTelaDespesas(
+      origem: _despesasService.origem,
+      hoje: hoje,
+      dados: dados,
+      mesSelecionado: mesSel,
+      anoSelecionado: anoSel,
+      previaToken: previaToken,
+      previaImportacao: _acoesDespesas.buscarPrevia(previaToken),
+      avisoConfirmacao: aviso?.avisoConfirmacao,
+      formularioAviso: aviso?.formularioAviso,
+      valoresForm: aviso?.valoresForm ?? const {},
+    );
   }
 
   Future<Map<String, List<String>>> _lerFormulario(HttpRequest req) async {
@@ -1180,9 +1424,16 @@ class ServidorPainel {
     required String aba,
     String? ok,
     String? erro,
+    Map<String, String> extra = const {},
+    String? ancora,
   }) async {
-    final params = <String, String>{'aba': aba, 'ok': ?ok, 'erro': ?erro};
-    final destino = Uri(path: '/', queryParameters: params);
+    final params = <String, String>{
+      'aba': aba,
+      'ok': ?ok,
+      'erro': ?erro,
+      ...extra,
+    };
+    final destino = Uri(path: '/', queryParameters: params, fragment: ancora);
     req.response.statusCode = HttpStatus.seeOther;
     req.response.headers.set(HttpHeaders.locationHeader, destino.toString());
     await req.response.close();

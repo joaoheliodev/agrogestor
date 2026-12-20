@@ -60,6 +60,7 @@ const List<PecaDoBanco> pecasDoBanco = [
   PecaDoBanco('conta_despesa', 'despesas.sql', 'despesas e cheques'),
   PecaDoBanco('conta_mes', 'despesas.sql', 'despesas e cheques'),
   PecaDoBanco('pagamento_despesa', 'despesas.sql', 'despesas e cheques'),
+  PecaDoBanco('parametros_fazenda', 'parametros.sql', 'parâmetros da fazenda'),
   PecaDoBanco(
     'lancamento_campo',
     'lancamentos_campo.sql',

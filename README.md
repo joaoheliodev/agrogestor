@@ -16,12 +16,28 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | Abas Nova Aplicação, Aprovações, Estoque, Talhão e Safra, Desperdício, Histórico, Cadastros e Compras e Notas. Também mostra a tela do celular em `/campo/` para testar. | Computador do escritório, só em `http://127.0.0.1:8080/` (não tem login: **nunca** coloque na internet) |
-| **Registro pelo celular** (`bin/campo.dart`) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa em `/aprovacoes`. Só a aprovação grava a aplicação. | Servidor na AWS (EC2), com HTTPS |
+| **Painel web** (`bin/painel.dart`) | Abas Nova Aplicação, Aprovações, Estoque, Talhão e Safra, Desperdício, Histórico, Cadastros, Correções, Despesas, Compras e Notas, Parâmetros e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
+| **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
 Todos usam o mesmo banco MySQL (RDS na AWS). Sem banco, abrem em memória para
 testar.
+
+### Online: site no PC e app no celular
+
+Com `--dominio=fazenda.duckdns.org` (ou `AGROGESTOR_DOMINIO` no `.env`), o
+painel vira o sistema online:
+
+- a página inicial pergunta **"Quem vai usar?"**: o trabalhador vai para o
+  celular (PIN) e o administrador entra com a senha dele;
+- sem login, nada do painel abre; a sessão do administrador dura 12 horas;
+- o celular e o painel podem ser **instalados** como app (Android, iPhone e
+  PC), e a tela do celular abre sem sinal depois da primeira vez;
+- o APK do Android sai do próprio site (`deploy/apk/gerar_apk.sh`).
+
+Online ele exige o MySQL e a `CAMPO_CHAVE_SESSAO`, e recusa `--exemplo`. Para
+ver no computador como fica: `dart run test/navegador/painel_online_servidor.dart`
+(dados de teste, em memória) e abra `http://127.0.0.1:8085/`.
 
 ### Regras da fazenda
 
@@ -88,18 +104,19 @@ bloqueia os CSV da folha). Veja [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md)
 
 ## Colocar no ar
 
-O passo a passo completo (RDS, EC2, DuckDNS, Caddy, systemd e os usuários do
-celular) está em **[`docs/deploy/LEIA-ME.md`](docs/deploy/LEIA-ME.md)**. Em
-resumo:
+O passo a passo completo (RDS, EC2, DuckDNS, Caddy, systemd, primeiro
+administrador e APK) está em **[`docs/deploy/LEIA-ME.md`](docs/deploy/LEIA-ME.md)**.
+Em resumo:
 
 1. No RDS: ligar o backup automático e a proteção contra exclusão, tirar um
    snapshot e rodar os scripts novos.
 2. Criar a EC2, um IP fixo e um endereço no DuckDNS.
-3. Compilar o servidor do celular (`dart compile exe bin/campo.dart`) e copiar
-   para a EC2.
-4. Instalar o serviço (`deploy/agrogestor-campo.service`) e o Caddy
-   (`deploy/Caddyfile`), que cuida do HTTPS.
-5. Cadastrar o administrador e os trabalhadores (`campo --novo-usuario`).
+3. No computador: `deploy/publicar.sh` compila, copia para a EC2 e instala o
+   serviço (`deploy/agrogestor.service`) e o Caddy (HTTPS) de uma vez. O mesmo
+   comando atualiza depois.
+4. Criar o primeiro administrador no servidor (`campo --mysql --novo-usuario`),
+   com a senha digitada por você.
+5. Os trabalhadores são cadastrados pelo painel online.
 
 ---
 
@@ -118,9 +135,11 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   rodam com `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda.
   Use um MySQL de teste no seu computador.
 - **No navegador:** 65 cenários de um trabalhador perdido no celular e do
-  administrador aprovando, e 16 do painel do escritório (calculadora,
-  rascunho, estoque, impressão, troca de PIN, página de outro site). Precisa
-  de Node e Playwright, e cada servidor recém-aberto:
+  administrador aprovando, 20 do painel do escritório (calculadora, rascunho,
+  estoque, impressão, troca de PIN, despesas, correções, parâmetros, tela de
+  360 px, página de outro site) e 17 do sistema online (entrada, login,
+  sessão, app instalável, sem sinal). Precisa de Node e Playwright, e cada
+  servidor recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -128,6 +147,9 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
   dart run bin/painel.dart --exemplo &
   node test/navegador/painel_no_navegador.mjs
+
+  dart run test/navegador/painel_online_servidor.dart &
+  node test/navegador/app_online.mjs
   ```
 
 ---
@@ -142,16 +164,16 @@ lib/
   services/     casos de uso: registrar aplicação, cadastros, consultas do painel
   repositories/ memória e MySQL (conexão que se reconecta sozinha)
   campo/        registro pelo celular: login por PIN, lançamentos, aprovação, telas
-  painel_web/   painel do escritório (visual IBM Carbon, sem nada de fora)
+  painel_web/   painel (visual IBM Carbon, sem nada de fora), login online, app instalável
   notas/        NF-e XML, planilha de notas, compras
   despesas/     contas do mês e cheques
   folha/        folha de pagamento (banco separado)
   cli/          menus do terminal
 banco/          scripts SQL (veja banco/README.md)
-deploy/         serviço do systemd e Caddyfile do servidor do celular
+deploy/         publicar.sh, instalação na EC2, systemd, Caddyfile e apk/ (gerar o APK)
 docs/           guias de cada parte; docs/historico/ guarda o material da faculdade
 test/           espelha lib/; test/navegador/ tem a bateria no navegador
-tool/           aplicar_sql.dart (roda um .sql no RDS) e copia_de_seguranca.dart
+tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart e gerar_icones.mjs
 ```
 
 ## Documentação
@@ -175,15 +197,19 @@ tool/           aplicar_sql.dart (roda um .sql no RDS) e copia_de_seguranca.dart
 - **Com o agrônomo:** chuva em exatamente 3 horas (hoje não reaplica),
   tolerância de sobredose, doses sólidas por 1000 L (`g/1000L`, `kg/1000L`) e a
   capacidade do trator.
-- **Celular:** a página ainda precisa de sinal na primeira vez que abre
-  (service worker); foto opcional.
+- **Celular:** foto opcional.
+- **Online:** ainda faltam as telas de administradores (criar, trocar senha,
+  desativar) e da folha de pagamento.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
   outros e as pessoas vão na observação.
-- **Despesas e folha** regravam a tabela inteira ao salvar: uma pessoa por vez.
+- **Despesas e folha** regravam a tabela inteira ao salvar. No painel, as
+  despesas já gravam uma de cada vez, mas painel e terminal ao mesmo tempo
+  ainda podem se atropelar.
 - **CSV de reserva:** o que foi gravado no CSV com o banco fora do ar não sobe
   sozinho para o MySQL.
 - **Estoque:** não tem ajuste de inventário (contagem física).
-- **Painel web** não tem login: fica só no computador do escritório. Ele
-  recusa pedido que venha de página de outro site (formulário escondido) e
-  endereço que não seja `127.0.0.1`/`localhost`, mas qualquer pessoa sentada
-  no computador consegue usar tudo, inclusive trocar PIN de trabalhador.
+- **Painel no computador, sem `--dominio`,** não tem login. Ele recusa pedido
+  que venha de página de outro site (formulário escondido) e endereço que não
+  seja `127.0.0.1`/`localhost`, mas qualquer pessoa sentada no computador
+  consegue usar tudo, inclusive trocar PIN de trabalhador. Online, tudo pede
+  o login do administrador.
