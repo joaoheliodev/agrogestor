@@ -113,13 +113,13 @@ for _ in $(seq 1 30); do
       grep -qi administrador); then
       echo
       echo "Falta o primeiro administrador. Rode, do PC:"
-      echo "  ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO 'cd $PASTA && sudo -u systemagro ./campo --mysql --novo-usuario'"
+      echo "  ssh -t -i ~/systemagro.pem ubuntu@$DOMINIO 'cd $PASTA && sudo -u systemagro ./campo --mysql --novo-usuario'"
     fi
     if ! grep -Eq '^SYSTEMAGRO_DONO=.+' "$ENV"; then
       echo
       echo "Aviso: falta SYSTEMAGRO_DONO no .env (o nome do seu administrador)."
       echo "Sem ele, ninguém cria administradores pelo site e a folha fica fechada."
-      echo "  ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO \\"
+      echo "  ssh -t -i ~/systemagro.pem ubuntu@$DOMINIO \\"
       echo "    \"echo 'SYSTEMAGRO_DONO=Seu Nome' | sudo tee -a $ENV >/dev/null && sudo systemctl restart systemagro\""
     fi
     exit 0
