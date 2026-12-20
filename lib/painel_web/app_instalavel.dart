@@ -1,4 +1,4 @@
-/// O AgroGestor como app instalável (PWA) e a ligação com o APK do Android.
+/// O SystemAgro como app instalável (PWA) e a ligação com o APK do Android.
 ///
 /// Online (com `--dominio`), o servidor entrega:
 /// - `/manifest.webmanifest`: nome, ícones e cores do app; é o que faz o
@@ -26,7 +26,7 @@ import 'package:crypto/crypto.dart';
 
 /// Dados do APK assinado, para o `assetlinks.json`.
 ///
-/// [pacote] é o nome do pacote Android (ex.: `br.com.agrogestor.app`) e
+/// [pacote] é o nome do pacote Android (ex.: `br.com.systemagro.app`) e
 /// [impressoes] as impressões SHA-256 do certificado que assina o APK, no
 /// formato `AA:BB:...` (o `deploy/apk/gerar_apk.sh` mostra no fim).
 class ConfiguracaoApk {
@@ -85,8 +85,8 @@ const manifestoDoApp =
     '''
 {
   "id": "/",
-  "name": "AgroGestor - Caderno de Campo",
-  "short_name": "AgroGestor",
+  "name": "SystemAgro - Caderno de Campo",
+  "short_name": "SystemAgro",
   "description": "Anotar aplicações no campo, aprovar e acompanhar estoque, desperdício e compras da fazenda.",
   "lang": "pt-BR",
   "start_url": "/",
@@ -115,9 +115,9 @@ const arquivosGuardadosNoAparelho = [
 ];
 
 const _modeloServiceWorker = r'''
-// Service worker do AgroGestor. Gerado pelo servidor: não edite aqui.
+// Service worker do SystemAgro. Gerado pelo servidor: não edite aqui.
 const VERSAO = '__VERSAO__';
-const CACHE = 'agrogestor-' + VERSAO;
+const CACHE = 'systemagro-' + VERSAO;
 const GUARDADOS = __GUARDADOS__;
 const AREA = '/__area-do-app';
 
@@ -133,7 +133,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((nomes) => Promise.all(nomes
-        .filter((n) => n.startsWith('agrogestor-') && n !== CACHE)
+        .filter((n) => n.startsWith('systemagro-') && n !== CACHE)
         .map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
@@ -306,7 +306,7 @@ const paginaSemConexao =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="$corDoApp">
-<title>Sem conexão - AgroGestor</title>
+<title>Sem conexão - SystemAgro</title>
 <style>
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f4f4;color:#161616}
 header{background:$corDoApp;color:#fff;padding:16px 20px;font-weight:600}
@@ -318,7 +318,7 @@ a.botao.secundario{background:#fff;color:#0f62fe;border:2px solid #0f62fe}
 </style>
 </head>
 <body>
-<header>AgroGestor</header>
+<header>SystemAgro</header>
 <main>
 <h1>Sem conexão com o servidor</h1>
 <p>Esta tela precisa de internet. O caderno do campo funciona sem sinal: o que você anotar fica guardado no aparelho e vai sozinho quando o sinal voltar.</p>

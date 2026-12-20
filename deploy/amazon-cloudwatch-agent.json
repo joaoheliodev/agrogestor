@@ -7,8 +7,8 @@
       "files": {
         "collect_list": [
           {
-            "file_path": "/opt/agrogestor/logs/seguranca.log",
-            "log_group_name": "/agrogestor/campo/seguranca",
+            "file_path": "/opt/systemagro/logs/seguranca.log",
+            "log_group_name": "/systemagro/campo/seguranca",
             "log_stream_name": "{instance_id}",
             "retention_in_days": 30
           }

@@ -490,7 +490,7 @@ void main() {
     expect(eventos[0]['evento'], 'login_ok');
     expect(eventos[1], {
       'quando': a.agora.toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
+      'origem': 'systemagro-campo',
       'evento': 'conta_criada',
       'usuario_id': mariaId,
       'usuario': 'Maria',
@@ -501,7 +501,7 @@ void main() {
     });
     expect(eventos[2], {
       'quando': a.agora.toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
+      'origem': 'systemagro-campo',
       'evento': 'pin_trocado',
       'usuario_id': mariaId,
       'usuario': 'Maria',

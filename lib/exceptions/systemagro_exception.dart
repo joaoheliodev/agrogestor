@@ -1,4 +1,4 @@
-/// Classe-base de todas as exceções de regra de negócio do AgroGestor.
+/// Classe-base de todas as exceções de regra de negócio do SystemAgro.
 ///
 /// Os serviços capturam [SystemAgroException] para mostrar ao usuário uma
 /// mensagem clara, sem expor detalhes técnicos.

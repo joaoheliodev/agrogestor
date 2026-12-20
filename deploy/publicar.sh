@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Publica o AgroGestor na EC2: compila no PC, copia para o servidor e instala
+# Publica o SystemAgro na EC2: compila no PC, copia para o servidor e instala
 # (programa, telas, serviço do systemd e Caddy com HTTPS). Serve para a
 # primeira instalação e para cada atualização.
 #
 # Rodar no PC, da raiz do repositório:
 #
-#   bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda.duckdns.org [~/agrogestor.pem]
+#   bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda.duckdns.org [~/systemagro.pem]
 #
 # Primeira vez: o servidor ainda não tem .env. Diga qual arquivo mandar com
 # ENV_SERVIDOR=caminho/do/.env (com DB_HOST, DB_USER=agrogestor_app,
@@ -17,9 +17,9 @@ set -euo pipefail
 
 DESTINO="${1:-}"
 DOMINIO="${2:-}"
-CHAVE_SSH="${3:-$HOME/agrogestor.pem}"
+CHAVE_SSH="${3:-$HOME/systemagro.pem}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-PACOTE="$REPO/build/publicar/agrogestor"
+PACOTE="$REPO/build/publicar/systemagro"
 
 parar() { echo "ERRO: $*" >&2; exit 1; }
 passo() { echo; echo "==> $*"; }
@@ -43,23 +43,23 @@ dart compile exe bin/painel.dart -o "$PACOTE/painel" >/dev/null
 dart compile exe bin/campo.dart -o "$PACOTE/campo" >/dev/null
 dart compile exe bin/testar_conexao.dart -o "$PACOTE/testar_conexao" >/dev/null
 cp -r lib/painel_web/assets "$PACOTE/assets"
-cp deploy/agrogestor.service deploy/Caddyfile deploy/instalar_no_servidor.sh \
+cp deploy/systemagro.service deploy/Caddyfile deploy/instalar_no_servidor.sh \
   deploy/amazon-cloudwatch-agent.json "$PACOTE/"
-tar -C "$REPO/build/publicar" -czf "$REPO/build/agrogestor.tar.gz" agrogestor
+tar -C "$REPO/build/publicar" -czf "$REPO/build/systemagro.tar.gz" systemagro
 
 passo "Copiando para $DESTINO"
 SSH_OPCOES=(-i "$CHAVE_SSH" -o StrictHostKeyChecking=accept-new)
-scp "${SSH_OPCOES[@]}" "$REPO/build/agrogestor.tar.gz" "$DESTINO:/tmp/agrogestor.tar.gz"
+scp "${SSH_OPCOES[@]}" "$REPO/build/systemagro.tar.gz" "$DESTINO:/tmp/systemagro.tar.gz"
 if [[ -n "${ENV_SERVIDOR:-}" ]]; then
   # Vai com permissão só do dono e é apagado do /tmp no fim.
-  ssh "${SSH_OPCOES[@]}" "$DESTINO" 'umask 077 && cat > /tmp/agrogestor.env' <"$ENV_SERVIDOR"
+  ssh "${SSH_OPCOES[@]}" "$DESTINO" 'umask 077 && cat > /tmp/systemagro.env' <"$ENV_SERVIDOR"
 fi
 
 passo "Instalando no servidor"
 ssh "${SSH_OPCOES[@]}" "$DESTINO" \
-  "set -e; rm -rf /tmp/agrogestor; tar -C /tmp -xzf /tmp/agrogestor.tar.gz; \
-   sudo bash /tmp/agrogestor/instalar_no_servidor.sh '$DOMINIO'; \
-   rm -rf /tmp/agrogestor /tmp/agrogestor.tar.gz /tmp/agrogestor.env"
+  "set -e; rm -rf /tmp/systemagro; tar -C /tmp -xzf /tmp/systemagro.tar.gz; \
+   sudo bash /tmp/systemagro/instalar_no_servidor.sh '$DOMINIO'; \
+   rm -rf /tmp/systemagro /tmp/systemagro.tar.gz /tmp/systemagro.env"
 
 echo
 echo "Pronto. Abra https://$DOMINIO/ no PC e no celular."

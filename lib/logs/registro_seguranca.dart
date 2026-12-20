@@ -5,7 +5,7 @@ import 'dart:io';
 /// evento), para o agente do CloudWatch levar à AWS e o Iosephus analisar.
 ///
 /// O formato dos campos é um contrato com o leitor do Iosephus
-/// (`api/app/normalizacao/agrogestor.py`): não renomeie campos nem valores sem
+/// (`api/app/normalizacao/systemagro.py`): não renomeie campos nem valores sem
 /// combinar antes.
 ///
 /// Eventos válidos:
@@ -14,7 +14,10 @@ import 'dart:io';
 ///   `bloqueado`, `travado` ou `limite_endereco`)
 /// - `usuario_bloqueado`
 /// - `conta_criada`
+/// - `conta_desativada`
+/// - `conta_reativada`
 /// - `pin_trocado`
+/// - `senha_confirmada`
 ///
 /// **Nunca** grave PIN, senha, hash do segredo, chave de sessão ou cookie.
 ///
@@ -54,7 +57,7 @@ class RegistroSeguranca {
 
     final dados = <String, Object>{
       'quando': (quando ?? DateTime.now()).toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
+      'origem': 'systemagro-campo',
       'evento': evento,
       'motivo': ?motivo,
       'usuario_id': ?usuarioId,

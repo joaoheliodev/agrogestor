@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera o APK do AgroGestor para Android a partir do site online (Trusted
+# Gera o APK do SystemAgro para Android a partir do site online (Trusted
 # Web Activity, com o Bubblewrap do Google). O APK abre o mesmo site, em
 # tela cheia e com o ícone do app: o que mudar no servidor já aparece no
 # APK, sem gerar outro.
@@ -12,22 +12,22 @@
 # Precisa de: Java 17 (sudo pacman -S --needed jdk17-openjdk), Node e npm
 # (sudo pacman -S --needed nodejs npm), curl, unzip e openssl.
 #
-# Tudo fica em ~/agrogestor-apk, FORA do repositório: o Android SDK, a chave
+# Tudo fica em ~/systemagro-apk, FORA do repositório: o Android SDK, a chave
 # que assina o APK e a senha dela (gerada aqui, nunca mostrada). GUARDE UMA
 # CÓPIA da chave e da senha (pendrive, nuvem pessoal): sem elas não dá para
 # atualizar o app nos celulares; teria que desinstalar e instalar de novo.
 #
-# Opcionais: APK_PACOTE (padrão br.com.agrogestor.app), APK_VERSAO (1.0.0),
-# APK_CODIGO (1; aumente a cada APK novo), AGROGESTOR_APK (outra pasta).
+# Opcionais: APK_PACOTE (padrão br.com.systemagro.app), APK_VERSAO (1.0.0),
+# APK_CODIGO (1; aumente a cada APK novo), SYSTEMAGRO_APK (outra pasta).
 set -euo pipefail
 
 DOMINIO="${1:-}"
-PACOTE="${APK_PACOTE:-br.com.agrogestor.app}"
+PACOTE="${APK_PACOTE:-br.com.systemagro.app}"
 VERSAO="${APK_VERSAO:-1.0.0}"
 CODIGO="${APK_CODIGO:-1}"
-PASTA="${AGROGESTOR_APK:-$HOME/agrogestor-apk}"
+PASTA="${SYSTEMAGRO_APK:-${AGROGESTOR_APK:-$HOME/systemagro-apk}}"
 SDK="$PASTA/android-sdk"
-CHAVE="$PASTA/agrogestor.keystore"
+CHAVE="$PASTA/systemagro.keystore"
 ARQ_SENHA="$PASTA/senha-da-chave.txt"
 PROJETO="$PASTA/projeto"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -91,8 +91,8 @@ export BUBBLEWRAP_KEYSTORE_PASSWORD BUBBLEWRAP_KEY_PASSWORD
 
 if [[ ! -f "$CHAVE" ]]; then
   passo "Criando a chave que assina o APK (guarde cópia de $CHAVE e $ARQ_SENHA)"
-  keytool -genkeypair -keystore "$CHAVE" -alias agrogestor -keyalg RSA \
-    -keysize 2048 -validity 10000 -dname "CN=AgroGestor, O=Fazenda, C=BR" \
+  keytool -genkeypair -keystore "$CHAVE" -alias systemagro -keyalg RSA \
+    -keysize 2048 -validity 10000 -dname "CN=SystemAgro, O=Fazenda, C=BR" \
     -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD \
     -keypass:env BUBBLEWRAP_KEY_PASSWORD >/dev/null
   chmod 600 "$CHAVE"
@@ -110,17 +110,17 @@ npx --yes "@bubblewrap/cli@$BUBBLEWRAP" update --skipVersionUpgrade
 passo "Gerando e assinando o APK (a primeira vez demora: baixa o Gradle)"
 npx --yes "@bubblewrap/cli@$BUBBLEWRAP" build --skipPwaValidation
 
-APK="$PASTA/AgroGestor-$VERSAO.apk"
+APK="$PASTA/SystemAgro-$VERSAO.apk"
 cp "$PROJETO/app-release-signed.apk" "$APK"
-IMPRESSAO="$(keytool -list -v -keystore "$CHAVE" -alias agrogestor \
+IMPRESSAO="$(keytool -list -v -keystore "$CHAVE" -alias systemagro \
   -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD | awk '/SHA256:/{print $2; exit}')"
 
 cat <<FIM
 
 PRONTO: $APK
 
-Agora, no .env do servidor (/opt/agrogestor/.env), ponha estas duas linhas
-e reinicie (sudo systemctl restart agrogestor):
+Agora, no .env do servidor (/opt/systemagro/.env), ponha estas duas linhas
+e reinicie (sudo systemctl restart systemagro):
 
 APK_PACOTE=$PACOTE
 APK_SHA256=$IMPRESSAO

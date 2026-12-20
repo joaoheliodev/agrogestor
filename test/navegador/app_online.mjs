@@ -1,4 +1,4 @@
-// Bateria do AgroGestor ONLINE num navegador de verdade: porta de entrada,
+// Bateria do SystemAgro ONLINE num navegador de verdade: porta de entrada,
 // senha do administrador, sair, app instalável (manifesto e service worker)
 // e o caderno do campo abrindo SEM SINAL.
 //

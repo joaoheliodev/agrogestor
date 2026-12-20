@@ -43,7 +43,7 @@ void main() {
     final json = jsonDecode(linhas.single) as Map<String, Object?>;
     expect(json, {
       'quando': horaLocal.toUtc().toIso8601String(),
-      'origem': 'agrogestor-campo',
+      'origem': 'systemagro-campo',
       'evento': 'pin_trocado',
       'usuario_id': 7,
       'usuario': 'Maria\nda Silva',

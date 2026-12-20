@@ -51,7 +51,7 @@ enum PerfilAjuda {
 }
 
 const String _instrucaoTrabalhador =
-    'Você é o ajudante do aplicativo Caderno de Campo (AgroGestor), usado '
+    'Você é o ajudante do aplicativo Caderno de Campo (SystemAgro), usado '
     'pelos trabalhadores rurais de uma fazenda de café para anotar aplicações '
     'no celular.\n\n'
     'Como responder:\n'
@@ -72,7 +72,7 @@ const String _instrucaoTrabalhador =
 
 const String _instrucaoAdministrador =
     'Você é o ajudante do administrador (escritório) do sistema Caderno de '
-    'Campo (AgroGestor), cobrindo a tela de aprovações (/aprovacoes) e o '
+    'Campo (SystemAgro), cobrindo a tela de aprovações (/aprovacoes) e o '
     'Painel do escritório (bin/painel.dart).\n\n'
     'Como responder:\n'
     '- Fale em português claro, objetivo e direto.\n'

@@ -1,8 +1,8 @@
 {
   "packageId": "__PACOTE__",
   "host": "__DOMINIO__",
-  "name": "AgroGestor - Caderno de Campo",
-  "launcherName": "AgroGestor",
+  "name": "SystemAgro - Caderno de Campo",
+  "launcherName": "SystemAgro",
   "display": "standalone",
   "themeColor": "#161616",
   "themeColorDark": "#161616",
@@ -18,7 +18,7 @@
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "__CHAVE__",
-    "alias": "agrogestor"
+    "alias": "systemagro"
   },
   "appVersion": "__VERSAO__",
   "appVersionCode": __CODIGO__,

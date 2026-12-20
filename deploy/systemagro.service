@@ -1,25 +1,25 @@
-# Serviço do AgroGestor online (painel + caderno do campo) na EC2.
+# Serviço do SystemAgro online (painel + caderno do campo) na EC2.
 # O deploy/publicar.sh instala sozinho; à mão:
-#   sudo cp deploy/agrogestor.service /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now agrogestor
+#   sudo cp deploy/systemagro.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now systemagro
 # Passo a passo completo: docs/deploy/LEIA-ME.md
 
 [Unit]
-Description=AgroGestor - painel e caderno do campo (online)
+Description=SystemAgro - painel e caderno do campo (online)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=agrogestor
-Group=agrogestor
-# O programa lê o .env desta pasta (AGROGESTOR_DOMINIO liga o modo online:
+User=systemagro
+Group=systemagro
+# O programa lê o .env desta pasta (SYSTEMAGRO_DOMINIO liga o modo online:
 # senha de administrador, cookie seguro, só MySQL), acha as telas em
-# /opt/agrogestor/assets e grava os logs em logs/erros.log e
+# /opt/systemagro/assets e grava os logs em logs/erros.log e
 # logs/seguranca.log.
-WorkingDirectory=/opt/agrogestor
+WorkingDirectory=/opt/systemagro
 # Só escuta em 127.0.0.1: quem fala com a internet é o Caddy, na frente.
-ExecStart=/opt/agrogestor/painel --porta=8080
+ExecStart=/opt/systemagro/painel --porta=8080
 # A EC2 vem em UTC: sem isto, depois das 21h o "dia de hoje" sai errado.
 Environment=TZ=America/Sao_Paulo
 Restart=always
@@ -30,7 +30,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/opt/agrogestor/logs
+ReadWritePaths=/opt/systemagro/logs
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

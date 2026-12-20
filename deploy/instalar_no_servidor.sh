@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Instala ou atualiza o AgroGestor na EC2 (Ubuntu 24.04). Quem chama é o
-# deploy/publicar.sh, com a pasta do pacote em /tmp/agrogestor:
+# Instala ou atualiza o SystemAgro na EC2 (Ubuntu 24.04). Quem chama é o
+# deploy/publicar.sh, com a pasta do pacote em /tmp/systemagro:
 #
-#   sudo bash /tmp/agrogestor/instalar_no_servidor.sh fazenda.duckdns.org
+#   sudo bash /tmp/systemagro/instalar_no_servidor.sh fazenda.duckdns.org
 #
 # Pode rodar de novo quantas vezes precisar: não apaga o .env nem os logs.
 set -euo pipefail
 
 DOMINIO="${1:-}"
 ORIGEM="$(cd "$(dirname "$0")" && pwd)"
-PASTA=/opt/agrogestor
+PASTA=/opt/systemagro
 ENV="$PASTA/.env"
 
 parar() { echo "ERRO: $*" >&2; exit 1; }
@@ -26,10 +26,10 @@ if ! command -v caddy >/dev/null; then
 fi
 
 passo "Programa e telas em $PASTA"
-id agrogestor >/dev/null 2>&1 ||
-  useradd --system --home "$PASTA" --shell /usr/sbin/nologin agrogestor
-install -d -o agrogestor -g agrogestor -m 755 "$PASTA" "$PASTA/logs"
-systemctl stop agrogestor 2>/dev/null || true
+id systemagro >/dev/null 2>&1 ||
+  useradd --system --home "$PASTA" --shell /usr/sbin/nologin systemagro
+install -d -o systemagro -g systemagro -m 755 "$PASTA" "$PASTA/logs"
+systemctl stop systemagro 2>/dev/null || true
 install -m 755 "$ORIGEM/painel" "$ORIGEM/campo" "$ORIGEM/testar_conexao" "$PASTA/"
 rm -rf "$PASTA/assets"
 cp -r "$ORIGEM/assets" "$PASTA/assets"
@@ -43,9 +43,9 @@ fi
 
 passo "Configuração (.env)"
 if [[ ! -f "$ENV" ]]; then
-  [[ -f /tmp/agrogestor.env ]] ||
+  [[ -f /tmp/systemagro.env ]] ||
     parar "o servidor ainda não tem $ENV. Rode o publicar.sh com ENV_SERVIDOR=caminho/do/.env"
-  install -m 600 -o agrogestor -g agrogestor /tmp/agrogestor.env "$ENV"
+  install -m 600 -o systemagro -g systemagro /tmp/systemagro.env "$ENV"
 fi
 definir() {
   local chave="$1" valor="$2"
@@ -55,7 +55,7 @@ definir() {
     printf '%s=%s\n' "$chave" "$valor" >>"$ENV"
   fi
 }
-definir AGROGESTOR_DOMINIO "$DOMINIO"
+definir SYSTEMAGRO_DOMINIO "$DOMINIO"
 definir DB_SSL_ENABLED true
 definir DB_SSL_CA "$PASTA/global-bundle.pem"
 definir APP_ENV producao
@@ -63,11 +63,11 @@ grep -Eq '^CAMPO_CHAVE_SESSAO=.{16,}' "$ENV" ||
   definir CAMPO_CHAVE_SESSAO "$(openssl rand -hex 32)"
 # A senha de administrador do banco não fica no servidor.
 sed -i '/^DB_ADMIN_/d' "$ENV"
-chown agrogestor:agrogestor "$ENV"
+chown systemagro:systemagro "$ENV"
 chmod 600 "$ENV"
 
 passo "Conferindo a conexão com o banco"
-(cd "$PASTA" && sudo -u agrogestor ./testar_conexao) ||
+(cd "$PASTA" && sudo -u systemagro ./testar_conexao) ||
   parar "a conexão com o RDS falhou (veja a mensagem acima). Nada foi ligado."
 
 passo "Serviço do systemd"
@@ -76,36 +76,36 @@ if [[ -f /etc/systemd/system/agrogestor-campo.service ]]; then
   systemctl disable --now agrogestor-campo 2>/dev/null || true
   rm -f /etc/systemd/system/agrogestor-campo.service
 fi
-install -m 644 "$ORIGEM/agrogestor.service" /etc/systemd/system/agrogestor.service
+install -m 644 "$ORIGEM/systemagro.service" /etc/systemd/system/systemagro.service
 systemctl daemon-reload
-systemctl enable agrogestor >/dev/null 2>&1
-systemctl restart agrogestor
+systemctl enable systemagro >/dev/null 2>&1
+systemctl restart systemagro
 
 passo "Caddy com o endereço $DOMINIO"
 sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 
-passo "Esperando o AgroGestor responder"
+passo "Esperando o SystemAgro responder"
 for _ in $(seq 1 30); do
   if curl -fsS -H "Host: $DOMINIO" http://127.0.0.1:8080/offline >/dev/null 2>&1; then
-    echo "OK: o AgroGestor está no ar em https://$DOMINIO/"
+    echo "OK: o SystemAgro está no ar em https://$DOMINIO/"
     # </dev/null: a lista pergunta um número e não pode ficar esperando.
-    if ! (cd "$PASTA" && sudo -u agrogestor ./campo --mysql --usuarios </dev/null 2>/dev/null |
+    if ! (cd "$PASTA" && sudo -u systemagro ./campo --mysql --usuarios </dev/null 2>/dev/null |
       grep -qi administrador); then
       echo
       echo "Falta o primeiro administrador. Rode, do PC:"
-      echo "  ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd $PASTA && sudo -u agrogestor ./campo --mysql --novo-usuario'"
+      echo "  ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO 'cd $PASTA && sudo -u systemagro ./campo --mysql --novo-usuario'"
     fi
-    if ! grep -Eq '^AGROGESTOR_DONO=.+' "$ENV"; then
+    if ! grep -Eq '^SYSTEMAGRO_DONO=.+' "$ENV"; then
       echo
-      echo "Aviso: falta AGROGESTOR_DONO no .env (o nome do seu administrador)."
+      echo "Aviso: falta SYSTEMAGRO_DONO no .env (o nome do seu administrador)."
       echo "Sem ele, ninguém cria administradores pelo site e a folha fica fechada."
-      echo "  ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO \\"
-      echo "    \"echo 'AGROGESTOR_DONO=Seu Nome' | sudo tee -a $ENV >/dev/null && sudo systemctl restart agrogestor\""
+      echo "  ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO \\"
+      echo "    \"echo 'SYSTEMAGRO_DONO=Seu Nome' | sudo tee -a $ENV >/dev/null && sudo systemctl restart systemagro\""
     fi
     exit 0
   fi
   sleep 1
 done
-journalctl -u agrogestor -n 30 --no-pager || true
-parar "o AgroGestor não respondeu em 30 segundos (log acima)."
+journalctl -u systemagro -n 30 --no-pager || true
+parar "o SystemAgro não respondeu em 30 segundos (log acima)."

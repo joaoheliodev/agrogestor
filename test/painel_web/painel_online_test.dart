@@ -94,7 +94,7 @@ void main() {
       chaveSessaoCampo: 'chave-de-teste-com-16-letras',
       dominios: {'Fazenda.Example.com'},
       apk: const ConfiguracaoApk(
-        pacote: 'br.com.agrogestor.app',
+        pacote: 'br.com.systemagro.app',
         impressoes: [_impressao],
       ),
     );
@@ -499,7 +499,7 @@ void main() {
       expect(r.status, HttpStatus.ok);
       final lista = jsonDecode(r.corpo) as List;
       final alvo = (lista.single as Map)['target'] as Map;
-      expect(alvo['package_name'], 'br.com.agrogestor.app');
+      expect(alvo['package_name'], 'br.com.systemagro.app');
       expect(alvo['sha256_cert_fingerprints'], [_impressao]);
     });
   });
@@ -507,7 +507,7 @@ void main() {
   group('ConfiguracaoApk.deValores', () {
     test('lê pacote e impressões', () {
       final apk = ConfiguracaoApk.deValores({
-        'APK_PACOTE': 'br.com.agrogestor.app',
+        'APK_PACOTE': 'br.com.systemagro.app',
         'APK_SHA256': '${_impressao.toLowerCase()}, $_impressao',
       });
       expect(apk, isNotNull);
@@ -525,7 +525,7 @@ void main() {
       );
       expect(
         ConfiguracaoApk.deValores({
-          'APK_PACOTE': 'br.com.agrogestor.app',
+          'APK_PACOTE': 'br.com.systemagro.app',
           'APK_SHA256': 'AB:CD',
         }),
         isNull,

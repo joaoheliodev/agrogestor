@@ -1,4 +1,4 @@
-/// Páginas da porta de entrada do AgroGestor online: escolher entre o
+/// Páginas da porta de entrada do SystemAgro online: escolher entre o
 /// caderno do campo (PIN) e o painel (senha de administrador), e o
 /// formulário de senha do administrador.
 ///
@@ -21,13 +21,13 @@ String _pagina(String titulo, String corpo) =>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${_esc(titulo)} - AgroGestor</title>
+<title>${_esc(titulo)} - SystemAgro</title>
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/entrada.css">
 $tagsDoAppInstalavel
 </head>
 <body>
-<header class="entrada-topo"><span class="entrada-marca">AgroGestor</span><span class="entrada-sub">Caderno de Campo</span></header>
+<header class="entrada-topo"><span class="entrada-marca">SystemAgro</span><span class="entrada-sub">Caderno de Campo</span></header>
 <main class="entrada" id="conteudo">
 $corpo
 </main>

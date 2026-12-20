@@ -1,4 +1,4 @@
-# HTTPS na frente do AgroGestor. O Caddy pede e renova o certificado sozinho
+# HTTPS na frente do SystemAgro. O Caddy pede e renova o certificado sozinho
 # (precisa das portas 80 e 443 abertas na EC2).
 #
 # O deploy/publicar.sh troca SEU-NOME.duckdns.org pelo seu endereço e copia
