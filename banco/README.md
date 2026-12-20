@@ -12,12 +12,14 @@ o modelo, a carga inicial, a auditoria por triggers, o povoamento de demonstraç
 
 ```
 banco/
+├── systemagro.sql                    TODO o banco do SystemAgro em um arquivo só (sem nome de banco)
+├── dados_da_fazenda_pi.sql           carga opcional dos cadastros do PI (para com PARE: se já houver área)
 ├── schema.sql                        as 11 tabelas (PI-012). COMEÇA COM DROP DATABASE: apaga o banco
 ├── triggers.sql                      14 triggers: auditoria + histórico imutável (PI-018)
 ├── alter_aplicacao_reaplicacao.sql   2 colunas em aplicacao: horas_ate_chuva e motivo_reaplicacao
 ├── parametros.sql                    parâmetros da fazenda (sobredose, chuva, fator de compra), uma linha só
-├── roles.sql                         usuário do programa no RDS (agrogestor_app); a senha é pedida no terminal
-├── folha.sql                         banco separado da folha (fazenda_folha)
+├── roles.sql                         usuário do programa no RDS (systemagro_app); a senha é pedida no terminal
+├── folha.sql                         banco separado da folha (DB_FOLHA_NAME ou fazenda_folha)
 ├── folha_usuario.sql                 usuário só da folha (folha_fazenda); a senha é pedida no terminal
 ├── seeds/                            carga inicial, para banco VAZIO (PI-017)
 │   ├── 01_base_RECONSTRUIDO.sql      provisório (o 01_base.sql oficial ainda não chegou)
@@ -52,7 +54,7 @@ pelo terminal (usado para os triggers).
 | **A. Banco novo no seu computador** (MySQL 8.0.16 ou mais novo) | `recriar_do_zero/tudo_em_um.sql` → `testes/conferencia.sql` → `alter_aplicacao_reaplicacao.sql` → (opcional) `povoamento/povoamento_caderno_de_campo.sql` | `tudo_em_um.sql` **apaga** o banco `caderno_fazenda`. No Workbench, abrir o arquivo e clicar no raio **sem selecionar nenhuma linha**. |
 | **B. O banco que já está no ar (RDS da equipe)** | **Nunca** `schema.sql` nem `tudo_em_um.sql`. Para carregar dados: `povoamento/povoamento_caderno_de_campo.sql`. Se as aplicações estiverem com números pulados: `povoamento/corrigir_ids.sql` (usuário do DBA). Triggers: `dart run tool/aplicar_sql.dart banco/triggers.sql` | Qualquer arquivo com `DROP DATABASE` apaga os dados da equipe. |
 | **D. Atualizar o RDS para o SystemAgro** (notas, despesas, celular) | `dart run bin/testar_conexao.dart` diz o que falta. Num banco do PI: `notas_fiscais.sql` → `despesas.sql` → `lancamentos_campo.sql` → `parametros.sql` (cada um com `dart run tool/aplicar_sql.dart banco/<arquivo>`). Folha, se for usar: `folha.sql`. Passo a passo em [`docs/deploy/LEIA-ME.md`](../docs/deploy/LEIA-ME.md). | Snapshot do RDS antes. Todos podem rodar de novo sem estragar nada; `lancamentos_campo_atualizar.sql` só para quem rodou a versão antiga do celular. |
-| **E. Banco novo no RDS** (acabou de criar, vazio) | Grupo de parâmetros com `log_bin_trust_function_creators = 1` e nome do banco inicial `caderno_fazenda` na criação. Depois, com `dart run tool/aplicar_sql.dart`: `recriar_do_zero/tudo_em_um.sql` (com `--permitir-drop-database`) → `alter_aplicacao_reaplicacao.sql` → `notas_fiscais.sql` → `despesas.sql` → `lancamentos_campo.sql` → `parametros.sql` → `roles.sql` → (folha) `folha.sql` → `folha_usuario.sql`. Passo a passo em [`docs/deploy/LEIA-ME.md`](../docs/deploy/LEIA-ME.md). | Sem o parâmetro, os triggers param no erro 1419 (backup ligado = log binário, e o `admin` do RDS não tem `SUPER`). |
+| **E. Banco novo no RDS** (acabou de criar, vazio) | Grupo de parâmetros com `log_bin_trust_function_creators = 1` e nome do banco inicial `systemagro` na criação. Depois, com `dart run tool/aplicar_sql.dart`: `systemagro.sql` → (opcional) `dados_da_fazenda_pi.sql` → `roles.sql` → (folha) `folha.sql` → `folha_usuario.sql` → `dart run bin/testar_conexao.dart`. Passo a passo em [`docs/deploy/LEIA-ME.md`](../docs/deploy/LEIA-ME.md). | Sem o parâmetro, os triggers param no erro 1419 (backup ligado = log binário, e o `admin` do RDS não tem `SUPER`). |
 | **C. Ensaio e apresentação** | ensaiar no terminal → `povoamento/apagar_so_os_exemplos.sql` → `povoamento/corrigir_ids.sql` (antes de apresentar, para a numeração não pular) → apresentar → `povoamento/desfazer_dados_ficticios.sql` | O número de uma linha apagada não volta sozinho. |
 
 **Regra de ouro:** só `povoamento/` e `alter_aplicacao_reaplicacao.sql` foram escritos para rodar **num banco que já tem dados**.
@@ -63,7 +65,7 @@ pelo terminal (usado para os triggers).
 - **Senhas nunca vão para o Git, para o chat nem para um arquivo `.sql`.** Os scripts de teste geram a senha ao acaso; o
   `aplicar_sql.dart` pede a senha do administrador no terminal, e também a de usuário novo (o marcador
   `'<SENHA_...>'` de `roles.sql` e `folha_usuario.sql`); o programa lê `DB_*` do ambiente. Veja `.env.example`.
-- O usuário do programa (`agrogestor_app`) só tem `SELECT`, `INSERT`, `UPDATE` e `DELETE`. Criar tabela, alterar estrutura e
+- O usuário do programa (`systemagro_app`; no banco antigo do PI, `agrogestor_app`) só tem `SELECT`, `INSERT`, `UPDATE` e `DELETE`. Criar tabela, alterar estrutura e
   trigger é com o **administrador** (o DBA).
 - **"PARE" não é bug.** O povoamento e o `corrigir_ids` terminam com o erro 1064 e a mensagem `PARE: …` quando acham algo fora do
   esperado, **antes de gravar qualquer coisa**.

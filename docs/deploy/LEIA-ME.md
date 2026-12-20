@@ -61,7 +61,7 @@ Sem isso, o primeiro script para com o erro 1419 (o `aplicar_sql` avisa).
 | Usuário mestre | `admin`, credenciais **Self managed** (o Secrets Manager troca a senha sozinho e o `.env` pararia de funcionar). A senha você digita e guarda |
 | Classe | `db.t4g.micro` (ou `db.t3.micro`), 20 GB gp3 |
 | Conectividade | acesso público **Sim**, grupo de segurança novo com 3306 só do **Meu IP** (para rodar os scripts do seu computador) |
-| Configuração adicional | nome do banco inicial **`caderno_fazenda`**; grupo de parâmetros `systemagro-mysql84`; backup automático ligado (7 dias, ou o que o plano deixar); proteção contra exclusão ligada |
+| Configuração adicional | nome do banco inicial **`systemagro`**; grupo de parâmetros `systemagro-mysql84`; backup automático ligado (7 dias, ou o que o plano deixar); proteção contra exclusão ligada |
 
 > **Conta no plano gratuito (Free plan) da AWS:** ela fecha sozinha depois de 6
 > meses ou quando os créditos acabam, e aí o site e o banco param. Antes da data
@@ -71,34 +71,36 @@ Sem isso, o primeiro script para com o erro 1419 (o `aplicar_sql` avisa).
 **c) Rodar os scripts.** No seu computador, na raiz do systemagro, com o
 `global-bundle.pem` na raiz e um `.env` com o endereço do banco novo:
 `DB_HOST=` (o endpoint que aparece no RDS), `DB_PORT=3306`,
-`DB_NAME=caderno_fazenda` e `DB_SSL_CA=global-bundle.pem`. `DB_USER` e
+`DB_NAME=systemagro` e `DB_SSL_CA=global-bundle.pem`. `DB_USER` e
 `DB_PASSWORD` ficam para o fim (o usuário do programa ainda não existe).
+Se quiser outro nome para o banco da folha (opcional, ex.: `systemagro_folha`),
+ponha `DB_FOLHA_NAME=` no `.env` **antes** de rodar o `folha.sql`.
 Cada comando pede a senha do `admin`:
 
 ```bash
-dart run tool/aplicar_sql.dart --permitir-drop-database banco/recriar_do_zero/tudo_em_um.sql
-dart run tool/aplicar_sql.dart banco/alter_aplicacao_reaplicacao.sql
-dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
-dart run tool/aplicar_sql.dart banco/despesas.sql
-dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql
-dart run tool/aplicar_sql.dart banco/parametros.sql
-dart run tool/aplicar_sql.dart banco/roles.sql            # pede a senha nova do agrogestor_app
-dart run tool/aplicar_sql.dart banco/folha.sql            # folha (opcional)
-dart run tool/aplicar_sql.dart banco/folha_usuario.sql    # pede a senha nova do folha_fazenda
+dart run tool/aplicar_sql.dart banco/systemagro.sql
+dart run tool/aplicar_sql.dart banco/dados_da_fazenda_pi.sql   # opcional: os cadastros do PI
+dart run tool/aplicar_sql.dart banco/roles.sql                 # pede a senha nova do systemagro_app
+dart run tool/aplicar_sql.dart banco/folha.sql                 # folha (opcional)
+dart run tool/aplicar_sql.dart banco/folha_usuario.sql         # pede a senha nova do folha_fazenda
+dart run bin/testar_conexao.dart                               # tem que terminar com "OK"
 ```
 
-- O `tudo_em_um.sql` apaga e recria o `caderno_fazenda` (por isso o
-  `--permitir-drop-database`; num banco novo não há nada a perder) e já traz
-  os cadastros do Projeto Integrador: a área Sede, 5 talhões, 43 insumos e 11
-  aplicadores. Confira em **Cadastros** e **Correções** depois de entrar.
-- `roles.sql` e `folha_usuario.sql` têm só um marcador no lugar da senha: o
-  script pede a senha no terminal, duas vezes e sem mostrar, e ela não fica
-  em arquivo nenhum. Pelo menos 12 caracteres, sem espaço, aspas nem barra
-  invertida. Use senhas diferentes para os dois usuários e para o `admin`.
-- No fim, ponha no `.env` `DB_USER=agrogestor_app` e `DB_PASSWORD=` com a
-  senha que você escolheu (e, se criou a folha, `DB_FOLHA_USER=folha_fazenda`
-  e `DB_FOLHA_PASSWORD=`), e rode `dart run bin/testar_conexao.dart`: tem que
-  terminar com "OK". Esse é o `.env` que vai para o servidor no passo 4.
+- O `systemagro.sql` cria todas as tabelas, os 14 gatilhos e as 2 operações
+  (`Adubação` e `Pulverização`) no banco do `DB_NAME`, sem apagar nada. O
+  `dados_da_fazenda_pi.sql` é opcional e carrega os cadastros do Projeto
+  Integrador (4 áreas, 5 talhões, 11 aplicadores, 43 insumos e 18 compras).
+- `roles.sql` e `folha_usuario.sql` têm só marcadores no lugar da senha e do
+  nome do banco: o script troca `<NOME_DO_BANCO>` (`DB_NAME`) e
+  `<NOME_DO_BANCO_DA_FOLHA>` (`DB_FOLHA_NAME`, ou `fazenda_folha`) e pede a
+  senha no terminal, duas vezes e sem mostrar, sem gravar em arquivo nenhum.
+  Pelo menos 12 caracteres, sem espaço, aspas nem barra invertida. Use senhas
+  diferentes para os dois usuários e para o `admin`.
+- No fim, ponha no `.env` `DB_NAME=systemagro`, `DB_USER=systemagro_app` e
+  `DB_PASSWORD=` com a senha que você escolheu (e, se criou a folha,
+  `DB_FOLHA_USER=folha_fazenda` e `DB_FOLHA_PASSWORD=`), e rode
+  `dart run bin/testar_conexao.dart`: tem que terminar com "OK". Esse é o
+  `.env` que vai para o servidor no passo 4.
 
 ### Banco que já existe (veio do Projeto Integrador)
 
@@ -198,7 +200,7 @@ qualquer Linux 64 bits x86 recente), copia para a EC2 e roda lá o
 6. põe o seu endereço no Caddy e espera o SystemAgro responder.
 
 O `.env` que você manda precisa ter pelo menos `DB_HOST`, `DB_PORT`,
-`DB_NAME`, `DB_USER=agrogestor_app` e `DB_PASSWORD`. Use o usuário do
+`DB_NAME`, `DB_USER=systemagro_app` e `DB_PASSWORD`. Use o usuário do
 programa, **nunca** o `admin`. Coloque também:
 
 - `SYSTEMAGRO_DONO=` com o nome que você vai dar ao seu administrador no

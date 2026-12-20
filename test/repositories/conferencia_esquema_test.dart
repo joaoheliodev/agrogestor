@@ -23,6 +23,12 @@ void main() {
     expect(pecasQueFaltam(b.tabelas, b.colunas), isEmpty);
   });
 
+  test('banco vazio: sugere apenas banco/systemagro.sql', () {
+    final faltam = pecasQueFaltam({}, {});
+    expect(faltam.map((p) => p.script), ['systemagro.sql']);
+    expect(faltam.single.obrigatoria, isTrue);
+  });
+
   test('banco do PI (sem os módulos novos): pede os scripts certos', () {
     final b = _bancoSem({
       'nota_fiscal_item',

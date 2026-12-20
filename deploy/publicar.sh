@@ -5,10 +5,10 @@
 #
 # Rodar no PC, da raiz do repositório:
 #
-#   bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda.duckdns.org [~/systemagro.pem]
+#   bash deploy/publicar.sh ubuntu@IP-ELASTICO systemagro.duckdns.org [~/.ssh/systemagro.pem]
 #
 # Primeira vez: o servidor ainda não tem .env. Diga qual arquivo mandar com
-# ENV_SERVIDOR=caminho/do/.env (com DB_HOST, DB_USER=agrogestor_app,
+# ENV_SERVIDOR=caminho/do/.env (com DB_HOST, DB_USER=systemagro_app,
 # DB_PASSWORD...). O servidor acerta sozinho o resto (domínio, certificado
 # do RDS, chave das sessões) e apaga as linhas DB_ADMIN_*: a senha de
 # administrador do banco não fica no servidor. Nas atualizações, o .env que
