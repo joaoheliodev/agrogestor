@@ -40,3 +40,6 @@ dados/
 node_modules/
 package.json
 package-lock.json
+
+# Programas compilados e pacote do deploy/publicar.sh
+build/

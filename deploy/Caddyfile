@@ -1,10 +1,15 @@
-# HTTPS na frente do registro pelo celular. O Caddy pede e renova o
-# certificado sozinho (precisa das portas 80 e 443 abertas na EC2).
+# HTTPS na frente do AgroGestor. O Caddy pede e renova o certificado sozinho
+# (precisa das portas 80 e 443 abertas na EC2).
 #
-# Troque SEU-NOME.duckdns.org pelo endereço que você criou no DuckDNS e
-# copie para /etc/caddy/Caddyfile. Depois: sudo systemctl reload caddy
+# O deploy/publicar.sh troca SEU-NOME.duckdns.org pelo seu endereço e copia
+# para /etc/caddy/Caddyfile. À mão: sudo systemctl reload caddy
 
 SEU-NOME.duckdns.org {
 	encode gzip
-	reverse_proxy 127.0.0.1:8090
+	header {
+		# O navegador só volta a este endereço por HTTPS.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8080
 }

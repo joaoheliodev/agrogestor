@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Instala ou atualiza o AgroGestor na EC2 (Ubuntu 24.04). Quem chama é o
+# deploy/publicar.sh, com a pasta do pacote em /tmp/agrogestor:
+#
+#   sudo bash /tmp/agrogestor/instalar_no_servidor.sh fazenda.duckdns.org
+#
+# Pode rodar de novo quantas vezes precisar: não apaga o .env nem os logs.
+set -euo pipefail
+
+DOMINIO="${1:-}"
+ORIGEM="$(cd "$(dirname "$0")" && pwd)"
+PASTA=/opt/agrogestor
+ENV="$PASTA/.env"
+
+parar() { echo "ERRO: $*" >&2; exit 1; }
+passo() { echo; echo "==> $*"; }
+
+[[ "$(id -u)" == 0 ]] || parar "rode com sudo."
+[[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
+  parar "endereço inválido: $DOMINIO"
+
+if ! command -v caddy >/dev/null; then
+  passo "Instalando o Caddy (HTTPS)"
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq caddy curl openssl >/dev/null
+fi
+
+passo "Programa e telas em $PASTA"
+id agrogestor >/dev/null 2>&1 ||
+  useradd --system --home "$PASTA" --shell /usr/sbin/nologin agrogestor
+install -d -o agrogestor -g agrogestor -m 755 "$PASTA" "$PASTA/logs"
+systemctl stop agrogestor 2>/dev/null || true
+install -m 755 "$ORIGEM/painel" "$ORIGEM/campo" "$ORIGEM/testar_conexao" "$PASTA/"
+rm -rf "$PASTA/assets"
+cp -r "$ORIGEM/assets" "$PASTA/assets"
+chmod -R a+rX "$PASTA/assets"
+install -m 644 "$ORIGEM/amazon-cloudwatch-agent.json" "$PASTA/"
+if [[ ! -f "$PASTA/global-bundle.pem" ]]; then
+  curl -fsSL -o "$PASTA/global-bundle.pem" \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+  chmod 644 "$PASTA/global-bundle.pem"
+fi
+
+passo "Configuração (.env)"
+if [[ ! -f "$ENV" ]]; then
+  [[ -f /tmp/agrogestor.env ]] ||
+    parar "o servidor ainda não tem $ENV. Rode o publicar.sh com ENV_SERVIDOR=caminho/do/.env"
+  install -m 600 -o agrogestor -g agrogestor /tmp/agrogestor.env "$ENV"
+fi
+definir() {
+  local chave="$1" valor="$2"
+  if grep -q "^$chave=" "$ENV"; then
+    sed -i "s#^$chave=.*#$chave=$valor#" "$ENV"
+  else
+    printf '%s=%s\n' "$chave" "$valor" >>"$ENV"
+  fi
+}
+definir AGROGESTOR_DOMINIO "$DOMINIO"
+definir DB_SSL_ENABLED true
+definir DB_SSL_CA "$PASTA/global-bundle.pem"
+definir APP_ENV producao
+grep -Eq '^CAMPO_CHAVE_SESSAO=.{16,}' "$ENV" ||
+  definir CAMPO_CHAVE_SESSAO "$(openssl rand -hex 32)"
+# A senha de administrador do banco não fica no servidor.
+sed -i '/^DB_ADMIN_/d' "$ENV"
+chown agrogestor:agrogestor "$ENV"
+chmod 600 "$ENV"
+
+passo "Conferindo a conexão com o banco"
+(cd "$PASTA" && sudo -u agrogestor ./testar_conexao) ||
+  parar "a conexão com o RDS falhou (veja a mensagem acima). Nada foi ligado."
+
+passo "Serviço do systemd"
+if [[ -f /etc/systemd/system/agrogestor-campo.service ]]; then
+  # Versão antiga (só o celular, porta 8090): o novo serviço faz tudo.
+  systemctl disable --now agrogestor-campo 2>/dev/null || true
+  rm -f /etc/systemd/system/agrogestor-campo.service
+fi
+install -m 644 "$ORIGEM/agrogestor.service" /etc/systemd/system/agrogestor.service
+systemctl daemon-reload
+systemctl enable agrogestor >/dev/null 2>&1
+systemctl restart agrogestor
+
+passo "Caddy com o endereço $DOMINIO"
+sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile
+systemctl reload caddy 2>/dev/null || systemctl restart caddy
+
+passo "Esperando o AgroGestor responder"
+for _ in $(seq 1 30); do
+  if curl -fsS -H "Host: $DOMINIO" http://127.0.0.1:8080/offline >/dev/null 2>&1; then
+    echo "OK: o AgroGestor está no ar em https://$DOMINIO/"
+    if ! (cd "$PASTA" && sudo -u agrogestor ./campo --mysql --usuarios 2>/dev/null |
+      grep -qi administrador); then
+      echo
+      echo "Falta o primeiro administrador. Rode, do PC:"
+      echo "  ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd $PASTA && sudo -u agrogestor ./campo --mysql --novo-usuario'"
+    fi
+    exit 0
+  fi
+  sleep 1
+done
+journalctl -u agrogestor -n 30 --no-pager || true
+parar "o AgroGestor não respondeu em 30 segundos (log acima)."

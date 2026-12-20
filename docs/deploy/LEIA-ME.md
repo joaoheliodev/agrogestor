@@ -1,32 +1,33 @@
 # Colocar no ar
 
-Este guia leva o **registro pelo celular** para a internet, com HTTPS, gravando
-no MySQL da AWS (RDS). O painel do escritório e o Caderno continuam no seu
-computador e usam o mesmo banco.
+Este guia põe o **AgroGestor inteiro na internet**, com HTTPS, gravando no
+MySQL da AWS (RDS): o caderno do campo (PIN) e o painel do escritório (senha
+de administrador), abertos no PC e no celular como app instalável. Ninguém
+precisa de terminal no dia a dia.
 
 ```
-celular ──HTTPS──> EC2 [ Caddy :443 ──> campo :8090 ] ──TLS──> RDS (MySQL)
-                                                                  ^
-seu computador [ painel :8080, caderno ] ─────────────TLS─────────┘
+celular / PC ──HTTPS──> EC2 [ Caddy :443 ──> AgroGestor :8080 ] ──TLS──> RDS (MySQL)
+                              painel com senha, /campo com PIN, /compras
 ```
 
 - O **Caddy** pede e renova o certificado HTTPS sozinho.
-- O **campo** é um programa só (as telas vão dentro dele), rodando como
-  serviço do Linux: volta sozinho se cair e quando a EC2 reinicia.
-- O **RDS** só aceita conexão da EC2 (e do seu IP, se você quiser rodar o
-  painel e o Caderno com `--mysql` de casa).
-- O **painel não vai para a internet**: ele não tem login.
+- O **AgroGestor** é um programa só (`painel`, com o caderno do campo dentro),
+  rodando como serviço do Linux: volta sozinho se cair e quando a EC2
+  reinicia. Com `AGROGESTOR_DOMINIO` no `.env` ele fica no **modo online**:
+  pede senha de administrador no painel, o cookie só viaja no HTTPS, só abre
+  com o MySQL e recusa pedidos de outro endereço.
+- O **RDS** só aceita conexão da EC2.
+- No PC e no celular, a pessoa abre o endereço e toca em **Instalar** (veja
+  [App instalável e APK](#app-instalável-e-apk)).
 
-Os passos 1.3, 4, 5 e 6 foram ensaiados num Ubuntu 24.04 com MySQL 8 e TLS: o
-programa compilado rodando como usuário restrito, com o mesmo comando do
-serviço, atrás do Caddy com HTTPS (entrar com PIN, enviar, aprovar, PIN
-errado, pedido de outro site, desligar com SIGTERM). O arquivo do serviço foi
-conferido com `systemd-analyze verify`. O que não dá para ensaiar fora da AWS:
-o console (passos 1.1, 1.2 e 2), o DuckDNS e o certificado do Let's Encrypt.
+Os testes do modo online (senha, porta de entrada, app instalável, caderno
+abrindo sem sinal) estão em `test/painel_web/painel_online_test.dart` e
+`test/navegador/app_online.mjs`. O que não dá para ensaiar fora da AWS: o
+console (passos 1.1, 1.2 e 2), o DuckDNS e o certificado do Let's Encrypt.
 
 Você vai precisar de: acesso ao console da AWS, o `.env` que já usa com o RDS,
-a senha do administrador do RDS (para rodar os scripts) e o Dart no seu
-computador.
+a senha do administrador do RDS (para rodar os scripts) e, no seu computador
+(Arch), o Dart, o `ssh` e a chave `.pem` da EC2.
 
 ---
 
@@ -100,164 +101,94 @@ Depois:
 
 Como o IP é fixo, não precisa de mais nada no DuckDNS.
 
-## 4. No seu computador: compilar e copiar
+## 4. Publicar (um comando, do seu computador)
+
+Da raiz do repositório, no seu computador:
 
 ```bash
-cd agrogestor
 git pull
-dart pub get
-dart compile exe bin/campo.dart -o campo
-dart compile exe bin/testar_conexao.dart -o testar_conexao
-
-scp -i ~/agrogestor.pem campo testar_conexao global-bundle.pem \
-    deploy/agrogestor-campo.service deploy/Caddyfile \
-    ubuntu@IP-ELASTICO:~
+ENV_SERVIDOR=~/caminho/do/.env bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/agrogestor.pem
 ```
 
-O programa compilado roda em qualquer Linux 64 bits (x86) recente, então dá
-para compilar no Arch e rodar no Ubuntu da EC2.
+O `deploy/publicar.sh` compila o programa no seu computador (roda em
+qualquer Linux 64 bits x86 recente), copia para a EC2 e roda lá o
+`deploy/instalar_no_servidor.sh`, que:
 
-## 5. No servidor: instalar
+1. instala o Caddy (se faltar) e cria o usuário restrito `agrogestor`;
+2. põe o programa e as telas em `/opt/agrogestor` (as telas ficam em
+   `/opt/agrogestor/assets`);
+3. na primeira vez, instala o `.env` que você mandou (`chmod 600`) e acerta
+   sozinho `AGROGESTOR_DOMINIO`, `DB_SSL_CA` (baixa o certificado do RDS),
+   `APP_ENV=producao` e `CAMPO_CHAVE_SESSAO` (gerada com `openssl`); apaga as
+   linhas `DB_ADMIN_*`, porque a senha de administrador do banco não fica no
+   servidor. Nas atualizações, o `.env` de lá não é trocado;
+4. confere a conexão com o RDS (`testar_conexao`) e para se falhar;
+5. instala e liga o serviço `agrogestor` (`deploy/agrogestor.service`) e
+   desliga o antigo `agrogestor-campo`, se existir;
+6. põe o seu endereço no Caddy e espera o AgroGestor responder.
 
-Entre no servidor:
-
-```bash
-ssh -i ~/agrogestor.pem ubuntu@IP-ELASTICO
-```
-
-### 5.1 Usuário e pasta do programa
-
-```bash
-sudo useradd --system --home /opt/agrogestor --shell /usr/sbin/nologin agrogestor
-sudo mkdir -p /opt/agrogestor/logs
-sudo install -m 755 ~/campo ~/testar_conexao /opt/agrogestor/
-sudo install -m 644 ~/global-bundle.pem /opt/agrogestor/
-sudo chown -R agrogestor:agrogestor /opt/agrogestor
-```
-
-### 5.2 O `.env` do servidor
-
-Gere a chave das sessões do celular:
-
-```bash
-openssl rand -base64 32
-```
-
-Crie o arquivo (`sudo nano /opt/agrogestor/.env`) com os dados do RDS e a chave
-gerada:
-
-```bash
-DB_HOST=ENDERECO-DO-RDS.sa-east-1.rds.amazonaws.com
-DB_PORT=3306
-DB_NAME=caderno_fazenda
-DB_USER=agrogestor_app
-DB_PASSWORD=SENHA-DO-USUARIO-DO-APP
-DB_SSL_ENABLED=true
-DB_SSL_CA=/opt/agrogestor/global-bundle.pem
-APP_ENV=producao
-CAMPO_CHAVE_SESSAO=A-CHAVE-QUE-O-OPENSSL-GEROU
-```
-
-Use o usuário do programa (`agrogestor_app`), **nunca** o `admin`. Feche o
-arquivo para os outros usuários do servidor e confira a conexão:
-
-```bash
-sudo chown agrogestor:agrogestor /opt/agrogestor/.env
-sudo chmod 600 /opt/agrogestor/.env
-cd /opt/agrogestor && sudo -u agrogestor ./testar_conexao
-```
-
-Tem que terminar com `OK: tudo certo com a conexão.`
-
-### 5.3 O serviço
-
-```bash
-sudo install -m 644 ~/agrogestor-campo.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now agrogestor-campo
-systemctl status agrogestor-campo          # tem que estar "active (running)"
-```
+O `.env` que você manda precisa ter pelo menos `DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER=agrogestor_app` e `DB_PASSWORD`. Use o usuário do
+programa, **nunca** o `admin`.
 
 O serviço já vem com o fuso de São Paulo (a EC2 vem em UTC; sem isso, depois
-das 21h o "dia de hoje" sairia errado) e com `--exigir-mysql`: sem o banco ele
-não abre, em vez de abrir em memória e perder lançamentos. Se o RDS estiver
-fora quando o serviço abrir, o systemd tenta de novo a cada 5 segundos; se
-cair com o serviço no ar, a conexão se refaz sozinha no próximo pedido.
-
-### 5.4 O Caddy (HTTPS)
-
-Instalação oficial para Ubuntu:
-
-```bash
-sudo apt install --yes debian-keyring debian-archive-keyring apt-transport-https curl
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
-sudo chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-sudo chmod o+r /etc/apt/sources.list.d/caddy-stable.list
-sudo apt update
-sudo apt install caddy
-```
-
-Coloque o seu endereço no `Caddyfile` e ative (troque `fazenda-cafe` pelo nome
-que você criou no DuckDNS):
-
-```bash
-sed -i 's/SEU-NOME/fazenda-cafe/' ~/Caddyfile
-sudo cp ~/Caddyfile /etc/caddy/Caddyfile
-sudo systemctl reload caddy
-```
+das 21h o "dia de hoje" sairia errado). Sem o banco ele não abre, em vez de
+abrir em memória e perder lançamentos; o systemd tenta de novo a cada 5
+segundos.
 
 Em menos de um minuto, `https://fazenda-cafe.duckdns.org/` abre com cadeado.
 
-## 6. Cadastrar as pessoas
+## 5. Primeiro administrador
 
-No servidor, uma vez para cada pessoa:
-
-```bash
-cd /opt/agrogestor && sudo -u agrogestor ./campo --exigir-mysql --novo-usuario
-```
-
-- Primeiro você, como **administrador** (opção 2, senha com pelo menos 8
-  letras).
-- Depois cada trabalhador (opção 1, **PIN de 6 números**).
-
-Também dá para cadastrar trabalhadores depois pela tela de aprovações, na aba
-**Cadastros do trabalhador**.
-
-Para desativar alguém (celular perdido, saiu da fazenda) ou trocar um PIN:
+Na primeira vez, o instalador avisa que falta administrador. Crie o seu (a
+senha só passa pelo seu teclado):
 
 ```bash
-cd /opt/agrogestor && sudo -u agrogestor ./campo --exigir-mysql --usuarios
+ssh -t -i ~/agrogestor.pem ubuntu@IP-ELASTICO 'cd /opt/agrogestor && sudo -u agrogestor ./campo --mysql --novo-usuario'
 ```
 
-## 7. Usar
+Escolha **administrador** e uma senha com pelo menos 8 letras. Os
+trabalhadores você cadastra depois pelo painel, na aba **Cadastros**
+(nome e PIN de 6 números).
 
-- **Trabalhador:** abre `https://fazenda-cafe.duckdns.org/` no celular, toca no
-  nome e digita o PIN. Vale pôr na tela inicial (no Chrome: menu ⋮ >
-  **Adicionar à tela inicial**).
-- **Administrador:** `https://fazenda-cafe.duckdns.org/aprovacoes`, no
-  celular ou no computador.
-- **Escritório:** o painel continua no seu computador com
-  `dart run bin/painel.dart --mysql`. A aba **Aprovações** mostra os mesmos
-  lançamentos.
+## 6. Usar
+
+- **Todo mundo** abre `https://fazenda-cafe.duckdns.org/` e escolhe:
+  - **Sou do campo:** toca no nome e digita o PIN. Funciona sem sinal: o que
+    for anotado fica no celular e vai sozinho quando o sinal voltar.
+  - **Sou administrador:** escolhe o nome e digita a senha. Abre o painel
+    completo (aprovações, estoque, histórico, cadastros, compras). A sessão
+    dura 12 horas; o botão **Sair** fica no alto.
+- O trabalhador logado que abre o endereço vai direto para o caderno dele.
+
+## App instalável e APK
+
+- **Android (Chrome) e PC (Chrome ou Edge):** na porta de entrada aparece o
+  botão **Instalar o app neste aparelho** (ou o ícone de instalar na barra
+  de endereço). O app fica com ícone próprio e abre em tela cheia.
+- **iPhone (Safari):** **Compartilhar** > **Adicionar à Tela de Início**.
+- O app se atualiza sozinho quando o servidor é atualizado.
+- **APK (opcional):** com o site no ar, rode no seu computador
+  `bash deploy/apk/gerar_apk.sh fazenda-cafe.duckdns.org`. Ele baixa o
+  Android SDK, cria a chave que assina o APK em `~/agrogestor-apk` (guarde
+  cópia da chave e do arquivo da senha: sem eles não dá para atualizar o app)
+  e mostra duas linhas, `APK_PACOTE=...` e `APK_SHA256=...`, para pôr no
+  `/opt/agrogestor/.env` (depois `sudo systemctl restart agrogestor`). Elas
+  ligam o `https://SEU-ENDERECO/.well-known/assetlinks.json`; sem ele o APK
+  abre com a barra do navegador em cima. Mande o APK por WhatsApp ou cabo.
+- Desde 30/09/2026, no Brasil, apps instalados pelas lojas (Play Store
+  inclusive) precisam de desenvolvedor verificado. APK mandado como arquivo
+  ainda não entra nessa regra, mas o Google planeja estender em 2027.
 
 ---
 
 ## Atualizar para uma versão nova
 
-No seu computador:
+O mesmo comando do passo 4, sem o `ENV_SERVIDOR`:
 
 ```bash
-git pull && dart pub get
-dart compile exe bin/campo.dart -o campo
-scp -i ~/agrogestor.pem campo ubuntu@IP-ELASTICO:~
-```
-
-No servidor:
-
-```bash
-sudo install -m 755 -o agrogestor -g agrogestor ~/campo /opt/agrogestor/campo
-sudo systemctl restart agrogestor-campo
+git pull
+bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/agrogestor.pem
 ```
 
 Se a versão nova trouxer script SQL, rode antes (passo 1.3, com snapshot).
@@ -266,9 +197,10 @@ Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
 ## Ver o que está acontecendo
 
 ```bash
-systemctl status agrogestor-campo                # está rodando?
-journalctl -u agrogestor-campo -n 100            # o que ele escreveu
+systemctl status agrogestor                      # está rodando?
+journalctl -u agrogestor -n 100                  # o que ele escreveu
 sudo cat /opt/agrogestor/logs/erros.log          # erros com detalhe
+sudo tail /opt/agrogestor/logs/seguranca.log     # logins e bloqueios
 journalctl -u caddy -n 50                        # HTTPS e certificado
 ```
 
@@ -281,7 +213,10 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 | `O banco está atrasado em relação ao programa` | Rode os scripts que ele listar (passo 1.3). |
 | O site não abre ou dá erro de certificado | Portas 80 e 443 fechadas no grupo de segurança da EC2, ou o DuckDNS com outro IP. Veja `journalctl -u caddy`. |
 | Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/agrogestor/.env`. |
-| Trabalhador travado depois de errar o PIN | Troque o PIN dele (`--usuarios` ou aba Cadastros). |
+| Trabalhador travado depois de errar o PIN | Troque o PIN dele na aba Cadastros do painel. |
+| Administrador travado depois de errar a senha | Outro administrador troca a senha, ou no servidor: `cd /opt/agrogestor && sudo -u agrogestor ./campo --mysql --usuarios`. |
+| `Pedido recusado` ao abrir o site | O `AGROGESTOR_DOMINIO` do `.env` não é o endereço que o navegador usou. Rode o `publicar.sh` com o endereço certo. |
+| O APK abre com a barra de endereço em cima | Faltam `APK_PACOTE` e `APK_SHA256` no `.env` do servidor (veja App instalável e APK). |
 | Horário dos lançamentos 3 horas adiantado | O serviço foi instalado sem a linha `Environment=TZ=America/Sao_Paulo`. |
 
 ## Segurança, em resumo
@@ -291,9 +226,14 @@ journalctl -u caddy -n 50                        # HTTPS e certificado
 - O programa só escuta em `127.0.0.1`: de fora, só o Caddy chega nele.
 - PIN e senha ficam só como hash; 5 erros bloqueiam o usuário, 20 erros do
   mesmo endereço bloqueiam o endereço.
+- O painel só abre com senha de administrador (sessão de 12 horas); o
+  trabalhador só entra no caderno do campo, com PIN (sessão de 30 dias).
 - Cookie `Secure`, `HttpOnly` e `SameSite=Strict`; pedido vindo de outro site
-  é recusado.
-- `--exemplo` (usuários de teste com PIN conhecido) é recusado com o banco.
+  ou para outro endereço é recusado.
+- Telas com dados da fazenda não ficam guardadas no navegador; o aparelho só
+  guarda a tela do caderno do campo (sem dados) para abrir sem sinal.
+- `--exemplo` (usuários de teste com PIN conhecido) é recusado com o banco e
+  no modo online.
 - Backup: o automático do RDS (passo 1.1) e, de vez em quando, uma cópia em
   CSV no seu computador com `dart run tool/copia_de_seguranca.dart` (sai sem
   o hash dos PINs e sem a folha).
