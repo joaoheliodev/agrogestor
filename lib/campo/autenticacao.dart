@@ -48,6 +48,31 @@ class Autenticacao {
   /// Quanto tempo o celular fica conectado sem pedir o PIN de novo.
   static const duracaoDaSessao = Duration(days: 30);
 
+  /// Quanto tempo o administrador fica conectado sem pedir a senha de novo.
+  /// Menos que o trabalhador: online, o administrador mexe em tudo (painel,
+  /// aprovações, cadastros) e o aparelho pode ficar esquecido aberto.
+  static const duracaoSessaoAdministrador = Duration(hours: 12);
+
+  /// Duração da sessão de [usuario], conforme o papel.
+  static Duration duracaoPara(UsuarioCampo usuario) =>
+      usuario.administrador ? duracaoSessaoAdministrador : duracaoDaSessao;
+
+  /// Segundos que faltam para a [sessao] vencer em [agora] (o `Max-Age` do
+  /// cookie), ou `null` se o texto não tiver a forma de uma sessão. Não
+  /// confere a assinatura: serve só para o cookie vencer junto com ela.
+  static int? segundosParaVencer(String sessao, DateTime agora) {
+    final partes = sessao.split('.');
+    if (partes.length != 4) {
+      return null;
+    }
+    final expira = int.tryParse(partes[2]);
+    if (expira == null) {
+      return null;
+    }
+    final faltam = expira - agora.millisecondsSinceEpoch ~/ 1000;
+    return faltam < 0 ? 0 : faltam;
+  }
+
   /// Erros vindos do mesmo endereço (IP) dentro de [tempoDeBloqueio] que
   /// fazem o servidor parar de aceitar tentativas dele.
   static const errosPorEndereco = 20;
@@ -357,7 +382,8 @@ class Autenticacao {
       papel: usuario.papel.codigo,
       ip: origem,
     );
-    final expira = agora.add(duracaoDaSessao).millisecondsSinceEpoch ~/ 1000;
+    final expira =
+        agora.add(duracaoPara(usuario)).millisecondsSinceEpoch ~/ 1000;
     final corpo = '${usuario.id}.${usuario.versaoSessao}.$expira';
     return '$corpo.${_assinar(corpo)}';
   }

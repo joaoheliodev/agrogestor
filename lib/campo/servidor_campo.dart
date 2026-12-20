@@ -936,12 +936,9 @@ class ServidorCampo {
     resposta.statusCode = r.status;
     final sessao = r.novaSessao;
     if (sessao != null) {
-      final apagar = sessao.isEmpty;
       resposta.headers.add(
         HttpHeaders.setCookieHeader,
-        '$cookieSessao=$sessao; Path=/; HttpOnly; SameSite=Strict; '
-        'Max-Age=${apagar ? 0 : Autenticacao.duracaoDaSessao.inSeconds}'
-        '${cookieSeguro ? '; Secure' : ''}',
+        textoDoCookieDeSessao(sessao, seguro: cookieSeguro),
       );
     }
     if (r.texto != null) {
@@ -953,6 +950,20 @@ class ServidorCampo {
     }
     await resposta.close();
   }
+}
+
+/// Cabeçalho `Set-Cookie` da [sessao] (texto vazio = sair). O cookie vence
+/// junto com a sessão (30 dias o trabalhador, 12 horas o administrador),
+/// vale para o site todo (`/`, painel e `/campo/`), não é lido por script
+/// (`HttpOnly`), não vai em pedido de outro site (`SameSite=Strict`) e, com
+/// [seguro] (atrás do HTTPS), só viaja criptografado.
+String textoDoCookieDeSessao(String sessao, {required bool seguro}) {
+  final segundos = sessao.isEmpty
+      ? 0
+      : Autenticacao.segundosParaVencer(sessao, DateTime.now()) ??
+            Autenticacao.duracaoDaSessao.inSeconds;
+  return '$cookieSessao=$sessao; Path=/; HttpOnly; SameSite=Strict; '
+      'Max-Age=$segundos${seguro ? '; Secure' : ''}';
 }
 
 /// Nome curto do equipamento para as listas (ex.: "drone DJI T40").

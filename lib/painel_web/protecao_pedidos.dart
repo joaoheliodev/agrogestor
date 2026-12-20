@@ -1,7 +1,8 @@
-/// Proteção do painel (que não tem login) contra páginas de outros sites.
+/// Proteção do painel contra páginas de outros sites.
 ///
-/// O painel só escuta em 127.0.0.1, mas o navegador de quem usa o painel
-/// visita outros sites. Sem esta conferência, uma página qualquer podia ter
+/// No computador do escritório o painel só escuta em 127.0.0.1 e não tem
+/// login; online (atrás do Caddy, com `--dominio`) ele tem login, mas o
+/// navegador de quem usa o painel visita outros sites do mesmo jeito. Sem esta conferência, uma página qualquer podia ter
 /// um formulário escondido que manda `POST http://127.0.0.1:8080/acao/...`
 /// (trocar PIN de trabalhador, aprovar lançamento, apagar compra), ou apontar
 /// um domínio dela para 127.0.0.1 e ler as telas ("DNS rebinding").
@@ -13,7 +14,10 @@ const nomesLocaisDoPainel = {'127.0.0.1', 'localhost', '::1'};
 /// Devolve o motivo para recusar o pedido, ou `null` se ele pode seguir.
 ///
 /// - [host]: cabeçalho `Host`. Quando o painel escuta só no próprio
-///   computador ([soLocal]), ele precisa ser um dos [nomesLocaisDoPainel].
+///   computador ([soLocal]), ele precisa ser um dos [nomesLocaisDoPainel] ou
+///   um dos [dominios] (online, o Caddy repassa o `Host` do endereço
+///   público, por exemplo `fazenda.duckdns.org`). Com [dominios], pedido sem
+///   `Host` também é recusado.
 /// - [origem]: cabeçalho `Origin`. Em pedido que muda dados (tudo que não é
 ///   GET/HEAD/OPTIONS) precisa ser o próprio painel. O navegador sempre manda
 ///   `Origin` nesses pedidos; o curl e os testes não mandam e passam.
@@ -22,14 +26,22 @@ const nomesLocaisDoPainel = {'127.0.0.1', 'localhost', '::1'};
 String? motivoParaRecusarPedido({
   required String metodo,
   required bool soLocal,
+  Set<String> dominios = const {},
   String? host,
   String? origem,
   String? secFetchSite,
 }) {
-  if (soLocal && host != null) {
+  if (dominios.isNotEmpty && host == null) {
+    return 'pedido sem o endereço do site';
+  }
+  if ((soLocal || dominios.isNotEmpty) && host != null) {
     final nome = Uri.tryParse('http://$host')?.host.toLowerCase();
-    if (nome == null || !nomesLocaisDoPainel.contains(nome)) {
-      return 'endereço "$host" não é deste computador';
+    final aceitos = {
+      ...nomesLocaisDoPainel,
+      for (final d in dominios) d.toLowerCase(),
+    };
+    if (nome == null || !aceitos.contains(nome)) {
+      return 'endereço "$host" não é deste painel';
     }
   }
   final soLeitura = const {'GET', 'HEAD', 'OPTIONS'}.contains(metodo);
