@@ -453,6 +453,8 @@ body.campo--admin .campo-form__entrada {
 .grupo {
   margin: 0;
   padding: 1rem;
+  min-width: 0;
+  max-width: 100%;
   background-color: var(--sa-superficie);
   border: 1px solid var(--sa-borda);
   border-radius: var(--sa-raio);
@@ -978,6 +980,7 @@ body.campo--admin .botao {
 /* Tabela na fila de aprovações */
 .tabela-scroll {
   overflow-x: auto;
+  max-width: 100%;
   border: 1px solid var(--sa-borda);
   border-radius: var(--sa-raio);
   background-color: var(--sa-superficie);
