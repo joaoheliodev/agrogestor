@@ -14,7 +14,7 @@ const paginaCelular = r'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anotar aplicação — Caderno de Campo</title>
+<title>Anotar serviço — SystemAgro</title>
 <link rel="stylesheet" href="campo.css">
 <script src="celular.js" defer></script>
 </head>
@@ -23,8 +23,8 @@ const paginaCelular = r'''<!DOCTYPE html>
 <header class="topo">
   <div class="topo__barra">
     <div class="topo__marca">
-      <span class="topo__sistema">Caderno de Campo</span>
-      <h1 class="topo__titulo">Anotar aplicação</h1>
+      <span class="topo__sistema">SystemAgro</span>
+      <h1 class="topo__titulo">Anotar serviço</h1>
     </div>
     <div class="topo__direita">
       <span class="topo__sinal topo__sinal--online" id="status-sinal">Com sinal</span>
@@ -77,6 +77,11 @@ const paginaCelular = r'''<!DOCTYPE html>
   </p>
   <form class="formulario" id="form-aplicacao" novalidate>
     <p class="progresso-form" id="progresso-form" aria-live="polite"></p>
+    <div class="placa-talhao" id="placa-formulario" aria-live="polite">
+      <span class="placa-talhao__etiqueta">Placa do serviço</span>
+      <strong class="placa-talhao__titulo" id="placa-form-servico">Anotar serviço</strong>
+      <span class="placa-talhao__local" id="placa-form-local">Escolha onde e o trabalho feito</span>
+    </div>
     <div class="painel-bloco">
       <div class="campo-form" id="bloco-data">
         <label class="campo-form__rotulo" for="data">Dia da aplicação</label>
@@ -186,6 +191,11 @@ const paginaCelular = r'''<!DOCTYPE html>
     <p class="tela__subtitulo">Se algo estiver errado, toque em "Voltar e corrigir". Nada foi enviado ainda.</p>
   </div>
   <ul class="lista-avisos" id="avisos-conferir" hidden></ul>
+  <div class="placa-talhao" id="placa-conferir">
+    <span class="placa-talhao__etiqueta">Conferência do lançamento</span>
+    <strong class="placa-talhao__titulo" id="placa-conferir-servico"></strong>
+    <span class="placa-talhao__local" id="placa-conferir-local"></span>
+  </div>
   <dl class="painel-bloco resumo-conferir" id="resumo-conferir"></dl>
   <div class="botoes-conferir">
     <button type="button" class="botao botao--principal" id="confirmar-envio">Está certo, enviar</button>
@@ -257,10 +267,10 @@ const paginaCelular = r'''<!DOCTYPE html>
 </main>
 
 <nav class="menu-baixo" id="menu" hidden aria-label="Navegação do trabalhador">
-  <button type="button" class="botao botao--menu" data-tela="tela-nova">Nova</button>
-  <button type="button" class="botao botao--menu" data-tela="tela-meus">Meus</button>
-  <button type="button" class="botao botao--menu" data-tela="tela-ajuda">Ajuda</button>
-  <button type="button" class="botao botao--menu" id="sair">Sair</button>
+  <button type="button" class="botao botao--menu" data-tela="tela-nova"><svg class="icone-tabler" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></svg><span class="botao--menu__rotulo">Nova</span></button>
+  <button type="button" class="botao botao--menu" data-tela="tela-meus"><svg class="icone-tabler" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l11 0"/><path d="M9 12l11 0"/><path d="M9 18l11 0"/><path d="M5 6l0 .01"/><path d="M5 12l0 .01"/><path d="M5 18l0 .01"/></svg><span class="botao--menu__rotulo">Meus</span></button>
+  <button type="button" class="botao botao--menu" data-tela="tela-ajuda"><svg class="icone-tabler" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M12 17l0 .01"/><path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/></svg><span class="botao--menu__rotulo">Ajuda</span></button>
+  <button type="button" class="botao botao--menu" id="sair"><svg class="icone-tabler" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2"/><path d="M9 12h12l-3 -3"/><path d="M18 15l3 -3"/></svg><span class="botao--menu__rotulo">Sair</span></button>
 </nav>
 </body>
 </html>

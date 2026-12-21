@@ -143,7 +143,8 @@ function atualizarAvisos() {
   $('aviso-fila').hidden = n === 0;
   $('aviso-offline').hidden = navigator.onLine;
   atualizarSelo();
-  const abaMeus = document.querySelector('[data-tela="tela-meus"]');
+  const abaMeus = document.querySelector('[data-tela="tela-meus"] .botao--menu__rotulo') ||
+    document.querySelector('[data-tela="tela-meus"]');
   if (abaMeus) abaMeus.textContent = n > 0 ? 'Meus (' + n + ')' : 'Meus';
 }
 
@@ -407,6 +408,33 @@ function atualizarProgressoFormulario() {
   // Só troca quando muda: a frase é lida em voz alta (aria-live) e não deve
   // repetir a cada letra digitada.
   if (el.textContent !== texto) el.textContent = texto;
+  atualizarPlacaFormulario();
+}
+
+function atualizarPlacaFormulario() {
+  const titulo = $('placa-form-servico');
+  const local = $('placa-form-local');
+  if (!titulo || !local || !estado) return;
+  let servico = 'Anotar serviço';
+  if (estado.operacao === OUTRO) {
+    servico = estado.operacaoOutro.trim() || 'Outro serviço';
+  } else if (estado.operacao) {
+    servico = nomeDe('operacoes', Number(estado.operacao)) || 'Anotar serviço';
+  }
+  const partesLocal = [];
+  if (estado.area === OUTRO) {
+    if (estado.areaOutro.trim()) partesLocal.push(estado.areaOutro.trim());
+    if (estado.talhaoOutro.trim()) partesLocal.push(estado.talhaoOutro.trim());
+  } else if (estado.area) {
+    const areaNome = nomeDe('areas', Number(estado.area));
+    if (areaNome) partesLocal.push(areaNome);
+    const tals = (estado.talhoes || []).map((id) => nomeDe('talhoes', Number(id))).filter(Boolean);
+    if (estado.talhaoOutroMarcado && estado.talhaoOutro.trim()) tals.push(estado.talhaoOutro.trim());
+    if (tals.length) partesLocal.push(tals.join(', '));
+  }
+  const textoLocal = partesLocal.length ? partesLocal.join(' · ') : 'Escolha a área e o talhão';
+  if (titulo.textContent !== servico) titulo.textContent = servico;
+  if (local.textContent !== textoLocal) local.textContent = textoLocal;
 }
 
 function salvarRascunho() {
@@ -971,6 +999,17 @@ function conferir(evento) {
   const dl = $('resumo-conferir');
   dl.replaceChildren();
   for (const [rotulo, valor] of descreverLancamento(d)) linhaResumo(dl, rotulo, valor);
+  const placaServ = $('placa-conferir-servico');
+  const placaLoc = $('placa-conferir-local');
+  if (placaServ && placaLoc) {
+    const serv = d.operacaoId ? nomeDe('operacoes', d.operacaoId) : (d.operacaoOutro + ' (outro)');
+    const area = d.areaId ? nomeDe('areas', d.areaId) : (d.areaOutro + ' (outra)');
+    const tals = (d.talhaoIds || []).map((id) => nomeDe('talhoes', id));
+    if (d.talhaoOutro) tals.push(d.talhaoOutro + ' (outro)');
+    const dia = d.data ? d.data.split('-').reverse().join('/') : '';
+    placaServ.textContent = serv;
+    placaLoc.textContent = [area, tals.join(', '), dia].filter(Boolean).join(' · ');
+  }
   const caixa = $('avisos-conferir');
   caixa.replaceChildren();
   for (const a of avisosDoLancamento(d)) {

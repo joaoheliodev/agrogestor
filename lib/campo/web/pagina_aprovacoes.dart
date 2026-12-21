@@ -8,7 +8,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Aprovações do campo — Caderno de Campo</title>
+<title>Aprovações do campo — SystemAgro</title>
 <link rel="stylesheet" href="campo.css">
 <script src="aprovacoes.js" defer></script>
 </head>
@@ -17,7 +17,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
 <header class="topo">
   <div class="topo__barra">
     <div class="topo__marca">
-      <span class="topo__sistema">Caderno de Campo · Administração</span>
+      <span class="topo__sistema">SystemAgro · Administração</span>
       <h1 class="topo__titulo">Aprovações e cadastros do campo</h1>
     </div>
     <div class="topo__acoes">
@@ -271,7 +271,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
 
 <template id="modelo-cartao">
   <article class="cartao">
-    <header class="cartao__topo">
+    <header class="cartao__topo placa-talhao">
       <h3 class="cartao__titulo"></h3>
       <span class="etiqueta cartao__situacao"></span>
     </header>

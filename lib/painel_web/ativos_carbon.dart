@@ -62,6 +62,22 @@ final Map<String, ({String arquivo, String contentType})> _ativosPermitidos = {
     arquivo: 'favicon.svg',
     contentType: 'image/svg+xml; charset=utf-8',
   ),
+  '/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2': (
+    arquivo: 'fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+    contentType: 'font/woff2',
+  ),
+  '/assets/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2': (
+    arquivo: 'fonts/atkinson-hyperlegible-next-latin-700-normal.woff2',
+    contentType: 'font/woff2',
+  ),
+  '/assets/fonts/atkinson-hyperlegible-next-latin-ext-400-normal.woff2': (
+    arquivo: 'fonts/atkinson-hyperlegible-next-latin-ext-400-normal.woff2',
+    contentType: 'font/woff2',
+  ),
+  '/assets/fonts/atkinson-hyperlegible-next-latin-ext-700-normal.woff2': (
+    arquivo: 'fonts/atkinson-hyperlegible-next-latin-ext-700-normal.woff2',
+    contentType: 'font/woff2',
+  ),
   '/assets/fonts/ibm-plex-sans-latin-400-normal.woff2': (
     arquivo: 'fonts/ibm-plex-sans-latin-400-normal.woff2',
     contentType: 'font/woff2',
