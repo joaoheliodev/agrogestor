@@ -105,16 +105,16 @@ Não é possível indicar produto, dose, mistura ou receita para a lavoura pelo 
 Toque no botão **Não sou eu** para voltar à lista de nomes e escolher o seu.
 
 ## Esqueci meu PIN ou apareceu bloqueio
-- Depois de **5 PINs errados seguidos**, o acesso é bloqueado por segurança.
-- Cada novo bloqueio seguido dobra o tempo de espera: **15 minutos**, depois **30 minutos**, **1 hora** e **2 horas**.
-- No **5º bloqueio**, o usuário fica travado e só volta depois que o **administrador trocar o PIN**.
+- **No celular onde você já entrou** (mesmo navegador, sem limpar os dados), o bloqueio da conta não vale. Errar o PIN 5 vezes ali bloqueia só aquele celular: **15 minutos**, depois **30 minutos**, **1 hora** e assim por diante, sem travar de vez. A mensagem é: "Acesso bloqueado neste aparelho por errar o PIN 5 vezes. Tente de novo depois das HH:MM."
+- **Em outro celular, em outro navegador, depois de limpar os dados do navegador ou depois que o administrador troca o PIN**, valem as regras da conta: 5 erros bloqueiam por **15 minutos**, o tempo dobra a cada bloqueio seguido e, no **5º bloqueio**, trava até o administrador trocar o PIN.
+- Trocar o PIN faz o celular deixar de ser conhecido: você entra uma vez com o PIN novo e ele volta a ser conhecido.
 - Se você esqueceu o PIN, fale com o administrador para cadastrar um novo (ele nunca precisa saber seu PIN antigo, e você não deve mandar PIN para ninguém por mensagem).
 
 ## Duas pessoas usando o mesmo celular
 Quando terminar de anotar e conferir na aba **Meus**, toque em **"Sair"** no menu de baixo (4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**). Assim a próxima pessoa entra com o próprio nome e PIN.
 
 ## Aparelho conhecido
-Depois que você entra uma vez no celular, o **SystemAgro** reconhece aquele aparelho como conhecido para ajudar a proteger sua conta se outra pessoa errar seu PIN fora dali.
+Depois que você entra uma vez no celular, o **SystemAgro** reconhece aquele aparelho como conhecido (no mesmo navegador, sem limpar os dados). Assim, se outra pessoa ficar errando seu PIN fora dali, você continua conseguindo entrar no seu próprio celular.
 
 ## Meu nome não aparece na lista
 Toque em **Tentar de novo** se a internet estiver voltando. Se continuar sem aparecer, peça para o administrador cadastrar você na fazenda.
@@ -156,7 +156,7 @@ O menu de baixo tem 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**.
 
 ## Passo 3 — Quem trabalhou e quanto cada um fez
 
-1. A lista mostra toda a equipe, incluindo quem não tem celular (diarista, safrista).
+1. A lista mostra toda a equipe, incluindo quem não tem celular (diarista ou empreita).
 2. **"Você"** já vem marcado. Se você só lançou para a turma e não trabalhou no serviço, pode desmarcar **"Você"**.
 3. Marque todas as pessoas que trabalharam junto.
 
@@ -232,7 +232,9 @@ Na tela de conferência você vê:
 
 ## Aparelho conhecido
 
-Depois que você entra uma vez no celular, o app lembra que aquele aparelho é conhecido — mesmo se alguém de fora errar seu PIN.
+- No celular onde você já entrou (mesmo navegador, sem limpar os dados), o bloqueio da conta não vale. Errar o PIN 5 vezes ali bloqueia só aquele celular: 15 minutos, depois 30 minutos, 1 hora e assim por diante, sem travar de vez. A mensagem é: "Acesso bloqueado neste aparelho por errar o PIN 5 vezes. Tente de novo depois das HH:MM."
+- Em outro celular, em outro navegador, depois de limpar os dados do navegador ou depois que o administrador troca o PIN, valem as regras da conta: 5 erros bloqueiam por 15 minutos, o tempo dobra a cada bloqueio seguido e, no 5º bloqueio, trava até o administrador trocar o PIN.
+- Trocar o PIN faz o celular deixar de ser conhecido: você entra uma vez com o PIN novo e ele volta a ser conhecido.
 
 ---
 
@@ -285,7 +287,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 10. **Toquei duas vezes em "Está certo, enviar". Vai duplicar?**
     Não. O botão tem proteção contra toque duplo e cada lançamento tem um código único.
 11. **Errei o PIN e bloqueou. O que faço?**
-    Espere o tempo indicado (15 min no 1º bloqueio, dobrando a cada bloqueio seguido). Se travar após o 5º bloqueio ou se você esqueceu o PIN, peça para o administrador trocar seu PIN.
+    No celular onde você já entrou (mesmo navegador, sem limpar os dados), errar o PIN 5 vezes bloqueia só aquele celular (15 min, 30 min, 1 h e assim por diante, sem travar de vez). Em outro celular, navegador limpo ou depois de trocar o PIN, valem as regras da conta: 5 erros bloqueiam por 15 min, o tempo dobra a cada bloqueio seguido e no 5º bloqueio trava até o administrador trocar o PIN.
 12. **Posso perguntar ao ajudante qual produto ou dose devo usar na lavoura?**
     Não. O ajudante só explica como usar o aplicativo. Para receita, dose ou dúvida técnica da lavoura, fale com o agrônomo ou com o administrador.
 13. **Como lançar desbrota da turma?**
@@ -298,7 +300,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
     Antes de enviar, toque em **"Voltar e corrigir"** e mude o número. Depois de enviado, se for recusado, vá em **"Meus"** → **"Corrigir e enviar de novo"**.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
     Se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
-18. **Trabalharam várias pessoas sem celular (diaristas, safristas). Como anoto todas?**
+18. **Trabalharam várias pessoas sem celular (diaristas ou empreita). Como anoto todas?**
     Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"+ Outra pessoa (não está na lista)"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
 
 ---

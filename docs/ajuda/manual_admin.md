@@ -7,7 +7,7 @@
 
 # Admin Ajuda - Cadastros e PINs
 
-Na aba **Cadastros do trabalhador** (dentro de `/aprovacoes`), tudo o que você cadastra passa a aparecer imediatamente no celular do trabalhador e na fila de aprovações.
+Na aba **Cadastros do trabalhador** (em `/campo/aprovacoes` no site, ou na aba **Aprovações** do painel; `/aprovacoes` sozinho só existe quando o servidor do celular roda à parte), tudo o que você cadastra passa a aparecer imediatamente no celular do trabalhador e na fila de aprovações.
 
 ## Os 6 blocos de cadastro
 1. **Áreas da fazenda:** nome da área (ex.: *Sede*, *Bela Vista*).
@@ -18,9 +18,11 @@ Na aba **Cadastros do trabalhador** (dentro de `/aprovacoes`), tudo o que você 
 6. **Trabalhadores do celular:** cadastro de novos trabalhadores com **PIN de 6 números** e troca de PIN de quem esqueceu ou ficou travado.
 
 ## Bloqueios e troca de PIN
-- **5 erros seguidos de PIN** bloqueiam o usuário (15 min -> 30 min -> 1 h -> 2 h).
+- **No aparelho onde a pessoa já entrou** (mesmo navegador, sem limpar os dados), o bloqueio da conta não vale: 5 erros bloqueiam só aquele aparelho (15 min, 30 min, 1 h e assim por diante, sem travar de vez).
+- **Em outro aparelho, navegador limpo ou depois de trocar o PIN**, 5 erros seguidos bloqueiam a conta (15 min -> 30 min -> 1 h -> 2 h) e, no **5º bloqueio**, o trabalhador trava até você trocar o PIN.
+- **Administrador nunca trava de vez:** o bloqueio dele para em **1 hora**. O limite de **20 PINs errados por endereço de internet** continua valendo.
+- **Trocar o PIN faz o celular deixar de ser conhecido:** a pessoa entra uma vez com o PIN novo e ele volta a ser conhecido.
 - No **3º bloqueio**, a tela de aprovações exibe um aviso.
-- No **5º bloqueio**, o usuário fica travado até você **trocar o PIN** na aba **Cadastros do trabalhador** (ou via `bin/campo.dart --mysql --usuarios`).
 - Trocar o PIN ou desativar um usuário (ex.: celular perdido ou saída da fazenda) **derruba todas as sessões abertas** dele na hora.
 - **Segurança:** nunca anote PINs de verdade em planilhas públicas, WhatsApp em grupo ou notas compartilhadas.
 
@@ -29,7 +31,7 @@ Na aba **Cadastros do trabalhador** (dentro de `/aprovacoes`), tudo o que você 
 # Admin Ajuda - Entrar e fila de aprovações
 
 ## Como entrar
-1. Abra a rota **`/aprovacoes`** do servidor do campo.
+1. No site, abra **`/campo/aprovacoes`** (ou entre pela aba **Aprovações** do painel). O endereço `/aprovacoes` sozinho só existe quando o servidor do celular roda à parte.
 2. Na tela **Entrar como administrador**, escolha seu nome em **Administrador**.
 3. Digite sua **Senha** (há o botão **Mostrar** ao lado para conferir).
 4. Toque em **Entrar**.
