@@ -182,7 +182,14 @@ class TabelaDeDados {
 /// Tabelas esvaziadas, na ordem em que são apagadas: quem aponta para outra
 /// tabela (chave estrangeira) sai antes dela.
 const tabelasParaLimpar = <TabelaDeDados>[
+  TabelaDeDados('servico_pessoa', 'pessoas e produção dos serviços'),
+  TabelaDeDados('servico_talhao', 'talhões dos serviços'),
+  TabelaDeDados('servico', 'serviços aprovados'),
   TabelaDeDados('lancamento_campo_item', 'insumos dos lançamentos do celular'),
+  TabelaDeDados(
+    'lancamento_campo_pessoa',
+    'pessoas e produção dos lançamentos do celular',
+  ),
   TabelaDeDados(
     'lancamento_campo_trabalhador',
     'trabalhadores dos lançamentos do celular',
@@ -205,6 +212,7 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('pagamento_despesa', 'pagamentos de despesas'),
   TabelaDeDados('conta_mes', 'contas do mês'),
   TabelaDeDados('conta_despesa', 'cadastro de contas de despesa'),
+  TabelaDeDados('pessoa_equipe', 'pessoas da equipe'),
   TabelaDeDados('talhao', 'talhões'),
   TabelaDeDados('area', 'áreas'),
   TabelaDeDados('insumo', 'insumos'),
