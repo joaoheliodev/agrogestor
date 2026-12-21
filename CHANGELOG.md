@@ -2,6 +2,12 @@
 
 ### Adicionado
 
+- **Rodada 4 (21/12/2026):**
+  - Rastro no log de segurança dos ataques que escapavam: `login_ok` com `aparelho_conhecido` (cookie `campo_aparelho`) no celular e no `/entrar`, e `login_falhou` com `motivo: formato_invalido` quando o usuário não é número ou o PIN do trabalhador tem algo além de dígitos (o texto digitado nunca vai para o log). No Iosephus viram as regras 32 e 33.
+  - Log de acesso do Caddy em JSON (`/var/log/caddy/acesso.log`, rotação de 10 MiB) e coleta no CloudWatch (`/systemagro/caddy/acesso`). O instalador confere o Caddyfile novo com `caddy validate` antes de trocar: com erro, o Caddy fica com o anterior e o site continua no ar.
+  - Ajudante com IA conferido com as telas reais: exemplos novos de serviços, produção e aparelho bloqueado, e `test/ajuda/rotulos_dos_manuais_test.dart`, que avisa quando um rótulo citado nos manuais some das telas.
+  - Um texto só para as plantas do talhão: "Quantas plantas (pés, opcional)".
+
 - **Serviços do café e visual "placa de talhão" (Rodada 3):**
   - Identidade visual "placa de talhão" com fonte local **Atkinson Hyperlegible Next** (400/700, `latin`/`latin-ext`, OFL), tokens OKLCH `--sa-*` com fallback hex, ícones Tabler SVG locais, nome **SystemAgro** nas três interfaces e selo do cabeçalho em uma linha (`Sem AWS` / `AWS online`).
   - Página inicial **"Hoje na Fazenda"** (`/?aba=inicio`) com as 5 seções: pendentes para aprovar, estoque baixo, últimas aplicações, serviços da semana por talhão e atalhos (`Nova aplicação`, `Serviços`, `Despesas`).

@@ -115,7 +115,16 @@ if id caddy >/dev/null 2>&1; then
 else
   install -d -m 755 /var/log/caddy
 fi
-sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile
+# Confere o Caddyfile novo antes de trocar: com um erro nele, o Caddy não
+# volta e o site inteiro sai do ar. O Caddy do Ubuntu 24.04 é o 2.6.2.
+sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile.novo
+if ! caddy validate --config /etc/caddy/Caddyfile.novo --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
+  tail -n 5 /tmp/caddy-validate.log >&2
+  rm -f /etc/caddy/Caddyfile.novo /tmp/caddy-validate.log
+  parar "o Caddyfile novo tem erro (veja acima). O Caddy continua com o anterior e o site no ar."
+fi
+rm -f /tmp/caddy-validate.log
+mv /etc/caddy/Caddyfile.novo /etc/caddy/Caddyfile
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 
 passo "Esperando o SystemAgro responder"
