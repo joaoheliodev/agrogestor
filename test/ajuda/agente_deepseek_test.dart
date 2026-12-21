@@ -9,11 +9,14 @@ import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:test/test.dart';
+
+import '../../tool/exportar_ajuda.dart' as exportar_ajuda;
 
 void main() {
   group('PerfilAjuda (separação e cache)', () {
@@ -44,6 +47,197 @@ void main() {
         PerfilAjuda.administrador.promptSistema,
         equals(PerfilAjuda.administrador.promptSistema),
       );
+    });
+
+    test('instruções e FAQs têm texto puro, few-shot, novas perguntas e isolamento', () {
+      final instTrab = PerfilAjuda.trabalhador.instrucaoSistema;
+      final instAdmin = PerfilAjuda.administrador.instrucaoSistema;
+
+      // Isolamento rigoroso no texto do trabalhador.
+      for (final proibido in [
+        'Cadastrar e usar',
+        'bin/painel.dart',
+        'Aprovar mesmo assim',
+        'Folha',
+        'Despesas',
+      ]) {
+        expect(instTrab, isNot(contains(proibido)));
+        for (final faq in PerfilAjuda.trabalhador.faqOffline) {
+          expect(faq.pergunta, isNot(contains(proibido)));
+          expect(faq.resposta, isNot(contains(proibido)));
+        }
+      }
+
+      // Sem Markdown nas instruções e FAQs (exibidos via textContent).
+      for (final trecho in [
+        instTrab,
+        instAdmin,
+        for (final f in PerfilAjuda.trabalhador.faqOffline) ...[
+          f.pergunta,
+          f.resposta,
+        ],
+        for (final f in PerfilAjuda.administrador.faqOffline) ...[
+          f.pergunta,
+          f.resposta,
+        ],
+      ]) {
+        expect(trecho, isNot(contains('**')));
+        expect(trecho, isNot(contains('__')));
+        expect(trecho, isNot(contains('##')));
+        expect(trecho, isNot(contains('`')));
+        expect(trecho, isNot(contains('[[')));
+        expect(trecho, isNot(contains(']]')));
+      }
+
+      // Glossário rural e exemplos few-shot presentes.
+      expect(instTrab, contains('Glossário da roça'));
+      expect(instTrab, contains('Outra pessoa'));
+      expect(instTrab, contains('desbrota'));
+      expect(instTrab, contains('dois talhões'));
+      expect(instTrab, contains('Não posso recomendar produto'));
+
+      expect(instAdmin, contains('tipo de serviço'));
+      expect(instAdmin, contains('calda'));
+      expect(instAdmin, contains('--dominio'));
+      expect(instAdmin, contains('127.0.0.1'));
+      expect(instAdmin, contains('Não posso informar salários'));
+
+      // Novas FAQs pedidas no B5.
+      final perguntasTrab = PerfilAjuda.trabalhador.faqOffline
+          .map((f) => f.pergunta)
+          .toList();
+      expect(perguntasTrab, contains('Como lanço a desbrota da turma?'));
+      expect(perguntasTrab, contains('Errei a quantidade de uma pessoa'));
+      expect(perguntasTrab, contains('Fiz o mesmo serviço em dois talhões'));
+
+      final perguntasAdmin = PerfilAjuda.administrador.faqOffline
+          .map((f) => f.pergunta)
+          .toList();
+      expect(perguntasAdmin, contains('Como cadastro um tipo de serviço?'));
+      expect(
+        perguntasAdmin,
+        contains('Como corrijo a produção antes de aprovar?'),
+      );
+
+      final faqPainelOnline = PerfilAjuda.administrador.faqOffline.firstWhere(
+        (f) => f.pergunta.contains('internet'),
+      );
+      expect(faqPainelOnline.resposta, contains('--dominio'));
+      expect(faqPainelOnline.resposta, contains('127.0.0.1'));
+      expect(faqPainelOnline.resposta, contains('HTTPS'));
+    });
+  });
+
+  group('limparRespostaAjuda e limparNotaObsidian', () {
+    test('limparRespostaAjuda remove think, wikilinks e Markdown preservando números', () {
+      const bruto = '''
+<think>
+Vou pensar antes de responder.
+</think>
+### Como lançar
+Use **Produto** e confira a __medida__ (`1,5 L`).
+Veja [[Ajuda - Conferir e enviar|Conferir e enviar]] ou [[Ajuda - Sem sinal e fila]].
+
+- Primeiro passo: confira 2 * 3 tanques
+* Segundo passo: 1,5 L no total
+1. Toque em "Conferir antes de enviar"
+
+
+2. Toque em "Está certo, enviar"
+''';
+
+      final limpo = limparRespostaAjuda(bruto);
+      expect(limpo, isNot(contains('<think')));
+      expect(limpo, isNot(contains('</think')));
+      expect(limpo, isNot(contains('Vou pensar')));
+      expect(limpo, isNot(contains('###')));
+      expect(limpo, isNot(contains('**')));
+      expect(limpo, isNot(contains('__')));
+      expect(limpo, isNot(contains('`')));
+      expect(limpo, isNot(contains('[[')));
+      expect(limpo, isNot(contains(']]')));
+
+      expect(limpo, contains('Como lançar'));
+      expect(limpo, contains('Use Produto e confira a medida (1,5 L).'));
+      expect(
+        limpo,
+        contains('Veja Conferir e enviar ou Ajuda - Sem sinal e fila.'),
+      );
+      expect(limpo, contains('• Primeiro passo: confira 2 * 3 tanques'));
+      expect(limpo, contains('• Segundo passo: 1,5 L no total'));
+      expect(limpo, contains('1. Toque em "Conferir antes de enviar"'));
+      expect(limpo, contains('2. Toque em "Está certo, enviar"'));
+      expect(limpo, isNot(contains('\n\n\n')));
+    });
+
+    test('limparRespostaAjuda remove tag think aberta truncada no fim', () {
+      const bruto = 'Resposta curta.\n<THINK>raciocínio cortado no meio';
+      expect(limparRespostaAjuda(bruto), 'Resposta curta.');
+    });
+
+    test('limparNotaObsidian remove frontmatter e seções meta, converte wikilinks e callouts', () {
+      const nota = '''---
+projeto: SystemAgro
+autor: equipe
+---
+# Ajuda - Teste
+
+> [!important] Atenção
+> Não compartilhe seu PIN.
+
+Texto com [[Nota A|Rótulo A]] e [[Nota B]].
+
+## Instrução do sistema
+Texto interno que não deve repetir no manual.
+
+## Mapa da rede de ajuda
+- [[Nota A]]
+
+## O que fica FORA desta base
+- Nunca coloque senhas ou chaves de API.
+
+## Atualização SystemAgro
+- [[Nota C]]
+- [[Nota D]]
+
+## Ligações
+- [[Ajuda - Índice do trabalhador]]
+''';
+
+      final limpo = exportar_ajuda.limparNotaObsidian(nota);
+      expect(limpo, isNot(contains('projeto: SystemAgro')));
+      expect(limpo, isNot(contains('## Instrução do sistema')));
+      expect(limpo, isNot(contains('## Mapa da rede de ajuda')));
+      expect(limpo, isNot(contains('## Atualização SystemAgro')));
+      expect(limpo, isNot(contains('## Ligações')));
+      expect(limpo, isNot(contains('[!important]')));
+      expect(limpo, isNot(contains('[[')));
+      expect(limpo, isNot(contains(']]')));
+
+      expect(limpo, contains('# Ajuda - Teste'));
+      expect(limpo, contains('Atenção\nNão compartilhe seu PIN.'));
+      expect(limpo, contains('Texto com Rótulo A e Nota B.'));
+      expect(limpo, contains('## O que fica FORA desta base'));
+      expect(limpo, contains('Nunca coloque senhas ou chaves de API.'));
+      expect(limpo, isNot(contains('\n\n\n')));
+    });
+
+    test('limparNotaObsidian mantém Atualização SystemAgro com prosa útil', () {
+      const nota = '''
+# Nota
+
+## Atualização SystemAgro
+Agora o trabalhador pode lançar desbrota sem quantidade.
+- [[Nota X]]
+''';
+
+      final limpo = exportar_ajuda.limparNotaObsidian(nota);
+      expect(limpo, contains('## Atualização SystemAgro'));
+      expect(
+        limpo,
+        contains('Agora o trabalhador pode lançar desbrota sem quantidade.'),
+      );
+      expect(limpo, isNot(contains('[[')));
     });
   });
 
@@ -113,6 +307,8 @@ void main() {
       expect(headersUsados?['Authorization'], 'Bearer sk-teste-falso-1234');
       expect(corpoUsado?['model'], modeloDeepSeekPadrao);
       expect(corpoUsado?['stream'], isFalse);
+      expect(corpoUsado?['max_tokens'], 700);
+      expect(corpoUsado?['temperature'], 0.15);
       expect(corpoUsado?.containsKey('user'), isFalse);
 
       final msgs = (corpoUsado!['messages'] as List).cast<Map>();
@@ -123,6 +319,135 @@ void main() {
       expect(msgs[1]['content'], 'oi 2');
       expect(msgs.last['role'], 'user');
       expect(msgs.last['content'], 'Como envio a anotação?');
+    });
+
+    test('envia contextoTela sanitizado apenas na mensagem user e limpa saída IA', () async {
+      Map<String, Object?>? corpoUsado;
+      final agente = AgenteAjuda(
+        configuracao: ConfiguracaoDeepSeek(
+          apiKey: 'sk-teste-falso-1234',
+          endpoint: Uri.parse(endpointDeepSeekPadrao),
+        ),
+        enviarPost: (_, _, corpo) async {
+          corpoUsado = jsonDecode(corpo) as Map<String, Object?>;
+          return RespOkDeepSeek.ok(
+            '<think>analisando</think>Toque em **"Conferir antes de enviar"**.',
+          );
+        },
+      );
+
+      final telaLonga = '  Nova\n\nserviço   ${'x' * 100}';
+      final r = await agente.responder(
+        perfil: PerfilAjuda.trabalhador,
+        pergunta: 'Como salvo?',
+        chaveUsuario: 'trab-ctx',
+        contextoTela: telaLonga,
+      );
+
+      expect(r.usouIa, isTrue);
+      expect(r.texto, 'Toque em "Conferir antes de enviar".');
+
+      final msgs = (corpoUsado!['messages'] as List).cast<Map>();
+      // System permanece byte a byte idêntico para preservar cache hit.
+      expect(
+        msgs.first['content'],
+        equals(PerfilAjuda.trabalhador.promptSistema),
+      );
+      expect(msgs.first['content'], isNot(contains('Tela atual:')));
+
+      final userMsg = msgs.last['content'] as String;
+      expect(userMsg, startsWith('[Tela atual: Nova serviço '));
+      expect(userMsg, endsWith(']\nComo salvo?'));
+      final trechoTela = userMsg.substring(
+        '[Tela atual: '.length,
+        userMsg.indexOf(']\n'),
+      );
+      expect(trechoTela.length, lessThanOrEqualTo(tamanhoMaximoContextoTela));
+    });
+
+    test('não expõe reasoning_content quando content vier vazio e devolve resposta_vazia', () async {
+      final agente = AgenteAjuda(
+        configuracao: ConfiguracaoDeepSeek(
+          apiKey: 'sk-teste-falso-1234',
+          endpoint: Uri.parse(endpointDeepSeekPadrao),
+        ),
+        enviarPost: (_, _, _) async => RespostaHttpAjuda(
+          200,
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'role': 'assistant',
+                  'content': '',
+                  'reasoning_content': 'pensamento secreto interno',
+                },
+              },
+            ],
+          }),
+        ),
+      );
+
+      final r = await agente.responder(
+        perfil: PerfilAjuda.trabalhador,
+        pergunta: 'Como entro?',
+        chaveUsuario: 't-vazio',
+      );
+      expect(r.usouIa, isFalse);
+      expect(r.aviso, 'resposta_vazia');
+      expect(r.texto, isNot(contains('pensamento secreto')));
+    });
+
+    test('registra erro HTTP e exceção de parse no RegistroErros sem vazar segredos', () async {
+      final tempDir = Directory.systemTemp.createTempSync('ajuda_log_test_');
+      final caminhoAnterior = RegistroErros.caminho;
+      final caminhoLog = '${tempDir.path}/erros.log';
+      RegistroErros.caminho = caminhoLog;
+      addTearDown(() {
+        RegistroErros.caminho = caminhoAnterior;
+        if (tempDir.existsSync()) {
+          tempDir.deleteSync(recursive: true);
+        }
+      });
+
+      const chave = 'sk-segredo-log-nunca-vazar-12345';
+      const pergunta = 'Minha duvida privada XYZ';
+      final agenteHttp = AgenteAjuda(
+        configuracao: ConfiguracaoDeepSeek(
+          apiKey: chave,
+          endpoint: Uri.parse(endpointDeepSeekPadrao),
+        ),
+        enviarPost: (_, _, _) async =>
+            const RespostaHttpAjuda(502, 'erro com $chave'),
+      );
+      final rHttp = await agenteHttp.responder(
+        perfil: PerfilAjuda.trabalhador,
+        pergunta: pergunta,
+        chaveUsuario: 't-log-1',
+      );
+      expect(rHttp.aviso, 'http_502');
+
+      final agenteJson = AgenteAjuda(
+        configuracao: ConfiguracaoDeepSeek(
+          apiKey: chave,
+          endpoint: Uri.parse(endpointDeepSeekPadrao),
+        ),
+        enviarPost: (_, _, _) async =>
+            const RespostaHttpAjuda(200, '{json-quebrado-$chave'),
+      );
+      final rJson = await agenteJson.responder(
+        perfil: PerfilAjuda.administrador,
+        pergunta: pergunta,
+        chaveUsuario: 'a-log-1',
+      );
+      expect(rJson.aviso, 'erro_rede');
+
+      final log = File(caminhoLog).readAsStringSync();
+      expect(log, contains('agente ajuda deepseek'));
+      expect(log, contains('http_502'));
+      expect(log, contains('FormatException'));
+      expect(log, isNot(contains(chave)));
+      expect(log, isNot(contains(pergunta)));
+      expect(log, isNot(contains('MANUAL OFICIAL')));
     });
 
     test('valida pergunta vazia e pergunta longa demais', () async {

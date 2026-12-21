@@ -3,16 +3,107 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 
 /// Endereço e modelo padrão da API da DeepSeek.
 const endpointDeepSeekPadrao = 'https://api.deepseek.com/chat/completions';
 const modeloDeepSeekPadrao = 'deepseek-flash';
 
-/// Limite máximo da pergunta e do histórico aceitos pelo agente.
+/// Limite máximo da pergunta, contexto de tela e histórico aceitos pelo agente.
 const tamanhoMaximoPergunta = 500;
+const tamanhoMaximoContextoTela = 80;
 const tamanhoMaximoMensagemHistorico = 600;
 const maximoMensagensHistorico = 4;
+
+final _padraoBlocoThink = RegExp(
+  r'<think\b[^>]*>[\s\S]*?</think>',
+  caseSensitive: false,
+);
+final _padraoThinkAberto = RegExp(
+  r'<think\b[^>]*>[\s\S]*$',
+  caseSensitive: false,
+);
+final _padraoFechamentoThink = RegExp(r'</think>', caseSensitive: false);
+final _padraoEmbedWikilink = RegExp(r'!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]');
+final _padraoWikilinkComRotulo = RegExp(r'\[\[([^\]|]+)\|([^\]]+)\]\]');
+final _padraoWikilinkSimples = RegExp(r'\[\[([^\]]+)\]\]');
+final _padraoCercaCodigo = RegExp(r'```[^\n]*\n?');
+final _padraoCabecalhoMd = RegExp(r'^[ \t]*#{1,6}[ \t]+', multiLine: true);
+final _padraoNegritoAsterisco = RegExp(r'\*\*([^\*\n]+?)\*\*');
+final _padraoNegritoSublinhado = RegExp(r'__([^_\n]+?)__');
+final _padraoItalicoAsterisco = RegExp(
+  r'(?<!\w)\*([^\s\*](?:[^\*\n]*[^\s\*])?)\*(?!\w)',
+);
+final _padraoListaMd = RegExp(r'^([ \t]*)[-*][ \t]+', multiLine: true);
+final _padraoRegraHorizontal = RegExp(
+  r'^[ \t]*[-*_]{3,}[ \t]*$',
+  multiLine: true,
+);
+
+/// Sanitiza a resposta da IA para exibição segura em `textContent` puro.
+///
+/// Remove blocos `<think>...</think>` (inclusive truncados), converte
+/// wikilinks `[[Nota|Rótulo]]`/`[[Nota]]`, remove marcadores Markdown
+/// (`**`, `__`, `*itálico*`, `` ` ``, `#`) e normaliza listas e linhas em
+/// branco sem afetar números como `1,5 L`, contas como `2 * 3` ou passos
+/// numerados (`1.`).
+String limparRespostaAjuda(String bruto) {
+  var texto = bruto.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  texto = texto.replaceAll(_padraoBlocoThink, '');
+  texto = texto.replaceAll(_padraoThinkAberto, '');
+  texto = texto.replaceAll(_padraoFechamentoThink, '');
+
+  texto = texto.replaceAllMapped(
+    _padraoEmbedWikilink,
+    (m) => (m.group(2) ?? m.group(1) ?? '').trim(),
+  );
+  texto = texto.replaceAllMapped(
+    _padraoWikilinkComRotulo,
+    (m) => (m.group(2) ?? '').trim(),
+  );
+  texto = texto.replaceAllMapped(
+    _padraoWikilinkSimples,
+    (m) => (m.group(1) ?? '').trim(),
+  );
+  texto = texto.replaceAll('[[', '').replaceAll(']]', '');
+
+  texto = texto.replaceAll(_padraoCercaCodigo, '');
+  texto = texto.replaceAll('`', '');
+  texto = texto.replaceAll(_padraoCabecalhoMd, '');
+  texto = texto.replaceAllMapped(
+    _padraoNegritoAsterisco,
+    (m) => m.group(1) ?? '',
+  );
+  texto = texto.replaceAllMapped(
+    _padraoNegritoSublinhado,
+    (m) => m.group(1) ?? '',
+  );
+  texto = texto.replaceAllMapped(
+    _padraoItalicoAsterisco,
+    (m) => m.group(1) ?? '',
+  );
+  texto = texto.replaceAll(_padraoRegraHorizontal, '');
+  texto = texto.replaceAllMapped(_padraoListaMd, (m) => '${m.group(1)}• ');
+
+  texto = texto
+      .split('\n')
+      .map((l) => l.replaceFirst(RegExp(r'[ \t]+$'), ''))
+      .join('\n');
+  return texto.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+}
+
+String _sanitizarContextoTela(String? contextoTela) {
+  if (contextoTela == null) return '';
+  final limpo = contextoTela
+      .replaceAll(RegExp(r'[\r\n\t\x00-\x1F\x7F]+'), ' ')
+      .replaceAll(RegExp(r'\s{2,}'), ' ')
+      .trim();
+  if (limpo.isEmpty) return '';
+  return limpo.length > tamanhoMaximoContextoTela
+      ? limpo.substring(0, tamanhoMaximoContextoTela).trim()
+      : limpo;
+}
 
 /// Resposta crua de uma chamada HTTP POST (injetável nos testes).
 class RespostaHttpAjuda {
@@ -152,11 +243,15 @@ class AgenteAjuda {
 
   /// Valida, limita e responde a [pergunta] usando somente o manual do
   /// [perfil] informado.
+  ///
+  /// Quando [contextoTela] é informado, é anexado apenas na mensagem `user`
+  /// (nunca em `system`) para preservar o cache de prefixo da DeepSeek.
   Future<RespostaAgenteAjuda> responder({
     required PerfilAjuda perfil,
     required String pergunta,
     required String chaveUsuario,
     List<MensagemHistoricoAjuda> historico = const [],
+    String? contextoTela,
   }) async {
     final limpa = pergunta.trim();
     if (limpa.isEmpty) {
@@ -192,18 +287,23 @@ class AgenteAjuda {
       );
     }
 
+    final telaLimpa = _sanitizarContextoTela(contextoTela);
+    final mensagemUsuario = telaLimpa.isEmpty
+        ? limpa
+        : '[Tela atual: $telaLimpa]\n$limpa';
+
     final mensagens = <Map<String, String>>[
       {'role': 'system', 'content': perfil.promptSistema},
       for (final m in _limparHistorico(historico)) m.toJson(),
-      {'role': 'user', 'content': limpa},
+      {'role': 'user', 'content': mensagemUsuario},
     ];
 
     final payload = jsonEncode({
       'model': configuracao.modelo,
       'messages': mensagens,
       'stream': false,
-      'temperature': 0.2,
-      'max_tokens': 450,
+      'temperature': 0.15,
+      'max_tokens': 700,
     });
 
     try {
@@ -213,6 +313,10 @@ class AgenteAjuda {
       }, payload).timeout(configuracao.timeout);
 
       if (resposta.status != 200) {
+        RegistroErros.registrar(
+          'agente ajuda deepseek',
+          'http_${resposta.status}',
+        );
         return RespostaAgenteAjuda(
           texto:
               'Não consegui consultar o ajudante agora. Use as perguntas '
@@ -232,7 +336,10 @@ class AgenteAjuda {
           : null;
       final msg = primeira is Map ? primeira['message'] : null;
       final conteudo = msg is Map ? msg['content'] : null;
-      if (conteudo is! String || conteudo.trim().isEmpty) {
+      final textoLimpo = conteudo is String
+          ? limparRespostaAjuda(conteudo)
+          : '';
+      if (textoLimpo.isEmpty) {
         return const RespostaAgenteAjuda(
           texto:
               'O ajudante devolveu uma resposta vazia. Tente perguntar de '
@@ -247,7 +354,7 @@ class AgenteAjuda {
       final cacheHit = cacheTokens is num && cacheTokens > 0;
 
       return RespostaAgenteAjuda(
-        texto: conteudo.trim(),
+        texto: textoLimpo,
         usouIa: true,
         cacheHit: cacheHit,
       );
@@ -259,7 +366,11 @@ class AgenteAjuda {
         usouIa: false,
         aviso: 'timeout',
       );
-    } catch (_) {
+    } catch (erro) {
+      RegistroErros.registrar(
+        'agente ajuda deepseek',
+        erro.runtimeType.toString(),
+      );
       return const RespostaAgenteAjuda(
         texto:
             'Não foi possível falar com o ajudante agora. Confira a internet '

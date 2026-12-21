@@ -101,13 +101,30 @@ String _compilarPasta(
       );
       exit(3);
     }
-    final bruto = arq.readAsStringSync().replaceAll('\r\n', '\n');
-    final limpo = _removerFrontmatter(_removerBlocoPrompt(bruto)).trim();
+    final bruto = arq.readAsStringSync();
+    final limpo = limparNotaObsidian(bruto);
     _conferirSegredos(nome, limpo);
-    partes.add(limpo);
+    if (limpo.isNotEmpty) {
+      partes.add(limpo);
+    }
   }
 
   return '${partes.join('\n\n---\n\n')}\n';
+}
+
+/// Limpa uma nota crua do Obsidian antes de embutir no prompt do agente.
+///
+/// Remove frontmatter YAML, seções meta que poluem o contexto (como ligações
+/// e mapas de navegação), converte wikilinks `[[Nota|Rótulo]]`/`[[Nota]]` e
+/// callouts `> [!nota]` em texto limpo, e normaliza linhas em branco.
+String limparNotaObsidian(String bruto) {
+  var texto = bruto.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  texto = _removerFrontmatter(texto);
+  texto = _removerSecoesMeta(texto);
+  texto = _converterCallouts(texto);
+  texto = _converterWikilinks(texto);
+  texto = _limparEspacosELinhas(texto);
+  return texto;
 }
 
 /// Remove propriedades YAML do topo (`---\n...\n---`).
@@ -122,18 +139,130 @@ String _removerFrontmatter(String texto) {
   return texto.substring(fim + 5);
 }
 
-/// Remove a seção de meta-instrução do índice (ela vai em `instrucaoSistema`
-/// no código, sem repetir no corpo do manual).
-String _removerBlocoPrompt(String texto) {
-  final inicio = texto.indexOf('\n## Instrução do sistema');
-  if (inicio == -1) {
-    return texto;
+const _titulosSecoesRemovidas = <String>{
+  'instrução do sistema',
+  'ligações',
+  'mapa da rede de ajuda',
+  'mapa da rede de ajuda do administrador',
+};
+
+const _titulosSecoesSoLinks = <String>{'atualização systemagro'};
+
+final _padraoLinhaSoLink = RegExp(
+  r'^\s*[-*]\s*(?:[^:\n]{0,40}:\s*)?(?:!?\[\[[^\]]+\]\]\s*[·,;/]?\s*)+$',
+);
+
+/// Remove seções meta (`## Instrução do sistema`, `## Ligações`, mapas de
+/// navegação) e descarta seções de atualização que só contenham listas puras
+/// de wikilinks. Mantém regras úteis como `## O que fica FORA desta base`.
+String _removerSecoesMeta(String texto) {
+  final linhas = texto.split('\n');
+  final saida = <String>[];
+  var pulando = false;
+  var bufferSecao = <String>[];
+  var emSecaoSoLinks = false;
+
+  void descarregarSecaoSoLinks() {
+    if (!emSecaoSoLinks) return;
+    final cabecalho = bufferSecao.first;
+    final corpo = bufferSecao
+        .sublist(1)
+        .where((l) => !_padraoLinhaSoLink.hasMatch(l))
+        .toList();
+    if (corpo.any((l) => l.trim().isNotEmpty)) {
+      saida
+        ..add(cabecalho)
+        ..addAll(corpo);
+    }
+    bufferSecao = <String>[];
+    emSecaoSoLinks = false;
   }
-  final proximo = texto.indexOf('\n## ', inicio + 4);
-  if (proximo == -1) {
-    return texto.substring(0, inicio);
+
+  for (final linha in linhas) {
+    if (linha.startsWith('## ')) {
+      descarregarSecaoSoLinks();
+      final titulo = linha.substring(3).trim().toLowerCase();
+      if (_titulosSecoesRemovidas.contains(titulo)) {
+        pulando = true;
+        continue;
+      }
+      pulando = false;
+      if (_titulosSecoesSoLinks.contains(titulo)) {
+        emSecaoSoLinks = true;
+        bufferSecao = <String>[linha];
+        continue;
+      }
+    }
+    if (pulando) {
+      continue;
+    }
+    if (emSecaoSoLinks) {
+      bufferSecao.add(linha);
+    } else {
+      saida.add(linha);
+    }
   }
-  return '${texto.substring(0, inicio)}\n${texto.substring(proximo)}';
+  descarregarSecaoSoLinks();
+  return saida.join('\n');
+}
+
+final _padraoInicioCallout = RegExp(r'^>\s*\[![A-Za-z0-9_-]+\][+-]?\s*(.*)$');
+
+/// Converte callouts do Obsidian (`> [!note] Título`) em texto simples sem
+/// o marcador `[!...]` nem prefixo `>`.
+String _converterCallouts(String texto) {
+  final linhas = texto.split('\n');
+  final saida = <String>[];
+  var dentroCallout = false;
+
+  for (final linha in linhas) {
+    final inicio = _padraoInicioCallout.firstMatch(linha);
+    if (inicio != null) {
+      dentroCallout = true;
+      final resto = (inicio.group(1) ?? '').trim();
+      if (resto.isNotEmpty) {
+        saida.add(resto);
+      }
+      continue;
+    }
+    if (dentroCallout && linha.startsWith('>')) {
+      saida.add(linha.replaceFirst(RegExp(r'^>\s?'), ''));
+      continue;
+    }
+    dentroCallout = false;
+    saida.add(linha);
+  }
+  return saida.join('\n');
+}
+
+final _padraoEmbedWikilink = RegExp(r'!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]');
+final _padraoWikilinkComRotulo = RegExp(r'\[\[([^\]|]+)\|([^\]]+)\]\]');
+final _padraoWikilinkSimples = RegExp(r'\[\[([^\]]+)\]\]');
+
+/// Converte `[[Nome|Rótulo]]` em `Rótulo` e `[[Nome]]` em `Nome`, sem deixar
+/// `[[` ou `]]` no manual exportado.
+String _converterWikilinks(String texto) {
+  var limpo = texto.replaceAllMapped(
+    _padraoEmbedWikilink,
+    (m) => (m.group(2) ?? m.group(1) ?? '').trim(),
+  );
+  limpo = limpo.replaceAllMapped(
+    _padraoWikilinkComRotulo,
+    (m) => (m.group(2) ?? '').trim(),
+  );
+  limpo = limpo.replaceAllMapped(
+    _padraoWikilinkSimples,
+    (m) => (m.group(1) ?? '').trim(),
+  );
+  return limpo.replaceAll('[[', '').replaceAll(']]', '');
+}
+
+String _limparEspacosELinhas(String texto) {
+  final semEspacoFim = texto
+      .split('\n')
+      .map((l) => l.replaceFirst(RegExp(r'[ \t]+$'), ''))
+      .join('\n');
+  return semEspacoFim.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
 
 final _padroesSegredo = <RegExp>[
