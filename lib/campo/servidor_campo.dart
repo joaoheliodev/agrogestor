@@ -26,6 +26,10 @@ import 'package:caderno_fazenda/services/talhao_service.dart';
 /// Nome do cookie que guarda a sessão.
 const cookieSessao = 'campo_sessao';
 
+/// Nome do cookie que lembra em quem já entrou neste aparelho (ver
+/// [Autenticacao.aparelhoDepoisDeEntrar]). Fica mesmo depois de sair.
+const cookieAparelho = 'campo_aparelho';
+
 /// Tamanho máximo do corpo de um pedido (64 KB): um lançamento tem bem
 /// menos que isso.
 const tamanhoMaximoPedido = 64 * 1024;
@@ -39,6 +43,9 @@ class PedidoCampo {
   final String corpo;
   final String? sessao;
 
+  /// Cookie de aparelho (quem já entrou neste aparelho), ou null.
+  final String? aparelho;
+
   /// Endereço de quem pediu (IP), para limitar tentativas de PIN.
   final String origem;
 
@@ -51,6 +58,7 @@ class PedidoCampo {
     this.parametros = const {},
     this.corpo = '',
     this.sessao,
+    this.aparelho,
     this.origem = '',
     this.tipoConteudo = 'application/json',
   });
@@ -70,12 +78,16 @@ class RespostaCampo {
   /// Valor novo do cookie de sessão: texto = entrar; vazio = sair.
   final String? novaSessao;
 
+  /// Valor novo do cookie de aparelho (depois de entrar), ou null.
+  final String? novoAparelho;
+
   const RespostaCampo(
     this.status, {
     this.json,
     this.texto,
     this.tipo,
     this.novaSessao,
+    this.novoAparelho,
   });
 
   /// Resposta JSON com status 200.
@@ -177,7 +189,8 @@ class ServidorCampo {
         caminho,
         parametros: req.uri.queryParameters,
         corpo: corpo,
-        sessao: _lerCookie(req),
+        sessao: lerCookieDoPedido(req, cookieSessao),
+        aparelho: lerCookieDoPedido(req, cookieAparelho),
         origem: _origem(req),
         tipoConteudo: req.headers.contentType?.mimeType,
       );
@@ -250,9 +263,15 @@ class ServidorCampo {
           _inteiro(dados['usuarioId'], 'usuário'),
           (dados['segredo'] ?? '').toString(),
           origem: p.origem,
+          aparelho: p.aparelho,
         );
         final usuario = (await autenticacao.usuarioDaSessao(sessao))!;
-        return RespostaCampo(200, json: _usuario(usuario), novaSessao: sessao);
+        return RespostaCampo(
+          200,
+          json: _usuario(usuario),
+          novaSessao: sessao,
+          novoAparelho: autenticacao.aparelhoDepoisDeEntrar(sessao, p.aparelho),
+        );
       case ('POST', '/api/sair'):
         return const RespostaCampo(200, json: {'ok': true}, novaSessao: '');
     }
@@ -923,15 +942,6 @@ class ServidorCampo {
     return utf8.decode(bytes, allowMalformed: true);
   }
 
-  static String? _lerCookie(HttpRequest req) {
-    for (final c in req.cookies) {
-      if (c.name == cookieSessao) {
-        return c.value;
-      }
-    }
-    return null;
-  }
-
   /// IP de quem pediu. Atrás do Caddy (na mesma máquina), vem no cabeçalho
   /// X-Forwarded-For.
   static String _origem(HttpRequest req) {
@@ -950,6 +960,13 @@ class ServidorCampo {
       resposta.headers.add(
         HttpHeaders.setCookieHeader,
         textoDoCookieDeSessao(sessao, seguro: cookieSeguro),
+      );
+    }
+    final aparelho = r.novoAparelho;
+    if (aparelho != null) {
+      resposta.headers.add(
+        HttpHeaders.setCookieHeader,
+        textoDoCookieDeAparelho(aparelho, seguro: cookieSeguro),
       );
     }
     if (r.texto != null) {
@@ -975,6 +992,31 @@ String textoDoCookieDeSessao(String sessao, {required bool seguro}) {
             Autenticacao.duracaoDaSessao.inSeconds;
   return '$cookieSessao=$sessao; Path=/; HttpOnly; SameSite=Strict; '
       'Max-Age=$segundos${seguro ? '; Secure' : ''}';
+}
+
+/// Cabeçalho `Set-Cookie` do cookie de aparelho. Dura um ano
+/// ([Autenticacao.duracaoDoAparelho]) e tem as mesmas proteções do cookie
+/// de sessão: o celular continua conhecido depois de sair e de a sessão
+/// vencer.
+String textoDoCookieDeAparelho(String valor, {required bool seguro}) {
+  return '$cookieAparelho=$valor; Path=/; HttpOnly; SameSite=Strict; '
+      'Max-Age=${Autenticacao.duracaoDoAparelho.inSeconds}'
+      '${seguro ? '; Secure' : ''}';
+}
+
+/// Valor do cookie [nome] no pedido, ou null. Cabeçalho `Cookie` malformado
+/// vale como sem cookie.
+String? lerCookieDoPedido(HttpRequest req, String nome) {
+  try {
+    for (final c in req.cookies) {
+      if (c.name == nome) {
+        return c.value;
+      }
+    }
+  } on Exception {
+    // Cookie malformado (ou de outro programa): ignora.
+  }
+  return null;
 }
 
 /// Nome curto do equipamento para as listas (ex.: "drone DJI T40").

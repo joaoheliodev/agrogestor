@@ -231,7 +231,9 @@ void main() {
       );
       final res = await req.close();
       await res.drain<void>();
-      final cookie = res.headers[HttpHeaders.setCookieHeader]!.single;
+      final cookie = res.headers[HttpHeaders.setCookieHeader]!.singleWhere(
+        (c) => c.startsWith('$cookieSessao='),
+      );
       expect(cookie, contains('HttpOnly'));
       expect(cookie, contains('SameSite=Strict'));
 

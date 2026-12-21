@@ -27,13 +27,18 @@ Future<_Resposta> _pedir(
   String? form,
   String? json,
   String? sessao,
+  String? aparelho,
   Map<String, String> cabecalhos = const {},
 }) async {
   final req = await cliente.openUrl(metodo, uri);
   req.followRedirects = false;
   cabecalhos.forEach(req.headers.set);
-  if (sessao != null) {
-    req.headers.set(HttpHeaders.cookieHeader, '$cookieSessao=$sessao');
+  final cookies = [
+    if (sessao != null) '$cookieSessao=$sessao',
+    if (aparelho != null) '$cookieAparelho=$aparelho',
+  ];
+  if (cookies.isNotEmpty) {
+    req.headers.set(HttpHeaders.cookieHeader, cookies.join('; '));
   }
   if (form != null) {
     req.headers.contentType = ContentType(
@@ -59,10 +64,13 @@ Future<_Resposta> _pedir(
 }
 
 /// Valor da sessão no `Set-Cookie`, ou null.
-String? _sessaoDe(_Resposta r) {
+String? _sessaoDe(_Resposta r) => _cookieDe(r, cookieSessao);
+
+/// Valor do cookie [nome] no `Set-Cookie`, ou null.
+String? _cookieDe(_Resposta r, String nome) {
   for (final c in r.cookies) {
-    if (c.startsWith('$cookieSessao=')) {
-      final valor = c.substring(cookieSessao.length + 1).split(';').first;
+    if (c.startsWith('$nome=')) {
+      final valor = c.substring(nome.length + 1).split(';').first;
       return valor.isEmpty ? null : valor;
     }
   }
@@ -233,7 +241,10 @@ void main() {
       );
       expect(r.status, HttpStatus.seeOther);
       expect(r.location, '/');
-      final cookie = r.cookies.single;
+      expect(r.cookies, hasLength(2));
+      final cookie = r.cookies.singleWhere(
+        (c) => c.startsWith('$cookieSessao='),
+      );
       expect(cookie, contains('HttpOnly'));
       expect(cookie, contains('SameSite=Strict'));
       expect(cookie, contains('Secure'));
@@ -242,7 +253,55 @@ void main() {
         RegExp(r'Max-Age=(\d+)').firstMatch(cookie)!.group(1)!,
       );
       expect(maxAge, inInclusiveRange(12 * 3600 - 60, 12 * 3600));
+
+      // O navegador passa a ser conhecido (cookie de aparelho, um ano).
+      final aparelho = r.cookies.singleWhere(
+        (c) => c.startsWith('$cookieAparelho='),
+      );
+      expect(aparelho, contains('HttpOnly'));
+      expect(aparelho, contains('SameSite=Strict'));
+      expect(aparelho, contains('Secure'));
+      expect(aparelho, contains('Max-Age=31536000'));
     });
+
+    test(
+      'navegador conhecido entra com a conta bloqueada por chutes',
+      () async {
+        final primeira = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/entrar'),
+          form: 'usuario_id=${admin.id}&senha=senha-forte-1',
+        );
+        final aparelho = _cookieDe(primeira, cookieAparelho)!;
+        // Alguém de fora erra a senha até bloquear a conta.
+        for (var i = 0; i < Autenticacao.errosParaBloquear; i++) {
+          await _pedir(
+            cliente,
+            'POST',
+            base.resolve('/entrar'),
+            form: 'usuario_id=${admin.id}&senha=errada-$i-xx',
+          );
+        }
+        final semCookie = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/entrar'),
+          form: 'usuario_id=${admin.id}&senha=senha-forte-1',
+        );
+        expect(semCookie.status, HttpStatus.unauthorized);
+        expect(semCookie.corpo, contains('errar a senha'));
+        final comCookie = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/entrar'),
+          form: 'usuario_id=${admin.id}&senha=senha-forte-1',
+          aparelho: aparelho,
+        );
+        expect(comCookie.status, HttpStatus.seeOther, reason: comCookie.corpo);
+        expect(_sessaoDe(comCookie), isNotNull);
+      },
+    );
 
     test('cinco senhas erradas bloqueiam com mensagem de senha', () async {
       _Resposta? ultima;
@@ -354,7 +413,10 @@ void main() {
         json: jsonEncode({'usuarioId': trabalhador.id, 'segredo': '123456'}),
       );
       expect(login.status, HttpStatus.ok);
-      expect(login.cookies.single, contains('Secure'));
+      expect(login.cookies, hasLength(2));
+      for (final cookie in login.cookies) {
+        expect(cookie, contains('Secure'));
+      }
       final sessao = _sessaoDe(login)!;
 
       final raiz = await _pedir(cliente, 'GET', base, sessao: sessao);

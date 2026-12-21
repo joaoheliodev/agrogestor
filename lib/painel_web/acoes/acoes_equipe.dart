@@ -71,10 +71,11 @@ class AcoesEquipe {
     Map<String, List<String>> form, {
     required UsuarioCampo admin,
     String origem = '',
+    String? aparelho,
   }) async {
     final atual = _senha(form, 'senha_atual', 'senha atual');
     final nova = _senhaNovaConferida(form);
-    await _confirmar(admin, atual, 'trocar_minha_senha', origem);
+    await _confirmar(admin, atual, 'trocar_minha_senha', origem, aparelho);
     await _auth.trocarSegredo(
       admin,
       nova,
@@ -97,6 +98,7 @@ class AcoesEquipe {
     Map<String, List<String>> form, {
     required UsuarioCampo? logado,
     String origem = '',
+    String? aparelho,
   }) async {
     final donoLogado = _exigirDono(logado);
     final nome = form['nome']?.firstOrNull?.trim() ?? '';
@@ -109,6 +111,7 @@ class AcoesEquipe {
       _senha(form, 'senha_dono', 'sua senha'),
       'novo_administrador',
       origem,
+      aparelho,
     );
     final criado = await _auth.criarUsuario(
       nome: nome,
@@ -128,6 +131,7 @@ class AcoesEquipe {
     Map<String, List<String>> form, {
     required UsuarioCampo? logado,
     String origem = '',
+    String? aparelho,
   }) async {
     final donoLogado = _exigirDono(logado);
     final alvo = await _outroAdministrador(form, donoLogado);
@@ -137,6 +141,7 @@ class AcoesEquipe {
       _senha(form, 'senha_dono', 'sua senha'),
       'trocar_senha_administrador',
       origem,
+      aparelho,
     );
     await _auth.trocarSegredo(
       alvo,
@@ -154,6 +159,7 @@ class AcoesEquipe {
     Map<String, List<String>> form, {
     required UsuarioCampo? logado,
     String origem = '',
+    String? aparelho,
   }) async {
     final donoLogado = _exigirDono(logado);
     final alvo = await _outroAdministrador(form, donoLogado);
@@ -162,6 +168,7 @@ class AcoesEquipe {
       _senha(form, 'senha_dono', 'sua senha'),
       alvo.ativo ? 'desativar_administrador' : 'reativar_administrador',
       origem,
+      aparelho,
     );
     final ativar = !alvo.ativo;
     await _auth.alterarAtivo(
@@ -222,14 +229,16 @@ class AcoesEquipe {
     UsuarioCampo quem,
     String senha,
     String motivo,
-    String origem,
-  ) async {
+    String origem, [
+    String? aparelho,
+  ]) async {
     try {
       await _auth.confirmarSenha(
         quem.id!,
         senha,
         motivo: motivo,
         origem: origem,
+        aparelho: aparelho,
       );
     } on AcessoNegadoException catch (erro) {
       final texto = mensagemDeLoginDoPainel(erro.mensagem);

@@ -19,6 +19,10 @@ import 'dart:io';
 /// - `pin_trocado`
 /// - `senha_confirmada`
 ///
+/// No aparelho conhecido (cookie de aparelho), os erros usam os mesmos
+/// eventos: `pin_errado` e, com o aparelho bloqueado, `bloqueado`. Bloquear
+/// só aquele aparelho não gera `usuario_bloqueado` (a conta não bloqueou).
+///
 /// **Nunca** grave PIN, senha, hash do segredo, chave de sessão ou cookie.
 ///
 /// Quando o arquivo passa de 5 MB ele vira `seguranca.log.1` e começa um novo,
