@@ -119,6 +119,8 @@ bool falhaDeConexaoComBanco(Object erro) {
     'connection',
     'timed out',
     'timeout',
+    'tempo limite',
+    'tempo esgotado',
     'broken pipe',
     'not connected',
   ].any(texto.contains);

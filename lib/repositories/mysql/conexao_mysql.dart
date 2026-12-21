@@ -38,10 +38,19 @@ class ConexaoMysql {
   /// Quanto tempo parada a conexão pode ficar antes de ser testada de novo.
   final Duration tempoParadaMaximo;
 
+  /// Tempo máximo de espera de uma consulta no MySQL antes de descartar a
+  /// conexão e forçar reconexão na próxima chamada.
+  final Duration tempoLimiteConsulta;
+
   DateTime _ultimoUso = DateTime.now();
 
   /// Depois de [fechar], não reconecta mais.
   bool _fechada = false;
+
+  /// Marcado como `true` quando uma consulta estoura o tempo limite, para que
+  /// a próxima chamada reabra a conexão mesmo que o driver ainda ache que ela
+  /// está conectada.
+  bool _precisaReabrir = false;
 
   /// Fim do pedido que está usando a conexão agora (a fila de [usar]).
   Future<void> _fila = Future<void>.value();
@@ -55,7 +64,16 @@ class ConexaoMysql {
     this._conexao,
     this._reabrir, {
     this.tempoParadaMaximo = const Duration(minutes: 5),
+    this.tempoLimiteConsulta = const Duration(seconds: 15),
   });
+
+  /// Cria uma [ConexaoMysql] com conexão injetada, só para testes unitários.
+  ConexaoMysql.paraTeste(
+    this._conexao, {
+    Future<MySQLConnection> Function()? reabrir,
+    this.tempoParadaMaximo = const Duration(minutes: 5),
+    this.tempoLimiteConsulta = const Duration(seconds: 15),
+  }) : _reabrir = reabrir;
 
   /// Caminho padrão do certificado, relativo à pasta de onde o programa roda
   /// (a raiz do projeto, com `dart run`).
@@ -72,6 +90,7 @@ class ConexaoMysql {
     String? certificado,
     Duration? timeout,
     Duration tempoParadaMaximo = const Duration(minutes: 5),
+    Duration tempoLimiteConsulta = const Duration(seconds: 15),
   }) async {
     Future<MySQLConnection> conectar() =>
         _conectar(config, certificado: certificado, timeout: timeout);
@@ -80,6 +99,7 @@ class ConexaoMysql {
       conexao,
       conectar,
       tempoParadaMaximo: tempoParadaMaximo,
+      tempoLimiteConsulta: tempoLimiteConsulta,
     );
   }
 
@@ -157,7 +177,7 @@ class ConexaoMysql {
     Future<T> Function(MySQLConnection conexao) acao,
   ) async {
     if (identical(Zone.current[_chaveDentroDeUsar], this)) {
-      return _executar(operacao, acao);
+      return _executar(operacao, acao, aplicarTimeout: false);
     }
     final anterior = _fila;
     final minhaVez = Completer<void>();
@@ -165,7 +185,7 @@ class ConexaoMysql {
     await anterior;
     try {
       return await runZoned(
-        () => _executar(operacao, acao),
+        () => _executar(operacao, acao, aplicarTimeout: true),
         zoneValues: {_chaveDentroDeUsar: this},
       );
     } finally {
@@ -175,13 +195,24 @@ class ConexaoMysql {
 
   Future<T> _executar<T>(
     String operacao,
-    Future<T> Function(MySQLConnection conexao) acao,
-  ) async {
+    Future<T> Function(MySQLConnection conexao) acao, {
+    required bool aplicarTimeout,
+  }) async {
     await _garantirConectado();
+    final conexaoAtual = _conexao;
     try {
-      return await acao(_conexao);
+      final futuro = acao(conexaoAtual);
+      if (!aplicarTimeout) {
+        return await futuro;
+      }
+      return await futuro.timeout(tempoLimiteConsulta);
     } on SystemAgroException {
       rethrow;
+    } on TimeoutException catch (erro, pilha) {
+      _precisaReabrir = true;
+      await _fecharSilencioso(conexaoAtual);
+      RegistroErros.registrar(operacao, erro, pilha);
+      throw PersistenciaException(operacao, causa: erro);
     } catch (erro, pilha) {
       RegistroErros.registrar(operacao, erro, pilha);
       throw PersistenciaException(operacao, causa: erro);
@@ -190,14 +221,14 @@ class ConexaoMysql {
     }
   }
 
-  /// Abre a conexão de novo se ela caiu, ou se ficou parada tempo demais e
-  /// não responde mais.
+  /// Abre a conexão de novo se ela caiu, estourou o tempo limite, ou se ficou
+  /// parada tempo demais e não responde mais.
   Future<void> _garantirConectado() async {
     final reabrir = _reabrir;
     if (reabrir == null || _fechada) {
       return;
     }
-    var precisaReabrir = !_conexao.connected;
+    var precisaReabrir = _precisaReabrir || !_conexao.connected;
     if (!precisaReabrir &&
         DateTime.now().difference(_ultimoUso) > tempoParadaMaximo) {
       precisaReabrir = !await testar();
@@ -205,11 +236,14 @@ class ConexaoMysql {
     if (!precisaReabrir) {
       return;
     }
-    await _fecharSilencioso(_conexao);
+    final antiga = _conexao;
+    _precisaReabrir = false;
+    await _fecharSilencioso(antiga);
     try {
       _conexao = await reabrir();
       _ultimoUso = DateTime.now();
     } on PersistenciaException catch (erro) {
+      _precisaReabrir = true;
       throw PersistenciaException('reconectar ao banco', causa: erro.causa);
     }
   }
@@ -225,7 +259,7 @@ class ConexaoMysql {
   }
 
   static Future<void> _fecharSilencioso(MySQLConnection? conexao) async {
-    if (conexao == null) {
+    if (conexao == null || !conexao.connected) {
       return;
     }
     try {
