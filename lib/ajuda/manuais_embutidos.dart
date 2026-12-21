@@ -591,7 +591,7 @@ Todo serviço marcado com `"usa produto?"` **exige** `equipamento` como `obrigat
 ## 2. Plantas do talhão (abas `Cadastros` e `Correções`)
 
 1. Abra a aba `Cadastros` (ao criar ou editar um talhão) ou a aba `Correções` (para ajustar um talhão já existente).
-2. Preencha o campo opcional `"Quantas plantas (pés)"`.
+2. Preencha o campo opcional `"Quantas plantas (pés, opcional)"`.
 3. Salve a alteração.
 
 Esse número é usado automaticamente para calcular a **porcentagem de andamento (`%`)** na aba `Serviços` quando a visão está em **Por talhão**.
@@ -692,8 +692,8 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 | `Talhão e Safra` | Acompanhamento por talhão e ano agrícola. |
 | `Desperdício` | Comparativo entre o gasto real e o previsto. |
 | `Histórico` | Aplicações registradas com explicação simples dos alertas. |
-| `Cadastros` | Áreas, talhões (incluindo `"Quantas plantas (pés)"`), equipamentos, tipos de serviço (`Descrição`, `Categoria`, `Usa produto (insumo)?`, `Equipamento`, `Medida da produção (opcional)` e `ativo`), produtos e trabalhadores (incluindo **troca de PIN**). |
-| `Correções` | Edita ou exclui registros com prévia **"antes e depois"**. Trava exclusão de registro que já está em uso e pede **confirmação vermelha** quando a exclusão é livre. Também permite editar `"Quantas plantas (pés)"`. |
+| `Cadastros` | Áreas, talhões (incluindo `"Quantas plantas (pés, opcional)"`), equipamentos, tipos de serviço (`Descrição`, `Categoria`, `Usa produto (insumo)?`, `Equipamento`, `Medida da produção (opcional)` e `ativo`), produtos e trabalhadores (incluindo **troca de PIN**). |
+| `Correções` | Edita ou exclui registros com prévia **"antes e depois"**. Trava exclusão de registro que já está em uso e pede **confirmação vermelha** quando a exclusão é livre. Também permite editar `"Quantas plantas (pés, opcional)"`. |
 | `Despesas` | Cheques aguardando baixa, contas do mês, vencimentos em 7 dias, comparativo anual e importação/exportação **CSV (até 2 MB)**. |
 | `Parâmetros` | Ajusta tolerância de sobredose (`%`), limite de chuva (`h`) e fator de compra. **Passam a valer na hora, sem reiniciar o servidor.** |
 | `Equipe` | Trabalhadores (desativar/reativar; a troca de PIN fica na aba `Cadastros`), seção `"Pessoas da equipe (com e sem celular)"`, **trocar minha senha** e (só o dono) criar, trocar senha ou desativar outros administradores. |

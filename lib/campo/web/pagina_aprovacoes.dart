@@ -127,7 +127,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
           <input class="campo-form__entrada campo-form__entrada--mono" id="cad-talhao-hectares" type="text" inputmode="decimal" placeholder="Ex.: 4,2" required>
         </label>
         <label class="campo-form">
-          <span class="campo-form__rotulo">Quantas plantas / pés (opcional)</span>
+          <span class="campo-form__rotulo">Quantas plantas (pés, opcional)</span>
           <input class="campo-form__entrada campo-form__entrada--mono" id="cad-talhao-plantas" type="text" inputmode="numeric" placeholder="Ex.: 8400">
         </label>
         <button type="submit" class="botao botao--principal">Cadastrar talhão</button>
