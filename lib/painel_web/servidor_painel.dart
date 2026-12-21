@@ -20,6 +20,7 @@ import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
+import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
@@ -571,6 +572,16 @@ class ServidorPainel {
             ok = await _acoesFolha.confirmarImportacao(
               form['previa']?.firstOrNull,
               sessao: sessao!,
+              aoImportar: (linhas) {
+                RegistroSeguranca.registrar(
+                  'folha_importada',
+                  motivo: 'linhas:$linhas',
+                  usuarioId: admin?.id,
+                  usuario: admin?.nome,
+                  papel: PapelUsuario.administrador.codigo,
+                  ip: _origemDoPedido(req),
+                );
+              },
             );
           } on FormatException {
             rethrow;

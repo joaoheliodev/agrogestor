@@ -18,6 +18,10 @@ import 'dart:io';
 /// - `conta_reativada`
 /// - `pin_trocado`
 /// - `senha_confirmada`
+/// - `folha_importada` (com `motivo`: `linhas:<N>`, **nunca** salários,
+///   valores ou nomes de funcionários da planilha)
+/// - `sessoes_encerradas` (encerramento avulso de sessões, sem trocar PIN ou
+///   senha; inclui `por`, `por_id`, `ip` e `motivo` quando informados)
 ///
 /// No aparelho conhecido (cookie de aparelho), os erros usam os mesmos
 /// eventos: `pin_errado` e, com o aparelho bloqueado, `bloqueado`. Bloquear
