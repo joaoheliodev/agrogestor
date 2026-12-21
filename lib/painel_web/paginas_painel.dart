@@ -2005,6 +2005,13 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
 
     buffer.writeln('<article class="cc-tile cc-campo-card$cardMod">');
     buffer.writeln(
+      '<div class="cc-placa-talhao">'
+      '<span class="cc-placa-talhao__etiqueta">${_esc(operacao?.categoria ?? 'Serviço de campo')} · #${_esc(id)} · ${formatarData(l.data)}</span>'
+      '<strong class="cc-placa-talhao__titulo">${_esc(trabalhoTexto)}</strong>'
+      '<span class="cc-placa-talhao__local">${_esc(talhoesTexto.isEmpty ? 'Local não informado' : talhoesTexto)}</span>'
+      '</div>',
+    );
+    buffer.writeln(
       '<div class="cc-campo-card__head">'
       '<h3 class="cc-section-title" style="margin:0;">#$id — ${formatarData(l.data)} · ${_esc(autor)}</h3>'
       '<div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center;">'
@@ -2166,7 +2173,12 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         buffer.writeln(
           '<div class="cc-table-scroll" style="margin-bottom:1rem;">',
         );
-        buffer.writeln('<table class="cds--data-table cds--data-table--lg">');
+        final attrTotal = medidaProducao != null
+            ? ' data-total-producao-unidade="${_esc(medidaProducao)}"'
+            : '';
+        buffer.writeln(
+          '<table class="cds--data-table cds--data-table--lg"$attrTotal>',
+        );
         buffer.writeln(
           '<thead><tr>'
           '<th>Pessoa da equipe</th>'
@@ -2193,7 +2205,18 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
               '<option value="${pe.id}"$sel>${_esc(pe.nome)}</option>',
             );
           }
-          buffer.writeln('</select></td>');
+          buffer.writeln('</select>');
+          if (p.pessoaId == null &&
+              p.nomeOutro != null &&
+              p.nomeOutro!.trim().isNotEmpty) {
+            buffer.writeln(
+              '<div class="cc-pessoa-outro-acoes">'
+              '<button type="submit" class="cds--btn cds--btn--tertiary cc-btn-sm" '
+              'form="cad-rapido-pessoa-$id-$i">Cadastrar "${_esc(p.nomeOutro!.trim())}" na equipe</button>'
+              '</div>',
+            );
+          }
+          buffer.writeln('</td>');
           if (medidaProducao != null) {
             final qtdValor = p.quantidade == null
                 ? ''
@@ -2206,7 +2229,19 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
           }
           buffer.writeln('</tr>');
         }
-        buffer.writeln('</tbody></table></div>');
+        buffer.writeln('</tbody>');
+        if (medidaProducao != null) {
+          final totalInicial = temAlgumaQtd
+              ? '${formatarNumeroBr(somaProducao)} $medidaProducao'
+              : '—';
+          buffer.writeln(
+            '<tfoot><tr>'
+            '<th>Total da turma</th>'
+            '<td class="cc-num cc-tabular"><strong data-total-producao-saida>${_esc(totalInicial)}</strong></td>'
+            '</tr></tfoot>',
+          );
+        }
+        buffer.writeln('</table></div>');
       }
 
       if (usaInsumo || l.itens.isNotEmpty) {
@@ -2331,6 +2366,20 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '<button type="submit" class="cds--btn cds--btn--danger cc-btn">Recusar Lançamento</button>',
       );
       buffer.writeln('</form></div>');
+      for (var i = 0; i < l.pessoas.length; i++) {
+        final p = l.pessoas[i];
+        if (p.pessoaId == null &&
+            p.nomeOutro != null &&
+            p.nomeOutro!.trim().isNotEmpty) {
+          buffer.writeln(
+            '<form id="cad-rapido-pessoa-$id-$i" method="post" action="/acao/equipe/nova-pessoa" hidden>'
+            '<input type="hidden" name="nome" value="${_esc(p.nomeOutro!.trim())}">'
+            '<input type="hidden" name="vinculo" value="diarista">'
+            '<input type="hidden" name="voltar" value="aprovacoes">'
+            '</form>',
+          );
+        }
+      }
     }
 
     buffer.writeln('</article>');

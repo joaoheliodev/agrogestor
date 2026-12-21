@@ -1380,11 +1380,49 @@ header.cds--header.cds--g100 .cc-header-sair .cds--btn--ghost:hover {
 .cc-selection-summary {
   margin: 0.5rem 0 0;
   padding: 0.625rem 0.875rem;
-  background-color: #edf5ff;
-  border-left: 3px solid var(--cds-interactive, #0f62fe);
-  color: #002d9c;
+  background-color: var(--sa-placa-suave);
+  border-left: 3px solid var(--sa-placa);
+  color: var(--sa-tinta);
   font-size: 0.9375rem;
   font-weight: 600;
+}
+
+.cc-placa-talhao {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.875rem;
+  border-radius: 6px;
+  background-color: var(--sa-placa);
+  color: var(--sa-texto-placa, #ffffff);
+}
+
+.cc-placa-talhao__etiqueta {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+
+.cc-placa-talhao__titulo {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.cc-placa-talhao__local {
+  font-size: 0.875rem;
+  opacity: 0.92;
+}
+
+.cc-pessoa-outro-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.375rem;
 }
 
 .cc-campo-card {
@@ -1524,9 +1562,9 @@ header.cds--header.cds--g100 .cc-header-sair .cds--btn--ghost:hover {
 .cc-alert-explain {
   margin: 0 0 0.75rem;
   padding: 0.625rem 0.875rem 0.625rem 1.75rem;
-  background-color: #fff1f1;
-  border-left: 3px solid var(--cds-support-error, #da1e28);
-  color: #750e13;
+  background-color: var(--sa-erro-fundo);
+  border-left: 3px solid var(--sa-erro);
+  color: var(--sa-erro-texto);
   font-size: 0.9375rem;
   font-weight: 600;
 }

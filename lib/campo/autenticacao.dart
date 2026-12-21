@@ -685,10 +685,12 @@ class Autenticacao {
         ..ultimoErro = agora
         ..erros += 1;
       if (erros.erros >= errosParaBloquear) {
+        var duracao = tempoDeBloqueio * (1 << min(erros.bloqueios, 6));
+        if (usuario.administrador && duracao > bloqueioMaximoAdministrador) {
+          duracao = bloqueioMaximoAdministrador;
+        }
         erros
-          ..bloqueadoAte = agora.add(
-            tempoDeBloqueio * (1 << min(erros.bloqueios, 6)),
-          )
+          ..bloqueadoAte = agora.add(duracao)
           ..bloqueios += 1
           ..erros = 0;
       }
@@ -792,14 +794,23 @@ class Autenticacao {
     }
   }
 
+  static const _limiteIpsEmMemoria = 1000;
+
   void _limparErrosAntigos(String origem, DateTime agora) {
     final lista = _errosPorOrigem[origem];
-    if (lista == null) {
-      return;
+    if (lista != null) {
+      lista.removeWhere((t) => agora.difference(t.quando) > tempoDeBloqueio);
+      if (lista.isEmpty) {
+        _errosPorOrigem.remove(origem);
+      }
     }
-    lista.removeWhere((t) => agora.difference(t.quando) > tempoDeBloqueio);
-    if (lista.isEmpty) {
-      _errosPorOrigem.remove(origem);
+    if (_errosPorOrigem.length > _limiteIpsEmMemoria) {
+      _errosPorOrigem.removeWhere((_, tentativas) {
+        tentativas.removeWhere(
+          (t) => agora.difference(t.quando) > tempoDeBloqueio,
+        );
+        return tentativas.isEmpty;
+      });
     }
   }
 

@@ -462,7 +462,7 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     if (med.scroll > med.inner) {
       problemas.push(`${rota}: scrollWidth=${med.scroll} > innerWidth=${med.inner}`);
     }
-    if (med.btnBaixos.length && rota !== '/compras/') {
+    if (med.btnBaixos.length) {
       problemas.push(`${rota}: botões baixos (${med.btnBaixos.join(', ')})`);
     }
     if (TELAS && (rota === '/?aba=inicio' || rota === '/?aba=despesas' || rota === '/?aba=correcoes' || rota === '/?aba=parametros')) {
@@ -541,6 +541,15 @@ await caso('nome SystemAgro nas 3 telas e selo do cabeçalho em uma linha (1366 
   await pa.goto(PAINEL + '/campo/aprovacoes');
   verdade((await pa.innerText('.topo__sistema')).includes('SystemAgro'), 'marca aprovações');
   verdade((await pa.title()).includes('SystemAgro') && !(await pa.title()).includes('Caderno de Campo'), await pa.title());
+});
+
+await caso('aba Ajuda abre perguntas rápidas e formulário do ajudante', async () => {
+  await pa.goto(PAINEL + '/?aba=ajuda');
+  await pa.waitForSelector('#form-ajuda-painel, .cc-help-faq, .cc-ajuda-form, [data-ajuda-form], h1, h2');
+  const texto = await pa.innerText('.cc-main');
+  verdade(texto.includes('Perguntas rápidas') || texto.includes('Ajuda'), 'aba Ajuda sem conteúdo esperado');
+  const temFaq = await pa.locator('details').count();
+  verdade(temFaq > 0, 'sem perguntas rápidas na aba Ajuda');
 });
 
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {

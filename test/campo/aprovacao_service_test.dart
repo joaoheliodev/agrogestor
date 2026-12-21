@@ -1,8 +1,10 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
 import 'package:caderno_fazenda/models/bomba_costal.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 import 'package:test/test.dart';
 
 import 'ajuda_campo.dart';
@@ -280,5 +282,24 @@ void main() {
       a.aprovacao.receber(invalido),
       throwsA(isA<RegistroNaoEncontradoException>()),
     );
+  });
+
+  test('se servicos.salvar falhar após criar aplicação, remove órfã e retry cria uma só', () async {
+    final srvRepo = a.repos.servicos as ServicoRepositoryMemoria;
+    final l = await a.aprovacao.receber(a.lancamento());
+    srvRepo.bancoIndisponivel = true;
+
+    await expectLater(
+      a.aprovacao.aprovar(l.id!, a.admin, taxaLitrosPorHa: 100),
+      throwsA(isA<PersistenciaException>()),
+    );
+    expect(await a.repos.aplicacoes.listarTodos(), isEmpty);
+    expect((await a.campo.buscarLancamento(l.id!))!.pendente, isTrue);
+
+    srvRepo.bancoIndisponivel = false;
+    final ok = await a.aprovacao.aprovar(l.id!, a.admin, taxaLitrosPorHa: 100);
+    expect(ok.aplicacao, isNotNull);
+    expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+    expect(await a.repos.servicos.listar(), hasLength(1));
   });
 }

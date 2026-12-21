@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
@@ -296,10 +297,13 @@ void renderizarAbaServicos(StringBuffer buffer, DadosTelaServicos tela) {
     '<section id="sec-servicos-talhao" class="cds--data-table-container cc-table-card" '
     'aria-labelledby="titulo-servicos-talhao">',
   );
+  final subtituloTalhao = operacaoFiltrada != null
+      ? 'Acumulado da safra ${safraDeCafe(f.de ?? tela.hoje)} em cada talhão e barra de andamento quando a medida é plantas, mudas ou covas.'
+      : 'Total feito no período em cada talhão e barra de andamento quando a medida é plantas, mudas ou covas.';
   buffer.writeln(
     '<div class="cc-table-header">'
     '<h2 id="titulo-servicos-talhao">Por talhão</h2>'
-    '<p>Total feito em cada talhão e barra de andamento quando a medida é plantas, mudas ou covas.</p>'
+    '<p>${_esc(subtituloTalhao)}</p>'
     '</div>',
   );
   if (tela.andamentoTalhoes.isEmpty) {
@@ -324,11 +328,13 @@ void renderizarAbaServicos(StringBuffer buffer, DadosTelaServicos tela) {
     );
     for (final item in tela.andamentoTalhoes) {
       final un = item.unidade;
-      final feitoTexto = un == null
-          ? '—'
-          : (item.feito == 0 && !item.mostrarBarra
+      final feitoTexto = !item.temQuantidade
+          ? 'Sem contagem'
+          : (un == null
                 ? '—'
-                : '${formatarNumeroBr(item.feito)} $un');
+                : (item.feito == 0 && !item.mostrarBarra
+                      ? '—'
+                      : '${formatarNumeroBr(item.feito)} $un'));
       final andamentoHtml = item.mostrarBarra && item.percentual != null
           ? _barraAndamentoHtml(
               feito: item.feito,
@@ -336,7 +342,7 @@ void renderizarAbaServicos(StringBuffer buffer, DadosTelaServicos tela) {
               unidade: un!,
               percentual: item.percentual!,
             )
-          : '<span class="cc-subtext">—</span>';
+          : '<span class="cc-subtext">${item.temQuantidade ? '—' : 'Sem contagem'}</span>';
       buffer.writeln(
         '<tr>'
         '<td><strong>${_esc(item.talhao.area.nome)} / ${_esc(item.talhao.nome)}</strong></td>'

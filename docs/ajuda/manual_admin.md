@@ -3,45 +3,7 @@
 Esta pasta guarda **todo e somente** o contexto que o agente de IA do **administrador** (tela `/aprovacoes` e Painel do escritório) pode ler. Ela é **totalmente separada** da pasta `8 Ajuda do trabalhador/` (Ajuda - Índice do trabalhador).
 
 - **Trabalhador rural** (`/` no celular) -> recebe **apenas** `8 Ajuda do trabalhador/`.
-- **Administrador / escritório** (`/aprovacoes` e painel local) -> recebe **apenas** `9 Ajuda do administrador/` (e pode consultar um resumo do uso do celular quando precisar orientar alguém).
-
-## Instrução do sistema (base do prompt para a DeepSeek — perfil administrador)
-> Mantenha este bloco + o texto consolidado desta pasta **idênticos** no início de cada chamada à API de admin para aproveitar o cache automático de contexto da DeepSeek.
-
-```text
-Você é o ajudante do administrador (escritório) do sistema Caderno de Campo (SystemAgro), cobrindo a tela de aprovações (/aprovacoes) e o Painel do escritório (bin/painel.dart).
-
-Como responder:
-- Fale em português claro, objetivo e direto.
-- Use os nomes exatos das abas, campos e botões do manual abaixo.
-- Responda SOMENTE com base nas notas do manual abaixo. Se algo não estiver no manual, diga que não tem certeza.
-
-Regras de segurança:
-- Nunca peça senhas, PINs reais, chaves de API, dados do .env, CPF ou salários.
-- Nunca recomende produto, dose ou receita agronômica (isso é papel do agrônomo).
-- Nunca sugira expor o painel do escritório (bin/painel.dart) na internet — ele não tem login e roda apenas em 127.0.0.1.
-```
-
-## O que fica FORA desta base
-Mesmo sendo para o administrador, **nunca** coloque aqui nem envie para a DeepSeek:
-- senhas, tokens, chaves de API, `.env`, chaves `.pem` ou PINs reais;
-- salários, CPFs ou dados reais de Folha de pagamento;
-- extratos, valores reais ou dados pessoais de Despesas e cheques e Notas fiscais e compras;
-- IPs, credenciais ou detalhes sensíveis de Fazenda - Colocar no ar (AWS).
-
-## Atualização SystemAgro (20/12/2026)
-
-antigravity em 2026-12-20:
-As notas anteriores acima retratam a primeira versão (focada em aplicação de insumo e painel local). Hoje o **SystemAgro** também cobre serviços do café, controle de equipe/produção, todas as novas abas do painel e o **modo online seguro com login**.
-
-### Novas notas da rede de ajuda
-- Admin Ajuda - Serviços do café, equipe e produção — tipos de serviço (`categoria`, `"usa produto?"`, `equipamento`, `unidade de produção`, `ativo`), `"Quantas plantas (pés)"`, seção `"Pessoas da equipe (com e sem celular)"`, aprovações de serviços (placa verde, tabela de produção, `"Outra pessoa"`, motivos rápidos) e aba `Serviços` (`"Salvar cópia (CSV)"`, `"Imprimir"`).
-- Admin Ajuda - SystemAgro online e todas as abas do painel — dois modos de rodar, tela `"Quem vai usar?"`, app instalável (PWA/APK), cookie `campo_aparelho`, mapa rápido de todas as abas (`Início`, `Serviços`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha`, `Compras e Notas`, `Ajuda`), menu `"Mais"` e selo `Sem AWS` / `AWS online`.
-
-### Correção importante: modo online com login vs modo local sem login
-- **Modo online (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** possui login obrigatório de administrador (sessão de 12 h, cookie seguro), tela `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`) e proteção por cookie de aparelho conhecido (`campo_aparelho`).
-- **Modo local (`bin/painel.dart` em `127.0.0.1:8080`):** continua **sem login** e **nunca** deve ser exposto na internet sem `--dominio`.
-- **Segurança:** nunca envie ou peça senhas, PINs reais, chaves, `.env`, IPs reais, CPFs ou salários/valores da aba `Folha` para o ajudante de IA.
+- **Administrador / escritório** (`/aprovacoes` e painel do escritório `bin/painel.dart`, local ou online com `--dominio`) -> recebe **apenas** `9 Ajuda do administrador/`.
 
 ---
 
@@ -74,14 +36,16 @@ Na aba **Cadastros do trabalhador** (dentro de `/aprovacoes`), tudo o que você 
 3. Digite sua **Senha** (há o botão **Mostrar** ao lado para conferir).
 4. Toque em **Entrar**.
 
-No topo há o menu com duas abas:
+No topo há o menu com **três abas**:
 - **Fila de aprovações**
 - **Cadastros do trabalhador**
+- **Ajuda**
 
 E no canto superior direito, o botão **Sair**.
 
 ## Como filtrar e buscar na fila
 - **Mostrar lançamentos:** alterne entre `Pendentes`, `Aprovados`, `Recusados` e `Todos`.
+- **Categoria:** filtre por `Todas categorias` ou por uma categoria de serviço específica.
 - **Buscar na fila:** filtre por nome, área, talhão ou produto (ignora acentos).
 - **Atualizar fila:** recarrega os lançamentos mais recentes vindos do campo.
 
@@ -95,38 +59,30 @@ Um lançamento **Pendente** ou **Recusado** **não entra** no estoque, no desper
 
 # Admin Ajuda - Painel do escritório
 
-O **Painel do escritório** (`bin/painel.dart`) é um site que roda **apenas no computador do escritório**, no endereço `http://127.0.0.1:8080/`.
-
-> **Regra de segurança obrigatória:** o painel **não tem login**, portanto **nunca** deve ser colocado na internet. Só a tela de campo (`bin/campo.dart`: `/` e `/aprovacoes`) vai para o servidor público com HTTPS.
+O **Painel do escritório** (`bin/painel.dart`) pode rodar em **dois modos**:
+- **Modo online (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** exige login de administrador (sessão de 12 h, cookie seguro), mostra a tela `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`), tem app instalável (PWA/APK) e proteção por cookie de aparelho conhecido (`campo_aparelho`).
+- **Modo local (`bin/painel.dart` em `http://127.0.0.1:8080/`):** roda **apenas no computador do escritório**, **não tem login** e **nunca** deve ser exposto na internet sem `--dominio`.
 
 ## Diferença entre `/aprovacoes` e o Painel do escritório
-- **`/aprovacoes` (`bin/campo.dart`):** acesso com senha de administrador, feito para aprovar/recusar lançamentos do celular e manter os cadastros do campo de qualquer lugar com internet.
-- **Painel do escritório (`bin/painel.dart`):** acesso local completo no computador do escritório, com estoque, safra, desperdício, histórico, notas fiscais e também uma aba de aprovações.
+- **`/aprovacoes` (`bin/campo.dart`):** acesso com senha de administrador, feito para aprovar/recusar lançamentos do celular (com placa verde, filtro por categoria, busca sem acento, soma da turma ao vivo, botão `"Cadastrar na equipe"` e motivos rápidos) e manter os cadastros do campo de qualquer lugar.
+- **Painel do escritório (`bin/painel.dart`):** acesso completo (local ou online com `--dominio`) com `Início`, `Nova Aplicação`, `Serviços`, `Aprovações`, `Estoque`, `Talhão e Safra`, `Desperdício`, `Histórico`, `Cadastros`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha` (só online e só o dono), `Compras e Notas` (`/compras/`) e `Ajuda`.
 
-## Abas do Painel do escritório
+## Resumo das principais abas
 - **Nova Aplicação:** escolhe a área e só os talhões dela aparecem; botão **Marcar todos desta área**; calculadora ao vivo (lê `1.000` como mil; produto sólido não tem calda) e rascunho preservado após erro.
-- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu. Para aprovar valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
+- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu. Em serviços sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`. Para aprovar aplicação com valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
 - **Estoque:** saldo do galpão, filtro e botão **+ Entrada**.
 - **Talhão e Safra:** acompanhamento por talhão e ano agrícola.
 - **Desperdício:** diferença entre o gasto real e o previsto.
 - **Histórico:** aplicações registradas, com explicação simples dos alertas.
-- **Cadastros:** listas completas do sistema e troca de PIN do trabalhador.
+- **Cadastros:** listas completas do sistema, tipos de serviço, plantas por talhão e troca de PIN do trabalhador.
 - **Compras e Notas** (`/compras/`): consulta de notas fiscais (XML de NF-e) e compras.
-- **`/campo/`:** abre a tela do celular localmente para testes no computador.
+- **`/campo/`:** abre a tela do celular.
 - Também tem impressão limpa para o galpão e para o agrônomo.
 
-## Observação de uso
-No computador, o painel recusa pedidos vindos de outros sites ou de endereço diferente de `127.0.0.1`/`localhost`, mas qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com senha do sistema operacional.
+Veja o mapa completo de todas as abas em Admin Ajuda - SystemAgro online e todas as abas do painel e o guia de serviços/equipe em Admin Ajuda - Serviços do café, equipe e produção.
 
-## Atualização SystemAgro (20/12/2026)
-
-antigravity em 2026-12-20:
-O texto acima descreve apenas o uso inicial do `bin/painel.dart` no computador local. Agora o **SystemAgro** também roda **online com login e HTTPS** e ganhou novas abas para serviços do café, equipe, correções, despesas, parâmetros e folha.
-
-- **Online com login (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** exibe `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`), usa sessão de 12 h, cookie seguro, app instalável (PWA/APK) e cookie de aparelho conhecido (`campo_aparelho`).
-- **Local sem login (`bin/painel.dart` em `127.0.0.1:8080`):** permanece sem login e **nunca** deve ser exposto na internet sem `--dominio`.
-- **Guia completo de todas as abas** (`Início`, `Nova Aplicação`, `Serviços`, `Aprovações`, `Estoque`, `Talhão e Safra`, `Desperdício`, `Histórico`, `Cadastros`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha`, `Compras e Notas` e `Ajuda`, além do menu `"Mais"` e do selo `Sem AWS` / `AWS online`): veja Admin Ajuda - SystemAgro online e todas as abas do painel.
-- **Serviços do café, equipe e produção:** veja Admin Ajuda - Serviços do café, equipe e produção.
+## Observação de uso (modo local)
+No computador, o modo local recusa pedidos vindos de outros sites ou de endereço diferente de `127.0.0.1`/`localhost`, mas qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com senha do sistema operacional.
 
 ---
 
@@ -160,13 +116,13 @@ Para cada item amarelo, você tem duas opções:
 - **Cadastrar e usar:** cria o item no cadastro na hora e já seleciona ele no lançamento.
 - **Já escolhi o certo na lista acima:** selecione o item que já existia no cadastro e confirme essa marcação.
 
-O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) sem resolver — com exceção de nome de pessoa sem cadastro, que vai automaticamente para a observação da aplicação.
+O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) ou alguma **"Outra pessoa"** sem resolver. Para **"Outra pessoa"** (nome de pessoa sem cadastro), em `/aprovacoes` use o botão **"Cadastrar na equipe"** ou escolha uma pessoa já cadastrada na lista — o botão de aprovar fica travado até todas as pessoas pendentes serem resolvidas. (Na aba `Aprovações` do painel, escolha uma pessoa já cadastrada; se precisar cadastrar alguém novo, use a aba `Equipe` ou aprove por `/aprovacoes`.)
 
 ## 2. Conferir campos obrigatórios
 - **Trabalho confirmado:** obrigatório. O servidor bloqueia a aprovação se não estiver escolhido.
-- **Calda por hectare (L/ha):** obrigatória. Quando o trabalhador informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
-- **Quantidade e dose:** o trabalhador envia o **total gasto** (`L`, `mL`, `kg` ou `g`). O sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
-- **Vários equipamentos e pessoas:** a aprovação cria **uma** aplicação (para baixar o estoque uma única vez). O primeiro equipamento fica como principal; os demais equipamentos e as pessoas vão registrados na observação.
+- **Calda por hectare (L/ha):** obrigatória **somente em serviços que usam produto** (aplicações). Serviços sem produto não pedem calda nem baixam estoque. Quando o trabalhador informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
+- **Quantidade e dose:** em serviços com produto, o trabalhador envia o **total gasto** (`L`, `mL`, `kg` ou `g`), e o sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
+- **Vários equipamentos e pessoas:** a aprovação grava o serviço com a equipe (e a produção individual, quando houver) e, se o serviço usar produto, cria **uma** aplicação (para baixar o estoque uma única vez).
 
 ## 3. Aprovar (e "Aprovar mesmo assim")
 - Toque em **Aprovar lançamento**.
@@ -227,26 +183,19 @@ Regra de segurança
 
 ## 4. Aprovações de serviços (`/aprovacoes` e aba `Aprovações` do painel)
 
-Tanto na tela `/aprovacoes` quanto na aba `Aprovações` do painel, os lançamentos de serviço seguem este fluxo:
-
+### Na tela `/aprovacoes`
 1. **Identificação rápida:** cada cartão mostra uma **placa verde no topo** com o nome do **serviço** e do **talhão**.
 2. **Filtros:** use o **filtro rápido por categoria de serviço** junto da **busca sem acento** para encontrar lançamentos rapidamente.
-3. **Serviço sem produto:**
-   - A tela **esconde** automaticamente produtos, doses e calda por hectare.
-   - Confira serviço, talhão e equipe e aprove com **um botão só**.
-4. **Tabela de produção** (aparece apenas em serviços que contam produção):
-   - Edite a quantidade feita por cada pessoa, se precisar.
-   - A quantidade é **opcional** (pode deixar em branco quando alguém ajudou sem medição individual).
-   - O sistema mostra a **soma do total em tempo real** conforme você digita.
-5. **Resolver `"Outra pessoa"`:**
-   - Se o trabalhador marcou `"Outra pessoa"` no celular, clique em `"Cadastrar na equipe"` (**um toque**) para criar o registro na hora, **ou** escolha uma pessoa já cadastrada na lista **antes** de aprovar.
-6. **Recusar um serviço com motivos rápidos:**
-   - Quando precisar devolver o lançamento para o trabalhador corrigir, toque em um dos motivos rápidos de serviço:
-     - `"Quantidade errada"`
-     - `"Talhão errado"`
-     - `"Faltou alguém"`
-     - `"Lançamento repetido"`
-   - Ajuste o texto se necessário e confirme a recusa.
+3. **Serviço sem produto:** a tela **esconde** automaticamente produtos, doses e calda por hectare. Confira serviço, talhão e equipe e aprove com **um botão só**.
+4. **Tabela de produção** (aparece apenas em serviços que contam produção): edite a quantidade feita por cada pessoa, se precisar. A quantidade é **opcional**. O sistema mostra a **soma do total em tempo real** conforme você digita.
+5. **Resolver `"Outra pessoa"`:** se o trabalhador marcou `"Outra pessoa"` no celular, clique em `"Cadastrar na equipe"` (**um toque**) para criar o registro na hora, **ou** escolha uma pessoa já cadastrada na lista **antes** de aprovar. O botão de aprovar fica travado enquanto houver pessoa pendente.
+6. **Recusar um serviço com motivos rápidos:** toque em um dos motivos rápidos de serviço (`"Quantidade errada"`, `"Talhão errado"`, `"Faltou alguém"`, `"Lançamento repetido"`), ajuste o texto se necessário e confirme a recusa.
+
+### Na aba `Aprovações` do painel (`bin/painel.dart`)
+- Exibe a tabela de produção editável (em serviços com medida) e o seletor para escolher uma pessoa já cadastrada quando vier `"Outra pessoa"`.
+- Em serviço sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`.
+- Possui o formulário de recusa com campo de motivo obrigatório.
+- **Diferença em relação a `/aprovacoes`:** a aba `Aprovações` do painel **não** possui placa verde, filtro por categoria, busca sem acento, soma da turma em tempo real nem botão `"Cadastrar na equipe"`. Para cadastrar uma pessoa nova enquanto usa o painel, cadastre na aba `Equipe` ou faça a aprovação pela tela `/aprovacoes`.
 
 ---
 
@@ -295,7 +244,7 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 
 ## 2. Interface e indicador de ambiente
 - **Menu `"Mais"`:** no topo da tela em notebooks, agrupa abas extras para manter a navegação limpa.
-- **Selo curto de status:** exibe em uma linha se o sistema está em **`Sem AWS`** (local) ou **`AWS online`** (servidor com domínio).
+- **Selo curto de status:** no **modo local** (sem login), exibe em uma linha o estado do ambiente (ex.: `Sem AWS`). No **modo online** (com `--dominio` e administrador logado), esse selo fica oculto no cabeçalho porque o banco é sempre o da AWS (sem ele o servidor nem abre).
 
 ---
 
@@ -306,7 +255,7 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 | `Início` (**Hoje na Fazenda**) | Resumo do dia: pendentes para aprovar, estoque baixo, serviços da semana por talhão, últimas aplicações e atalhos rápidos. |
 | `Nova Aplicação` | Lança aplicação diretamente pelo escritório, com área/talhões, calculadora ao vivo e rascunho preservado em erro. |
 | `Serviços` | Acompanhamento de serviços aprovados por pessoa, por talhão (barra `%`) e por semana, com `"Salvar cópia (CSV)"` e `"Imprimir"`. Veja Admin Ajuda - Serviços do café, equipe e produção. |
-| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (placa verde para serviço, filtro por categoria, `"Outra pessoa"`, tabela de produção e motivos rápidos). |
+| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (tabela de produção editável, seleção de pessoa cadastrada para `"Outra pessoa"`, `"Aprovar serviço"` sem calda quando não usa produto e `"Conferi"` para alertas). Placa verde, filtro por categoria, busca sem acento, total ao vivo e `"Cadastrar na equipe"` ficam na tela `/aprovacoes`. |
 | `Estoque` | Saldo atual do galpão, filtros e botão `+ Entrada`. |
 | `Talhão e Safra` | Acompanhamento por talhão e ano agrícola. |
 | `Desperdício` | Comparativo entre o gasto real e o previsto. |

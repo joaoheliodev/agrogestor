@@ -125,6 +125,80 @@ void main() {
       expect(faqPainelOnline.resposta, contains('--dominio'));
       expect(faqPainelOnline.resposta, contains('127.0.0.1'));
       expect(faqPainelOnline.resposta, contains('HTTPS'));
+
+      final faqDoisTalhoes = PerfilAjuda.trabalhador.faqOffline.firstWhere(
+        (f) => f.pergunta == 'Fiz o mesmo serviço em dois talhões',
+      );
+      expect(faqDoisTalhoes.resposta, contains('somem'));
+      expect(
+        faqDoisTalhoes.resposta,
+        contains('Lançar o mesmo serviço em outro talhão'),
+      );
+
+      final faqAprovar = PerfilAjuda.administrador.faqOffline.firstWhere(
+        (f) => f.pergunta == 'Por que o botão de aprovar não libera?',
+      );
+      expect(faqAprovar.resposta, isNot(contains('exceto nome de pessoa')));
+      expect(faqAprovar.resposta, contains('Outra pessoa'));
+      expect(
+        faqAprovar.resposta,
+        contains('somente em serviços que usam produto'),
+      );
+    });
+
+    test('manuais exportados não têm prompts duplicados, termos obsoletos nem vazamento', () {
+      final mTrab = PerfilAjuda.trabalhador.manual;
+      final mAdmin = PerfilAjuda.administrador.manual;
+
+      for (final manual in [mTrab, mAdmin]) {
+        expect(manual, isNot(contains('## Instrução do sistema')));
+        expect(manual, isNot(contains('## O que fica FORA desta base')));
+        expect(manual, isNot(contains('## Atualização SystemAgro')));
+        expect(manual, isNot(contains('---\n\n---')));
+        expect(manual, isNot(contains('\n\n\n')));
+        expect(manual, isNot(contains('[[')));
+        expect(manual, isNot(contains(']]')));
+
+        for (final obsoleto in [
+          'Caderno de Campo',
+          'Nova · Meus · Sair',
+          '4. Quem aplicou',
+          '1. Onde aplicou',
+          'nunca deve ser colocado na internet',
+          'observação da aplicação',
+        ]) {
+          expect(
+            manual,
+            isNot(contains(obsoleto)),
+            reason: 'Termo obsoleto encontrado: $obsoleto',
+          );
+        }
+      }
+
+      for (final proibidoTrab in [
+        '/aprovacoes',
+        'Folha de pagamento',
+        'Despesas',
+        'AWS',
+        'aws',
+        'folha',
+        'despesas',
+      ]) {
+        expect(
+          mTrab,
+          isNot(contains(proibidoTrab)),
+          reason: 'Termo interno vazou no manual do trabalhador: $proibidoTrab',
+        );
+      }
+
+      expect(mAdmin, contains('**três abas**'));
+      expect(mAdmin, contains('--dominio'));
+      expect(mAdmin, contains('127.0.0.1'));
+      expect(mAdmin, contains('somente em serviços que usam produto'));
+      expect(mAdmin, contains('Cadastrar na equipe'));
+      expect(mAdmin, contains('Sem AWS'));
+      expect(mAdmin, isNot(contains('AWS online')));
+      expect(mAdmin, isNot(contains('menu com duas abas')));
     });
   });
 
@@ -217,9 +291,62 @@ Texto interno que não deve repetir no manual.
       expect(limpo, contains('# Ajuda - Teste'));
       expect(limpo, contains('Atenção\nNão compartilhe seu PIN.'));
       expect(limpo, contains('Texto com Rótulo A e Nota B.'));
-      expect(limpo, contains('## O que fica FORA desta base'));
-      expect(limpo, contains('Nunca coloque senhas ou chaves de API.'));
+      expect(limpo, isNot(contains('## O que fica FORA desta base')));
+      expect(limpo, isNot(contains('Nunca coloque senhas ou chaves de API.')));
       expect(limpo, isNot(contains('\n\n\n')));
+    });
+
+    test('limparRespostaAjuda limpa links, blockquote, tabela e itálico com _ preservando snake_case', () {
+      const bruto = '''
+> Dica rápida: veja [o guia](https://exemplo.test/guia) com _atenção_ e use o identificador desbrota_producao.
+
+| Serviço | Medida |
+| --- | --- |
+| Desbrota | plantas |
+| Colheita | medidas |
+''';
+
+      final limpo = limparRespostaAjuda(bruto);
+      expect(limpo, isNot(contains('](')));
+      expect(limpo, isNot(contains('https://')));
+      expect(limpo, isNot(contains('> ')));
+      expect(limpo, isNot(contains('|')));
+      expect(limpo, isNot(contains('_atenção_')));
+      expect(limpo, contains('Dica rápida: veja o guia com atenção'));
+      expect(limpo, contains('desbrota_producao'));
+      expect(limpo, contains('Serviço: Medida'));
+      expect(limpo, contains('Desbrota: plantas'));
+      expect(limpo, contains('Colheita: medidas'));
+    });
+
+    test('limparNotaObsidian remove seções meta com sufixo e normaliza separadores duplicados', () {
+      const nota = '''
+# Nota
+
+---
+
+---
+
+## Instrução do sistema (base do prompt para a DeepSeek)
+Prompt antigo conflitante.
+
+## Atualização SystemAgro (20/12/2026)
+- [[Nota X]]
+
+## Conteúdo válido
+Texto útil.
+
+---
+
+---
+''';
+
+      final limpo = exportar_ajuda.limparNotaObsidian(nota);
+      expect(limpo, isNot(contains('Instrução do sistema')));
+      expect(limpo, isNot(contains('Prompt antigo conflitante')));
+      expect(limpo, isNot(contains('Atualização SystemAgro')));
+      expect(limpo, isNot(contains('---\n\n---')));
+      expect(limpo, endsWith('Texto útil.'));
     });
 
     test('limparNotaObsidian mantém Atualização SystemAgro com prosa útil', () {
@@ -364,6 +491,57 @@ Agora o trabalhador pode lançar desbrota sem quantidade.
       );
       expect(trechoTela.length, lessThanOrEqualTo(tamanhoMaximoContextoTela));
     });
+
+    test(
+      'traduz slugs de contextoTela para português simples na mensagem user',
+      () async {
+        final recebidas = <String>[];
+        final agente = AgenteAjuda(
+          configuracao: ConfiguracaoDeepSeek(
+            apiKey: 'sk-teste-falso-1234',
+            endpoint: Uri.parse(endpointDeepSeekPadrao),
+          ),
+          enviarPost: (_, _, corpo) async {
+            final mapa = jsonDecode(corpo) as Map<String, Object?>;
+            final msgs = (mapa['messages'] as List).cast<Map>();
+            recebidas.add(msgs.last['content'] as String);
+            return RespOkDeepSeek.ok('Ok.');
+          },
+        );
+
+        await agente.responder(
+          perfil: PerfilAjuda.trabalhador,
+          pergunta: 'Como anoto?',
+          chaveUsuario: 't-slug',
+          contextoTela: 'desbrota_producao',
+        );
+        await agente.responder(
+          perfil: PerfilAjuda.administrador,
+          pergunta: 'Como cadastro?',
+          chaveUsuario: 'a-slug',
+          contextoTela: 'cadastros_campo',
+        );
+        await agente.responder(
+          perfil: PerfilAjuda.administrador,
+          pergunta: 'Como aprovo?',
+          chaveUsuario: 'a-slug',
+          contextoTela: 'fila_aprovacoes',
+        );
+
+        expect(
+          recebidas[0],
+          '[Tela atual: tela de anotar desbrota com contagem de produção]\nComo anoto?',
+        );
+        expect(
+          recebidas[1],
+          '[Tela atual: aba Cadastros do trabalhador em /aprovacoes]\nComo cadastro?',
+        );
+        expect(
+          recebidas[2],
+          '[Tela atual: aba Fila de aprovações em /aprovacoes]\nComo aprovo?',
+        );
+      },
+    );
 
     test('não expõe reasoning_content quando content vier vazio e devolve resposta_vazia', () async {
       final agente = AgenteAjuda(

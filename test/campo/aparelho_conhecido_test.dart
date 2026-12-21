@@ -153,6 +153,48 @@ void main() {
     expect(a.admin.bloqueios, 0);
   });
 
+  test('administrador no aparelho conhecido respeita teto de 1 hora', () async {
+    final aparelho = await lembrar(a.admin, 'senha-forte');
+    for (var b = 0; b < 5; b++) {
+      for (var i = 0; i < Autenticacao.errosParaBloquear; i++) {
+        try {
+          await a.auth.entrar(a.admin.id!, 'errada-mesmo', aparelho: aparelho);
+        } on AcessoNegadoException {
+          // esperado
+        }
+      }
+      // 1h + 1s sempre deve bastar para desbloquear o administrador.
+      a.agora = a.agora.add(
+        Autenticacao.bloqueioMaximoAdministrador + const Duration(seconds: 1),
+      );
+    }
+    expect(
+      await a.auth.entrar(a.admin.id!, 'senha-forte', aparelho: aparelho),
+      isNotEmpty,
+    );
+  });
+
+  test('poda global de erros por IP ao passar de 1000 endereços', () async {
+    for (var i = 0; i < 1005; i++) {
+      try {
+        await a.auth.entrar(
+          999,
+          '000000',
+          origem: '198.51.${i ~/ 256}.${i % 256}',
+        );
+      } on AcessoNegadoException {
+        // esperado
+      }
+    }
+    a.agora = a.agora.add(
+      Autenticacao.tempoDeBloqueio + const Duration(seconds: 1),
+    );
+    await expectLater(
+      a.auth.entrar(999, '000000', origem: '203.0.113.250'),
+      negado('Usuário ou PIN errado'),
+    );
+  });
+
   test('trabalhador continua com bloqueio que dobra', () {
     final u = UsuarioCampo(
       nome: 'Teste',

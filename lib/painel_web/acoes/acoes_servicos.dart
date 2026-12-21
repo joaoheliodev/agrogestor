@@ -94,8 +94,13 @@ FiltroServicos lerFiltroServicos(
   required DateTime hoje,
 }) {
   final semana = periodoEstaSemana(hoje);
-  final de = lerDataIsoOpcional(q['de']) ?? semana.de;
-  final ate = lerDataIsoOpcional(q['ate']) ?? semana.ate;
+  var de = lerDataIsoOpcional(q['de']) ?? semana.de;
+  var ate = lerDataIsoOpcional(q['ate']) ?? semana.ate;
+  if (de.isAfter(ate)) {
+    final tmp = de;
+    de = ate;
+    ate = tmp;
+  }
   final opId = int.tryParse(q['operacao_id'] ?? '');
   final talhaoId = int.tryParse(q['talhao_id'] ?? '');
   final pessoaId = int.tryParse(q['pessoa_id'] ?? '');
@@ -149,6 +154,7 @@ class ItemAndamentoTalhao {
   final int? plantas;
   final double feito;
   final double? percentual;
+  final bool temQuantidade;
 
   const ItemAndamentoTalhao({
     required this.operacao,
@@ -157,10 +163,12 @@ class ItemAndamentoTalhao {
     required this.plantas,
     required this.feito,
     required this.percentual,
+    this.temQuantidade = true,
   });
 
   /// `true` quando faz sentido mostrar a barra de andamento contra `plantas`.
   bool get mostrarBarra =>
+      temQuantidade &&
       plantas != null &&
       plantas! > 0 &&
       unidade != null &&
@@ -250,7 +258,9 @@ Future<List<ItemAndamentoTalhao>> calcularAndamentoTalhoes({
     if (talhao == null) continue;
     final plantas = talhao.plantas;
     final unidade = e.key.unidade;
+    final temQuantidade = e.value.temQuantidade;
     final podePercentual =
+        temQuantidade &&
         plantas != null &&
         plantas > 0 &&
         unidade != null &&
@@ -264,6 +274,7 @@ Future<List<ItemAndamentoTalhao>> calcularAndamentoTalhoes({
         plantas: plantas,
         feito: feito,
         percentual: podePercentual ? (feito * 100 / plantas) : null,
+        temQuantidade: temQuantidade,
       ),
     );
   }
@@ -289,17 +300,27 @@ class _AcumuloTalhao {
 }
 
 /// Protege uma célula contra injeção de fórmula em planilhas (CSV injection):
-/// se o texto começar com `=`, `+`, `-`, `@`, tab ou `\r`, prefixa `'`.
+/// se o texto começar com `=`, `+`, `-`, `@`, tab, `\r` ou `\n` (ou espaços
+/// seguidos de `=`, `+`, `-`, `@`), prefixa `'`.
 String protegerCelulaCsv(String valor) {
   var seguro = valor;
   if (seguro.isNotEmpty) {
     final primeiro = seguro[0];
-    if (primeiro == '=' ||
+    final inicioSemEspaco = seguro.trimLeft();
+    final primeiroUtil = inicioSemEspaco.isEmpty ? '' : inicioSemEspaco[0];
+    final comecaComFormula =
+        primeiro == '=' ||
         primeiro == '+' ||
         primeiro == '-' ||
         primeiro == '@' ||
         primeiro == '\t' ||
-        primeiro == '\r') {
+        primeiro == '\r' ||
+        primeiro == '\n' ||
+        primeiroUtil == '=' ||
+        primeiroUtil == '+' ||
+        primeiroUtil == '-' ||
+        primeiroUtil == '@';
+    if (comecaComFormula) {
       seguro = "'$seguro";
     }
   }

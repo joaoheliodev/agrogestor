@@ -98,7 +98,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     </div>
 
     <fieldset class="grupo" id="bloco-trabalho">
-      <legend class="grupo__titulo">1. O que você fez?</legend>
+      <legend class="grupo__titulo" data-titulo-base="O que você fez?">1. O que você fez?</legend>
       <div class="servicos-categorias" id="lista-servicos"></div>
       <label class="campo-form campo-operacao-lista">
         <span class="campo-form__rotulo">Ou escolha na lista</span>
@@ -117,7 +117,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     </fieldset>
 
     <fieldset class="grupo" id="bloco-onde">
-      <legend class="grupo__titulo">2. Onde</legend>
+      <legend class="grupo__titulo" data-titulo-base="Onde">2. Onde</legend>
       <label class="campo-form">
         <span class="campo-form__rotulo">Área da fazenda</span>
         <select class="campo-form__entrada" id="area"></select>
@@ -139,7 +139,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     </fieldset>
 
     <fieldset class="grupo" id="bloco-pessoas">
-      <legend class="grupo__titulo" id="titulo-pessoas">3. Quem trabalhou</legend>
+      <legend class="grupo__titulo" id="titulo-pessoas" data-titulo-base="Quem trabalhou">3. Quem trabalhou</legend>
       <span class="campo-form__rotulo" id="dica-pessoas">Marque todos que trabalharam</span>
       <p class="aviso-multi-talhao" id="aviso-multi-talhao" hidden>Para anotar quanto cada um fez, marque um talhão só.</p>
       <div class="lista-marcar" id="lista-pessoas-aplicaram"></div>
@@ -153,14 +153,14 @@ const paginaCelular = r'''<!DOCTYPE html>
     </fieldset>
 
     <fieldset class="grupo" id="bloco-produtos" hidden>
-      <legend class="grupo__titulo">4. Produto e quanto gastou</legend>
+      <legend class="grupo__titulo" data-titulo-base="Produto e quanto gastou">Produto e quanto gastou</legend>
       <p class="campo-form__dica" id="dica-produtos-opcional" hidden>Opcional para "Outro serviço": preencha só se usou produto.</p>
       <div id="lista-produtos"></div>
       <button type="button" class="botao botao--secundario" id="mais-produto">+ Mais um produto</button>
     </fieldset>
 
     <fieldset class="grupo" id="bloco-equipamentos" hidden>
-      <legend class="grupo__titulo">5. Equipamentos usados</legend>
+      <legend class="grupo__titulo" data-titulo-base="Equipamentos usados">Equipamentos usados</legend>
       <div id="conteudo-equipamentos">
         <span class="campo-form__rotulo">Marque um ou mais</span>
         <div class="lista-marcar" id="lista-aplicadores"></div>
@@ -176,7 +176,7 @@ const paginaCelular = r'''<!DOCTYPE html>
     </fieldset>
 
     <fieldset class="grupo" id="bloco-detalhes">
-      <legend class="grupo__titulo">6. Mais detalhes (opcional)</legend>
+      <legend class="grupo__titulo" data-titulo-base="Mais detalhes (opcional)">Mais detalhes (opcional)</legend>
       <label class="campo-form" id="bloco-tanques">
         <span class="campo-form__rotulo">Quantas bombas ou tanques</span>
         <input class="campo-form__entrada campo-form__entrada--mono" id="tanques" type="text" inputmode="decimal" placeholder="Ex.: 2">

@@ -515,4 +515,75 @@ void main() {
       'ip': '10.0.0.6',
     });
   });
+
+  test(
+    'proteção HTTP: Origin case-insensitive, Sec-Fetch-Site e Host local',
+    () async {
+      await a.servidor.iniciar(porta: 0);
+      addTearDown(a.servidor.fechar);
+      final cliente = HttpClient();
+      addTearDown(cliente.close);
+      final porta = a.servidor.porta!;
+      final base = 'http://127.0.0.1:$porta';
+
+      // Origin com caixa diferente do Host (mesma origem) deve passar.
+      final reqMesma = await cliente.postUrl(Uri.parse('$base/api/sair'));
+      reqMesma.headers
+        ..contentType = ContentType.json
+        ..set(HttpHeaders.hostHeader, 'LOCALHOST:$porta')
+        ..set('origin', 'http://localhost:$porta');
+      reqMesma.write('{}');
+      final resMesma = await reqMesma.close();
+      await resMesma.drain<void>();
+      expect(resMesma.statusCode, 200);
+
+      // Sec-Fetch-Site cross-site sem Origin deve ser bloqueado.
+      final reqCross = await cliente.postUrl(Uri.parse('$base/api/sair'));
+      reqCross.headers
+        ..contentType = ContentType.json
+        ..set('sec-fetch-site', 'cross-site');
+      reqCross.write('{}');
+      final resCross = await reqCross.close();
+      await resCross.drain<void>();
+      expect(resCross.statusCode, 403);
+
+      // Host fora da allowlist no modo isolado local deve ser recusado (DNS rebinding).
+      final reqRebind = await cliente.getUrl(Uri.parse('$base/api/pessoas'));
+      reqRebind.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
+      final resRebind = await reqRebind.close();
+      await resRebind.drain<void>();
+      expect(resRebind.statusCode, 403);
+    },
+  );
+
+  test(
+    'enviadoEm vem em UTC com Z e número BR com milhar é aceito corretamente',
+    () async {
+      final trab = await entrar(a.trabalhador.id!, '123456');
+      final r = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/lancamentos',
+          sessao: trab,
+          corpo: jsonEncode({
+            ...lancamentoJson(codigo: 'codigo-milhar-0001'),
+            'itens': [
+              {
+                'insumoId': a.dados.orkestra.id,
+                'quantidade': '1.200',
+                'unidade': 'mL',
+              },
+            ],
+          }),
+        ),
+      );
+      expect(r.status, 200, reason: '${r.json}');
+      final meus = await a.servidor.responder(
+        PedidoCampo('GET', '/api/lancamentos/meus', sessao: trab),
+      );
+      final item = (meus.json as List).single as Map;
+      expect((item['itens'] as List).single['quantidade'], 1200.0);
+      expect(item['enviadoEm'].toString(), endsWith('Z'));
+    },
+  );
 }

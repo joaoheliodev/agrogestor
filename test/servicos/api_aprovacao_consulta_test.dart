@@ -323,4 +323,176 @@ void main() {
       expect((tResp.json as Map)['plantas'], 4500);
     },
   );
+
+  test('POST /api/lancamentos com pessoas vazia falha com mensagem clara e correção vazia falha no formato novo', () async {
+    final vazio = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/lancamentos',
+        sessao: sessaoTrab,
+        corpo: jsonEncode({
+          'codigo': 'serv-sem-pessoa-1',
+          'data': '2026-12-18',
+          'operacaoId': desbrota.id,
+          'areaId': sede.id,
+          'talhaoIds': [t1.id],
+          'pessoas': [],
+          'itens': [],
+          'aplicadorIds': [],
+        }),
+      ),
+    );
+    expect(vazio.status, 400);
+    expect((vazio.json as Map)['erro'], contains('pessoa'));
+
+    final ok = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/lancamentos',
+        sessao: sessaoTrab,
+        corpo: jsonEncode({
+          'codigo': 'serv-corr-vazia-1',
+          'data': '2026-12-18',
+          'operacaoId': desbrota.id,
+          'areaId': sede.id,
+          'talhaoIds': [t1.id],
+          'pessoas': [
+            {'pessoaId': fulano.id, 'quantidade': 100},
+          ],
+          'itens': [],
+          'aplicadorIds': [],
+        }),
+      ),
+    );
+    expect(ok.status, 200);
+    final id = (ok.json as Map)['id'] as int;
+
+    final corrVazia = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/lancamentos/$id/aprovar',
+        sessao: sessaoAdmin,
+        corpo: jsonEncode({
+          'correcao': {'pessoas': []},
+        }),
+      ),
+    );
+    expect(corrVazia.status, 400);
+    expect((corrVazia.json as Map)['erro'], contains('pessoa'));
+  });
+
+  test('andamentoPorTalhao retorna percentual nulo para medidas e ignora unidade divergente', () async {
+    final colheita = await repos.operacoes.salvar(
+      Operacao(
+        descricao: 'Colheita manual',
+        categoria: 'Colheita',
+        usaInsumo: false,
+        equipamento: UsoEquipamento.nao,
+        unidadeProducao: 'medidas',
+      ),
+    );
+    final lCol = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/lancamentos',
+        sessao: sessaoTrab,
+        corpo: jsonEncode({
+          'codigo': 'serv-colheita-001',
+          'data': '2026-12-18',
+          'operacaoId': colheita.id,
+          'areaId': sede.id,
+          'talhaoIds': [t1.id],
+          'pessoas': [
+            {'pessoaId': fulano.id, 'quantidade': 120},
+          ],
+          'itens': [],
+          'aplicadorIds': [],
+        }),
+      ),
+    );
+    final idCol = (lCol.json as Map)['id'] as int;
+    final apCol = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/lancamentos/$idCol/aprovar',
+        sessao: sessaoAdmin,
+        corpo: jsonEncode({}),
+      ),
+    );
+    expect(apCol.status, 200);
+
+    final consulta = ConsultaServicos.dosRepositorios(repos);
+    final andamento = await consulta.andamentoPorTalhao(
+      operacaoId: colheita.id!,
+    );
+    final at1 = andamento.firstWhere((a) => a.talhao.id == t1.id);
+    expect(at1.feito, 120);
+    expect(at1.percentual, isNull);
+  });
+
+  test('aprovar rejeita talhaoId inexistente em operação sem insumo e não herda unidadeProducaoOutro', () async {
+    final outro = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/lancamentos',
+        sessao: sessaoTrab,
+        corpo: jsonEncode({
+          'codigo': 'serv-outro-unid-01',
+          'data': '2026-12-18',
+          'operacaoOutro': 'Serviço especial',
+          'unidadeProducaoOutro': 'plantas',
+          'areaId': sede.id,
+          'talhaoIds': [t1.id],
+          'pessoas': [
+            {'pessoaId': fulano.id},
+          ],
+          'itens': [],
+          'aplicadorIds': [],
+        }),
+      ),
+    );
+    expect(outro.status, 200, reason: '${outro.json}');
+    final id = (outro.json as Map)['id'] as int;
+
+    // Talhão inexistente em operação sem insumo deve falhar ANTES de aprovar.
+    final talhaoRuim = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/lancamentos/$id/aprovar',
+        sessao: sessaoAdmin,
+        corpo: jsonEncode({
+          'correcao': {
+            'operacaoId': desbrota.id,
+            'talhaoIds': [9999],
+          },
+        }),
+      ),
+    );
+    expect(talhaoRuim.status, 400);
+    expect((await campo.buscarLancamento(id))!.pendente, isTrue);
+
+    // Aprovando com operação sem produção (unidadeProducao == null),
+    // unidadeProducaoOutro residual NÃO deve vazar para o serviço.
+    final semProd = await repos.operacoes.salvar(
+      Operacao(
+        descricao: 'Limpeza de estrada',
+        categoria: 'Manutenção',
+        usaInsumo: false,
+        equipamento: UsoEquipamento.nao,
+      ),
+    );
+    final ok = await servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/lancamentos/$id/aprovar',
+        sessao: sessaoAdmin,
+        corpo: jsonEncode({
+          'correcao': {'operacaoId': semProd.id},
+        }),
+      ),
+    );
+    expect(ok.status, 200, reason: '${ok.json}');
+    final srv = await repos.servicos.buscarPorLancamentoCampo(id);
+    expect(srv!.unidadeProducao, isNull);
+  });
 }

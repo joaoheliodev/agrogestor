@@ -481,7 +481,25 @@ class AcoesCorrecoes {
   ) async {
     final op = await _repos.operacoes.exigirPorId(id, 'operação');
     final descricao = _obrigatorio(form, 'descricao', 'descrição');
-    final conferida = Operacao(descricao: descricao);
+    final temPerfil = _opcional(form, 'tem_perfil') == '1';
+    final categoria = _opcional(form, 'categoria') ?? op.categoria;
+    final usaInsumo = temPerfil
+        ? (form['usa_insumo']?.contains('sim') ?? false)
+        : op.usaInsumo;
+    final equipTexto = _opcional(form, 'equipamento');
+    final equipamento = equipTexto != null
+        ? UsoEquipamento.deCodigo(equipTexto)
+        : op.equipamento;
+    final unidadeProducao = temPerfil
+        ? _opcional(form, 'unidade_producao')
+        : op.unidadeProducao;
+    final conferida = Operacao(
+      descricao: descricao,
+      categoria: categoria,
+      usaInsumo: usaInsumo,
+      equipamento: equipamento,
+      unidadeProducao: unidadeProducao,
+    );
     final outra = await _repos.operacoes.buscarPorDescricao(
       conferida.descricao,
     );
@@ -494,11 +512,35 @@ class AcoesCorrecoes {
       titulo: 'operação ${op.descricao}',
       mudancas: [
         MudancaRegistro('descrição', op.descricao, conferida.descricao),
+        MudancaRegistro('categoria', op.categoria, conferida.categoria),
+        MudancaRegistro(
+          'usa produto',
+          op.usaInsumo ? 'sim' : 'não',
+          conferida.usaInsumo ? 'sim' : 'não',
+        ),
+        MudancaRegistro(
+          'equipamento',
+          op.equipamento.codigo,
+          conferida.equipamento.codigo,
+        ),
+        MudancaRegistro(
+          'medida da produção',
+          op.unidadeProducao ?? '(nenhuma)',
+          conferida.unidadeProducao ?? '(nenhuma)',
+        ),
       ],
       avisos: const [],
       exigeConfirmacaoExtra: false,
       aplicar: ({required bool confirmado}) async {
-        await _servico.corrigirOperacao(id, descricao: conferida.descricao);
+        await _servico.corrigirOperacao(
+          id,
+          descricao: conferida.descricao,
+          categoria: conferida.categoria,
+          usaInsumo: conferida.usaInsumo,
+          equipamento: conferida.equipamento,
+          unidadeProducao: conferida.unidadeProducao,
+          atualizarUnidade: true,
+        );
       },
     );
   }

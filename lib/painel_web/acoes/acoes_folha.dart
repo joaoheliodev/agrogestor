@@ -171,9 +171,8 @@ class AcoesFolha {
       final repetidos = ligacoesDaFolhaQueFaltam(juntos);
       if (repetidos.isNotEmpty) {
         throw FormatException(
-          'Nada foi gravado: o arquivo tem ${repetidos.length} repetição(ões) '
-          '(${repetidos.take(3).join('; ')}). Corrija na planilha e mande de '
-          'novo.',
+          'Nada foi gravado: o arquivo tem ${repetidos.length} repetição(ões). '
+          'Corrija na planilha e mande de novo.',
         );
       }
       await repo!.gravar(juntos);

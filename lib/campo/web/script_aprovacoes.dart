@@ -761,7 +761,18 @@ function montarDecisao(no, l) {
             pe.pessoaId = novo.id;
             pe.nome = novo.nome;
             pe.resolvido = true;
-            // Atualiza todos os selects de pessoas existentes na fila
+            // Atualiza todos os selects de pessoas existentes abertos na fila
+            // sem perder a seleção atual de outros cartões.
+            const rotuloNovo = novo.nome + (novo.vinculo ? ' (' + novo.vinculo + ')' : '');
+            for (const sel of document.querySelectorAll('select.pessoa-outro-select')) {
+              const jaTem = Array.from(sel.options).some((o) => o.value === String(novo.id));
+              if (!jaTem) {
+                const opt = document.createElement('option');
+                opt.value = String(novo.id);
+                opt.textContent = rotuloNovo;
+                sel.appendChild(opt);
+              }
+            }
             renderizarPessoas();
             mensagem('Pessoa "' + novo.nome + '" cadastrada na equipe!', 'ok');
           } finally {
@@ -1411,7 +1422,9 @@ async function alternarAbaAdmin(idTela) {
   if (idTela !== 'tela-ajuda') abaAtual = idTela;
   mostrarTela(idTela);
   for (const b of document.querySelectorAll('.aba-admin')) {
-    b.classList.toggle('aba-admin--ativa', b.dataset.aba === idTela);
+    const ativa = b.dataset.aba === idTela;
+    b.classList.toggle('aba-admin--ativa', ativa);
+    b.setAttribute('aria-current', ativa ? 'page' : 'false');
   }
   if (idTela === 'tela-fila') {
     await carregarCadastroBase();
@@ -1571,7 +1584,21 @@ async function iniciar() {
       nome: $('cad-talhao-nome').value.trim(),
       hectares: numero($('cad-talhao-hectares').value),
     };
-    if (plantasTxt) payload.plantas = Math.round(numero(plantasTxt));
+    if (plantasTxt) {
+      const plantasNum = numero(plantasTxt);
+      if (
+        plantasNum === null ||
+        Number.isNaN(plantasNum) ||
+        !Number.isFinite(plantasNum) ||
+        plantasNum <= 0 ||
+        !Number.isInteger(plantasNum) ||
+        plantasNum > 10000000
+      ) {
+        mensagem('Quantidade de plantas inválida. Use só números inteiros.', 'erro');
+        return;
+      }
+      payload.plantas = plantasNum;
+    }
     enviarCadastro(
       'talhao',
       payload,

@@ -88,6 +88,95 @@ void main() {
           ),
           isTrue,
         );
+        expect(
+          falhaDeConexaoComBanco(
+            PersistenciaException('ler', causa: 'MySQL server has gone away'),
+          ),
+          isTrue,
+        );
+        expect(
+          falhaDeConexaoComBanco(
+            PersistenciaException('ler', causa: 'Error 2006'),
+          ),
+          isTrue,
+        );
+        expect(
+          falhaDeConexaoComBanco(
+            PersistenciaException('ler', causa: 'Error 2013'),
+          ),
+          isTrue,
+        );
+        expect(
+          falhaDeConexaoComBanco(
+            PersistenciaException('ler', causa: 'Error 2055'),
+          ),
+          isTrue,
+        );
+        expect(
+          falhaDeConexaoComBanco(
+            PersistenciaException('ler', causa: 'socket closed'),
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'erro assíncrono tardio após timeout não escapa como unhandled error',
+      () async {
+        final errosNaoTratados = <Object>[];
+        final c = _ConexaoFalsa('lenta');
+        final conexao = ConexaoMysql.paraTeste(
+          c,
+          reabrir: () async => _ConexaoFalsa('nova'),
+          tempoLimiteConsulta: const Duration(milliseconds: 30),
+        );
+        await runZonedGuarded(
+          () async {
+            final completer = Completer<void>();
+            await expectLater(
+              conexao.usar<void>('lenta', (_) => completer.future),
+              throwsA(isA<PersistenciaException>()),
+            );
+            completer.completeError(const SocketException('socket fechado'));
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          },
+          (erro, _) {
+            errosNaoTratados.add(erro);
+          },
+        );
+
+        expect(errosNaoTratados, isEmpty);
+      },
+    );
+
+    test(
+      'falha de conexão sem timeout marca reconexão na próxima chamada',
+      () async {
+        final primeira = _ConexaoFalsa('c1');
+        final segunda = _ConexaoFalsa('c2');
+        var reabriu = 0;
+        final conexao = ConexaoMysql.paraTeste(
+          primeira,
+          reabrir: () async {
+            reabriu++;
+            return segunda;
+          },
+        );
+
+        await expectLater(
+          conexao.usar<void>(
+            'consulta',
+            (_) async => throw Exception('MySQL server has gone away (2006)'),
+          ),
+          throwsA(isA<PersistenciaException>()),
+        );
+        final nome = await conexao.usar(
+          'seguinte',
+          (c) async => (c as _ConexaoFalsa).nome,
+        );
+        expect(reabriu, 1);
+        expect(nome, 'c2');
       },
     );
 

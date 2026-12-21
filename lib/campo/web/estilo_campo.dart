@@ -327,9 +327,24 @@ body.campo--admin .conteudo {
 }
 
 .mensagem--erro {
+  position: sticky;
+  top: 0;
+  z-index: 400;
   background-color: var(--sa-erro-fundo);
   color: var(--sa-erro-texto);
   border-color: var(--sa-erro);
+}
+
+.erro-bloco {
+  margin: 0 0 0.75rem;
+  padding: 0.75rem 0.875rem;
+  background-color: var(--sa-erro-fundo);
+  color: var(--sa-erro-texto);
+  border: 1px solid var(--sa-erro);
+  border-left: 5px solid var(--sa-erro);
+  border-radius: var(--sa-raio);
+  font-size: 1rem;
+  font-weight: 700;
 }
 
 .mensagem--ok {
@@ -1707,8 +1722,9 @@ body.campo--admin .botao--compacto {
 .ajuda-faq__pergunta {
   cursor: pointer;
   font-weight: 700;
-  min-height: 2.5rem;
+  min-height: 3.5rem;
   display: list-item;
+  align-content: center;
 }
 
 .ajuda-faq__resposta {
@@ -1864,8 +1880,7 @@ body.campo--admin .botao--compacto {
 .pessoa-linha {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  padding: 0.625rem 0.875rem;
+  padding: 0 0.875rem;
   background-color: var(--sa-superficie-suave);
   border: 1px solid var(--sa-borda);
   border-radius: var(--sa-raio);
@@ -1878,8 +1893,8 @@ body.campo--admin .botao--compacto {
 
 .pessoa-linha .marcar {
   border: 0;
-  padding: 0;
-  min-height: 3rem;
+  padding: 0.625rem 0;
+  min-height: 3.5rem;
   background: transparent;
 }
 
@@ -1892,7 +1907,7 @@ body.campo--admin .botao--compacto {
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 0.5rem 0.75rem;
-  padding-top: 0.375rem;
+  padding: 0.5rem 0 0.625rem;
   border-top: 1px solid var(--sa-borda);
 }
 
@@ -1987,8 +2002,8 @@ body.campo--admin .botao--compacto {
 
 .outra-pessoa__remover {
   width: auto;
-  min-height: 2.75rem;
-  padding: 0.375rem 0.75rem;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.875rem;
   font-size: 0.9375rem;
 }
 

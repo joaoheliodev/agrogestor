@@ -29,25 +29,61 @@ final _padraoEmbedWikilink = RegExp(r'!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]');
 final _padraoWikilinkComRotulo = RegExp(r'\[\[([^\]|]+)\|([^\]]+)\]\]');
 final _padraoWikilinkSimples = RegExp(r'\[\[([^\]]+)\]\]');
 final _padraoCercaCodigo = RegExp(r'```[^\n]*\n?');
+final _padraoLinkMd = RegExp(r'\[([^\[\]\n]+)\]\(([^)\n]+)\)');
+final _padraoBlockquoteMd = RegExp(r'^[ \t]*>[ \t]?', multiLine: true);
 final _padraoCabecalhoMd = RegExp(r'^[ \t]*#{1,6}[ \t]+', multiLine: true);
 final _padraoNegritoAsterisco = RegExp(r'\*\*([^\*\n]+?)\*\*');
 final _padraoNegritoSublinhado = RegExp(r'__([^_\n]+?)__');
 final _padraoItalicoAsterisco = RegExp(
   r'(?<!\w)\*([^\s\*](?:[^\*\n]*[^\s\*])?)\*(?!\w)',
 );
+final _padraoItalicoSublinhado = RegExp(
+  r'(?<!\w)_([^\s_](?:[^_\n]*[^\s_])?)_(?!\w)',
+);
+final _padraoSeparadorTabelaMd = RegExp(r'^:?-{2,}:?$');
 final _padraoListaMd = RegExp(r'^([ \t]*)[-*][ \t]+', multiLine: true);
 final _padraoRegraHorizontal = RegExp(
   r'^[ \t]*[-*_]{3,}[ \t]*$',
   multiLine: true,
 );
 
+String _achatarTabelasMd(String texto) {
+  final saida = <String>[];
+  for (final linha in texto.split('\n')) {
+    final aparada = linha.trim();
+    if (aparada.startsWith('|') &&
+        aparada.endsWith('|') &&
+        aparada.length >= 2) {
+      final celulas = aparada
+          .substring(1, aparada.length - 1)
+          .split('|')
+          .map((c) => c.trim())
+          .toList();
+      if (celulas.isNotEmpty &&
+          celulas.every(
+            (c) => c.isEmpty || _padraoSeparadorTabelaMd.hasMatch(c),
+          )) {
+        continue;
+      }
+      final preenchidas = celulas.where((c) => c.isNotEmpty).toList();
+      if (preenchidas.isNotEmpty) {
+        saida.add(preenchidas.join(': '));
+      }
+      continue;
+    }
+    saida.add(linha);
+  }
+  return saida.join('\n');
+}
+
 /// Sanitiza a resposta da IA para exibição segura em `textContent` puro.
 ///
 /// Remove blocos `<think>...</think>` (inclusive truncados), converte
-/// wikilinks `[[Nota|Rótulo]]`/`[[Nota]]`, remove marcadores Markdown
-/// (`**`, `__`, `*itálico*`, `` ` ``, `#`) e normaliza listas e linhas em
-/// branco sem afetar números como `1,5 L`, contas como `2 * 3` ou passos
-/// numerados (`1.`).
+/// wikilinks `[[Nota|Rótulo]]`/`[[Nota]]` e links `[rótulo](url)`, achata
+/// tabelas Markdown (`| a | b |` -> `a: b`), remove blockquotes (`> `),
+/// marcadores Markdown (`**`, `__`, `*itálico*`, `_itálico_`, `` ` ``, `#`)
+/// e normaliza listas e linhas em branco sem afetar números como `1,5 L`,
+/// contas como `2 * 3`, identificadores `snake_case` ou passos numerados.
 String limparRespostaAjuda(String bruto) {
   var texto = bruto.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   texto = texto.replaceAll(_padraoBlocoThink, '');
@@ -67,9 +103,15 @@ String limparRespostaAjuda(String bruto) {
     (m) => (m.group(1) ?? '').trim(),
   );
   texto = texto.replaceAll('[[', '').replaceAll(']]', '');
+  texto = texto.replaceAllMapped(
+    _padraoLinkMd,
+    (m) => (m.group(1) ?? '').trim(),
+  );
 
   texto = texto.replaceAll(_padraoCercaCodigo, '');
   texto = texto.replaceAll('`', '');
+  texto = texto.replaceAll(_padraoBlockquoteMd, '');
+  texto = _achatarTabelasMd(texto);
   texto = texto.replaceAll(_padraoCabecalhoMd, '');
   texto = texto.replaceAllMapped(
     _padraoNegritoAsterisco,
@@ -83,6 +125,10 @@ String limparRespostaAjuda(String bruto) {
     _padraoItalicoAsterisco,
     (m) => m.group(1) ?? '',
   );
+  texto = texto.replaceAllMapped(
+    _padraoItalicoSublinhado,
+    (m) => m.group(1) ?? '',
+  );
   texto = texto.replaceAll(_padraoRegraHorizontal, '');
   texto = texto.replaceAllMapped(_padraoListaMd, (m) => '${m.group(1)}• ');
 
@@ -93,6 +139,16 @@ String limparRespostaAjuda(String bruto) {
   return texto.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 }
 
+const _rotulosContextoTela = <String, String>{
+  'meus': 'aba Meus lançamentos',
+  'ajuda': 'aba Ajuda',
+  'nova_aplicacao': 'tela de anotar aplicação com produto',
+  'novo_servico': 'tela de anotar serviço',
+  'servico_producao': 'tela de anotar serviço com contagem de produção',
+  'cadastros_campo': 'aba Cadastros do trabalhador em /aprovacoes',
+  'fila_aprovacoes': 'aba Fila de aprovações em /aprovacoes',
+};
+
 String _sanitizarContextoTela(String? contextoTela) {
   if (contextoTela == null) return '';
   final limpo = contextoTela
@@ -100,9 +156,26 @@ String _sanitizarContextoTela(String? contextoTela) {
       .replaceAll(RegExp(r'\s{2,}'), ' ')
       .trim();
   if (limpo.isEmpty) return '';
-  return limpo.length > tamanhoMaximoContextoTela
-      ? limpo.substring(0, tamanhoMaximoContextoTela).trim()
-      : limpo;
+  final traduzido = _traduzirContextoTela(limpo);
+  return traduzido.length > tamanhoMaximoContextoTela
+      ? traduzido.substring(0, tamanhoMaximoContextoTela).trim()
+      : traduzido;
+}
+
+String _traduzirContextoTela(String limpo) {
+  final direto = _rotulosContextoTela[limpo];
+  if (direto != null) return direto;
+  if (limpo.endsWith('_producao') &&
+      RegExp(r'^[a-z0-9_]+_producao$').hasMatch(limpo)) {
+    final servico = limpo
+        .substring(0, limpo.length - '_producao'.length)
+        .replaceAll('_', ' ')
+        .trim();
+    if (servico.isNotEmpty) {
+      return 'tela de anotar $servico com contagem de produção';
+    }
+  }
+  return limpo;
 }
 
 /// Resposta crua de uma chamada HTTP POST (injetável nos testes).

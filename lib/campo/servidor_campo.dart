@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
+import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
@@ -25,7 +26,6 @@ import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
-import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// Nome do cookie que guarda a sessão.
 const cookieSessao = 'campo_sessao';
@@ -123,11 +123,15 @@ class ServidorCampo {
   /// marca `Secure` e só viaja criptografado.
   final bool cookieSeguro;
 
+  /// Domínios aceitos no cabeçalho `Host` quando o servidor roda isolado.
+  final Set<String> dominiosAceitos;
+
   /// Ajuste nas páginas antes de enviar (o painel online usa para ligar as
   /// telas ao app instalável). Sem ele, as páginas vão como estão.
   final String Function(String html)? ajustarPagina;
 
   HttpServer? _servidor;
+  bool _soLocal = false;
 
   ServidorCampo(
     this._repos,
@@ -135,6 +139,7 @@ class ServidorCampo {
     this.autenticacao,
     this.aprovacao, {
     this.cookieSeguro = false,
+    this.dominiosAceitos = const {},
     this.ajustarPagina,
     AgenteAjuda? agenteAjuda,
   }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
@@ -148,6 +153,8 @@ class ServidorCampo {
     int porta = 8090,
     String endereco = '127.0.0.1',
   }) async {
+    final limpo = endereco.trim().toLowerCase();
+    _soLocal = limpo == '127.0.0.1' || limpo == 'localhost' || limpo == '::1';
     _servidor = await HttpServer.bind(endereco, porta);
     unawaited(_servidor!.forEach(atender));
   }
@@ -177,7 +184,7 @@ class ServidorCampo {
           await tentarServirAtivoCarbon(req, caminho)) {
         return;
       }
-      if (!_mesmaOrigem(req)) {
+      if (!_mesmaOrigem(req, validarHost: prefixo.isEmpty)) {
         await _escrever(
           resposta,
           RespostaCampo.erro(403, 'Pedido de outro site recusado.'),
@@ -428,11 +435,13 @@ class ServidorCampo {
         for (final pe in await _repos.pessoas.listar())
           if (pe.id != null) pe.id!: pe,
       };
-      final servicoPorLanc = <int, Servico>{
-        if (lista.any((l) => l.situacao == SituacaoLancamento.aprovado))
-          for (final s in await _repos.servicos.listar())
-            if (s.lancamentoCampoId != null) s.lancamentoCampoId!: s,
-      };
+      final aprovadosIds = [
+        for (final l in lista)
+          if (l.situacao == SituacaoLancamento.aprovado && l.id != null) l.id!,
+      ];
+      final servicoIdPorLanc = aprovadosIds.isEmpty
+          ? const <int, int>{}
+          : await _repos.servicos.buscarIdsPorLancamentos(aprovadosIds);
       return RespostaCampo.ok([
         for (final l in lista)
           await _detalhe(
@@ -442,7 +451,7 @@ class ServidorCampo {
             aplicadoresPorId: aplicadoresPorId,
             operacoesPorId: operacoesPorId,
             pessoasPorId: pessoasPorId,
-            servico: l.id == null ? null : servicoPorLanc[l.id],
+            servicoId: l.id == null ? null : servicoIdPorLanc[l.id],
           ),
       ]);
     }
@@ -762,9 +771,16 @@ class ServidorCampo {
 
   LancamentoCampo _lancamento(Map<String, dynamic> d, UsuarioCampo autor) {
     final data = lerDataIso((d['data'] ?? '').toString());
-    final hoje = DateTime.now();
+    final hoje = hojeEmBrasilia();
     if (data.isAfter(DateTime(hoje.year, hoje.month, hoje.day + 1))) {
       throw const FormatException('a data não pode ser no futuro');
+    }
+    final temChavePessoas = d.containsKey('pessoas') && d['pessoas'] != null;
+    final pessoas = temChavePessoas
+        ? _pessoas(d['pessoas'])
+        : const <PessoaLancamento>[];
+    if (temChavePessoas && pessoas.isEmpty) {
+      throw const FormatException('marque ao menos uma pessoa');
     }
     final aplicadorIds = d['aplicadorIds'] != null
         ? _inteiros(d['aplicadorIds'], 'equipamentos')
@@ -791,13 +807,13 @@ class ServidorCampo {
           ? const []
           : _inteiros(d['trabalhadorIds'], 'quem aplicou'),
       trabalhadorOutro: _textoOuNulo(d['trabalhadorOutro']),
-      pessoas: d['pessoas'] == null ? const [] : _pessoas(d['pessoas']),
+      pessoas: pessoas,
       unidadeProducaoOutro: _textoOuNulo(d['unidadeProducaoOutro']),
       itens: _itens(d['itens']),
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
       horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
       observacao: _textoOuNulo(d['observacao']),
-      enviadoEm: DateTime.now(),
+      enviadoEm: DateTime.now().toUtc(),
     );
   }
 
@@ -911,9 +927,14 @@ class ServidorCampo {
     if (v == null || (v is String && v.trim().isEmpty)) {
       return null;
     }
-    final n = v is num
-        ? v.toDouble()
-        : double.tryParse(v.toString().replaceAll(',', '.'));
+    final double? n;
+    if (v is num) {
+      n = v.toDouble();
+    } else if (v is String) {
+      n = lerNumero(v);
+    } else {
+      n = null;
+    }
     if (n == null || !n.isFinite) {
       throw FormatException('$campo inválido');
     }
@@ -1037,7 +1058,7 @@ class ServidorCampo {
       'tanques': l.tanques,
       'horasAteChuva': l.horasAteChuva,
       'observacao': l.observacao,
-      'enviadoEm': l.enviadoEm.toIso8601String(),
+      'enviadoEm': l.enviadoEm.toUtc().toIso8601String(),
     };
   }
 
@@ -1048,7 +1069,7 @@ class ServidorCampo {
     Map<int, Aplicador>? aplicadoresPorId,
     Map<int, Operacao>? operacoesPorId,
     Map<int, PessoaEquipe>? pessoasPorId,
-    Servico? servico,
+    int? servicoId,
   }) async {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
     final perfil = op == null
@@ -1064,7 +1085,7 @@ class ServidorCampo {
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
       'perfil': perfil,
-      'servicoId': servico?.id,
+      'servicoId': servicoId,
       'aplicacaoId': l.aplicacaoId,
       'sugestao': _sugestao(
         await aprovacao.sugerir(
@@ -1119,16 +1140,40 @@ class ServidorCampo {
       ..set('Cache-Control', 'no-store');
   }
 
-  /// Recusa pedido feito por página de outro site (proteção contra CSRF,
-  /// junto com o cookie SameSite=Strict e a exigência de JSON).
-  bool _mesmaOrigem(HttpRequest req) {
-    final origem = req.headers.value('origin');
-    if (origem == null || req.method == 'GET') {
+  /// Recusa pedido feito por página de outro site ou com `Host` inesperado
+  /// (proteção contra CSRF e DNS rebinding, junto com o cookie
+  /// `SameSite=Strict` e a exigência de JSON).
+  bool _mesmaOrigem(HttpRequest req, {bool validarHost = true}) {
+    final host = req.headers.value(HttpHeaders.hostHeader);
+    if (validarHost && (_soLocal || dominiosAceitos.isNotEmpty)) {
+      final nome = host == null
+          ? null
+          : Uri.tryParse('http://$host')?.host.toLowerCase();
+      final aceitos = {
+        ...const {'127.0.0.1', 'localhost', '::1'},
+        for (final d in dominiosAceitos) d.toLowerCase(),
+      };
+      if (nome == null || !aceitos.contains(nome)) {
+        return false;
+      }
+    }
+    if (const {'GET', 'HEAD', 'OPTIONS'}.contains(req.method)) {
       return true;
     }
-    final host = req.headers.value(HttpHeaders.hostHeader);
+    final secFetchSite = req.headers.value('sec-fetch-site')?.toLowerCase();
+    if (secFetchSite != null &&
+        secFetchSite != 'same-origin' &&
+        secFetchSite != 'none') {
+      return false;
+    }
+    final origem = req.headers.value('origin');
+    if (origem == null) {
+      return true;
+    }
     final uri = Uri.tryParse(origem);
-    return uri != null && host != null && uri.authority == host;
+    return uri != null &&
+        host != null &&
+        uri.authority.toLowerCase() == host.toLowerCase();
   }
 
   static Future<String?> _lerCorpo(HttpRequest req) async {

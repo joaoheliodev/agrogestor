@@ -136,6 +136,10 @@ abstract interface class ServicoRepository {
 
   Future<Servico?> buscarPorAplicacao(int aplicacaoId);
 
+  /// Retorna um mapa `lancamentoCampoId -> servicoId` para os lançamentos
+  /// informados (consulta leve, sem carregar tabelas filhas nem operações).
+  Future<Map<int, int>> buscarIdsPorLancamentos(List<int> lancamentoIds);
+
   Future<List<Servico>> listar([
     FiltroServicos filtro = const FiltroServicos(),
   ]);
@@ -213,6 +217,23 @@ class ServicoRepositoryMemoria implements ServicoRepository {
       }
     }
     return null;
+  }
+
+  @override
+  Future<Map<int, int>> buscarIdsPorLancamentos(List<int> lancamentoIds) async {
+    _exigirBanco('buscar serviços por lançamentos');
+    if (lancamentoIds.isEmpty) {
+      return const {};
+    }
+    final alvo = lancamentoIds.toSet();
+    final mapa = <int, int>{};
+    for (final s in _registros.values) {
+      final lid = s.lancamentoCampoId;
+      if (lid != null && s.id != null && alvo.contains(lid)) {
+        mapa[lid] = s.id!;
+      }
+    }
+    return mapa;
   }
 
   @override
@@ -360,6 +381,33 @@ class ServicoRepositoryMysql implements ServicoRepository {
       if (r.rows.isEmpty) return null;
       final lista = await _carregarEmLote(conexao, [r.rows.first.assoc()]);
       return lista.firstOrNull;
+    });
+  }
+
+  @override
+  Future<Map<int, int>> buscarIdsPorLancamentos(List<int> lancamentoIds) {
+    if (lancamentoIds.isEmpty) {
+      return Future.value(const {});
+    }
+    return _banco.usar('buscar serviços por lançamentos', (conexao) async {
+      final ids = lancamentoIds.where((id) => id > 0).toSet().toList();
+      if (ids.isEmpty) {
+        return const {};
+      }
+      final listaIn = ids.join(', ');
+      final r = await conexao.execute(
+        'SELECT id_lancamento_campo, id_servico FROM servico '
+        'WHERE id_lancamento_campo IN ($listaIn)',
+      );
+      final mapa = <int, int>{};
+      for (final linha in r.rows) {
+        final lid = linha.colByName('id_lancamento_campo');
+        final sid = linha.colByName('id_servico');
+        if (lid != null && sid != null) {
+          mapa[inteiro(lid)] = inteiro(sid);
+        }
+      }
+      return mapa;
     });
   }
 

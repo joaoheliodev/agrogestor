@@ -65,7 +65,20 @@ import 'package:caderno_fazenda/services/talhao_service.dart';
 import 'package:caderno_fazenda/servicos/consulta_servicos.dart';
 
 /// Servidor HTTP local para o Painel Web Rural (sem dependências externas).
+class _FormularioGrandeDemais implements Exception {
+  const _FormularioGrandeDemais();
+}
+
 class ServidorPainel {
+  /// Limite máximo para formulários `application/x-www-form-urlencoded` (256 KB).
+  static const int tamanhoMaximoFormulario = 256 * 1024;
+
+  /// Horário civil de Brasília (UTC-3, sem horário de verão).
+  static DateTime _agoraBrasilia() {
+    final b = DateTime.now().toUtc().subtract(const Duration(hours: 3));
+    return DateTime(b.year, b.month, b.day, b.hour, b.minute, b.second);
+  }
+
   final ResultadoInicializacaoBanco statusBanco;
   ParametrosOperacionais _parametros;
 
@@ -306,7 +319,7 @@ class ServidorPainel {
     if (req.method == 'GET' && req.uri.path == '/exportar/servicos.csv') {
       final filtro = lerFiltroServicos(
         req.uri.queryParameters,
-        hoje: DateTime.now(),
+        hoje: _agoraBrasilia(),
       );
       final consultaServicos = ConsultaServicos.dosRepositorios(_repos);
       final servicos = await consultaServicos.listar(filtro);
@@ -330,6 +343,7 @@ class ServidorPainel {
           'Content-Disposition',
           'attachment; filename="servicos.csv"',
         )
+        ..headers.set('X-Content-Type-Options', 'nosniff')
         ..headers.set('Cache-Control', 'no-store')
         ..write(csv);
       await req.response.close();
@@ -353,6 +367,8 @@ class ServidorPainel {
           'Content-Disposition',
           'attachment; filename="${exp.nome}"',
         )
+        ..headers.set('X-Content-Type-Options', 'nosniff')
+        ..headers.set('Cache-Control', 'no-store')
         ..write(exp.csv);
       await req.response.close();
       return;
@@ -388,7 +404,18 @@ class ServidorPainel {
     }
     try {
       if (req.method == 'POST') {
-        final formulario = await _lerFormulario(req);
+        final Map<String, List<String>> formulario;
+        try {
+          formulario = await _lerFormulario(req);
+        } on _FormularioGrandeDemais {
+          await _enviarHtml(
+            req,
+            '<p>Pedido grande demais. Reduza o texto enviado e tente de novo. '
+            '<a href="/">Voltar ao início</a></p>',
+            status: HttpStatus.requestEntityTooLarge,
+          );
+          return;
+        }
         await _tratarPost(req, formulario, admin);
         return;
       }
@@ -509,7 +536,10 @@ class ServidorPainel {
           }
 
         case '/acao/equipe/nova-pessoa':
-          abaDestino = 'equipe';
+          final voltar = _campoOpcional(form, 'voltar') == 'aprovacoes'
+              ? 'aprovacoes'
+              : 'equipe';
+          abaDestino = voltar;
           final nome = _campo(form, 'nome');
           final vinculo = VinculoPessoa.deCodigo(
             _campoOpcional(form, 'vinculo') ?? 'fixo',
@@ -530,9 +560,9 @@ class ServidorPainel {
           );
           await _redirecionar(
             req,
-            aba: 'equipe',
+            aba: voltar,
             ok: 'Pessoa "${salva.nome}" acrescentada na equipe!',
-            ancora: 'sec-pessoas-equipe',
+            ancora: voltar == 'equipe' ? 'sec-pessoas-equipe' : null,
           );
 
         case '/acao/equipe/alternar-pessoa':
@@ -983,7 +1013,9 @@ class ServidorPainel {
     }
 
     final dataTexto = _campoOpcional(form, 'data');
-    final data = dataTexto == null ? DateTime.now() : DateTime.parse(dataTexto);
+    final data = dataTexto == null
+        ? _agoraBrasilia()
+        : DateTime.parse(dataTexto);
     final taxa = _campoNumero(form, 'taxa', 'taxa de calda');
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
@@ -1308,7 +1340,18 @@ class ServidorPainel {
       );
       return;
     }
-    final form = await _lerFormulario(req);
+    final Map<String, List<String>> form;
+    try {
+      form = await _lerFormulario(req);
+    } on _FormularioGrandeDemais {
+      await _enviarHtml(
+        req,
+        '<p>Pedido grande demais. <a href="/entrar">Voltar</a></p>',
+        status: HttpStatus.requestEntityTooLarge,
+        jaTemApp: true,
+      );
+      return;
+    }
     final id = int.tryParse(_campoOpcional(form, 'usuario_id') ?? '');
     final senha = form['senha']?.firstOrNull ?? '';
     Future<void> recusar(String mensagem) async => _enviarHtml(
@@ -1541,7 +1584,7 @@ class ServidorPainel {
     final pessoasEquipe = precisaPessoas
         ? await _repos.pessoas.listar()
         : const <PessoaEquipe>[];
-    final agora = DateTime.now();
+    final agora = _agoraBrasilia();
     final consultaServicos = ConsultaServicos.dosRepositorios(_repos);
     final talhoesPorId = {
       for (final t in talhoes)
@@ -1885,7 +1928,7 @@ class ServidorPainel {
   }
 
   Future<DadosTelaDespesas> _carregarDespesasTela(Map<String, String> q) async {
-    final agora = DateTime.now();
+    final agora = _agoraBrasilia();
     final hoje = DateTime(agora.year, agora.month, agora.day);
     final dados = await _despesasService.carregar();
     final mesReq = Competencia.ler(q['mes'] ?? '');
@@ -1911,7 +1954,14 @@ class ServidorPainel {
   }
 
   Future<Map<String, List<String>>> _lerFormulario(HttpRequest req) async {
-    final corpo = await utf8.decoder.bind(req).join();
+    final bytes = <int>[];
+    await for (final pedaco in req) {
+      if (bytes.length + pedaco.length > tamanhoMaximoFormulario) {
+        throw const _FormularioGrandeDemais();
+      }
+      bytes.addAll(pedaco);
+    }
+    final corpo = utf8.decode(bytes, allowMalformed: true);
     return _agruparMultiValores(corpo);
   }
 
@@ -2077,6 +2127,12 @@ class ServidorPainel {
     req.response.statusCode = status;
     req.response.headers
       ..contentType = ContentType.html
+      ..set(
+        'Content-Security-Policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; object-src 'none'; base-uri 'none'; "
+            "frame-ancestors 'none'",
+      )
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('X-Frame-Options', 'DENY')
       ..set('Referrer-Policy', 'same-origin')

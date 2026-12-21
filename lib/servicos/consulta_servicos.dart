@@ -7,6 +7,9 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 
 export 'package:caderno_fazenda/servicos/servico.dart' show FiltroServicos;
 
+/// Medidas de produção comparáveis à contagem de plantas cadastrada no talhão.
+const Set<String> unidadesDeAndamentoPorPlantas = {'plantas', 'mudas', 'covas'};
+
 /// Produção acumulada de uma pessoa da equipe dentro de um filtro.
 class ProducaoPorPessoa {
   final PessoaEquipe pessoa;
@@ -140,13 +143,22 @@ class ConsultaServicos {
     );
     final talhoes = await _talhoes.listarTodos();
     final feitoPorTalhao = <int, double>{};
+    String? unidadeDaOperacao;
     for (final s in servicos) {
+      final unidadeOperacao = s.operacao.unidadeProducao;
+      unidadeDaOperacao ??= unidadeOperacao;
+      if (unidadeOperacao == null) continue;
+      final unidadeServico = s.unidadeProducao ?? unidadeOperacao;
+      if (unidadeServico != unidadeOperacao) continue;
       if (s.talhaoIds.length != 1) continue;
       final total = s.totalProducao;
       if (total == null) continue;
       final tid = s.talhaoIds.single;
       feitoPorTalhao[tid] = (feitoPorTalhao[tid] ?? 0) + total;
     }
+    final contaPlantas =
+        unidadeDaOperacao != null &&
+        unidadesDeAndamentoPorPlantas.contains(unidadeDaOperacao);
 
     return [
       for (final t in talhoes)
@@ -154,7 +166,7 @@ class ConsultaServicos {
           () {
             final feito = feitoPorTalhao[t.id] ?? 0;
             final plantas = t.plantas;
-            final pct = (plantas != null && plantas > 0)
+            final pct = (contaPlantas && plantas != null && plantas > 0)
                 ? (feito * 100 / plantas)
                 : null;
             return AndamentoTalhao(

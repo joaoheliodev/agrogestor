@@ -1167,6 +1167,41 @@ await caso('motivo rápido preenche o campo de recusa', async () => {
   await c.locator('.cartao__motivo').fill('');
 });
 
+await caso('celular 360px sem rolagem horizontal e alvos de toque >= 56px', async () => {
+  await cel.setViewportSize({ width: 360, height: 740 });
+  try {
+    const problemas = [];
+    for (const telaId of ['tela-nova', 'tela-meus', 'tela-ajuda']) {
+      await cel.click(`[data-tela="${telaId}"]`);
+      await cel.waitForTimeout(150);
+      const med = await cel.evaluate((id) => {
+        const raiz = document.getElementById(id);
+        const baixos = [];
+        if (raiz) {
+          for (const el of raiz.querySelectorAll('button, input:not([type=checkbox]):not([type=hidden]), select, textarea, label.marcar, summary.ajuda-faq__pergunta')) {
+            if (el.closest('[hidden]')) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            if (r.height < 55.5) {
+              baixos.push((el.id || el.className || el.tagName) + '=' + Math.round(r.height) + 'px');
+            }
+          }
+        }
+        return { scroll: document.documentElement.scrollWidth, inner: window.innerWidth, baixos };
+      }, telaId);
+      if (med.scroll > med.inner) {
+        problemas.push(`${telaId}: scrollWidth=${med.scroll} > innerWidth=${med.inner}`);
+      }
+      if (med.baixos.length) {
+        problemas.push(`${telaId}: alvos baixos (${med.baixos.slice(0, 8).join(', ')})`);
+      }
+    }
+    igual(problemas, [], 'problemas em 360px');
+  } finally {
+    await cel.setViewportSize({ width: 412, height: 915 });
+  }
+});
+
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {
   igual(errosJs, [], 'erros');
 });

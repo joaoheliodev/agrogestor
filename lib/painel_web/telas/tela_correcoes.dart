@@ -362,10 +362,52 @@ bool _renderFormularioCorrigir(
       final Operacao? o = listas.operacoes.where((x) => x.id == id).firstOrNull;
       if (o != null) {
         ok = true;
+        buffer.writeln('<input type="hidden" name="tem_perfil" value="1">');
         buffer.writeln(
           '<div class="cc-field"><label class="cds--label" for="cor_desc">Descrição</label>'
           '<input id="cor_desc" class="cc-input" type="text" name="descricao" value="${_esc(o.descricao)}" required></div>',
         );
+        buffer.writeln(
+          '<div class="cc-field"><label class="cds--label" for="cor_categoria">Categoria</label>'
+          '<select id="cor_categoria" class="cc-select" name="categoria">',
+        );
+        for (final cat in categoriasDeServico) {
+          final sel = o.categoria == cat ? ' selected' : '';
+          buffer.writeln(
+            '<option value="${_esc(cat)}"$sel>${_esc(cat)}</option>',
+          );
+        }
+        buffer.writeln('</select></div>');
+        buffer.writeln(
+          '<div class="cc-field">'
+          '<label class="cc-check"><input type="checkbox" name="usa_insumo" value="sim"${o.usaInsumo ? ' checked' : ''}>'
+          '<span>Usa produto / insumo (baixa estoque)</span></label>'
+          '<p class="cc-subtext" style="margin:0.25rem 0 0;">Quando usa produto, equipamento é obrigatório.</p>'
+          '</div>',
+        );
+        buffer.writeln(
+          '<div class="cc-field"><label class="cds--label" for="cor_equipamento">Uso de equipamento</label>'
+          '<select id="cor_equipamento" class="cc-select" name="equipamento">',
+        );
+        for (final eq in UsoEquipamento.values) {
+          final sel = o.equipamento == eq ? ' selected' : '';
+          buffer.writeln(
+            '<option value="${_esc(eq.codigo)}"$sel>${_esc(rotuloEquipamento(eq))}</option>',
+          );
+        }
+        buffer.writeln('</select></div>');
+        buffer.writeln(
+          '<div class="cc-field"><label class="cds--label" for="cor_unidade_producao">Medida da produção (opcional)</label>'
+          '<select id="cor_unidade_producao" class="cc-select" name="unidade_producao">'
+          '<option value="">(não conta produção)</option>',
+        );
+        for (final un in unidadesDeProducao) {
+          final sel = o.unidadeProducao == un ? ' selected' : '';
+          buffer.writeln(
+            '<option value="${_esc(un)}"$sel>${_esc(un)}</option>',
+          );
+        }
+        buffer.writeln('</select></div>');
       }
     case TipoRegistroCorrecao.aplicacao:
       final Aplicacao? a = listas.aplicacoes

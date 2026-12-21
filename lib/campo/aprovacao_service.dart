@@ -1,7 +1,9 @@
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
@@ -47,11 +49,18 @@ class CorrecaoLancamento {
 class ResultadoAprovacao {
   final Servico servico;
   final ResultadoAplicacao? resultadoAplicacao;
+  final Aplicacao? aplicacaoReaproveitada;
 
-  const ResultadoAprovacao({required this.servico, this.resultadoAplicacao});
+  const ResultadoAprovacao({
+    required this.servico,
+    this.resultadoAplicacao,
+    this.aplicacaoReaproveitada,
+  });
 
-  /// Aplicação criada, ou `null` quando o serviço não usa produto.
-  Aplicacao? get aplicacao => resultadoAplicacao?.aplicacao;
+  /// Aplicação criada (ou reaproveitada em nova tentativa), ou `null` quando
+  /// o serviço não usa produto.
+  Aplicacao? get aplicacao =>
+      resultadoAplicacao?.aplicacao ?? aplicacaoReaproveitada;
 }
 
 /// Dose calculada para um produto do lançamento.
@@ -148,12 +157,14 @@ class AprovacaoService {
     for (final p in lancamento.pessoas) {
       if (p.pessoaId != null) {
         final pessoa = await _repos.pessoas.buscarPorId(p.pessoaId!);
-        if (pessoa == null || !pessoa.ativo) {
+        if (pessoa == null) {
           throw DadoInvalidoException(
             'pessoas',
             'uma das pessoas marcadas não está mais cadastrada na equipe',
           );
         }
+        // Pessoa existente porém inativa: aceita para não perder lançamento
+        // vindo da fila offline; o administrador resolve na aprovação.
       }
     }
     for (final item in lancamento.itens) {
@@ -238,6 +249,9 @@ class AprovacaoService {
     final talhaoIds = correcao.talhaoIds ?? lancamento.talhaoIds;
     if (talhaoIds.isEmpty) {
       throw DadoInvalidoException('talhões', 'marque ao menos um talhão');
+    }
+    for (final tid in talhaoIds) {
+      await _repos.talhoes.exigirPorId(tid, 'talhão');
     }
 
     final pessoasEfetivas = await _resolverPessoasParaServico(
@@ -337,22 +351,37 @@ class AprovacaoService {
     final dataEfetiva = correcao.data ?? lancamento.data;
     final obsTexto = await _observacao(lancamento, autor, aplicadores);
     ResultadoAplicacao? resultadoAplicacao;
+    Aplicacao? aplicacaoEfetiva;
+    int? appIdParaCompensar;
+    var servicoGravado = false;
     Servico servico;
     try {
       if (operacao.usaInsumo) {
-        resultadoAplicacao = await _servicoAplicacao().registrar(
-          data: dataEfetiva,
-          operacaoId: operacaoId,
-          aplicadorId: idsAplicadores.first,
-          talhaoIds: talhaoIds,
-          doses: doses,
-          taxaLitrosPorHa: taxaLitrosPorHa!,
-          horasAteChuva: lancamento.horasAteChuva,
-          observacao: obsTexto,
-          confirmado: confirmado,
-        );
+        final appIdAnterior = lancamento.aplicacaoId;
+        if (appIdAnterior != null) {
+          aplicacaoEfetiva = await _repos.aplicacoes.buscarPorId(appIdAnterior);
+        }
+        if (aplicacaoEfetiva == null) {
+          resultadoAplicacao = await _servicoAplicacao().registrar(
+            data: dataEfetiva,
+            operacaoId: operacaoId,
+            aplicadorId: idsAplicadores.first,
+            talhaoIds: talhaoIds,
+            doses: doses,
+            taxaLitrosPorHa: taxaLitrosPorHa!,
+            horasAteChuva: lancamento.horasAteChuva,
+            observacao: obsTexto,
+            confirmado: confirmado,
+          );
+          aplicacaoEfetiva = resultadoAplicacao.aplicacao;
+          appIdParaCompensar = aplicacaoEfetiva.id;
+        }
       }
-      final existente = await _repos.servicos.buscarPorLancamentoCampo(id);
+      final existente =
+          await _repos.servicos.buscarPorLancamentoCampo(id) ??
+          (aplicacaoEfetiva?.id != null
+              ? await _repos.servicos.buscarPorAplicacao(aplicacaoEfetiva!.id!)
+              : null);
       if (existente != null) {
         servico = existente;
       } else {
@@ -362,26 +391,84 @@ class AprovacaoService {
             data: dataEfetiva,
             talhaoIds: talhaoIds,
             pessoas: pessoasEfetivas,
-            unidadeProducao:
-                operacao.unidadeProducao ?? lancamento.unidadeProducaoOutro,
+            unidadeProducao: operacao.contaProducao
+                ? operacao.unidadeProducao
+                : null,
             observacao: obsTexto,
             lancamentoCampoId: id,
-            aplicacaoId: resultadoAplicacao?.aplicacao.id,
+            aplicacaoId: aplicacaoEfetiva?.id,
             criadoPor: administrador.id,
           ),
         );
       }
-    } catch (_) {
-      await _campo.voltarParaPendente(id);
+      servicoGravado = true;
+
+      lancamento
+        ..situacao = SituacaoLancamento.aprovado
+        ..decididoPor = administrador.id
+        ..decididoEm = decididoEm
+        ..aplicacaoId = aplicacaoEfetiva?.id;
+      await _campo.salvarDecisao(lancamento);
+    } catch (erro, pilha) {
+      if (servicoGravado) {
+        // Aplicação e serviço já foram gravados: NÃO volta para pendente para
+        // não gerar duplicata no retry. Registra para inspeção.
+        RegistroErros.registrar(
+          'gravar decisão do lançamento #$id após criar serviço',
+          erro,
+          pilha,
+        );
+        rethrow;
+      }
+      var appPreservada = false;
+      final idOrfao = appIdParaCompensar ?? lancamento.aplicacaoId;
+      if (idOrfao != null) {
+        var removeuOrfa = false;
+        if (appIdParaCompensar != null) {
+          try {
+            removeuOrfa = await _repos.aplicacoes.remover(appIdParaCompensar);
+          } catch (erroComp, pilhaComp) {
+            RegistroErros.registrar(
+              'remover aplicação órfã #$appIdParaCompensar do lançamento #$id',
+              erroComp,
+              pilhaComp,
+            );
+          }
+        }
+        if (!removeuOrfa) {
+          // Mantém id_aplicacao no lançamento pendente para que a próxima
+          // tentativa reaproveite a aplicação já criada sem duplicar.
+          try {
+            lancamento
+              ..situacao = SituacaoLancamento.pendente
+              ..decididoPor = null
+              ..decididoEm = null
+              ..motivoRecusa = null
+              ..aplicacaoId = idOrfao;
+            await _campo.salvarDecisao(lancamento);
+            appPreservada = true;
+          } catch (erroDec, pilhaDec) {
+            RegistroErros.registrar(
+              'preservar id_aplicacao #$idOrfao no lançamento #$id',
+              erroDec,
+              pilhaDec,
+            );
+          }
+        }
+      }
+      if (!appPreservada) {
+        try {
+          await _campo.voltarParaPendente(id);
+        } catch (erroVoltar, pilhaVoltar) {
+          RegistroErros.registrar(
+            'voltar lançamento #$id para pendente',
+            erroVoltar,
+            pilhaVoltar,
+          );
+        }
+      }
       rethrow;
     }
-
-    lancamento
-      ..situacao = SituacaoLancamento.aprovado
-      ..decididoPor = administrador.id
-      ..decididoEm = decididoEm
-      ..aplicacaoId = resultadoAplicacao?.aplicacao.id;
-    await _campo.salvarDecisao(lancamento);
     if (resultadoAplicacao != null) {
       _repos.auditoria.registrar(
         tabela: 'aplicacao',
@@ -403,6 +490,9 @@ class AprovacaoService {
     return ResultadoAprovacao(
       servico: servico,
       resultadoAplicacao: resultadoAplicacao,
+      aplicacaoReaproveitada: resultadoAplicacao == null
+          ? aplicacaoEfetiva
+          : null,
     );
   }
 
@@ -410,7 +500,16 @@ class AprovacaoService {
     LancamentoCampo lancamento,
     CorrecaoLancamento correcao,
   ) async {
+    final todasPessoas = await _repos.pessoas.listar();
+    final pessoasPorId = <int, PessoaEquipe>{
+      for (final p in todasPessoas)
+        if (p.id != null) p.id!: p,
+    };
+
     if (correcao.pessoas != null) {
+      if (correcao.pessoas!.isEmpty && lancamento.formatoNovo) {
+        throw DadoInvalidoException('pessoas', 'marque ao menos uma pessoa');
+      }
       final vistos = <int>{};
       final lista = <ProducaoPessoa>[];
       for (final p in correcao.pessoas!) {
@@ -427,8 +526,7 @@ class AprovacaoService {
             'a mesma pessoa não pode entrar duas vezes',
           );
         }
-        final cadastro = await _repos.pessoas.buscarPorId(pid);
-        if (cadastro == null) {
+        if (!pessoasPorId.containsKey(pid)) {
           throw DadoInvalidoException(
             'pessoas',
             'pessoa #$pid não encontrada na equipe',
@@ -450,21 +548,26 @@ class AprovacaoService {
                 'escolha na lista antes de aprovar',
           );
         }
-        await _repos.pessoas.buscarPorId(pid) ??
-            (throw DadoInvalidoException(
-              'pessoas',
-              'pessoa #$pid não encontrada na equipe',
-            ));
+        if (!pessoasPorId.containsKey(pid)) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'pessoa #$pid não encontrada na equipe',
+          );
+        }
         lista.add(ProducaoPessoa(pessoaId: pid, quantidade: p.quantidade));
       }
       return lista;
     }
 
     // Formato antigo: tenta ligar cada usuário do celular à sua PessoaEquipe.
+    final pessoaPorUsuario = <int, PessoaEquipe>{
+      for (final p in todasPessoas)
+        if (p.usuarioCampoId != null) p.usuarioCampoId!: p,
+    };
     final lista = <ProducaoPessoa>[];
     final vistos = <int>{};
     for (final uid in lancamento.trabalhadorIds) {
-      final pessoa = await _repos.pessoas.buscarPorUsuarioCampo(uid);
+      final pessoa = pessoaPorUsuario[uid];
       if (pessoa?.id != null && vistos.add(pessoa!.id!)) {
         lista.add(ProducaoPessoa(pessoaId: pessoa.id!));
       }

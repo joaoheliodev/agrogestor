@@ -141,6 +141,7 @@ String _removerFrontmatter(String texto) {
 
 const _titulosSecoesRemovidas = <String>{
   'instrução do sistema',
+  'o que fica fora desta base',
   'ligações',
   'mapa da rede de ajuda',
   'mapa da rede de ajuda do administrador',
@@ -148,13 +149,22 @@ const _titulosSecoesRemovidas = <String>{
 
 const _titulosSecoesSoLinks = <String>{'atualização systemagro'};
 
+bool _tituloComecaCom(String titulo, Set<String> prefixos) {
+  for (final prefixo in prefixos) {
+    if (titulo == prefixo || titulo.startsWith(prefixo)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 final _padraoLinhaSoLink = RegExp(
   r'^\s*[-*]\s*(?:[^:\n]{0,40}:\s*)?(?:!?\[\[[^\]]+\]\]\s*[·,;/]?\s*)+$',
 );
 
-/// Remove seções meta (`## Instrução do sistema`, `## Ligações`, mapas de
-/// navegação) e descarta seções de atualização que só contenham listas puras
-/// de wikilinks. Mantém regras úteis como `## O que fica FORA desta base`.
+/// Remove seções meta (`## Instrução do sistema`, `## O que fica FORA desta
+/// base`, `## Ligações`, mapas de navegação) e descarta seções de atualização
+/// que só contenham listas puras de wikilinks.
 String _removerSecoesMeta(String texto) {
   final linhas = texto.split('\n');
   final saida = <String>[];
@@ -182,12 +192,12 @@ String _removerSecoesMeta(String texto) {
     if (linha.startsWith('## ')) {
       descarregarSecaoSoLinks();
       final titulo = linha.substring(3).trim().toLowerCase();
-      if (_titulosSecoesRemovidas.contains(titulo)) {
+      if (_tituloComecaCom(titulo, _titulosSecoesRemovidas)) {
         pulando = true;
         continue;
       }
       pulando = false;
-      if (_titulosSecoesSoLinks.contains(titulo)) {
+      if (_tituloComecaCom(titulo, _titulosSecoesSoLinks)) {
         emSecaoSoLinks = true;
         bufferSecao = <String>[linha];
         continue;
@@ -258,11 +268,37 @@ String _converterWikilinks(String texto) {
 }
 
 String _limparEspacosELinhas(String texto) {
-  final semEspacoFim = texto
+  final linhas = texto
       .split('\n')
       .map((l) => l.replaceFirst(RegExp(r'[ \t]+$'), ''))
-      .join('\n');
-  return semEspacoFim.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+      .toList();
+
+  final normalizadas = <String>[];
+  var ultimoFoiSeparador = true;
+  for (final linha in linhas) {
+    final ehSeparador = RegExp(r'^---+$').hasMatch(linha.trim());
+    if (ehSeparador) {
+      if (!ultimoFoiSeparador) {
+        normalizadas.add('---');
+        ultimoFoiSeparador = true;
+      }
+      continue;
+    }
+    if (linha.trim().isNotEmpty) {
+      ultimoFoiSeparador = false;
+    }
+    normalizadas.add(linha);
+  }
+  while (normalizadas.isNotEmpty &&
+      (normalizadas.last.trim().isEmpty ||
+          RegExp(r'^---+$').hasMatch(normalizadas.last.trim()))) {
+    normalizadas.removeLast();
+  }
+  return normalizadas
+      .join('\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .replaceAll(RegExp(r'(?:\n+---\n+){2,}'), '\n\n---\n\n')
+      .trim();
 }
 
 final _padroesSegredo = <RegExp>[

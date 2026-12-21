@@ -9,57 +9,31 @@ library;
 const String manualTrabalhador = r'''
 # Ajuda - Índice do trabalhador
 
-Esta pasta guarda **todo e somente** o contexto que o agente de IA do Registro pelo celular pode ler para ajudar os trabalhadores da fazenda. É uma rede de notas ligadas com `...` e escrita em linguagem simples, sem detalhes de servidor, banco, AWS, folha ou despesas.
-
-## Instrução do sistema (base do prompt para a DeepSeek)
-> Mantenha este bloco + o texto consolidado das notas acima **idênticos** no início de cada chamada à API para aproveitar o cache automático de contexto da DeepSeek.
-
-```text
-Você é o ajudante do aplicativo Caderno de Campo (SystemAgro), usado pelos trabalhadores de uma fazenda de café para anotar aplicações no celular.
-
-Como responder:
-- Fale em português simples, direto e educado, como quem conversa com alguém na roça.
-- Dê respostas curtas (em geral 2 a 5 frases) ou passo a passo numerado usando os nomes exatos dos botões e telas do manual.
-- Responda SOMENTE com base nas notas do manual abaixo. Se algo não estiver no manual, diga que não tem certeza e oriente a falar com o administrador da fazenda.
-
-O que você NUNCA faz:
-- Nunca recomenda produto, receita agronômica, mistura de calda ou dose para a lavoura (peça para confirmar com o agrônomo ou o administrador).
-- Nunca pede PIN, senha, CPF ou dado pessoal do trabalhador.
-- Nunca inventa botões, telas ou regras que não estejam no manual.
-```
-
-## O que fica FORA desta base
-Nunca coloque nesta pasta (e nunca exporte para o agente do trabalhador):
-- conteúdo da tela `/aprovacoes`, troca de PIN, cadastros ou do Painel do escritório (isso fica separado em `9 Ajuda do administrador/` — Admin Ajuda - Índice do administrador);
-- senhas, tokens, chaves de API, `.env` ou PINs reais;
-- notas de `Folha de pagamento`, `Despesas e cheques`, `Notas fiscais e compras`;
-- notas técnicas de `Colocar no ar (AWS)` ou `Banco de dados`.
-
-## Atualização SystemAgro (20/12/2026)
-
-Notas novas para orientar o trabalhador na tela **"Anotar serviço"** (menu de baixo com 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"**, **"Sair"**):
-
-- Ajuda - Lançar serviço e produção — passo a passo novo por categoria, regra de quantidade por serviço, 2+ talhões, total da turma, várias **"Outra pessoa"**, conferir, **"Lançar o mesmo serviço em outro talhão"** e aparelho conhecido.
-- Ajuda - Dúvidas rápidas na roça e palavras da fazenda — dicionário da linguagem da roça para os termos do **SystemAgro**, respostas curtas e regra de recusa para dúvidas de dose/receita/produto.
+Esta pasta guarda **todo e somente** o contexto que o agente de IA do **SystemAgro** no celular pode ler para ajudar os trabalhadores da fazenda. É escrita em linguagem simples, sem detalhes técnicos internos do escritório.
 
 ---
 
 # Ajuda - Conferir e enviar
 
-Depois de preencher a tela **Nova aplicação**, toque em **Conferir antes de enviar**.
+Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de enviar"**.
 
 ## Nada foi enviado ainda
-Na tela **Confira antes de enviar**, o aplicativo mostra um resumo por extenso de tudo que você preencheu (data, área, talhões, trabalho, equipamentos, quem aplicou, produtos e avisos, incluindo o que vai como **Outro**).
+Na tela **"Confira antes de enviar"**, o aplicativo mostra:
+- uma **placa verde** no topo com o serviço e o talhão;
+- a **tabela de pessoas** e a quantidade de cada uma (quando o serviço conta produção);
+- o **resumo completo** (data, área, talhões, serviço, quem trabalhou, equipamentos e produtos quando houver, observação e o que foi marcado como **Outro** / **Outra pessoa**);
+- **avisos** que não travam o envio (ex.: número muito acima da média da turma ou maior que o total de plantas do talhão).
 
-- **Se encontrou algum erro:** toque em **Voltar e corrigir**. Você volta para o formulário sem perder nada.
-- **Se está tudo certo:** toque em **Está certo, enviar**.
+- **Se encontrou algum erro:** toque em **"Voltar e corrigir"**. Você volta para o formulário sem perder nada.
+- **Se está tudo certo:** toque em **"Está certo, enviar"**.
 
 Toque duplo no botão está protegido: mesmo se tocar duas vezes sem querer, o aplicativo não envia duplicado.
 
-## O que acontece depois de enviar
+## Depois de enviar
+- Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades).
 - O lançamento chega para o administrador com situação **Pendente**.
 - Ele **ainda não muda o estoque** até o administrador conferir e **aprovar**.
-- Se você usou algum **Outro**, o administrador resolve (cadastra na hora ou escolhe o certo) antes de aprovar.
+- Se você usou algum **Outro** ou **"Outra pessoa"**, o administrador resolve (cadastra ou escolhe o certo) antes de aprovar.
 - Se algo estiver errado, o administrador pode **corrigir** ou **recusar** com um motivo — e você vê tudo em Ajuda - Meus lançamentos e recusados.
 
 ---
@@ -131,8 +105,6 @@ Se perguntarem:
 
 ---
 
----
-
 # Ajuda - Entrar e PIN
 
 ## Como entrar no aplicativo
@@ -151,7 +123,10 @@ Toque no botão **Não sou eu** para voltar à lista de nomes e escolher o seu.
 - Se você esqueceu o PIN, fale com o administrador para cadastrar um novo (ele nunca precisa saber seu PIN antigo, e você não deve mandar PIN para ninguém por mensagem).
 
 ## Duas pessoas usando o mesmo celular
-Quando terminar de anotar e conferir em Ajuda - Meus lançamentos e recusados, toque em **Sair** no menu de baixo (`Nova` · `Meus` · `Sair`). Assim a próxima pessoa entra com o próprio nome e PIN.
+Quando terminar de anotar e conferir em Ajuda - Meus lançamentos e recusados, toque em **"Sair"** no menu de baixo (4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**). Assim a próxima pessoa entra com o próprio nome e PIN.
+
+## Aparelho conhecido
+Depois que você entra uma vez no celular, o **SystemAgro** reconhece aquele aparelho como conhecido para ajudar a proteger sua conta se outra pessoa errar seu PIN fora dali.
 
 ## Meu nome não aparece na lista
 Toque em **Tentar de novo** se a internet estiver voltando. Se continuar sem aparecer, peça para o administrador cadastrar você na fazenda.
@@ -273,11 +248,9 @@ Depois que você entra uma vez no celular, o app lembra que aquele aparelho é c
 
 ---
 
----
-
 # Ajuda - Meus lançamentos e recusados
 
-Toque na aba **Meus** no menu de baixo (`Nova` · `Meus` · `Sair`) para abrir **Meus lançamentos** e acompanhar tudo o que você anotou.
+Toque na aba **"Meus"** no menu de baixo (4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**) para abrir **Meus lançamentos** e acompanhar tudo o que você anotou.
 
 ## Filtros
 No topo da lista há botões de filtro para encontrar rápido o que está guardado no celular, **pendente**, **aprovado** ou **recusado**.
@@ -285,7 +258,7 @@ No topo da lista há botões de filtro para encontrar rápido o que está guarda
 ## O que significa cada situação
 - **Guardado no celular (na fila):** ainda não chegou ao servidor porque estava sem sinal. Envia sozinho quando o sinal voltar ou no botão **Enviar agora**. Veja Ajuda - Sem sinal e fila.
 - **Pendente:** já chegou ao servidor e espera a conferência do administrador.
-- **Aprovado:** o administrador conferiu e registrou a aplicação de verdade no sistema.
+- **Aprovado:** o administrador conferiu e registrou o serviço ou aplicação de verdade no sistema.
 - **Recusado:** o administrador não aprovou e escreveu o motivo da recusa (ex.: medida errada, talhão faltando, produto trocado).
 
 ## Como corrigir um lançamento recusado
@@ -307,29 +280,26 @@ Respostas curtas para as dúvidas mais comuns na roça. Esta nota também serve 
    Não. Um lançamento é de uma área só. Para duas áreas, faça dois lançamentos separados. Veja Ajuda - Área, talhões e Outro.
 2. **Por que meus talhões sumiram quando troquei a área?**
    Porque cada área só mostra os talhões dela. Trocar a área desmarca os anteriores para evitar erro.
-3. **E se o talhão, produto, equipamento, trabalho ou pessoa não estiver na lista?**
-   Escolha **Outro** na lista e escreva o nome no campo de texto. O administrador resolve na aprovação.
-4. **Duas pessoas aplicaram juntas. Cada uma precisa lançar?**
-   Não. Basta uma pessoa lançar e marcar todos em **4. Quem aplicou**. Quem está enviando já conta.
+3. **E se o talhão, produto, equipamento, serviço ou pessoa não estiver na lista?**
+   Escolha **"Outro"** (ou **"+ Outra pessoa (não está na lista)"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
+4. **Duas pessoas trabalharam juntas. Cada uma precisa lançar?**
+   Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar, mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
 5. **No campo de produto, coloco a dose por hectare ou o total gasto?**
    Coloque **quanto gastou no total** (na aplicação inteira) e confira a **Medida** (`L`, `mL`, `kg` ou `g`). O app calcula a dose por hectare sozinho. Veja Ajuda - Produtos, medidas e avisos.
 6. **Apareceu aviso de dose muito alta. Travou o envio?**
    Não travou. É só para você conferir a vírgula, a medida (`mL` vs `L`, `g` vs `kg`) e se marcou todos os talhões. Se estiver certo mesmo, pode enviar.
 7. **Sem internet, perco o que anotei?**
-   Não. Fica guardado na fila do celular e envia sozinho quando o sinal voltar (ou em **Enviar agora**). Não limpe os dados do navegador enquanto faltar enviar. Veja Ajuda - Sem sinal e fila.
+   Não. Fica guardado na fila do celular e envia sozinho quando o sinal voltar (ou em **"Enviar agora"**). Não limpe os dados do navegador enquanto faltar enviar. Veja Ajuda - Sem sinal e fila.
 8. **Enviei com erro. E agora?**
-   Se ainda não foi aprovado, avise o administrador — ele pode corrigir ou recusar. Se for recusado, vá em **Meus** e toque em **Corrigir e enviar de novo**.
+   Se ainda não foi aprovado, avise o administrador — ele pode corrigir ou recusar. Se for recusado, vá em **"Meus"** e toque em **"Corrigir e enviar de novo"**.
 9. **Choveu depois que apliquei. Onde anoto?**
-   Em **6. Mais detalhes (opcional)** -> **Choveu depois de aplicar?** = **Sim** -> informe **Quantas horas depois choveu?**.
+   Em **"Mais detalhes (opcional)"** *(aparece em serviços com produto)* -> **Choveu depois de aplicar?** = **Sim** -> informe **Quantas horas depois choveu?**.
 10. **Toquei duas vezes em "Está certo, enviar". Vai duplicar?**
     Não. O botão tem proteção contra toque duplo e cada lançamento tem um código único.
 11. **Errei o PIN e bloqueou. O que faço?**
     Espere o tempo indicado (15 min no 1º bloqueio, dobrando a cada bloqueio seguido). Se travar após o 5º bloqueio ou se você esqueceu o PIN, peça para o administrador trocar seu PIN. Veja Ajuda - Entrar e PIN.
 12. **Posso perguntar ao ajudante qual produto ou dose devo usar na lavoura?**
     Não. O ajudante só explica como usar o aplicativo. Para receita, dose ou dúvida técnica da lavoura, fale com o agrônomo ou com o administrador.
-
-## Novas perguntas — SystemAgro (20/12/2026)
-
 13. **Como lançar desbrota da turma?**
     Em **"Anotar serviço"**, toque em `Tratos culturais` → `Desbrota`. Escolha a área e marque **um talhão só**. Marque quem trabalhou (pode desmarcar **"Você"** se não trabalhou) e anote as `plantas` de cada um. Veja Ajuda - Lançar serviço e produção.
 14. **Posso deixar a quantidade em branco?**
@@ -339,29 +309,27 @@ Respostas curtas para as dúvidas mais comuns na roça. Esta nota também serve 
 16. **Errei a quantidade de uma pessoa. Como corrijo?**
     Antes de enviar, toque em **"Voltar e corrigir"** e mude o número. Depois de enviado, se for recusado, vá em **"Meus"** → **"Corrigir e enviar de novo"**.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
-    Não. Depois de enviar o primeiro, toque em **"Lançar o mesmo serviço em outro talhão"**. Ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
+    Se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
 18. **Trabalharam várias pessoas sem celular (diaristas, safristas). Como anoto todas?**
-    Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"Outra pessoa"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
-
-### Novas ligações
-- Ajuda - Lançar serviço e produção
-- Ajuda - Dúvidas rápidas na roça e palavras da fazenda
+    Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"+ Outra pessoa (não está na lista)"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
 
 ---
 
 # Ajuda - Preencher aplicação
 
-Na aba **Nova** (menu de baixo), você preenche a tela **Nova aplicação** logo depois do serviço. O rascunho fica salvo sozinho no celular: se fechar a página ou a bateria acabar, ao voltar aparece o aviso *"Continuando o que você começou a anotar"*. Para apagar o rascunho e recomeçar, toque em **Começar do zero**.
+Na aba **"Nova"** (menu de baixo com 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**), você preenche a tela **"Anotar serviço"** logo depois do trabalho. O rascunho fica salvo sozinho no celular: se fechar a página ou a bateria acabar, ao voltar aparece o aviso *"Continuando o que você começou a anotar"*. Para apagar o rascunho e recomeçar, toque em **"Começar do zero"**.
+
+Os campos se ajustam ao serviço escolhido. Veja o guia completo de produção e turma em Ajuda - Lançar serviço e produção.
 
 ## Passo a passo
-1. **Dia da aplicação:** use os atalhos **Hoje** ou **Ontem**, ou escolha a data no calendário.
-2. **1. Onde aplicou:** escolha a **Área da fazenda** e marque um ou mais **Talhões desta área**. Detalhes em Ajuda - Área, talhões e Outro.
-3. **2. Trabalho feito:** escolha o **Trabalho** (ex.: pulverização, adubação). Se não estiver na lista, escolha **Outro** e escreva qual foi.
-4. **3. Equipamentos (aplicadores) usados:** marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **Outro** e escreva (ex.: *bomba emprestada do vizinho*).
-5. **4. Quem aplicou:** marque todos que trabalharam nessa aplicação. Se alguém não estiver na lista, marque **Outro** e escreva o nome (ex.: *Zé da diária*).
-6. **5. Produto e quanto gastou:** escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **+ Mais um produto**. Para remover um produto adicionado sem querer, toque em **Tirar este produto**. Detalhes em Ajuda - Produtos, medidas e avisos.
-7. **6. Mais detalhes (opcional):** informe **Quantas bombas ou tanques**, se **Choveu depois de aplicar?** (e quantas horas depois) e alguma **Observação** para o administrador.
-8. Toque em **Conferir antes de enviar**. Veja Ajuda - Conferir e enviar.
+1. **Dia do serviço:** use os atalhos **"Hoje"** ou **"Ontem"**, ou escolha a data no calendário.
+2. **O que você fez?:** escolha a categoria (`Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` ou `Outros`) e o serviço. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
+3. **Onde:** escolha a **Área da fazenda** e marque um ou mais **Talhões desta área**. Detalhes em Ajuda - Área, talhões e Outro.
+4. **Quem trabalhou:** marque todos que trabalharam no serviço. **"Você"** já vem marcado, mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"+ Outra pessoa (não está na lista)"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
+5. **Produto e quanto gastou** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"+ Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**. Detalhes em Ajuda - Produtos, medidas e avisos.
+6. **Equipamentos usados** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
+7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
+8. Toque em **"Conferir antes de enviar"**. Veja Ajuda - Conferir e enviar.
 
 ## Dica do botão Voltar
 No celular, apertar o botão Voltar volta de tela dentro do aplicativo em vez de fechar o site.
@@ -369,6 +337,8 @@ No celular, apertar o botão Voltar volta de tela dentro do aplicativo em vez de
 ---
 
 # Ajuda - Produtos, medidas e avisos
+
+Os campos de **produto**, **bombas/tanques** e **chuva** só aparecem nos serviços que usam produto (como `Pulverização`, `Adubação` e `Formicida`), ou opcionalmente em **"Outro serviço"**.
 
 ## Informe o TOTAL gasto, não a dose por hectare
 No campo **Quanto gastou no total**, coloque tudo o que foi gasto na aplicação inteira dos talhões marcados.
@@ -403,7 +373,7 @@ O ajudante do app **não recomenda produto nem dose**. Para saber quanto aplicar
 
 # Ajuda - Sem sinal e fila
 
-O Caderno de Campo foi feito para funcionar na roça mesmo quando a internet cai.
+O **SystemAgro** foi feito para funcionar na roça mesmo quando a internet cai.
 
 ## Como saber se está com internet
 No canto de cima da tela existe um selo de sinal:
@@ -438,25 +408,25 @@ Enquanto houver aviso de **`guardado(s) no celular, falta enviar`**, **não apag
 - **Trabalhei em duas áreas diferentes:** faça **dois lançamentos separados**, um para cada área.
 
 ## Vários equipamentos e várias pessoas
-Uma mesma aplicação pode ter:
-- **mais de um equipamento** (em **3. Equipamentos (aplicadores) usados**);
-- **mais de uma pessoa** (em **4. Quem aplicou**). Quem está enviando pelo celular já conta como parte do serviço.
+Um mesmo lançamento pode ter:
+- **mais de uma pessoa** (em **Quem trabalhou**). **"Você"** já vem marcado para facilitar, mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
+- **mais de um equipamento** (em **Equipamentos usados**, quando o serviço usar equipamento).
 
-Não precisa criar um lançamento repetido para cada colega que ajudou na mesma aplicação.
+Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.
 
-## O que é a opção "Outro" e quando usar
-Toda lista do celular tem a opção **Outro** com um campo de texto para escrever:
-- **Área da fazenda** -> escreva o *Nome da área*.
-- **Talhão** -> escreva o *Nome do talhão*.
-- **Trabalho feito** -> escreva *Qual trabalho?*.
-- **Equipamento (aplicador)** -> escreva *Qual equipamento?*.
-- **Quem aplicou** -> escreva *Nome de quem mais aplicou*.
-- **Produto** -> escreva o *Nome do produto*.
+## O que é a opção "Outro" / "Outra pessoa" e quando usar
+Quando algo ainda não estiver cadastrado na lista do celular:
+- **O que você fez? (serviço)** -> toque em **"Outro serviço"** e escreva *Qual serviço?* (e, se quiser, escolha a *Medida da produção (opcional)*).
+- **Área da fazenda** -> escolha **Outro** e escreva *Nome da área*.
+- **Talhão** -> escolha **Outro** e escreva *Nome do talhão*.
+- **Quem trabalhou** -> toque em **"+ Outra pessoa (não está na lista)"** para adicionar uma ou mais pessoas fora da lista, cada uma com nome e quantidade (opcional).
+- **Produto** *(quando o serviço usa produto)* -> escolha **Outro** e escreva *Nome do produto*.
+- **Equipamento** *(quando o serviço usa equipamento)* -> escolha **Outro** e escreva *Qual equipamento?*.
 
-### O que acontece quando uso "Outro"?
+### O que acontece quando uso "Outro" ou "Outra pessoa"?
 - O lançamento é enviado normalmente, marcado como fora do cadastro.
-- O administrador confere na hora de aprovar: ele cadastra o item novo ou escolhe o item certo antes de aprovar.
-- No caso de **nome de pessoa** sem cadastro, o nome fica registrado na observação da aplicação.
+- Antes de aprovar, o administrador resolve cada item fora do cadastro (cadastra o novo item ou escolhe o item certo da lista).
+- No caso de **"Outra pessoa"**, o administrador precisa **cadastrar a pessoa na equipe** ou escolher quem já está cadastrado antes de finalizar a aprovação.
 ''';
 
 /// Manual compilado do administrador (`/aprovacoes` e painel do escritório).
@@ -466,45 +436,7 @@ const String manualAdministrador = r'''
 Esta pasta guarda **todo e somente** o contexto que o agente de IA do **administrador** (tela `/aprovacoes` e Painel do escritório) pode ler. Ela é **totalmente separada** da pasta `8 Ajuda do trabalhador/` (Ajuda - Índice do trabalhador).
 
 - **Trabalhador rural** (`/` no celular) -> recebe **apenas** `8 Ajuda do trabalhador/`.
-- **Administrador / escritório** (`/aprovacoes` e painel local) -> recebe **apenas** `9 Ajuda do administrador/` (e pode consultar um resumo do uso do celular quando precisar orientar alguém).
-
-## Instrução do sistema (base do prompt para a DeepSeek — perfil administrador)
-> Mantenha este bloco + o texto consolidado desta pasta **idênticos** no início de cada chamada à API de admin para aproveitar o cache automático de contexto da DeepSeek.
-
-```text
-Você é o ajudante do administrador (escritório) do sistema Caderno de Campo (SystemAgro), cobrindo a tela de aprovações (/aprovacoes) e o Painel do escritório (bin/painel.dart).
-
-Como responder:
-- Fale em português claro, objetivo e direto.
-- Use os nomes exatos das abas, campos e botões do manual abaixo.
-- Responda SOMENTE com base nas notas do manual abaixo. Se algo não estiver no manual, diga que não tem certeza.
-
-Regras de segurança:
-- Nunca peça senhas, PINs reais, chaves de API, dados do .env, CPF ou salários.
-- Nunca recomende produto, dose ou receita agronômica (isso é papel do agrônomo).
-- Nunca sugira expor o painel do escritório (bin/painel.dart) na internet — ele não tem login e roda apenas em 127.0.0.1.
-```
-
-## O que fica FORA desta base
-Mesmo sendo para o administrador, **nunca** coloque aqui nem envie para a DeepSeek:
-- senhas, tokens, chaves de API, `.env`, chaves `.pem` ou PINs reais;
-- salários, CPFs ou dados reais de Folha de pagamento;
-- extratos, valores reais ou dados pessoais de Despesas e cheques e Notas fiscais e compras;
-- IPs, credenciais ou detalhes sensíveis de Fazenda - Colocar no ar (AWS).
-
-## Atualização SystemAgro (20/12/2026)
-
-antigravity em 2026-12-20:
-As notas anteriores acima retratam a primeira versão (focada em aplicação de insumo e painel local). Hoje o **SystemAgro** também cobre serviços do café, controle de equipe/produção, todas as novas abas do painel e o **modo online seguro com login**.
-
-### Novas notas da rede de ajuda
-- Admin Ajuda - Serviços do café, equipe e produção — tipos de serviço (`categoria`, `"usa produto?"`, `equipamento`, `unidade de produção`, `ativo`), `"Quantas plantas (pés)"`, seção `"Pessoas da equipe (com e sem celular)"`, aprovações de serviços (placa verde, tabela de produção, `"Outra pessoa"`, motivos rápidos) e aba `Serviços` (`"Salvar cópia (CSV)"`, `"Imprimir"`).
-- Admin Ajuda - SystemAgro online e todas as abas do painel — dois modos de rodar, tela `"Quem vai usar?"`, app instalável (PWA/APK), cookie `campo_aparelho`, mapa rápido de todas as abas (`Início`, `Serviços`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha`, `Compras e Notas`, `Ajuda`), menu `"Mais"` e selo `Sem AWS` / `AWS online`.
-
-### Correção importante: modo online com login vs modo local sem login
-- **Modo online (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** possui login obrigatório de administrador (sessão de 12 h, cookie seguro), tela `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`) e proteção por cookie de aparelho conhecido (`campo_aparelho`).
-- **Modo local (`bin/painel.dart` em `127.0.0.1:8080`):** continua **sem login** e **nunca** deve ser exposto na internet sem `--dominio`.
-- **Segurança:** nunca envie ou peça senhas, PINs reais, chaves, `.env`, IPs reais, CPFs ou salários/valores da aba `Folha` para o ajudante de IA.
+- **Administrador / escritório** (`/aprovacoes` e painel do escritório `bin/painel.dart`, local ou online com `--dominio`) -> recebe **apenas** `9 Ajuda do administrador/`.
 
 ---
 
@@ -537,14 +469,16 @@ Na aba **Cadastros do trabalhador** (dentro de `/aprovacoes`), tudo o que você 
 3. Digite sua **Senha** (há o botão **Mostrar** ao lado para conferir).
 4. Toque em **Entrar**.
 
-No topo há o menu com duas abas:
+No topo há o menu com **três abas**:
 - **Fila de aprovações**
 - **Cadastros do trabalhador**
+- **Ajuda**
 
 E no canto superior direito, o botão **Sair**.
 
 ## Como filtrar e buscar na fila
 - **Mostrar lançamentos:** alterne entre `Pendentes`, `Aprovados`, `Recusados` e `Todos`.
+- **Categoria:** filtre por `Todas categorias` ou por uma categoria de serviço específica.
 - **Buscar na fila:** filtre por nome, área, talhão ou produto (ignora acentos).
 - **Atualizar fila:** recarrega os lançamentos mais recentes vindos do campo.
 
@@ -558,38 +492,30 @@ Um lançamento **Pendente** ou **Recusado** **não entra** no estoque, no desper
 
 # Admin Ajuda - Painel do escritório
 
-O **Painel do escritório** (`bin/painel.dart`) é um site que roda **apenas no computador do escritório**, no endereço `http://127.0.0.1:8080/`.
-
-> **Regra de segurança obrigatória:** o painel **não tem login**, portanto **nunca** deve ser colocado na internet. Só a tela de campo (`bin/campo.dart`: `/` e `/aprovacoes`) vai para o servidor público com HTTPS.
+O **Painel do escritório** (`bin/painel.dart`) pode rodar em **dois modos**:
+- **Modo online (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** exige login de administrador (sessão de 12 h, cookie seguro), mostra a tela `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`), tem app instalável (PWA/APK) e proteção por cookie de aparelho conhecido (`campo_aparelho`).
+- **Modo local (`bin/painel.dart` em `http://127.0.0.1:8080/`):** roda **apenas no computador do escritório**, **não tem login** e **nunca** deve ser exposto na internet sem `--dominio`.
 
 ## Diferença entre `/aprovacoes` e o Painel do escritório
-- **`/aprovacoes` (`bin/campo.dart`):** acesso com senha de administrador, feito para aprovar/recusar lançamentos do celular e manter os cadastros do campo de qualquer lugar com internet.
-- **Painel do escritório (`bin/painel.dart`):** acesso local completo no computador do escritório, com estoque, safra, desperdício, histórico, notas fiscais e também uma aba de aprovações.
+- **`/aprovacoes` (`bin/campo.dart`):** acesso com senha de administrador, feito para aprovar/recusar lançamentos do celular (com placa verde, filtro por categoria, busca sem acento, soma da turma ao vivo, botão `"Cadastrar na equipe"` e motivos rápidos) e manter os cadastros do campo de qualquer lugar.
+- **Painel do escritório (`bin/painel.dart`):** acesso completo (local ou online com `--dominio`) com `Início`, `Nova Aplicação`, `Serviços`, `Aprovações`, `Estoque`, `Talhão e Safra`, `Desperdício`, `Histórico`, `Cadastros`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha` (só online e só o dono), `Compras e Notas` (`/compras/`) e `Ajuda`.
 
-## Abas do Painel do escritório
+## Resumo das principais abas
 - **Nova Aplicação:** escolhe a área e só os talhões dela aparecem; botão **Marcar todos desta área**; calculadora ao vivo (lê `1.000` como mil; produto sólido não tem calda) e rascunho preservado após erro.
-- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu. Para aprovar valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
+- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu. Em serviços sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`. Para aprovar aplicação com valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
 - **Estoque:** saldo do galpão, filtro e botão **+ Entrada**.
 - **Talhão e Safra:** acompanhamento por talhão e ano agrícola.
 - **Desperdício:** diferença entre o gasto real e o previsto.
 - **Histórico:** aplicações registradas, com explicação simples dos alertas.
-- **Cadastros:** listas completas do sistema e troca de PIN do trabalhador.
+- **Cadastros:** listas completas do sistema, tipos de serviço, plantas por talhão e troca de PIN do trabalhador.
 - **Compras e Notas** (`/compras/`): consulta de notas fiscais (XML de NF-e) e compras.
-- **`/campo/`:** abre a tela do celular localmente para testes no computador.
+- **`/campo/`:** abre a tela do celular.
 - Também tem impressão limpa para o galpão e para o agrônomo.
 
-## Observação de uso
-No computador, o painel recusa pedidos vindos de outros sites ou de endereço diferente de `127.0.0.1`/`localhost`, mas qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com senha do sistema operacional.
+Veja o mapa completo de todas as abas em Admin Ajuda - SystemAgro online e todas as abas do painel e o guia de serviços/equipe em Admin Ajuda - Serviços do café, equipe e produção.
 
-## Atualização SystemAgro (20/12/2026)
-
-antigravity em 2026-12-20:
-O texto acima descreve apenas o uso inicial do `bin/painel.dart` no computador local. Agora o **SystemAgro** também roda **online com login e HTTPS** e ganhou novas abas para serviços do café, equipe, correções, despesas, parâmetros e folha.
-
-- **Online com login (`--dominio` / `SYSTEMAGRO_DOMINIO`, atrás do Caddy com HTTPS):** exibe `"Quem vai usar?"` (`"Sou do campo"` → `/campo/` e `"Sou administrador"` → `/entrar`), usa sessão de 12 h, cookie seguro, app instalável (PWA/APK) e cookie de aparelho conhecido (`campo_aparelho`).
-- **Local sem login (`bin/painel.dart` em `127.0.0.1:8080`):** permanece sem login e **nunca** deve ser exposto na internet sem `--dominio`.
-- **Guia completo de todas as abas** (`Início`, `Nova Aplicação`, `Serviços`, `Aprovações`, `Estoque`, `Talhão e Safra`, `Desperdício`, `Histórico`, `Cadastros`, `Correções`, `Despesas`, `Parâmetros`, `Equipe`, `Folha`, `Compras e Notas` e `Ajuda`, além do menu `"Mais"` e do selo `Sem AWS` / `AWS online`): veja Admin Ajuda - SystemAgro online e todas as abas do painel.
-- **Serviços do café, equipe e produção:** veja Admin Ajuda - Serviços do café, equipe e produção.
+## Observação de uso (modo local)
+No computador, o modo local recusa pedidos vindos de outros sites ou de endereço diferente de `127.0.0.1`/`localhost`, mas qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com senha do sistema operacional.
 
 ---
 
@@ -623,13 +549,13 @@ Para cada item amarelo, você tem duas opções:
 - **Cadastrar e usar:** cria o item no cadastro na hora e já seleciona ele no lançamento.
 - **Já escolhi o certo na lista acima:** selecione o item que já existia no cadastro e confirme essa marcação.
 
-O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) sem resolver — com exceção de nome de pessoa sem cadastro, que vai automaticamente para a observação da aplicação.
+O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) ou alguma **"Outra pessoa"** sem resolver. Para **"Outra pessoa"** (nome de pessoa sem cadastro), em `/aprovacoes` use o botão **"Cadastrar na equipe"** ou escolha uma pessoa já cadastrada na lista — o botão de aprovar fica travado até todas as pessoas pendentes serem resolvidas. (Na aba `Aprovações` do painel, escolha uma pessoa já cadastrada; se precisar cadastrar alguém novo, use a aba `Equipe` ou aprove por `/aprovacoes`.)
 
 ## 2. Conferir campos obrigatórios
 - **Trabalho confirmado:** obrigatório. O servidor bloqueia a aprovação se não estiver escolhido.
-- **Calda por hectare (L/ha):** obrigatória. Quando o trabalhador informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
-- **Quantidade e dose:** o trabalhador envia o **total gasto** (`L`, `mL`, `kg` ou `g`). O sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
-- **Vários equipamentos e pessoas:** a aprovação cria **uma** aplicação (para baixar o estoque uma única vez). O primeiro equipamento fica como principal; os demais equipamentos e as pessoas vão registrados na observação.
+- **Calda por hectare (L/ha):** obrigatória **somente em serviços que usam produto** (aplicações). Serviços sem produto não pedem calda nem baixam estoque. Quando o trabalhador informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
+- **Quantidade e dose:** em serviços com produto, o trabalhador envia o **total gasto** (`L`, `mL`, `kg` ou `g`), e o sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
+- **Vários equipamentos e pessoas:** a aprovação grava o serviço com a equipe (e a produção individual, quando houver) e, se o serviço usar produto, cria **uma** aplicação (para baixar o estoque uma única vez).
 
 ## 3. Aprovar (e "Aprovar mesmo assim")
 - Toque em **Aprovar lançamento**.
@@ -690,26 +616,19 @@ Regra de segurança
 
 ## 4. Aprovações de serviços (`/aprovacoes` e aba `Aprovações` do painel)
 
-Tanto na tela `/aprovacoes` quanto na aba `Aprovações` do painel, os lançamentos de serviço seguem este fluxo:
-
+### Na tela `/aprovacoes`
 1. **Identificação rápida:** cada cartão mostra uma **placa verde no topo** com o nome do **serviço** e do **talhão**.
 2. **Filtros:** use o **filtro rápido por categoria de serviço** junto da **busca sem acento** para encontrar lançamentos rapidamente.
-3. **Serviço sem produto:**
-   - A tela **esconde** automaticamente produtos, doses e calda por hectare.
-   - Confira serviço, talhão e equipe e aprove com **um botão só**.
-4. **Tabela de produção** (aparece apenas em serviços que contam produção):
-   - Edite a quantidade feita por cada pessoa, se precisar.
-   - A quantidade é **opcional** (pode deixar em branco quando alguém ajudou sem medição individual).
-   - O sistema mostra a **soma do total em tempo real** conforme você digita.
-5. **Resolver `"Outra pessoa"`:**
-   - Se o trabalhador marcou `"Outra pessoa"` no celular, clique em `"Cadastrar na equipe"` (**um toque**) para criar o registro na hora, **ou** escolha uma pessoa já cadastrada na lista **antes** de aprovar.
-6. **Recusar um serviço com motivos rápidos:**
-   - Quando precisar devolver o lançamento para o trabalhador corrigir, toque em um dos motivos rápidos de serviço:
-     - `"Quantidade errada"`
-     - `"Talhão errado"`
-     - `"Faltou alguém"`
-     - `"Lançamento repetido"`
-   - Ajuste o texto se necessário e confirme a recusa.
+3. **Serviço sem produto:** a tela **esconde** automaticamente produtos, doses e calda por hectare. Confira serviço, talhão e equipe e aprove com **um botão só**.
+4. **Tabela de produção** (aparece apenas em serviços que contam produção): edite a quantidade feita por cada pessoa, se precisar. A quantidade é **opcional**. O sistema mostra a **soma do total em tempo real** conforme você digita.
+5. **Resolver `"Outra pessoa"`:** se o trabalhador marcou `"Outra pessoa"` no celular, clique em `"Cadastrar na equipe"` (**um toque**) para criar o registro na hora, **ou** escolha uma pessoa já cadastrada na lista **antes** de aprovar. O botão de aprovar fica travado enquanto houver pessoa pendente.
+6. **Recusar um serviço com motivos rápidos:** toque em um dos motivos rápidos de serviço (`"Quantidade errada"`, `"Talhão errado"`, `"Faltou alguém"`, `"Lançamento repetido"`), ajuste o texto se necessário e confirme a recusa.
+
+### Na aba `Aprovações` do painel (`bin/painel.dart`)
+- Exibe a tabela de produção editável (em serviços com medida) e o seletor para escolher uma pessoa já cadastrada quando vier `"Outra pessoa"`.
+- Em serviço sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`.
+- Possui o formulário de recusa com campo de motivo obrigatório.
+- **Diferença em relação a `/aprovacoes`:** a aba `Aprovações` do painel **não** possui placa verde, filtro por categoria, busca sem acento, soma da turma em tempo real nem botão `"Cadastrar na equipe"`. Para cadastrar uma pessoa nova enquanto usa o painel, cadastre na aba `Equipe` ou faça a aprovação pela tela `/aprovacoes`.
 
 ---
 
@@ -758,7 +677,7 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 
 ## 2. Interface e indicador de ambiente
 - **Menu `"Mais"`:** no topo da tela em notebooks, agrupa abas extras para manter a navegação limpa.
-- **Selo curto de status:** exibe em uma linha se o sistema está em **`Sem AWS`** (local) ou **`AWS online`** (servidor com domínio).
+- **Selo curto de status:** no **modo local** (sem login), exibe em uma linha o estado do ambiente (ex.: `Sem AWS`). No **modo online** (com `--dominio` e administrador logado), esse selo fica oculto no cabeçalho porque o banco é sempre o da AWS (sem ele o servidor nem abre).
 
 ---
 
@@ -769,7 +688,7 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 | `Início` (**Hoje na Fazenda**) | Resumo do dia: pendentes para aprovar, estoque baixo, serviços da semana por talhão, últimas aplicações e atalhos rápidos. |
 | `Nova Aplicação` | Lança aplicação diretamente pelo escritório, com área/talhões, calculadora ao vivo e rascunho preservado em erro. |
 | `Serviços` | Acompanhamento de serviços aprovados por pessoa, por talhão (barra `%`) e por semana, com `"Salvar cópia (CSV)"` e `"Imprimir"`. Veja Admin Ajuda - Serviços do café, equipe e produção. |
-| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (placa verde para serviço, filtro por categoria, `"Outra pessoa"`, tabela de produção e motivos rápidos). |
+| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (tabela de produção editável, seleção de pessoa cadastrada para `"Outra pessoa"`, `"Aprovar serviço"` sem calda quando não usa produto e `"Conferi"` para alertas). Placa verde, filtro por categoria, busca sem acento, total ao vivo e `"Cadastrar na equipe"` ficam na tela `/aprovacoes`. |
 | `Estoque` | Saldo atual do galpão, filtros e botão `+ Entrada`. |
 | `Talhão e Safra` | Acompanhamento por talhão e ano agrícola. |
 | `Desperdício` | Comparativo entre o gasto real e o previsto. |

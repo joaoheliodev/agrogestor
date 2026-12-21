@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Conexão com o MySQL (AWS RDS) compartilhada pelos repositórios MySQL.
@@ -201,20 +202,28 @@ class ConexaoMysql {
   }) async {
     await _garantirConectado();
     final conexaoAtual = _conexao;
+    Future<T>? futuro;
     try {
-      final futuro = acao(conexaoAtual);
+      final emExecucao = acao(conexaoAtual);
+      futuro = emExecucao;
       if (!aplicarTimeout) {
-        return await futuro;
+        return await emExecucao;
       }
-      return await futuro.timeout(tempoLimiteConsulta);
+      return await emExecucao.timeout(tempoLimiteConsulta);
     } on SystemAgroException {
       rethrow;
     } on TimeoutException catch (erro, pilha) {
+      // Impede erro assíncrono não tratado se a consulta órfã falhar ao
+      // fechar o socket.
+      futuro?.ignore();
       _precisaReabrir = true;
       await _fecharSilencioso(conexaoAtual);
       RegistroErros.registrar(operacao, erro, pilha);
       throw PersistenciaException(operacao, causa: erro);
     } catch (erro, pilha) {
+      if (falhaDeConexaoComBanco(erro)) {
+        _precisaReabrir = true;
+      }
       RegistroErros.registrar(operacao, erro, pilha);
       throw PersistenciaException(operacao, causa: erro);
     } finally {

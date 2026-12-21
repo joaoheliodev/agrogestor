@@ -123,6 +123,11 @@ bool falhaDeConexaoComBanco(Object erro) {
     'tempo esgotado',
     'broken pipe',
     'not connected',
+    'gone away',
+    '2006',
+    '2013',
+    '2055',
+    'closed',
   ].any(texto.contains);
 }
 

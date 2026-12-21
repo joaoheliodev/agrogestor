@@ -38,6 +38,19 @@ const quantidadeMaxima = 9999999.999;
 /// Ano mais antigo aceito numa data de aplicação.
 const anoMinimo = 2000;
 
+/// Deslocamento fixo de Brasília (UTC-3; sem horário de verão).
+const deslocamentoBrasilia = Duration(hours: -3);
+
+/// Data/hora civil em Brasília (UTC-3), independente do fuso do servidor.
+DateTime agoraEmBrasilia([DateTime? instante]) =>
+    (instante ?? DateTime.now()).toUtc().add(deslocamentoBrasilia);
+
+/// Dia civil atual (00:00) em Brasília (UTC-3).
+DateTime hojeEmBrasilia([DateTime? instante]) {
+  final b = agoraEmBrasilia(instante);
+  return DateTime(b.year, b.month, b.day);
+}
+
 /// Lê uma data no formato AAAA-MM-DD, conferindo se o dia existe (30/02 não
 /// vira 02/03) e se o ano é de [anoMinimo] em diante. Lança
 /// [DadoInvalidoException] com a frase para a tela.

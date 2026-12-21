@@ -259,21 +259,14 @@ class CampoRepositoryMysql implements CampoRepository {
       return const [];
     }
     final ids = [for (final l in cabecalhos) inteiro(l['id_lancamento_campo'])];
-    final placeholders = <String>[];
-    final parametros = <String, dynamic>{};
-    for (var i = 0; i < ids.length; i++) {
-      final chave = 'id$i';
-      placeholders.add(':$chave');
-      parametros[chave] = ids[i];
-    }
-    final listaIn = placeholders.join(', ');
+    // IDs são inteiros recém-lidos do próprio banco: seguro montar o IN (...).
+    final listaIn = ids.join(', ');
 
     final talhoesPorLanc = <int, List<int>>{};
     final talhoesRes = await conexao.execute(
       'SELECT id_lancamento_campo, id_talhao FROM lancamento_campo_talhao '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_talhao',
-      parametros,
     );
     for (final linha in talhoesRes.rows) {
       final lid = inteiro(linha.colByName('id_lancamento_campo'));
@@ -287,7 +280,6 @@ class CampoRepositoryMysql implements CampoRepository {
       'SELECT id_lancamento_campo, id_aplicador FROM lancamento_campo_aplicador '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_aplicador',
-      parametros,
     );
     for (final linha in aplicadoresRes.rows) {
       final lid = inteiro(linha.colByName('id_lancamento_campo'));
@@ -302,7 +294,6 @@ class CampoRepositoryMysql implements CampoRepository {
       'FROM lancamento_campo_trabalhador '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_usuario_campo',
-      parametros,
     );
     for (final linha in trabalhadoresRes.rows) {
       final lid = inteiro(linha.colByName('id_lancamento_campo'));
@@ -317,7 +308,6 @@ class CampoRepositoryMysql implements CampoRepository {
       'FROM lancamento_campo_pessoa '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_lancamento_campo_pessoa',
-      parametros,
     );
     for (final linha in pessoasEquipeRes.rows) {
       final mapa = linha.assoc();
@@ -338,7 +328,6 @@ class CampoRepositoryMysql implements CampoRepository {
       'SELECT * FROM lancamento_campo_item '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_lancamento_campo_item',
-      parametros,
     );
     for (final linha in itensRes.rows) {
       final mapa = linha.assoc();
@@ -403,7 +392,7 @@ class CampoRepositoryMysql implements CampoRepository {
       tanques: decimalOuNulo(l['tanques']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
       observacao: textoOuNulo(l['observacao']),
-      enviadoEm: DateTime.parse(l['enviado_em'].toString()),
+      enviadoEm: _parseDataHoraUtc(l['enviado_em'].toString()),
       situacao: SituacaoLancamento.deCodigo(l['situacao'].toString()),
       motivoRecusa: textoOuNulo(l['motivo_recusa']),
       decididoPor: _inteiroOuNulo(l['decidido_por']),
@@ -438,14 +427,23 @@ class CampoRepositoryMysql implements CampoRepository {
   static int? _inteiroOuNulo(Object? valor) =>
       valor == null ? null : inteiro(valor);
 
+  static DateTime _parseDataHoraUtc(String texto) {
+    final s = texto.trim().replaceFirst(' ', 'T');
+    final temFuso =
+        s.endsWith('Z') ||
+        s.endsWith('z') ||
+        RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(s);
+    return DateTime.parse(temFuso ? s : '${s}Z').toUtc();
+  }
+
   static DateTime? _dataHoraOuNulo(Object? valor) =>
-      valor == null ? null : DateTime.parse(valor.toString());
+      valor == null ? null : _parseDataHoraUtc(valor.toString());
 
   static String? _dataHora(DateTime? valor) {
     if (valor == null) {
       return null;
     }
-    final t = valor.toIso8601String();
+    final t = valor.toUtc().toIso8601String();
     return t.substring(0, 19).replaceFirst('T', ' ');
   }
 }

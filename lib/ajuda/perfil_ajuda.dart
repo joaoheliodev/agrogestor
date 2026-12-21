@@ -199,13 +199,16 @@ const List<PerguntaFrequente> _faqTrabalhador = [
   ),
   PerguntaFrequente(
     'Fiz o mesmo serviço em dois talhões',
-    'Se os dois talhões forem da mesma área, dá para lançar juntos.\n'
-        '1. Escolha a área e marque os dois talhões na lista.\n'
-        '2. Preencha o serviço, as pessoas e a quantidade realizada.\n'
-        '3. Se forem de áreas diferentes, faça um lançamento separado para cada '
-        'área.\n'
-        '4. Toque em "Conferir antes de enviar" e depois em "Está certo, '
-        'enviar".',
+    'Depende se você precisa anotar a produção separada por talhão.\n'
+        '1. Se os dois talhões forem da mesma área e você não precisar anotar '
+        'quanto cada um fez, marque os dois no mesmo lançamento (com 2 ou mais '
+        'talhões as caixas de quantidade somem, sem apagar o que já foi digitado).\n'
+        '2. Se precisar anotar produção por talhão (ou se forem de áreas '
+        'diferentes), envie o primeiro talhão e depois toque em "Lançar o mesmo '
+        'serviço em outro talhão" — ele copia o serviço, o dia e as pessoas, e '
+        'zera o talhão e as quantidades.\n'
+        '3. Ao finalizar, toque em "Conferir antes de enviar" e depois em '
+        '"Está certo, enviar".',
   ),
   PerguntaFrequente(
     'No produto, coloco a dose por hectare ou o total gasto?',
@@ -262,9 +265,11 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Por que o botão de aprovar não libera?',
-    'Confira se todos os itens em amarelo (exceto nome de pessoa sem '
-        'cadastro) foram resolvidos, se "Trabalho confirmado" está marcado e '
-        'se a calda por hectare (L/ha) foi preenchida.',
+    'Confira se todos os itens em amarelo (incluindo qualquer "Outra pessoa" '
+        'sem cadastro) foram resolvidos com "Cadastrar na equipe" ou escolhendo '
+        'alguém da lista, se "Trabalho confirmado" está marcado e — somente '
+        'em serviços que usam produto — se a calda por hectare (L/ha) foi '
+        'preenchida.',
   ),
   PerguntaFrequente(
     'Quando aparece "Aprovar mesmo assim"?',

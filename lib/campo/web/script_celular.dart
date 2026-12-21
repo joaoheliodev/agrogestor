@@ -198,7 +198,9 @@ function mostrarTela(id, semHistorico) {
   for (const t of document.querySelectorAll('.tela')) t.hidden = t.id !== id;
   $('menu').hidden = id === 'tela-entrar';
   for (const b of document.querySelectorAll('[data-tela]')) {
-    b.classList.toggle('botao--ativo', b.dataset.tela === id);
+    const ativo = b.dataset.tela === id;
+    b.classList.toggle('botao--ativo', ativo);
+    b.setAttribute('aria-current', ativo ? 'page' : 'false');
   }
   if (!semHistorico && id !== 'tela-entrar') {
     const hash = '#' + id.replace('tela-', '');
@@ -252,12 +254,25 @@ function marcarRespostaDoServidor(respondeu) {
   atualizarSelo();
 }
 
-function destacar(idBloco) {
+function destacar(idBloco, textoErro) {
   for (const e of document.querySelectorAll('.com-erro')) e.classList.remove('com-erro');
+  for (const e of document.querySelectorAll('.erro-bloco')) e.remove();
   const bloco = idBloco && $(idBloco);
   if (bloco) {
     if (bloco.hidden) return;
     bloco.classList.add('com-erro');
+    if (textoErro) {
+      const aviso = document.createElement('p');
+      aviso.className = 'erro-bloco';
+      aviso.setAttribute('role', 'alert');
+      aviso.textContent = textoErro;
+      const legenda = bloco.querySelector(':scope > legend');
+      if (legenda && legenda.nextSibling) {
+        bloco.insertBefore(aviso, legenda.nextSibling);
+      } else {
+        bloco.prepend(aviso);
+      }
+    }
     const det = bloco.querySelector('details');
     if (det && !det.hidden) det.open = true;
     const campo = bloco.querySelector('input:not([type=checkbox]), select, textarea');
@@ -766,14 +781,26 @@ function aplicarVisibilidadePerfil() {
   const tituloP = $('titulo-pessoas');
   const dicaP = $('dica-pessoas');
   if (perfil.contaProducao) {
-    tituloP.textContent = '3. Quem trabalhou e quanto cada um fez';
+    tituloP.dataset.tituloBase = 'Quem trabalhou e quanto cada um fez';
     dicaP.textContent = 'Marque quem trabalhou. A quantidade de cada um é opcional.';
   } else if (perfil.usaInsumo === true) {
-    tituloP.textContent = '3. Quem aplicou';
+    tituloP.dataset.tituloBase = 'Quem aplicou';
     dicaP.textContent = 'Marque todos que trabalharam nesta aplicação.';
   } else {
-    tituloP.textContent = '3. Quem trabalhou';
+    tituloP.dataset.tituloBase = 'Quem trabalhou';
     dicaP.textContent = 'Marque todos que trabalharam neste serviço.';
+  }
+
+  // Renumera dinamicamente os grupos visíveis para não pular números.
+  let passoVisivel = 0;
+  for (const fs of document.querySelectorAll('#form-aplicacao > fieldset.grupo')) {
+    if (fs.hidden) continue;
+    const legenda = fs.querySelector(':scope > legend.grupo__titulo');
+    if (!legenda) continue;
+    passoVisivel++;
+    const base = legenda.dataset.tituloBase || legenda.textContent.replace(/^\d+\.\s*/, '');
+    legenda.dataset.tituloBase = base;
+    legenda.textContent = passoVisivel + '. ' + base;
   }
 
   // Aviso de vários talhões
@@ -1702,7 +1729,17 @@ function avisosDoLancamento(d) {
         qtd: p.quantidade,
       }))
       .filter((x) => typeof x.qtd === 'number' && x.qtd > 0);
-    if (comNumero.length >= 2) {
+    if (comNumero.length === 2) {
+      const [a, b] = comNumero[0].qtd <= comNumero[1].qtd
+        ? [comNumero[0], comNumero[1]]
+        : [comNumero[1], comNumero[0]];
+      if (a.qtd > 0 && b.qtd > 3 * a.qtd) {
+        avisos.push(
+          b.nome + ' está com ' + formatarNumero(b.qtd, 2) + ' ' + unidade +
+          ', mais de 3x o valor de ' + a.nome + ' (' + formatarNumero(a.qtd, 2) + ' ' + unidade + '). Confira o número.',
+        );
+      }
+    } else if (comNumero.length >= 3) {
       const med = mediana(comNumero.map((x) => x.qtd));
       for (const x of comNumero) {
         if (med > 0 && x.qtd > 3 * med) {
@@ -1718,12 +1755,14 @@ function avisosDoLancamento(d) {
       const t = acharPorId('talhoes', d.talhaoIds[0]);
       if (t && t.plantas > 0) {
         const soma = comNumero.reduce((s, x) => s + x.qtd, 0);
-        const maior = comNumero.find((x) => x.qtd > t.plantas);
-        if (maior) {
-          avisos.push(
-            maior.nome + ' tem ' + formatarNumero(maior.qtd, 2) + ' ' + unidade +
-            ', mais do que o total do talhão ' + t.nome + ' (' + formatarNumero(t.plantas, 0) + ' plantas). Confira.',
-          );
+        const maiores = comNumero.filter((x) => x.qtd > t.plantas);
+        if (maiores.length > 0) {
+          for (const m of maiores) {
+            avisos.push(
+              m.nome + ' tem ' + formatarNumero(m.qtd, 2) + ' ' + unidade +
+              ', mais do que o total do talhão ' + t.nome + ' (' + formatarNumero(t.plantas, 0) + ' plantas). Confira.',
+            );
+          }
         } else if (soma > t.plantas) {
           avisos.push(
             'A soma da turma (' + formatarNumero(soma, 2) + ' ' + unidade +
@@ -1866,7 +1905,7 @@ function conferir(evento) {
   let d;
   try { d = montarLancamento(); } catch (e) {
     mensagem(e.message, 'erro');
-    destacar(e.bloco);
+    destacar(e.bloco, e.message);
     return;
   }
   mensagem('');
