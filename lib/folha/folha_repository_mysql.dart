@@ -205,6 +205,12 @@ class InicioFolha {
 /// As variáveis do `.env` (ou do ambiente) da folha:
 /// `DB_FOLHA_USER`, `DB_FOLHA_PASSWORD` e, opcional, `DB_FOLHA_NAME`.
 Map<String, String> _variaveis(Map<String, String>? ambiente) {
+  if (ambiente != null) {
+    return {
+      for (final e in ambiente.entries)
+        if (e.value.trim().isNotEmpty) e.key: e.value,
+    };
+  }
   final mapa = <String, String>{};
   for (final candidato in const ['.env.local', '.env']) {
     final arquivo = File(candidato);
@@ -213,7 +219,7 @@ Map<String, String> _variaveis(Map<String, String>? ambiente) {
       break;
     }
   }
-  for (final e in (ambiente ?? Platform.environment).entries) {
+  for (final e in Platform.environment.entries) {
     if (e.value.trim().isNotEmpty) {
       mapa[e.key] = e.value;
     }

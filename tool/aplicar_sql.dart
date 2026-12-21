@@ -263,6 +263,9 @@ String nomeBancoDaFolha({Map<String, String>? ambiente}) {
   if (doAmbiente != null && doAmbiente.trim().isNotEmpty) {
     return doAmbiente.trim();
   }
+  if (ambiente != null) {
+    return 'fazenda_folha';
+  }
   for (final nome in const ['.env.local', '.env']) {
     final arquivo = File(nome);
     if (arquivo.existsSync()) {
@@ -473,6 +476,9 @@ String usuarioAdministrador({Map<String, String>? ambiente}) {
   final doAmbiente = (ambiente ?? Platform.environment)['DB_ADMIN_USER'];
   if (doAmbiente != null && doAmbiente.trim().isNotEmpty) {
     return doAmbiente.trim();
+  }
+  if (ambiente != null) {
+    return 'admin';
   }
   for (final nome in const ['.env.local', '.env']) {
     final arquivo = File(nome);
