@@ -102,6 +102,27 @@ dart run bin/testar_conexao.dart                               # tem que termina
   `dart run bin/testar_conexao.dart`: tem que terminar com "OK". Esse é o
   `.env` que vai para o servidor no passo 4.
 
+### Limpar os dados para começar do zero
+
+Para apagar áreas, talhões, insumos, aplicadores, compras, aplicações,
+lançamentos do celular, notas e despesas, e manter o resto (tabelas,
+gatilhos, usuários do MySQL, contas de administrador, configurações, as
+operações Adubação e Pulverização e o banco da folha):
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`
+   (Actions > Take snapshot). É o único jeito de voltar atrás.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   dart run tool/limpar_dados.dart
+   ```
+
+   Ele pede a senha do `admin`, mostra quantas linhas de cada tabela vão sair,
+   pergunta se as contas de trabalhador saem também e só apaga depois que
+   você digita o nome do banco. Apaga tudo numa transação (com erro, nada
+   sai), zera o histórico de alterações e a numeração (o próximo talhão volta
+   a ser o nº 1). Recusa o banco `caderno_fazenda` do Projeto Integrador.
+
 ### Banco que já existe (veio do Projeto Integrador)
 
 No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
