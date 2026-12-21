@@ -320,6 +320,7 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
   await mob.keyboard.press('Escape');
 
   const abas = [
+    '/?aba=inicio',
     '/?aba=aplicar',
     '/?aba=aprovacoes',
     '/?aba=estoque',
@@ -353,12 +354,79 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     if (med.btnBaixos.length && rota !== '/compras/') {
       problemas.push(`${rota}: botões baixos (${med.btnBaixos.join(', ')})`);
     }
-    if (TELAS && (rota === '/?aba=despesas' || rota === '/?aba=correcoes' || rota === '/?aba=parametros')) {
+    if (TELAS && (rota === '/?aba=inicio' || rota === '/?aba=despesas' || rota === '/?aba=correcoes' || rota === '/?aba=parametros')) {
       await foto(mob, 'mobile-' + rota.split('=')[1]);
     }
   }
   await ctxMob.close();
   igual(problemas, [], 'problemas mobile');
+});
+
+await caso('página inicial "Hoje na Fazenda" mostra as 4 seções e os atalhos', async () => {
+  await pa.goto(PAINEL + '/');
+  await pa.waitForSelector('h1:has-text("Hoje na Fazenda")');
+  const html = await pa.innerText('.cc-main');
+  const iPend = html.indexOf('1. Pendentes para aprovar');
+  const iEst = html.indexOf('2. Estoque baixo');
+  const iUlt = html.indexOf('3. Últimas aplicações');
+  const iAta = html.indexOf('4. Atalhos');
+  verdade(iPend >= 0 && iPend < iEst && iEst < iUlt && iUlt < iAta, 'ordem das 4 seções: ' + [iPend, iEst, iUlt, iAta].join(','));
+  verdade(await pa.locator('a:has-text("Conferir pendentes")').isVisible(), 'sem Conferir pendentes');
+  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Nova aplicação")').isVisible(), 'sem atalho Nova aplicação');
+  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Despesas")').isVisible(), 'sem atalho Despesas');
+  await foto(pa, 'painel-inicio');
+});
+
+await caso('nome SystemAgro nas 3 telas e selo do cabeçalho em uma linha (1366 e 1280 px)', async () => {
+  await pa.setViewportSize({ width: 1366, height: 900 });
+  await pa.goto(PAINEL + '/');
+  const marcaPainel = (await pa.innerText('header .cds--header__name')).trim();
+  igual(marcaPainel, 'SystemAgro', 'marca painel');
+  const tituloPainel = await pa.title();
+  verdade(tituloPainel.includes('SystemAgro') && !tituloPainel.includes('Caderno de Campo'), tituloPainel);
+  const selo1366 = await pa.evaluate(() => {
+    const label = document.querySelector('.cc-header-global-status .cds--tag__label');
+    if (!label) return { ok: false, motivo: 'selo ausente' };
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const rects = range.getClientRects();
+    const r = label.getBoundingClientRect();
+    return {
+      ok: rects.length === 1 && r.height <= 32,
+      linhas: rects.length,
+      altura: r.height,
+      texto: label.textContent.trim(),
+    };
+  });
+  verdade(selo1366.ok, 'selo 1366px: ' + JSON.stringify(selo1366));
+
+  await pa.setViewportSize({ width: 1280, height: 800 });
+  await pa.waitForTimeout(100);
+  const selo1280 = await pa.evaluate(() => {
+    const label = document.querySelector('.cc-header-global-status .cds--tag__label');
+    if (!label) return { ok: false, motivo: 'selo ausente' };
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const rects = range.getClientRects();
+    const r = label.getBoundingClientRect();
+    return {
+      ok: rects.length === 1 && r.height <= 32,
+      linhas: rects.length,
+      altura: r.height,
+      texto: label.textContent.trim(),
+    };
+  });
+  verdade(selo1280.ok, 'selo 1280px: ' + JSON.stringify(selo1280));
+  await pa.setViewportSize({ width: 1366, height: 900 });
+
+  await pa.goto(PAINEL + '/campo/');
+  igual((await pa.innerText('.topo__sistema')).trim(), 'SystemAgro', 'marca celular');
+  igual((await pa.innerText('.topo__titulo')).trim(), 'Anotar serviço', 'título celular');
+  verdade((await pa.title()).includes('SystemAgro') && !(await pa.title()).includes('Caderno de Campo'), await pa.title());
+
+  await pa.goto(PAINEL + '/campo/aprovacoes');
+  verdade((await pa.innerText('.topo__sistema')).includes('SystemAgro'), 'marca aprovações');
+  verdade((await pa.title()).includes('SystemAgro') && !(await pa.title()).includes('Caderno de Campo'), await pa.title());
 });
 
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {

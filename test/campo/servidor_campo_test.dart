@@ -57,10 +57,12 @@ void main() {
       final celular = await a.servidor.responder(const PedidoCampo('GET', '/'));
       expect(celular.texto, contains('id="form-aplicacao"'));
       expect(celular.texto, contains('href="campo.css"'));
+      expect(celular.texto, contains('Anotar serviço — SystemAgro'));
       final admin = await a.servidor.responder(
         const PedidoCampo('GET', '/aprovacoes'),
       );
       expect(admin.texto, contains('id="lista"'));
+      expect(admin.texto, contains('Aprovações do campo — SystemAgro'));
       for (final caminho in ['/campo.css', '/celular.js', '/aprovacoes.js']) {
         final r = await a.servidor.responder(PedidoCampo('GET', caminho));
         expect(r.status, 200, reason: caminho);

@@ -44,6 +44,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -1273,6 +1274,21 @@ class ServidorPainel {
       }
     }
 
+    final pendentesCampo = todosCampo
+        .where((l) => l.situacao == SituacaoLancamento.pendente)
+        .length;
+    final estoque = (abaAtiva == 'estoque' || abaAtiva == 'inicio')
+        ? await consultas.consultarEstoque()
+        : null;
+    final historico = (abaAtiva == 'historico' || abaAtiva == 'inicio')
+        ? await consultas.consultarHistorico(
+            safra: abaAtiva == 'historico' ? filtroSafra : null,
+            talhaoId: abaAtiva == 'historico' ? filtroTalhaoId : null,
+            insumoId: abaAtiva == 'historico' ? filtroInsumoId : null,
+            apenasAlertas: abaAtiva == 'historico' && filtroApenasAlertas,
+          )
+        : null;
+
     return DadosTelaPainel(
       abaAtiva: abaAtiva,
       usuarioLogado: logado?.nome,
@@ -1289,6 +1305,13 @@ class ServidorPainel {
           : null,
       folha: abaAtiva == 'folha'
           ? await _carregarFolhaTela(logado, sessao, queryParams)
+          : null,
+      inicio: abaAtiva == 'inicio'
+          ? DadosTelaInicio(
+              pendentesCampo: pendentesCampo,
+              estoque: estoque!,
+              historico: historico!,
+            )
           : null,
       statusBanco: statusBanco,
       parametros: parametros,
@@ -1310,9 +1333,7 @@ class ServidorPainel {
       },
       sugestoesCampo: sugestoesCampo,
       contagemCampo: (
-        pendentes: todosCampo
-            .where((l) => l.situacao == SituacaoLancamento.pendente)
-            .length,
+        pendentes: pendentesCampo,
         aprovados: todosCampo
             .where((l) => l.situacao == SituacaoLancamento.aprovado)
             .length,
@@ -1338,9 +1359,7 @@ class ServidorPainel {
               origem: _parametrosRepo.origem,
             )
           : null,
-      estoque: abaAtiva == 'estoque'
-          ? await consultas.consultarEstoque()
-          : null,
+      estoque: abaAtiva == 'estoque' ? estoque : null,
       consumoTalhaoSafra: abaAtiva == 'consumo'
           ? await consultas.consultarConsumoPorTalhaoESafra(
               safra: filtroSafra,
@@ -1350,14 +1369,7 @@ class ServidorPainel {
       desperdicio: abaAtiva == 'desperdicio'
           ? await consultas.consultarDesperdicioDetalhado(safra: filtroSafra)
           : null,
-      historico: abaAtiva == 'historico'
-          ? await consultas.consultarHistorico(
-              safra: filtroSafra,
-              talhaoId: filtroTalhaoId,
-              insumoId: filtroInsumoId,
-              apenasAlertas: filtroApenasAlertas,
-            )
-          : null,
+      historico: abaAtiva == 'historico' ? historico : null,
     );
   }
 
@@ -1482,6 +1494,7 @@ class ServidorPainel {
 
   String _abaValida(String? aba) {
     const abas = {
+      'inicio',
       'aplicar',
       'aprovacoes',
       'estoque',
@@ -1496,7 +1509,7 @@ class ServidorPainel {
       'folha',
       'ajuda',
     };
-    return aba != null && abas.contains(aba) ? aba : 'aplicar';
+    return aba != null && abas.contains(aba) ? aba : 'inicio';
   }
 
   Future<DadosTelaCorrecoes> _carregarCorrecoesTela(

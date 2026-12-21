@@ -712,4 +712,40 @@ void main() {
       expect(porOutroNome.corpo, isNot(contains('Trabalhador de teste')));
     },
   );
+
+  test('raiz abre Hoje na Fazenda com SystemAgro, selo curto e fontes Atkinson locais', () async {
+    final base = Uri.parse(servidor.url!);
+    final inicio = await _requisitar(cliente, 'GET', base);
+    expect(inicio.status, HttpStatus.ok);
+    expect(
+      inicio.corpo,
+      contains('<title>Hoje na Fazenda — SystemAgro</title>'),
+    );
+    expect(inicio.corpo, contains('SystemAgro · Fazenda de Café'));
+    expect(inicio.corpo, contains('>Sem AWS<'));
+    final iPend = inicio.corpo.indexOf('1. Pendentes para aprovar');
+    final iEst = inicio.corpo.indexOf('2. Estoque baixo');
+    final iUlt = inicio.corpo.indexOf('3. Últimas aplicações');
+    final iAta = inicio.corpo.indexOf('4. Atalhos');
+    expect(iPend, greaterThan(0));
+    expect(iEst, greaterThan(iPend));
+    expect(iUlt, greaterThan(iEst));
+    expect(iAta, greaterThan(iUlt));
+    expect(inicio.corpo, contains('Conferir pendentes'));
+    expect(inicio.corpo, contains('href="/?aba=aplicar"'));
+    expect(inicio.corpo, contains('href="/?aba=despesas"'));
+
+    for (final fonte in [
+      '/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+      '/assets/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2',
+      '/assets/fonts/atkinson-hyperlegible-next-latin-ext-400-normal.woff2',
+      '/assets/fonts/atkinson-hyperlegible-next-latin-ext-700-normal.woff2',
+    ]) {
+      final req = await cliente.getUrl(base.resolve(fonte));
+      final res = await req.close();
+      await res.drain<void>();
+      expect(res.statusCode, HttpStatus.ok, reason: fonte);
+      expect(res.headers.contentType?.mimeType, 'font/woff2', reason: fonte);
+    }
+  });
 }
