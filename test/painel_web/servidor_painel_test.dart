@@ -726,13 +726,16 @@ void main() {
     final iPend = inicio.corpo.indexOf('1. Pendentes para aprovar');
     final iEst = inicio.corpo.indexOf('2. Estoque baixo');
     final iUlt = inicio.corpo.indexOf('3. Últimas aplicações');
-    final iAta = inicio.corpo.indexOf('4. Atalhos');
+    final iServ = inicio.corpo.indexOf('4. Serviços da semana por talhão');
+    final iAta = inicio.corpo.indexOf('5. Atalhos');
     expect(iPend, greaterThan(0));
     expect(iEst, greaterThan(iPend));
     expect(iUlt, greaterThan(iEst));
-    expect(iAta, greaterThan(iUlt));
+    expect(iServ, greaterThan(iUlt));
+    expect(iAta, greaterThan(iServ));
     expect(inicio.corpo, contains('Conferir pendentes'));
     expect(inicio.corpo, contains('href="/?aba=aplicar"'));
+    expect(inicio.corpo, contains('href="/?aba=servicos"'));
     expect(inicio.corpo, contains('href="/?aba=despesas"'));
 
     for (final fonte in [

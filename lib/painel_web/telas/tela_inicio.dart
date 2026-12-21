@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
 const _htmlEsc = HtmlEscape();
@@ -17,11 +18,13 @@ class DadosTelaInicio {
   final int pendentesCampo;
   final ResumoEstoque estoque;
   final HistoricoFazenda historico;
+  final List<ItemAndamentoTalhao> servicosSemana;
 
   const DadosTelaInicio({
     required this.pendentesCampo,
     required this.estoque,
     required this.historico,
+    this.servicosSemana = const [],
   });
 }
 
@@ -29,9 +32,8 @@ class DadosTelaInicio {
 /// 1. Pendentes para aprovar;
 /// 2. Estoque baixo (usando o critério já existente em [SituacaoEstoque]);
 /// 3. Últimas aplicações (5);
-/// 4. Atalhos.
-///
-/// *(Na Parte B entram "Serviços da semana por talhão" e o atalho "Serviços".)*
+/// 4. Serviços da semana por talhão;
+/// 5. Atalhos.
 void renderizarAbaInicio(StringBuffer buffer, DadosTelaInicio tela) {
   final pendentes = tela.pendentesCampo;
   final itensBaixos = [
@@ -187,13 +189,84 @@ void renderizarAbaInicio(StringBuffer buffer, DadosTelaInicio tela) {
   }
   buffer.writeln('</section>');
 
-  // 4. Atalhos
+  // 4. Serviços da semana por talhão
+  buffer.writeln(
+    '<section id="sec-inicio-servicos" class="cds--data-table-container cc-table-card" '
+    'aria-labelledby="titulo-servicos-inicio">',
+  );
+  buffer.writeln(
+    '<div class="cc-table-header cc-table-header--linha">'
+    '<div>'
+    '<h2 id="titulo-servicos-inicio">4. Serviços da semana por talhão</h2>'
+    '<p>O que já foi aprovado nesta semana (segunda a domingo) em cada talhão.</p>'
+    '</div>'
+    '<a class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" href="/?aba=servicos">Ver serviços</a>'
+    '</div>',
+  );
+  if (tela.servicosSemana.isEmpty) {
+    buffer.writeln(
+      '<div class="cc-empty-state">'
+      '<p class="cc-empty-state__title">Nenhum serviço aprovado nesta semana</p>'
+      '<p class="cc-empty-state__desc">Aprove os lançamentos do celular ou consulte outro período na aba Serviços.</p>'
+      '</div>',
+    );
+  } else {
+    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
+    );
+    buffer.writeln(
+      '<thead><tr>'
+      '<th>Talhão</th>'
+      '<th>Serviço</th>'
+      '<th class="cc-num">Total na semana</th>'
+      '<th>Andamento</th>'
+      '</tr></thead><tbody>',
+    );
+    for (final item in tela.servicosSemana) {
+      final un = item.unidade;
+      final feitoTexto = un == null
+          ? '—'
+          : (item.feito == 0 && !item.mostrarBarra
+                ? '—'
+                : '${formatarNumeroBr(item.feito)} $un');
+      String andamentoHtml = '<span class="cc-subtext">—</span>';
+      if (item.mostrarBarra && item.percentual != null) {
+        final pctInt = item.percentual!.round();
+        final largura = item.percentual!.clamp(0.0, 100.0).toStringAsFixed(1);
+        final rotulo =
+            '${formatarNumeroBr(item.feito)} de ${formatarNumeroBr(item.plantas!, maximoCasas: 0)} $un, $pctInt%';
+        andamentoHtml =
+            '<div class="cc-progress">'
+            '<div class="cc-progress__track" role="progressbar" '
+            'aria-valuenow="$pctInt" aria-valuemin="0" aria-valuemax="100" '
+            'aria-label="${_esc(rotulo)}">'
+            '<div class="cc-progress__fill" style="width:$largura%"></div>'
+            '</div>'
+            '<span class="cc-progress__text cc-tabular">${_esc(rotulo)}</span>'
+            '</div>';
+      }
+      buffer.writeln(
+        '<tr>'
+        '<td><strong>${_esc(item.talhao.area.nome)} / ${_esc(item.talhao.nome)}</strong></td>'
+        '<td>${_esc(item.operacao.descricao)}</td>'
+        '<td class="cc-num">${_esc(feitoTexto)}</td>'
+        '<td class="cc-progress-cell">$andamentoHtml</td>'
+        '</tr>',
+      );
+    }
+    buffer.writeln('</tbody></table></div>');
+  }
+  buffer.writeln('</section>');
+
+  // 5. Atalhos
   buffer.writeln(
     '<section class="cc-tile" aria-labelledby="titulo-atalhos-inicio">'
-    '<h2 id="titulo-atalhos-inicio" class="cc-section-title">4. Atalhos</h2>'
+    '<h2 id="titulo-atalhos-inicio" class="cc-section-title">5. Atalhos</h2>'
     '<p class="cc-section-subtitle">Ações mais usadas no dia a dia da fazenda.</p>'
     '<div class="cc-atalhos-grid">'
     '<a class="cds--btn cds--btn--primary cc-btn" href="/?aba=aplicar">Nova aplicação</a>'
+    '<a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=servicos">Serviços</a>'
     '<a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=despesas">Despesas</a>'
     '</div>'
     '</section>',

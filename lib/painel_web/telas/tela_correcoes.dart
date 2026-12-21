@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
 
 const _htmlEsc = HtmlEscape();
@@ -94,7 +95,12 @@ void renderizarAbaCorrecoes(StringBuffer buffer, DadosTelaCorrecoes tela) {
     tipo: TipoRegistroCorrecao.talhao,
     itens: [
       for (final t in tela.listas.talhoes)
-        (id: t.id!, texto: descreverTalhao(t)),
+        (
+          id: t.id!,
+          texto:
+              '${descreverTalhao(t)}'
+              '${t.plantas != null ? ' · ${formatarNumeroBr(t.plantas!, maximoCasas: 0)} plantas' : ''}',
+        ),
     ],
   );
   _renderLista(
@@ -307,6 +313,10 @@ bool _renderFormularioCorrigir(
         buffer.writeln(
           '<div class="cc-field"><label class="cds--label" for="cor_ha">Tamanho em hectares</label>'
           '<input id="cor_ha" class="cc-input cc-mono" type="text" name="hectares" inputmode="decimal" value="${_esc(formatarCompacto(t.hectares))}" required></div>',
+        );
+        buffer.writeln(
+          '<div class="cc-field"><label class="cds--label" for="cor_plantas">Quantas plantas (pés, opcional)</label>'
+          '<input id="cor_plantas" class="cc-input cc-num" type="text" name="plantas" inputmode="numeric" value="${_esc(t.plantas == null ? '' : formatarNumeroBr(t.plantas!, maximoCasas: 0))}" placeholder="Ex.: 8.400"></div>',
         );
       }
     case TipoRegistroCorrecao.insumo:

@@ -29,6 +29,7 @@ import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
@@ -36,6 +37,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
@@ -48,6 +50,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_servicos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -59,6 +62,7 @@ import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/parametros_repository.dart';
 import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
+import 'package:caderno_fazenda/servicos/consulta_servicos.dart';
 
 /// Servidor HTTP local para o Painel Web Rural (sem dependências externas).
 class ServidorPainel {
@@ -299,6 +303,38 @@ class ServidorPainel {
       await _tratarAjudaJson(req);
       return;
     }
+    if (req.method == 'GET' && req.uri.path == '/exportar/servicos.csv') {
+      final filtro = lerFiltroServicos(
+        req.uri.queryParameters,
+        hoje: DateTime.now(),
+      );
+      final consultaServicos = ConsultaServicos.dosRepositorios(_repos);
+      final servicos = await consultaServicos.listar(filtro);
+      final talhoesPorId = {
+        for (final t in await _repos.talhoes.listarTodos())
+          if (t.id != null) t.id!: t,
+      };
+      final pessoasPorId = {
+        for (final p in await _repos.pessoas.listar())
+          if (p.id != null) p.id!: p,
+      };
+      final csv = gerarCsvServicos(
+        servicos: servicos,
+        talhoesPorId: talhoesPorId,
+        pessoasPorId: pessoasPorId,
+      );
+      req.response
+        ..statusCode = HttpStatus.ok
+        ..headers.contentType = ContentType('text', 'csv', charset: 'utf-8')
+        ..headers.set(
+          'Content-Disposition',
+          'attachment; filename="servicos.csv"',
+        )
+        ..headers.set('Cache-Control', 'no-store')
+        ..write(csv);
+      await req.response.close();
+      return;
+    }
     if (req.method == 'GET' && req.uri.path.startsWith('/exportar/despesas/')) {
       final arquivo = req.uri.path.substring('/exportar/despesas/'.length);
       final exp = await _acoesDespesas.exportarCsv(arquivo);
@@ -471,6 +507,57 @@ class ServidorPainel {
           } else {
             await _redirecionar(req, aba: 'despesas', ok: res.ok);
           }
+
+        case '/acao/equipe/nova-pessoa':
+          abaDestino = 'equipe';
+          final nome = _campo(form, 'nome');
+          final vinculo = VinculoPessoa.deCodigo(
+            _campoOpcional(form, 'vinculo') ?? 'fixo',
+          );
+          final existente = await _repos.pessoas.buscarPorNome(nome);
+          if (existente != null) {
+            throw FormatException('Já existe "${existente.nome}" na equipe.');
+          }
+          final salva = await _repos.pessoas.salvar(
+            PessoaEquipe(nome: nome, vinculo: vinculo),
+          );
+          _repos.auditoria.registrar(
+            tabela: 'pessoa_equipe',
+            chaveRegistro: '${salva.id}',
+            acao: 'CADASTRO',
+            resumo: 'Pessoa ${salva.nome} (${salva.vinculo.codigo})',
+            origem: por,
+          );
+          await _redirecionar(
+            req,
+            aba: 'equipe',
+            ok: 'Pessoa "${salva.nome}" acrescentada na equipe!',
+            ancora: 'sec-pessoas-equipe',
+          );
+
+        case '/acao/equipe/alternar-pessoa':
+          abaDestino = 'equipe';
+          final pessoaId = _campoInteiro(form, 'pessoa_id', 'pessoa');
+          final pessoa = await _repos.pessoas.buscarPorId(pessoaId);
+          if (pessoa == null) {
+            throw const FormatException('Pessoa não encontrada.');
+          }
+          pessoa.ativo = !pessoa.ativo;
+          await _repos.pessoas.salvar(pessoa);
+          _repos.auditoria.registrar(
+            tabela: 'pessoa_equipe',
+            chaveRegistro: '${pessoa.id}',
+            acao: 'ALTERACAO',
+            resumo:
+                '${pessoa.ativo ? 'Reativada' : 'Desativada'}: ${pessoa.nome}',
+            origem: por,
+          );
+          await _redirecionar(
+            req,
+            aba: 'equipe',
+            ok: '"${pessoa.nome}" ${pessoa.ativo ? 'reativada' : 'desativada'} na equipe!',
+            ancora: 'sec-pessoas-equipe',
+          );
 
         case '/acao/equipe/alternar-trabalhador':
           abaDestino = 'equipe';
@@ -722,18 +809,28 @@ class ServidorPainel {
           abaDestino = 'cadastros';
           final areaId = _campoInteiro(form, 'area_id', 'área');
           final hectares = _campoNumero(form, 'hectares', 'hectares');
+          final plantas = _campoInteiroOpcionalBr(
+            form,
+            'plantas',
+            'quantas plantas',
+          );
           final talhao = await TalhaoService(_repos.areas, _repos.talhoes)
               .cadastrar(
                 areaId: areaId,
                 nome: _campo(form, 'nome'),
                 hectares: hectares,
+                plantas: plantas,
                 confirmado: _campoOpcional(form, 'confirmado') == 'sim',
               );
+          final resumoPlantas = talhao.plantas == null
+              ? ''
+              : ' (${talhao.plantas} plantas)';
           _repos.auditoria.registrar(
             tabela: 'talhao',
             chaveRegistro: '${talhao.id}',
             acao: 'CADASTRO',
-            resumo: 'Talhão ${talhao.nome}',
+            resumo: 'Talhão ${talhao.nome}$resumoPlantas',
+            origem: por,
           );
           await _redirecionar(
             req,
@@ -790,13 +887,60 @@ class ServidorPainel {
             );
             return;
           }
+          final temPerfil = _campoOpcional(form, 'tem_perfil') == '1';
+          final categoria = _campoOpcional(form, 'categoria') ?? 'Aplicação';
+          final usaInsumo = temPerfil
+              ? (form['usa_insumo']?.contains('sim') ?? false)
+              : true;
+          final equipamento = UsoEquipamento.deCodigo(
+            _campoOpcional(form, 'equipamento') ?? 'obrigatorio',
+          );
+          final unidadeProducao = _campoOpcional(form, 'unidade_producao');
           final salva = await _repos.operacoes.salvar(
-            Operacao(descricao: desc),
+            Operacao(
+              descricao: desc,
+              categoria: categoria,
+              usaInsumo: usaInsumo,
+              equipamento: equipamento,
+              unidadeProducao: unidadeProducao,
+            ),
+          );
+          _repos.auditoria.registrar(
+            tabela: 'operacao',
+            chaveRegistro: '${salva.id}',
+            acao: 'CADASTRO',
+            resumo:
+                'Serviço ${salva.descricao} (${salva.categoria}, '
+                '${salva.usaInsumo ? 'usa produto' : 'sem produto'}, '
+                'equip: ${salva.equipamento.codigo}'
+                '${salva.unidadeProducao == null ? '' : ', medida: ${salva.unidadeProducao}'})',
+            origem: por,
           );
           await _redirecionar(
             req,
             aba: 'cadastros',
-            ok: 'Operação "${salva.descricao}" cadastrada!',
+            ok: 'Serviço "${salva.descricao}" cadastrado!',
+            ancora: 'sec-cad-operacoes',
+          );
+
+        case '/acao/alternar-operacao':
+          abaDestino = 'cadastros';
+          final opId = _campoInteiro(form, 'operacao_id', 'serviço');
+          final op = await _repos.operacoes.exigirPorId(opId, 'operação');
+          op.ativo = !op.ativo;
+          await _repos.operacoes.salvar(op);
+          _repos.auditoria.registrar(
+            tabela: 'operacao',
+            chaveRegistro: '${op.id}',
+            acao: 'ALTERACAO',
+            resumo: '${op.ativo ? 'Reativado' : 'Desativado'}: ${op.descricao}',
+            origem: por,
+          );
+          await _redirecionar(
+            req,
+            aba: 'cadastros',
+            ok: 'Serviço "${op.descricao}" ${op.ativo ? 'reativado' : 'desativado'}!',
+            ancora: 'sec-cad-operacoes',
           );
 
         default:
@@ -947,7 +1091,6 @@ class ServidorPainel {
     UsuarioCampo? logado,
   ) async {
     final id = _campoInteiro(form, 'lancamento_id', 'lançamento');
-    final taxa = _campoNumero(form, 'taxa', 'calda por hectare');
     final operacaoTexto = _campoOpcional(form, 'operacao_id');
     final operacaoId = operacaoTexto == null
         ? null
@@ -956,13 +1099,24 @@ class ServidorPainel {
       throw const FormatException('Escolha um trabalho válido.');
     }
     final lancamentoAtual = await _campoRepo.buscarLancamento(id);
-    if (lancamentoAtual != null &&
-        lancamentoAtual.operacaoId == null &&
-        operacaoId == null) {
+    final operacaoIdEfetivo = operacaoId ?? lancamentoAtual?.operacaoId;
+    if (lancamentoAtual != null && operacaoIdEfetivo == null) {
       throw const FormatException(
         'Escolha o trabalho no cadastro antes de aprovar.',
       );
     }
+    final operacaoEfetiva = operacaoIdEfetivo != null
+        ? await _repos.operacoes.buscarPorId(operacaoIdEfetivo)
+        : null;
+    final itemCount =
+        int.tryParse(_campoOpcional(form, 'item_count') ?? '') ?? 0;
+    final precisaInsumo =
+        operacaoEfetiva?.usaInsumo ??
+        (itemCount > 0 || (lancamentoAtual?.itens.isNotEmpty ?? false));
+    final taxa = precisaInsumo
+        ? _campoNumero(form, 'taxa', 'calda por hectare')
+        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
+
     final talhaoIds = [
       for (final raw in form['talhao_ids'] ?? const <String>[])
         if (int.tryParse(raw) != null) int.parse(raw),
@@ -974,35 +1128,61 @@ class ServidorPainel {
       for (final raw in form['aplicador_ids'] ?? const <String>[])
         if (int.tryParse(raw) != null) int.parse(raw),
     ];
-    if (aplicadorIds.isEmpty) {
+    final exigeEquipamento =
+        precisaInsumo ||
+        operacaoEfetiva?.equipamento == UsoEquipamento.obrigatorio;
+    if (exigeEquipamento && aplicadorIds.isEmpty) {
       throw const FormatException('Marque pelo menos um equipamento.');
     }
 
-    final itemCount =
-        int.tryParse(_campoOpcional(form, 'item_count') ?? '') ?? 0;
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
-    for (var i = 0; i < itemCount; i++) {
-      final insumoId = int.tryParse(
-        _campoOpcional(form, 'item_insumo_$i') ?? '',
-      );
-      if (insumoId == null || insumoId <= 0) {
-        throw const FormatException(
-          'Escolha no cadastro todos os produtos antes de aprovar.',
+    if (precisaInsumo || itemCount > 0) {
+      for (var i = 0; i < itemCount; i++) {
+        final insumoId = int.tryParse(
+          _campoOpcional(form, 'item_insumo_$i') ?? '',
         );
+        if (insumoId == null || insumoId <= 0) {
+          throw const FormatException(
+            'Escolha no cadastro todos os produtos antes de aprovar.',
+          );
+        }
+        final qtd = _campoNumero(form, 'item_qtd_$i', 'quantidade ${i + 1}');
+        final unidade = _campo(form, 'item_un_$i');
+        final prev = _campoNumeroOpcional(
+          form,
+          'item_prevista_$i',
+          'dose prevista ${i + 1}',
+        );
+        itens.add(
+          ItemLancamento(insumoId: insumoId, quantidade: qtd, unidade: unidade),
+        );
+        if (prev != null) {
+          previstas[insumoId] = prev;
+        }
       }
-      final qtd = _campoNumero(form, 'item_qtd_$i', 'quantidade ${i + 1}');
-      final unidade = _campo(form, 'item_un_$i');
-      final prev = _campoNumeroOpcional(
-        form,
-        'item_prevista_$i',
-        'dose prevista ${i + 1}',
-      );
-      itens.add(
-        ItemLancamento(insumoId: insumoId, quantidade: qtd, unidade: unidade),
-      );
-      if (prev != null) {
-        previstas[insumoId] = prev;
+    }
+
+    final pessoaCount =
+        int.tryParse(_campoOpcional(form, 'pessoa_count') ?? '') ?? 0;
+    List<PessoaLancamento>? pessoas;
+    if (pessoaCount > 0) {
+      pessoas = <PessoaLancamento>[];
+      for (var i = 0; i < pessoaCount; i++) {
+        final pessoaId = int.tryParse(
+          _campoOpcional(form, 'pessoa_id_$i') ?? '',
+        );
+        if (pessoaId == null || pessoaId <= 0) {
+          throw const FormatException(
+            'Escolha na equipe ou cadastre todas as pessoas antes de aprovar.',
+          );
+        }
+        final qtd = _campoNumeroOpcional(
+          form,
+          'pessoa_qtd_$i',
+          'quantidade da pessoa ${i + 1}',
+        );
+        pessoas.add(PessoaLancamento(pessoaId: pessoaId, quantidade: qtd));
       }
     }
 
@@ -1016,7 +1196,8 @@ class ServidorPainel {
         operacaoId: operacaoId,
         talhaoIds: talhaoIds,
         aplicadorIds: aplicadorIds,
-        itens: itens.isEmpty ? null : itens,
+        pessoas: pessoas,
+        itens: precisaInsumo ? (itens.isEmpty ? null : itens) : const [],
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
@@ -1353,6 +1534,52 @@ class ServidorPainel {
             apenasAlertas: abaAtiva == 'historico' && filtroApenasAlertas,
           )
         : null;
+    final precisaPessoas =
+        abaAtiva == 'equipe' ||
+        abaAtiva == 'servicos' ||
+        abaAtiva == 'aprovacoes';
+    final pessoasEquipe = precisaPessoas
+        ? await _repos.pessoas.listar()
+        : const <PessoaEquipe>[];
+    final agora = DateTime.now();
+    final consultaServicos = ConsultaServicos.dosRepositorios(_repos);
+    final talhoesPorId = {
+      for (final t in talhoes)
+        if (t.id != null) t.id!: t,
+    };
+    final servicosSemana = abaAtiva == 'inicio'
+        ? await () async {
+            final sem = periodoEstaSemana(agora);
+            final filtroSem = FiltroServicos(de: sem.de, ate: sem.ate);
+            final listaSem = await consultaServicos.listar(filtroSem);
+            return calcularAndamentoTalhoes(
+              consulta: consultaServicos,
+              servicosFiltrados: listaSem,
+              operacoes: operacoes,
+              talhoesPorId: talhoesPorId,
+              filtro: filtroSem,
+              hoje: agora,
+            );
+          }()
+        : const <ItemAndamentoTalhao>[];
+    final servicosTela = abaAtiva == 'servicos'
+        ? await _carregarServicosTela(
+            queryParams: queryParams,
+            operacoes: operacoes,
+            talhoes: talhoes,
+            pessoas: pessoasEquipe,
+            hoje: agora,
+          )
+        : null;
+    final servicosPorLancamento = abaAtiva == 'aprovacoes'
+        ? {
+            for (final s in await consultaServicos.listar(
+              const FiltroServicos(),
+            ))
+              if (s.lancamentoCampoId != null && s.id != null)
+                s.lancamentoCampoId!: s.id!,
+          }
+        : const <int, int>{};
 
     return DadosTelaPainel(
       abaAtiva: abaAtiva,
@@ -1365,7 +1592,8 @@ class ServidorPainel {
               logado: logado,
               dono: dono,
               online: online,
-              agora: DateTime.now(),
+              agora: agora,
+              pessoas: pessoasEquipe,
             )
           : null,
       folha: abaAtiva == 'folha'
@@ -1376,8 +1604,12 @@ class ServidorPainel {
               pendentesCampo: pendentesCampo,
               estoque: estoque!,
               historico: historico!,
+              servicosSemana: servicosSemana,
             )
           : null,
+      servicosTela: servicosTela,
+      pessoasEquipe: pessoasEquipe,
+      servicosPorLancamento: servicosPorLancamento,
       statusBanco: statusBanco,
       parametros: parametros,
       mensagemOk: mensagemOk,
@@ -1558,10 +1790,54 @@ class ServidorPainel {
     }
   }
 
+  Future<DadosTelaServicos> _carregarServicosTela({
+    required Map<String, String> queryParams,
+    required List<Operacao> operacoes,
+    required List<Talhao> talhoes,
+    required List<PessoaEquipe> pessoas,
+    required DateTime hoje,
+  }) async {
+    final filtro = lerFiltroServicos(queryParams, hoje: hoje);
+    final consulta = ConsultaServicos.dosRepositorios(_repos);
+    final servicos = await consulta.listar(filtro);
+    final porPessoa = await consulta.producaoPorPessoa(filtro);
+    final porSemana = await consulta.porSemana(filtro);
+    final talhoesPorId = {
+      for (final t in talhoes)
+        if (t.id != null) t.id!: t,
+    };
+    final pessoasPorId = {
+      for (final p in pessoas)
+        if (p.id != null) p.id!: p,
+    };
+    final andamento = await calcularAndamentoTalhoes(
+      consulta: consulta,
+      servicosFiltrados: servicos,
+      operacoes: operacoes,
+      talhoesPorId: talhoesPorId,
+      filtro: filtro,
+      hoje: hoje,
+    );
+    return DadosTelaServicos(
+      filtro: filtro,
+      hoje: hoje,
+      operacoes: operacoes,
+      talhoes: talhoes,
+      pessoas: pessoas,
+      porPessoa: porPessoa,
+      andamentoTalhoes: andamento,
+      porSemana: porSemana,
+      servicos: servicos,
+      pessoasPorId: pessoasPorId,
+      talhoesPorId: talhoesPorId,
+    );
+  }
+
   String _abaValida(String? aba) {
     const abas = {
       'inicio',
       'aplicar',
+      'servicos',
       'aprovacoes',
       'estoque',
       'consumo',
@@ -1707,6 +1983,27 @@ class ServidorPainel {
       throw FormatException('Número inválido para $rotulo (use 2,8 ou 2.8).');
     }
     return valor;
+  }
+
+  int? _campoInteiroOpcionalBr(
+    Map<String, List<String>> form,
+    String nome,
+    String rotulo,
+  ) {
+    final texto = _campoOpcional(form, nome);
+    if (texto == null) {
+      return null;
+    }
+    final valor = lerNumero(texto);
+    if (valor == null ||
+        !valor.isFinite ||
+        valor <= 0 ||
+        valor != valor.truncateToDouble()) {
+      throw FormatException(
+        'Use um número inteiro maior que zero para $rotulo (ex.: 8.400).',
+      );
+    }
+    return valor.toInt();
   }
 
   Future<void> _tratarAjudaJson(HttpRequest req) async {
