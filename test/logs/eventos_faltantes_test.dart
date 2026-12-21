@@ -312,7 +312,6 @@ void main() {
         );
         expect(r.status, HttpStatus.seeOther);
 
-        final bruto = File(RegistroSeguranca.caminho).readAsStringSync();
         final evento = _lerEventos().singleWhere(
           (e) => e['evento'] == 'folha_importada',
         );
