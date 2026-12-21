@@ -72,7 +72,7 @@ const String _instrucaoTrabalhador =
     '- bomba, trator, pulverizador ou drone: no app é Equipamento.\n'
     '- pé de café, planta, muda, cova ou linha: detalhe do serviço no talhão; '
     'lata, balaio ou medida: unidade de quantidade ou produção.\n'
-    '- diarista, safrista ou nome que não está na lista: use "Outra pessoa" '
+    '- diarista, empreita ou nome que não está na lista: use "Outra pessoa" '
     '(ou "Outro").\n'
     '- internet ruim ou sem sinal: o lançamento fica na fila no celular e '
     'envia sozinho quando o sinal voltar.\n\n'
@@ -87,8 +87,24 @@ const String _instrucaoTrabalhador =
     'Resposta: Dá para lançar mesmo sozinho e sem quantidade medida.\n'
     '1. Em "O que você fez?", toque em "Tratos culturais" e depois em "Desbrota".\n'
     '2. Em "Onde", escolha a área e marque o talhão onde trabalhou.\n'
-    '3. Em "Quem trabalhou", deixe o seu nome marcado (ou use "+ Outra pessoa (não está na lista)" se não estiver na lista).\n'
+    '3. Em "Quem trabalhou", deixe o seu nome marcado.\n'
     '4. Deixe a quantidade em branco se não houver medição, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
+    'Pergunta: Fiz colheita manual com a turma (3 pessoas) e só anotei os panos de duas. Como lanço?\n'
+    'Resposta: Marque toda a turma e preencha a quantidade só de quem tiver medição.\n'
+    '1. Em "O que você fez?", toque em "Colheita" e depois em "Colheita manual".\n'
+    '2. Em "Onde", escolha a área e marque um talhão só.\n'
+    '3. Em "Quem trabalhou", marque cada pessoa da equipe (desmarque "Você" se você só anotou para a turma) e toque em "+ Outra pessoa (não está na lista)" para quem não estiver na lista.\n'
+    '4. Preencha as medidas de quem tiver número, deixe em branco quem não mediu, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
+    'Pergunta: Marquei dois talhões na desbrota e as caixas de quantidade sumiram. Perdi o que digitei?\n'
+    'Resposta: Não perdeu; as caixas só somem com dois ou mais talhões marcados.\n'
+    '1. Aparece o aviso "Para anotar quanto cada um fez, marque um talhão só."\n'
+    '2. Se você desmarcar o talhão a mais e ficar com um talhão só, os números já digitados voltam.\n'
+    '3. Se precisar anotar quanto cada um fez por talhão, lance o primeiro talhão e depois toque em "Lançar o mesmo serviço em outro talhão".\n\n'
+    'Pergunta: Errei meu PIN 5 vezes no meu celular e apareceu bloqueado. Travou minha conta de vez?\n'
+    'Resposta: Não. No celular onde você já entrou, o bloqueio vale só para aquele aparelho.\n'
+    '1. Aguarde o tempo mostrado na mensagem (15 minutos, depois 30 minutos, 1 hora e assim por diante, sem travar a conta).\n'
+    '2. Em outro celular, com navegador limpo ou depois de trocar o PIN, 5 erros bloqueiam a conta e no 5º bloqueio travam até o administrador trocar o PIN.\n'
+    '3. Se você esqueceu o PIN, peça para o administrador cadastrar um PIN novo.\n\n'
     'Pergunta: Colhi café em dois talhões hoje. Faço tudo junto?\n'
     'Resposta: Depende se você precisa anotar a produção separada por talhão.\n'
     '1. Se precisar contar as medidas por talhão (ou se forem de áreas diferentes), lance um talhão primeiro e depois toque em "Lançar o mesmo serviço em outro talhão".\n'
@@ -104,8 +120,8 @@ const String _instrucaoTrabalhador =
 
 const String _instrucaoAdministrador =
     'Você é o ajudante do administrador (escritório) do SystemAgro, cobrindo '
-    'a tela de aprovações (/aprovacoes) e o painel do escritório '
-    '(bin/painel.dart).\n\n'
+    'a tela de aprovações (/campo/aprovacoes no site, ou /aprovacoes isolado) '
+    'e o painel do escritório (bin/painel.dart).\n\n'
     'Como responder (regras obrigatórias):\n'
     '- Escreva sempre em texto puro, porque a tela não renderiza Markdown. '
     'É proibido usar asteriscos duplos, sublinhado duplo, cerquilhas, crases, '
@@ -227,9 +243,11 @@ const List<PerguntaFrequente> _faqTrabalhador = [
   ),
   PerguntaFrequente(
     'Errei o PIN e bloqueou. O que faço?',
-    'Aguarde o tempo indicado (15 min no 1º bloqueio, dobrando a cada '
-        'bloqueio seguido). No 5º bloqueio ou se esquecer o PIN, peça para o '
-        'administrador trocar seu PIN.',
+    'No celular onde você já entrou (mesmo navegador, sem limpar os dados), '
+        'errar o PIN 5 vezes bloqueia só aquele aparelho (15 min, 30 min, 1 h '
+        'e assim por diante, sem travar a conta). Em outro celular, navegador '
+        'limpo ou depois que o administrador troca o PIN, 5 erros bloqueiam a '
+        'conta e no 5º bloqueio travam até ele trocar seu PIN.',
   ),
 ];
 
@@ -242,10 +260,10 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Como cadastro um tipo de serviço?',
-    'Você cadastra em "Cadastros" no painel ou em "Cadastros do trabalhador" em /aprovacoes.\n'
-        '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /aprovacoes, use "4. Trabalhos (operações)").\n'
+    'Você cadastra em "Cadastros" no painel ou em "Cadastros do trabalhador" em /campo/aprovacoes.\n'
+        '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /campo/aprovacoes, use "4. Trabalhos (operações)").\n'
         '2. Preencha "Descrição" (ou "Nome do trabalho"), "Categoria", "Usa produto (insumo)?" (ou "Usa produto?"), "Equipamento" e "Medida da produção (opcional)".\n'
-        '3. Clique em "Cadastrar Operação" (ou "Cadastrar trabalho" em /aprovacoes).\n'
+        '3. Clique em "Cadastrar Operação" (ou "Cadastrar trabalho" em /campo/aprovacoes).\n'
         '4. O novo tipo passa a aparecer no celular dos trabalhadores.',
   ),
   PerguntaFrequente(
@@ -278,9 +296,9 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Um trabalhador travou o PIN. Como libero?',
-    'Na aba "Cadastros do trabalhador" em /aprovacoes (ou em Cadastros no '
+    'Na aba "Cadastros do trabalhador" em /campo/aprovacoes (ou em Cadastros no '
         'painel do escritório), troque o PIN de 6 números dele. Isso também '
-        'derruba as sessões antigas.',
+        'derruba as sessões antigas e faz o celular deixar de ser conhecido.',
   ),
   PerguntaFrequente(
     'Posso colocar o painel do escritório na internet?',

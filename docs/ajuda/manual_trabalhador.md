@@ -44,7 +44,7 @@ Guia rápido para ligar o jeito de falar na roça com os nomes do app **SystemAg
 | cova | `covas` |
 | carreira, rua | `linhas` |
 | pano, lata, balaio, medida | `medidas` / `latas` |
-| diarista, safrista, turma, empreita | pessoas da equipe / **"Outra pessoa"** |
+| diarista, turma, empreita | pessoas da equipe / **"Outra pessoa"** |
 | não tem sinal, caiu a internet | fila guardada no celular + **"Enviar agora"** |
 | menu de baixo | 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"**, **"Sair"** |
 
@@ -70,7 +70,7 @@ Em `Tratos culturais` → `Desbrota`, marque um talhão só e digite o número e
 **"Plantei mudas / fiz covas. Qual unidade?"**
 Para plantio, a unidade é `mudas` (e `covas` quando o serviço pedir covas).
 
-**"A turma de diarista / safrista trabalhou sem celular. Como anoto?"**
+**"A turma de diarista / empreita trabalhou sem celular. Como anoto?"**
 Marque quem já está na lista da equipe (mesmo sem celular). Se não estiver na lista, use **"Outra pessoa"** — dá para colocar várias, uma para cada pessoa. Se você não trabalhou junto, desmarque **"Você"**.
 
 **"Caiu a internet / estou sem sinal. Perdi o lançamento?"**
@@ -172,14 +172,22 @@ O menu de baixo tem 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**.
 
 A caixa de quantidade **só aparece** nos serviços que contam produção:
 
-| Serviço | Unidade |
-| --- | --- |
-| Desbrota | `plantas` |
-| Poda | `plantas` |
-| Capina, Roçada, Arruação | `linhas` |
-| Plantio | `mudas` |
-| Colheita, Repasse, Varrição | `medidas` |
-| Terreiro | `horas` |
+| Serviço | Categoria | Unidade de produção |
+| --- | --- | --- |
+| Pulverização | `Aplicação` | sem medida (usa produto) |
+| Adubação | `Aplicação` | sem medida (usa produto) |
+| Formicida | `Aplicação` | sem medida (usa produto) |
+| Desbrota | `Tratos culturais` | `plantas` |
+| Poda | `Tratos culturais` | `plantas` |
+| Capina manual | `Tratos culturais` | `linhas` |
+| Roçada | `Tratos culturais` | `linhas` |
+| Plantio e replantio | `Plantio` | `mudas` |
+| Arruação | `Colheita` | `linhas` |
+| Colheita manual | `Colheita` | `medidas` |
+| Colheita com derriçadeira | `Colheita` | `medidas` |
+| Repasse | `Colheita` | `medidas` |
+| Varrição | `Colheita` | `medidas` |
+| Terreiro | `Pós-colheita` | `horas` |
 
 - **NÃO é obrigatória:** se você não souber o número, pode deixar em branco e enviar mesmo assim.
 - **Serviço de aplicação de insumo** (`Pulverização`, `Adubação`, `Formicida`) **não mostra** caixa de quantidade de produção.
