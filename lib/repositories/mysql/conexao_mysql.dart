@@ -73,6 +73,7 @@ class ConexaoMysql {
     Future<MySQLConnection> Function()? reabrir,
     this.tempoParadaMaximo = const Duration(minutes: 5),
     this.tempoLimiteConsulta = const Duration(seconds: 15),
+    // ignore: prefer_initializing_formals
   }) : _reabrir = reabrir;
 
   /// Caminho padrão do certificado, relativo à pasta de onde o programa roda

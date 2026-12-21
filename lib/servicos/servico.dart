@@ -261,6 +261,7 @@ class ServicoRepositoryMysql implements ServicoRepository {
   final OperacaoRepository _operacoes;
 
   ServicoRepositoryMysql(this._banco, {required OperacaoRepository operacoes})
+    // ignore: prefer_initializing_formals
     : _operacoes = operacoes;
 
   @override
