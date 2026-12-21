@@ -1861,3 +1861,80 @@ header.cds--header.cds--g100 .cc-header-sair .cds--btn--ghost:hover {
     white-space: pre-wrap;
   }
 }
+
+/* Barra de andamento (Serviços por talhão e Hoje na Fazenda) */
+.cc-progress-cell {
+  min-width: 14rem;
+}
+
+.cc-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.cc-progress__track {
+  width: 100%;
+  height: 0.625rem;
+  background-color: var(--sa-superficie-suave);
+  border: 1px solid var(--sa-borda);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cc-progress__fill {
+  height: 100%;
+  background-color: var(--sa-placa);
+  border-radius: 999px;
+}
+
+.cc-progress__text {
+  font-size: 0.875rem;
+  color: var(--sa-tinta-secundaria);
+}
+
+/* Links usados como atalho de período (Serviços) */
+a.cc-chip-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  border-radius: var(--sa-raio);
+}
+
+a.cc-chip-link[aria-current="true"] {
+  background-color: var(--sa-placa);
+  border-color: var(--sa-placa);
+  color: var(--sa-texto-placa);
+  font-weight: 700;
+}
+
+@media (max-width: 48rem) {
+  a.cc-chip-link {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+  }
+}
+
+/* Impressão limpa da aba Serviços e de outras telas */
+@media print {
+  .cc-progress__track {
+    border: 1px solid #333333;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .cc-progress__fill {
+    background-color: #17552e !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  #sec-servicos-pessoa,
+  #sec-servicos-talhao,
+  #sec-servicos-semana,
+  #sec-servicos-lista {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+  }
+}
