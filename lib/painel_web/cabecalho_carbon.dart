@@ -7,6 +7,7 @@ String _esc(Object? valor) => _htmlEsc.convert(valor?.toString() ?? '');
 /// Itens de navegação principal exibidos no Carbon UI Shell Header (topo fixo).
 const List<({String codigo, String rotulo, String href})> itensNavegacaoCarbon =
     [
+      (codigo: 'inicio', rotulo: 'Início', href: '/?aba=inicio'),
       (codigo: 'aplicar', rotulo: 'Nova Aplicação', href: '/?aba=aplicar'),
       (codigo: 'aprovacoes', rotulo: 'Aprovações', href: '/?aba=aprovacoes'),
       (codigo: 'estoque', rotulo: 'Estoque', href: '/?aba=estoque'),
@@ -54,7 +55,7 @@ String renderizarCabecalhoCarbon({
     '<a class="cds--skip-to-content" href="#main-content">Ir para o conteúdo principal</a>',
   );
   buffer.writeln(
-    '<header class="cds--header cds--g100" role="banner" aria-label="Caderno de Campo">',
+    '<header class="cds--header cds--g100" role="banner" aria-label="SystemAgro">',
   );
   buffer.writeln('''
   <button
@@ -72,7 +73,7 @@ String renderizarCabecalhoCarbon({
     </svg>
   </button>
   <a class="cds--header__name" href="/">
-    Caderno de Campo
+    SystemAgro
   </a>
   <nav class="cds--header__nav" aria-label="Navegação principal">
     <ul class="cds--header__menu-bar" role="menubar">
@@ -119,8 +120,7 @@ String renderizarCabecalhoCarbon({
     // Painel online: quem está logado e o botão de sair (POST, para uma
     // página de outro site não conseguir deslogar ninguém com um link).
     buffer.writeln(
-      '  <form method="post" action="/sair" class="cds--header__global cc-header-sair" '
-      'style="align-items:center;gap:8px;padding:0 8px;color:#f4f4f4">'
+      '  <form method="post" action="/sair" class="cds--header__global cc-header-sair">'
       '<span class="cc-header-sair__nome">${_esc(usuarioLogado)}</span>'
       '<button type="submit" class="cds--btn cds--btn--ghost cds--btn--sm">Sair</button>'
       '</form>',

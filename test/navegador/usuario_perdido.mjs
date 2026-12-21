@@ -219,7 +219,9 @@ await caso('dia no futuro é recusado', async () => {
   verdade((await msg()).includes('depois de hoje'), await msg());
   await cel.evaluate(() => {
     const d = document.querySelector('#data');
-    d.value = d.max || new Date().toISOString().slice(0, 10);
+    const agora = new Date();
+    const local = agora.getFullYear() + '-' + String(agora.getMonth() + 1).padStart(2, '0') + '-' + String(agora.getDate()).padStart(2, '0');
+    d.value = d.max || local;
     d.dispatchEvent(new Event('change'));
   });
 });

@@ -18,6 +18,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
@@ -70,6 +71,7 @@ class DadosTelaPainel {
   final DadosTelaParametros? parametrosTela;
   final DadosTelaEquipe? equipe;
   final DadosTelaFolha? folha;
+  final DadosTelaInicio? inicio;
 
   /// Painel na internet, com login.
   final bool online;
@@ -112,6 +114,7 @@ class DadosTelaPainel {
     this.parametrosTela,
     this.equipe,
     this.folha,
+    this.inicio,
     this.online = false,
     this.mostrarFolha = false,
   });
@@ -129,7 +132,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${_esc(infoAba.titulo)} — Caderno de Campo</title>
+  <title>${_esc(infoAba.titulo)} — SystemAgro</title>
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/carbon.min.css">
   <link rel="stylesheet" href="/assets/caderno-carbon.css">
@@ -143,7 +146,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   buffer.writeln(
     renderizarCabecalhoCarbon(
       abaAtiva: dados.abaAtiva,
-      badgeStatus: offline ? 'Modo local (sem AWS)' : 'Banco AWS online',
+      badgeStatus: offline ? 'Sem AWS' : 'AWS online',
       statusAlerta: offline,
       pendentesCampo: dados.contagemCampo.pendentes,
       usuarioLogado: dados.usuarioLogado,
@@ -162,7 +165,7 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   buffer.writeln('''
   <header class="cc-page-header">
     <div>
-      <p class="cc-page-header__eyebrow">Caderno de Campo · Fazenda de Café</p>
+      <p class="cc-page-header__eyebrow">SystemAgro · Fazenda de Café</p>
       <h1 class="cc-page-header__title">${_esc(infoAba.titulo)}</h1>
       <p class="cc-page-header__subtitle">${_esc(infoAba.subtitulo)}</p>
     </div>
@@ -236,6 +239,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   }
 
   switch (dados.abaAtiva) {
+    case 'inicio':
+      if (dados.inicio != null) {
+        renderizarAbaInicio(buffer, dados.inicio!);
+      }
     case 'aprovacoes':
       _renderizarAbaAprovacoes(buffer, dados);
     case 'estoque':
@@ -288,6 +295,12 @@ extension on DadosTelaPainel {
 
 ({String titulo, String subtitulo}) _cabecalhoDaAba(String aba) {
   return switch (aba) {
+    'inicio' => (
+      titulo: 'Hoje na Fazenda',
+      subtitulo:
+          'Pendentes do celular para aprovar, produtos com estoque baixo, '
+          'últimas aplicações e atalhos do dia.',
+    ),
     'aprovacoes' => (
       titulo: 'Aprovações do Campo',
       subtitulo:
