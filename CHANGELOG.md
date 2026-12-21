@@ -2,6 +2,16 @@
 
 ### Adicionado
 
+- **Serviços do café e visual "placa de talhão" (Rodada 3):**
+  - Identidade visual "placa de talhão" com fonte local **Atkinson Hyperlegible Next** (400/700, `latin`/`latin-ext`, OFL), tokens OKLCH `--sa-*` com fallback hex, ícones Tabler SVG locais, nome **SystemAgro** nas três interfaces e selo do cabeçalho em uma linha (`Sem AWS` / `AWS online`).
+  - Página inicial **"Hoje na Fazenda"** (`/?aba=inicio`) com as 5 seções: pendentes para aprovar, estoque baixo, últimas aplicações, serviços da semana por talhão e atalhos (`Nova aplicação`, `Serviços`, `Despesas`).
+  - Banco e regras: `banco/servicos_campo.sql` idempotente (sem `SUPER`/`DEFINER`), `banco/systemagro.sql` atualizado (27 tabelas, 14 operações padrão, 14 triggers), `UsoEquipamento`, `categoriasDeServico`, `unidadesDeProducao`, `Talhao.plantas`, `PessoaEquipe`, `Servico`, `ConsultaServicos` e quantidade por pessoa opcional (0..N pessoas, só quando conta produção e com 1 talhão).
+  - Segurança e desempenho: timeout de 15 s com descarte e reconexão em `ConexaoMysql`, fila do administrador em lote sem N+1, `tentarServirAtivoCarbon` no `ServidorCampo` após conferência de origem, CSP `form-action 'self'`, `X-Content-Type-Options: nosniff` e `X-Frame-Options: DENY` em `/api/ajuda`, e eventos `folha_importada` (sem valores/nomes) e `sessoes_encerradas` em `logs/seguranca.log`.
+  - Telas do celular e aprovações: fluxo "O que você fez?" primeiro, produção opcional por pessoa com aviso de 2+ talhões preservando valores digitados, total da turma ao vivo, múltiplas "Outra pessoa", avisos não bloqueantes, `"Lançar o mesmo serviço em outro talhão"`, aba `Meus` com `"Corrigir e enviar de novo"`, aprovação de serviços sem produto, cadastro rápido na equipe, filtro por categoria e motivos rápidos.
+  - Aba **Serviços** no painel (`/?aba=servicos`) com filtros, resumo por pessoa/talhão (com barra de progresso em `plantas`/`mudas`/`covas`), semana, lista de aprovados e exportação CSV segura (`;`, BOM, formato BR e proteção contra CSV injection); cadastros de tipos de serviço, pessoas da equipe (sem salário) e plantas do talhão.
+  - **Agente de ajuda (DeepSeek):** exportador `tool/exportar_ajuda.dart` sem wikilinks `[[`/`]]`, prompts de texto puro com glossário rural e exemplos few-shot alinhados aos rótulos reais, sanitizador `limparRespostaAjuda` (remove `<think>`, Markdown/tabelas aninhadas, tachado e HTML comum) e manuais reexportados separados entre trabalhador e administrador.
+  - `ManutencaoService` passa a bloquear exclusão de talhão ou operação usados em serviços aprovados, e `tool/limpar_dados.dart` inclui as 5 novas tabelas de serviços e equipe na ordem segura de FKs.
+
 - Notas fiscais e compras (`lib/notas/`, `lib/cli/menu_notas.dart`): a planilha "Nf 2026"
   dentro do Caderno. Leitura de NF-e XML portada do Apps Script (tonelada agora vira kg),
   leitura e escrita do CSV da planilha, conferência de erros, consultas de gastos e

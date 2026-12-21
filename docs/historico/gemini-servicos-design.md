@@ -40,11 +40,55 @@ Branch baseado em `origin/main` (`079d0df`). Nenhum push ou merge foi feito na `
 - `servicos-celular-conferir-placa.png`
 - `servicos-aprovacoes-placa.png`
 
-### Pendências para a Parte B (aguardando "Etapa 1 na main")
-- Fluxo de serviços no celular (serviço primeiro, produção opcional por pessoa só quando conta produção e com 1 talhão, blocos condicionais, aviso acima da média/plantas, "Lançar o mesmo serviço em outro talhão", Meus).
-- Aprovações com tabela de produção editável, cadastro rápido de "Outra pessoa", filtro por categoria e motivos rápidos de serviço.
-- Aba **Serviços** no painel (`tela_servicos.dart`), seção **"Serviços da semana por talhão"** e atalho **Serviços** na página inicial.
-- Cadastros de tipos de serviço, pessoas da equipe e plantas por talhão.
-- Ajuda do trabalhador e do administrador (`lib/ajuda/` e nota nova no cofre).
-- Cenários extras em `usuario_perdido.mjs` e `painel_no_navegador.mjs`.
-- Recado deixado ao Claude no quadro sobre servir `/assets/fonts/atkinson-hyperlegible-next-*.woff2` também no `bin/campo.dart` isolado.
+### Etapa 1, Parte B, Frente 4 e Agente IA — concluídos e testados (20–21/12/2026)
+
+#### O que foi integrado (branch `antigravity/rodada-3-integracao` + merge de `origin/main` `af3baa9`)
+- **Etapa 1 (C5.2, C5.3, C1..C4):**
+  - Isolamento de `.env` nos testes de folha/SQL (`a500deb`).
+  - Timeout de 15 s com descarte e reconexão em `ConexaoMysql` (`082260b`).
+  - Carregamento em lote na fila do administrador sem N+1 (`b8e7dc8`).
+  - `banco/servicos_campo.sql` idempotente (sem `SUPER`/`DEFINER`), `banco/systemagro.sql`, `conferencia_esquema.dart` e `banco/README.md` (`eca312b`).
+  - Modelos, regras e repositórios: `UsoEquipamento`, `categoriasDeServico`, `unidadesDeProducao`, `Talhao.plantas`, `PessoaEquipe`, `Servico`, quantidade por pessoa opcional e compatibilidade legada (`85b230d`).
+  - Contrato completo da API, `tentarServirAtivoCarbon` em `ServidorCampo.atender`, aprovação com/sem produto e `ConsultaServicos` (`f9ad2fe`, `e765efb`).
+- **Frente 4 (Segurança e logs):**
+  - Emissão de `folha_importada` (sem valores, salários nem nome da planilha) e `sessoes_encerradas` em `logs/seguranca.log` (`396d4e6`).
+  - No `Iosephus` (branch `origin/antigravity/eventos-faltantes`, **sem tocar na `main`**): revisão do PR #12 (`f726f0d`), mapeamento de `folha_importada` e `sessoes_encerradas` (`fd362d4`) e endurecimento de `mysql_audit.py` nas Rodadas 1 e 2 (`2017d3b`, `d53fdd2`).
+- **Agente de ajuda (DeepSeek) + manuais Obsidian:**
+  - Novas notas de ajuda para trabalhador e administrador no cofre, exportador limpo (`tool/exportar_ajuda.dart`), prompts em texto puro com glossário rural e few-shots alinhados aos rótulos reais, sanitizador `limparRespostaAjuda` (`88967c2`, `1fc0c6a` e refinamentos das Rodadas 1 e 2).
+  - Manuais exportados (`docs/ajuda/manual_trabalhador.md` e `docs/ajuda/manual_admin.md`) conferidos com **zero `[[`/`]]` wikilinks**.
+- **Parte B (B1..B6):**
+  - Celular (`B1`) e aprovações (`B2`) com fluxo "O que você fez?" primeiro, produção opcional, total da turma ao vivo, múltiplas "Outra pessoa", aviso de 2+ talhões sem perder valores digitados, `"Lançar o mesmo serviço em outro talhão"`, `Meus`, cadastro rápido na equipe, filtro por categoria e motivos rápidos (`2e190e0`, `342d312`, `cf21c98`).
+  - Painel (`B3`, `B4`): aba **Serviços** (`/?aba=servicos`), CSV seguro (`;`, BOM, formato BR), seção `"4. Serviços da semana por talhão"` no Início, cadastros de tipos de serviço, equipe (sem salário) e `plantas` no talhão (`731aed3`, `9fbbd47`, `4e0ce83`).
+- **Dupla revisão independente (3 revisores × 2 rodadas + correções):**
+  - **Rodada 1 (`a0f2048` / `2017d3b`):** 33 correções aplicadas (9 backend/banco/Iosephus + 18 UI + 6 Agente IA/manuais), elevando a suíte Dart para 1.531 testes.
+  - **Rodada 2 (`e062367` / `d53fdd2`):** correções finais em `mysql_audit.py` (`ALTER USER` limpo, primeiro statement em `COPIA`), `servidor_campo.dart` (`/assets/fonts/` após `_mesmaOrigem`, `form-action 'self'`), `aprovacao_service.dart` (não limpar `id_aplicacao` se órfã não foi removida), `inicializador_banco.dart` (`errorCode` em vez de substrings nuas), `caderno-carbon.css` (remoção de duplicata `.cc-placa-talhao`), `paginas_painel.dart` (`hojeEmBrasilia()`), `perfil_ajuda.dart`/`agente_deepseek.dart`/manuais (rótulos reais, negrito+itálico aninhado, tabelas sem barras, tachado, HTML comum) e seletor `#form-painel-ajuda` em `painel_no_navegador.mjs`.
+  - **Fechamentos pós-Rodada 2:** `9159971` (`ManutencaoService` bloqueia exclusão de talhão/operação usados em serviços aprovados), `53c401f` (merge de `origin/main` `af3baa9`), `59230b8` (`tool/limpar_dados.dart` com as 5 tabelas de serviços e equipe) e `ac36c48` (contenção da tabela de produção dentro do cartão em `/aprovacoes` 390 px).
+
+### Números finais de verificação (21/12/2026)
+- `dart format --output=none --set-exit-if-changed .`: **253 arquivos, 0 alterados**.
+- `dart analyze --fatal-infos`: **No issues found!**.
+- `dart test`: **1.546 passaram, 0 falharam, 37 pulados (`-t mysql`)**.
+- **MySQL 8.4 com TLS** (admin sem `SUPER`, `log_bin_trust_function_creators=1`):
+  - `banco/systemagro.sql` (2x) e `banco/servicos_campo.sql` (2x sobre banco legado real): **27 tabelas, 14 operações, 14 triggers**.
+  - `dart test -t mysql`: **34 passaram, 2 pulados (`DB_FOLHA_*`)**, incluindo timeout de `SELECT SLEEP(20)` em 15 s e reconexão *(única falha esperada: `conexao_mysql_test.dart` exige `CREATE TABLE`, que `systemagro_app` não possui)*.
+- **Playwright:**
+  - `node test/navegador/usuario_perdido.mjs`: **81 passaram, 0 falharam**.
+  - `node test/navegador/painel_no_navegador.mjs`: **27 passaram, 0 falharam** (inclui `/?aba=servicos`, `/?aba=equipe`, `/?aba=ajuda` e `360×740`).
+  - `node test/navegador/app_online.mjs`: **21 passaram, 0 falharam**.
+- **`Iosephus` (`./scripts/testar.sh`):** **148 passaram, 0 falharam** (1 aviso de depreciação `httpx`/`starlette.testclient`). *(`infra/` não foi alterada; `infra/tests/test_stack.py` exige `aws_cdk`, ausente na venv local.)*
+
+### Capturas finais da Parte B no cofre (`Projetos/Fazenda/Anexos/telas/`)
+- `servicos-celular-escolher-servico.png`
+- `servicos-celular-turma-producao.png`
+- `servicos-celular-conferir-placa.png`
+- `servicos-celular-meus.png`
+- `servicos-aprovacoes-producao.png`
+- `servicos-painel-aba-servicos-1366.png`
+- `servicos-painel-aba-servicos-390.png`
+- `servicos-painel-inicio-1366.png`
+- `servicos-painel-inicio-390.png`
+
+### Lembrete operacional
+- Rodar `banco/servicos_campo.sql` no RDS (admin) antes de publicar a versão nova na EC2.
+- Publicar usando `~/dart-oficial/dart-sdk` (`deploy/publicar.sh`).
+- Revisar e fazer merge manual do PR #12 / `origin/antigravity/eventos-faltantes` no repositório `Iosephus`.
