@@ -81,6 +81,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
   <div class="fila-meta">
     <p class="resumo-fila" id="resumo-fila"></p>
   </div>
+  <div class="filtros-categoria" id="filtros-categoria" role="group" aria-label="Filtrar por categoria de serviço" hidden></div>
   <p class="aviso aviso--alerta" id="alertas" hidden></p>
   <div class="lista-cartoes" id="lista"></div>
 </section>
@@ -124,6 +125,10 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
         <label class="campo-form">
           <span class="campo-form__rotulo">Tamanho em hectares (ha)</span>
           <input class="campo-form__entrada campo-form__entrada--mono" id="cad-talhao-hectares" type="text" inputmode="decimal" placeholder="Ex.: 4,2" required>
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Quantas plantas / pés (opcional)</span>
+          <input class="campo-form__entrada campo-form__entrada--mono" id="cad-talhao-plantas" type="text" inputmode="numeric" placeholder="Ex.: 8400">
         </label>
         <button type="submit" class="botao botao--principal">Cadastrar talhão</button>
       </form>
@@ -172,8 +177,35 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
       <form class="formulario" id="form-cad-operacao">
         <label class="campo-form">
           <span class="campo-form__rotulo">Nome do trabalho</span>
-          <input class="campo-form__entrada" id="cad-operacao-nome" type="text" maxlength="100" placeholder="Ex.: Pulverização, Adubação" required>
+          <input class="campo-form__entrada" id="cad-operacao-nome" type="text" maxlength="100" placeholder="Ex.: Desbrota, Pulverização" required>
         </label>
+        <div class="par-campos">
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Categoria</span>
+            <select class="campo-form__entrada" id="cad-operacao-categoria"></select>
+          </label>
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Usa produto?</span>
+            <select class="campo-form__entrada" id="cad-operacao-usa-insumo">
+              <option value="sim">Sim (aplicação)</option>
+              <option value="nao">Não (serviço)</option>
+            </select>
+          </label>
+        </div>
+        <div class="par-campos">
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Equipamento</span>
+            <select class="campo-form__entrada" id="cad-operacao-equipamento">
+              <option value="obrigatorio">Obrigatório</option>
+              <option value="opcional">Opcional</option>
+              <option value="nao">Não usa</option>
+            </select>
+          </label>
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Medida da produção (opcional)</span>
+            <select class="campo-form__entrada" id="cad-operacao-unidade"></select>
+          </label>
+        </div>
         <button type="submit" class="botao botao--principal">Cadastrar trabalho</button>
       </form>
       <ul class="lista-itens-cadastro" id="lista-cad-operacoes"></ul>
@@ -272,8 +304,13 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
 <template id="modelo-cartao">
   <article class="cartao">
     <header class="cartao__topo placa-talhao">
-      <h3 class="cartao__titulo"></h3>
-      <span class="etiqueta cartao__situacao"></span>
+      <div class="cartao__placa-textos">
+        <h3 class="cartao__titulo"></h3>
+        <span class="cartao__placa-local"></span>
+      </div>
+      <div class="cartao__topo-tags">
+        <span class="etiqueta cartao__situacao"></span>
+      </div>
     </header>
     <dl class="cartao__dados"></dl>
     <div class="cartao__atalhos" hidden></div>
@@ -288,12 +325,29 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
         <select class="campo-form__entrada cartao__operacao"></select>
         <div class="cartao__outro-operacao"></div>
       </fieldset>
-      <fieldset class="grupo">
+      <fieldset class="grupo cartao__grupo-pessoas" hidden>
+        <legend class="grupo__titulo cartao__titulo-pessoas">Equipe e produção</legend>
+        <p class="cartao__aviso-producao" hidden></p>
+        <div class="tabela-scroll">
+          <table class="tabela tabela--compacta cartao__tabela-pessoas">
+            <thead>
+              <tr>
+                <th>Pessoa</th>
+                <th class="cartao__col-qtd">Quantidade</th>
+                <th class="cartao__col-med">Medida</th>
+              </tr>
+            </thead>
+            <tbody class="cartao__pessoas"></tbody>
+            <tfoot class="cartao__pessoas-rodape"></tfoot>
+          </table>
+        </div>
+      </fieldset>
+      <fieldset class="grupo cartao__grupo-equipamentos">
         <legend class="grupo__titulo">Equipamentos confirmados (um ou mais)</legend>
         <div class="cartao__aplicadores"></div>
         <div class="cartao__outro-aplicador"></div>
       </fieldset>
-      <fieldset class="grupo">
+      <fieldset class="grupo cartao__grupo-produtos">
         <legend class="grupo__titulo">Produtos e doses calculadas</legend>
         <div class="tabela-scroll">
           <table class="tabela">
@@ -312,7 +366,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
       </fieldset>
       <div class="decisao-grid">
         <div class="decisao-bloco decisao-bloco--aprovar">
-          <label class="campo-form">
+          <label class="campo-form cartao__bloco-taxa">
             <span class="campo-form__rotulo">Calda por hectare (L/ha)</span>
             <input class="campo-form__entrada campo-form__entrada--mono cartao__taxa" type="text" inputmode="decimal" required>
           </label>
@@ -324,12 +378,7 @@ const paginaAprovacoes = r'''<!DOCTYPE html>
             <span class="campo-form__rotulo">Motivo para recusar</span>
             <input class="campo-form__entrada cartao__motivo" type="text" maxlength="255" placeholder="Explique para o trabalhador ver no celular">
           </label>
-          <div class="motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar">
-            <button type="button" class="motivo-chip" data-motivo-rapido="Quantidade errada, confira">Quantidade errada</button>
-            <button type="button" class="motivo-chip" data-motivo-rapido="Talhão errado">Talhão errado</button>
-            <button type="button" class="motivo-chip" data-motivo-rapido="Lançamento repetido">Lançamento repetido</button>
-            <button type="button" class="motivo-chip" data-motivo-rapido="Faltou informar produto">Faltou informar produto</button>
-          </div>
+          <div class="motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar"></div>
           <button type="button" class="botao botao--perigo cartao__recusar">Recusar lançamento</button>
         </div>
       </div>

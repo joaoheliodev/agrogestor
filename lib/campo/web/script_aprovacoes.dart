@@ -1,14 +1,57 @@
-/// Comportamento da tela de aprovações: login do administrador, fila,
-/// correção, aprovar e recusar.
+/// Comportamento da tela de aprovações: login do administrador, fila com
+/// filtro por categoria e busca sem acento, tabela de produção editável,
+/// resolução de "Outra pessoa", aprovação de serviços com ou sem produto e
+/// cadastros rápidos.
 ///
 /// Todo texto que veio de fora entra na página por `textContent`, nunca por
 /// `innerHTML`.
 const scriptAprovacoes = r'''
 'use strict';
 
+const CATEGORIAS_PADRAO = [
+  'Colheita',
+  'Tratos culturais',
+  'Aplicação',
+  'Plantio',
+  'Pós-colheita',
+  'Manutenção',
+  'Outros',
+];
+
+const UNIDADES_PRODUCAO_PADRAO = [
+  'plantas',
+  'mudas',
+  'covas',
+  'medidas',
+  'latas',
+  'litros',
+  'sacas',
+  'metros',
+  'linhas',
+  'hectares',
+  'horas',
+  'diárias',
+];
+
+const MOTIVOS_PRODUTO = [
+  ['Quantidade errada, confira', 'Quantidade errada'],
+  ['Talhão errado', 'Talhão errado'],
+  ['Lançamento repetido', 'Lançamento repetido'],
+  ['Faltou informar produto', 'Faltou informar produto'],
+];
+
+const MOTIVOS_SERVICO = [
+  ['Quantidade errada', 'Quantidade errada'],
+  ['Talhão errado', 'Talhão errado'],
+  ['Faltou alguém', 'Faltou alguém'],
+  ['Lançamento repetido', 'Lançamento repetido'],
+];
+
 const $ = (id) => document.getElementById(id);
 let cadastro = null;
 let pessoas = [];
+let filtroCategoria = 'todas';
+let abaAtual = 'tela-fila';
 let historicoAjudaAdmin = [];
 let perguntandoAjudaAdmin = false;
 
@@ -36,12 +79,18 @@ function mostrarTela(id) {
   for (const t of document.querySelectorAll('.tela')) t.hidden = t.id !== id;
 }
 
-// Aceita "1,5", "1.5" e "1.000,5". Null se vazio, NaN se não é número.
+// Aceita "1,5", "1.5", "1.200" (milhar brasileiro) e "1.200,5".
+// Null se vazio, NaN se não é número.
 function numero(texto) {
   let t = String(texto ?? '').trim().replace(/\s/g, '');
   if (t === '') return null;
-  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.');
-  else t = t.replace(',', '.');
+  if (t.includes(',') && t.includes('.')) {
+    t = t.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(t)) {
+    t = t.replace(/\./g, '');
+  } else {
+    t = t.replace(',', '.');
+  }
   if (!/^[0-9]*\.?[0-9]+$|^[0-9]+\.$/.test(t)) return NaN;
   return Number(t);
 }
@@ -51,9 +100,48 @@ function formatar(n, casas) {
   return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas ?? 3 });
 }
 
-function nomeDe(lista, id) {
-  const achado = (lista || []).find((x) => x.id === id);
+function nomeDe(arr, id) {
+  const achado = (arr || []).find((x) => x.id === id);
   return achado ? achado.nome : '#' + id;
+}
+
+function semAcento(texto) {
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function lista(nome) {
+  return (cadastro && Array.isArray(cadastro[nome])) ? cadastro[nome] : [];
+}
+
+function perfilEfetivo(l, operacaoIdOverride) {
+  const opId = operacaoIdOverride !== undefined ? operacaoIdOverride : l.operacaoId;
+  if (opId) {
+    const op = lista('operacoes').find((o) => String(o.id) === String(opId));
+    if (op) {
+      const usaInsumo = typeof op.usaInsumo === 'boolean' ? op.usaInsumo : true;
+      return {
+        categoria: op.categoria || 'Aplicação',
+        usaInsumo: usaInsumo,
+        equipamento: op.equipamento || (usaInsumo ? 'obrigatorio' : 'nao'),
+        unidadeProducao: op.unidadeProducao || null,
+      };
+    }
+  }
+  if (l.perfil) {
+    return {
+      categoria: l.perfil.categoria || 'Aplicação',
+      usaInsumo: typeof l.perfil.usaInsumo === 'boolean' ? l.perfil.usaInsumo : true,
+      equipamento: l.perfil.equipamento || 'obrigatorio',
+      unidadeProducao: l.perfil.unidadeProducao || l.unidadeProducao || null,
+    };
+  }
+  const temItens = Array.isArray(l.itens) && l.itens.length > 0;
+  return {
+    categoria: 'Outros',
+    usaInsumo: temItens,
+    equipamento: temItens ? 'obrigatorio' : 'opcional',
+    unidadeProducao: l.unidadeProducao || null,
+  };
 }
 
 // ---------------- Entrar ----------------
@@ -115,7 +203,7 @@ async function sair() {
   mostrarEntrar();
 }
 
-// ---------------- Fila ----------------
+// ---------------- Fila e filtros ----------------
 
 function criarEstadoVazioFila(titulo, descricao) {
   const bloco = document.createElement('div');
@@ -130,21 +218,58 @@ function criarEstadoVazioFila(titulo, descricao) {
   return bloco;
 }
 
-// Sem acento e sem maiúscula: "talhao" acha "Talhão".
-function semAcento(texto) {
-  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function textoDeBusca(cartaoEl) {
+  if (!cartaoEl.dataset.busca) {
+    const partes = [
+      '.cartao__titulo',
+      '.cartao__placa-local',
+      '.cartao__situacao',
+      '.etiqueta--outro',
+      '.cartao__dados',
+    ].map((sel) => {
+      const el = cartaoEl.querySelector(sel);
+      return el ? el.textContent : '';
+    });
+    cartaoEl.dataset.busca = semAcento(partes.join(' '));
+  }
+  return cartaoEl.dataset.busca;
 }
 
-// Só o que o lançamento diz (título, situação e dados). A parte de decidir
-// tem a lista de todos os talhões e produtos para marcar e faria qualquer
-// busca achar todos os cartões.
-function textoDeBusca(cartao) {
-  if (!cartao.dataset.busca) {
-    const partes = ['.cartao__titulo', '.cartao__situacao', '.etiqueta--outro', '.cartao__dados']
-      .map((sel) => { const el = cartao.querySelector(sel); return el ? el.textContent : ''; });
-    cartao.dataset.busca = semAcento(partes.join(' '));
+function desenharFiltrosCategoria(cartoes) {
+  const barra = $('filtros-categoria');
+  if (!barra) return;
+  const catsPresentes = new Set();
+  for (const c of cartoes) {
+    if (c.dataset.categoria) catsPresentes.add(c.dataset.categoria);
   }
-  return cartao.dataset.busca;
+  if (catsPresentes.size < 2 && filtroCategoria === 'todas') {
+    barra.hidden = true;
+    barra.replaceChildren();
+    return;
+  }
+  const ordem = lista('categoriasServico').length ? lista('categoriasServico') : CATEGORIAS_PADRAO;
+  const opcoes = ['todas'];
+  for (const c of ordem) {
+    if (catsPresentes.has(c)) opcoes.push(c);
+  }
+  for (const c of catsPresentes) {
+    if (!opcoes.includes(c)) opcoes.push(c);
+  }
+  barra.replaceChildren();
+  for (const cat of opcoes) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'filtro-chip';
+    b.dataset.categoriaFiltro = cat;
+    b.textContent = cat === 'todas' ? 'Todas categorias' : cat;
+    b.setAttribute('aria-pressed', cat === filtroCategoria ? 'true' : 'false');
+    b.addEventListener('click', () => {
+      filtroCategoria = cat;
+      aplicarBuscaFila();
+    });
+    barra.appendChild(b);
+  }
+  barra.hidden = false;
 }
 
 function aplicarBuscaFila() {
@@ -153,22 +278,28 @@ function aplicarBuscaFila() {
   const antigoVazio = $('lista').querySelector('.fila-vazia--busca');
   if (antigoVazio) antigoVazio.remove();
 
+  for (const b of document.querySelectorAll('#filtros-categoria [data-categoria-filtro]')) {
+    b.setAttribute('aria-pressed', b.dataset.categoriaFiltro === filtroCategoria ? 'true' : 'false');
+  }
+
   if (!cartoes.length) return;
   let visiveis = 0;
   for (const c of cartoes) {
-    const combina = !termo || textoDeBusca(c).includes(termo);
+    const catOk = filtroCategoria === 'todas' || c.dataset.categoria === filtroCategoria;
+    const termoOk = !termo || textoDeBusca(c).includes(termo);
+    const combina = catOk && termoOk;
     c.hidden = !combina;
     if (combina) visiveis++;
   }
-  if (!termo) {
+  if (!termo && filtroCategoria === 'todas') {
     $('resumo-fila').textContent = cartoes.length + ' lançamento(s)';
   } else {
     $('resumo-fila').textContent = visiveis + ' de ' + cartoes.length + ' lançamento(s)';
   }
-  if (visiveis === 0 && termo) {
+  if (visiveis === 0 && (termo || filtroCategoria !== 'todas')) {
     const aviso = criarEstadoVazioFila(
-      'Nenhum lançamento combina com a busca',
-      'Tente limpar a busca ou procurar por outro nome, área, talhão ou produto.',
+      'Nenhum lançamento combina com o filtro',
+      'Limpe a busca ou escolha "Todas categorias" para ver a fila completa.',
     );
     aviso.classList.add('fila-vazia--busca');
     $('lista').appendChild(aviso);
@@ -186,18 +317,21 @@ async function carregarFila() {
     return;
   }
   mostrarAlertas();
-  const lista = $('lista');
-  lista.replaceChildren();
+  const listaEl = $('lista');
+  listaEl.replaceChildren();
   $('resumo-fila').textContent = r.corpo.length + ' lançamento(s)';
   if (!r.corpo.length) {
+    desenharFiltrosCategoria([]);
     const pendente = $('filtro').value === 'pendente';
-    lista.appendChild(criarEstadoVazioFila(
+    listaEl.appendChild(criarEstadoVazioFila(
       pendente ? 'Tudo em dia! Nenhum lançamento pendente agora.' : 'Nenhum lançamento encontrado neste filtro.',
-      pendente ? 'Quando os trabalhadores enviarem aplicações pelo celular, elas aparecem aqui.' : 'Escolha outra situação acima para consultar o histórico.',
+      pendente ? 'Quando os trabalhadores enviarem serviços pelo celular, eles aparecem aqui.' : 'Escolha outra situação acima para consultar o histórico.',
     ));
     return;
   }
-  for (const l of r.corpo) lista.appendChild(cartao(l));
+  const cartoes = r.corpo.map((l) => cartao(l));
+  listaEl.append(...cartoes);
+  desenharFiltrosCategoria(cartoes);
   aplicarBuscaFila();
 }
 
@@ -227,26 +361,39 @@ function dado(dl, rotulo, valor, foraDoCadastro) {
   dl.append(dt, dd);
 }
 
-function lista(nome) {
-  return (cadastro && Array.isArray(cadastro[nome])) ? cadastro[nome] : [];
-}
-
 function nomeTalhaoComArea(id) {
   const t = lista('talhoes').find((x) => x.id === id);
   if (!t) return '#' + id;
   return t.area ? t.area + ' / ' + t.nome : t.nome;
 }
 
-function nomePessoa(id) {
+function nomeUsuarioCampo(id) {
   const p = (pessoas || []).find((x) => x.id === id);
+  return p ? p.nome : '#' + id;
+}
+
+function nomePessoaEquipe(id) {
+  const p = lista('pessoas').find((x) => x.id === id);
   return p ? p.nome : '#' + id;
 }
 
 function cartao(l) {
   const no = $('modelo-cartao').content.firstElementChild.cloneNode(true);
+  const perfil = perfilEfetivo(l);
   no.classList.add('cartao--' + l.situacao);
-  no.querySelector('.cartao__titulo').textContent =
-    '#' + l.id + ' - ' + l.data.split('-').reverse().join('/') + ' - ' + (l.autor || '');
+  no.dataset.categoria = perfil.categoria || 'Outros';
+
+  const servicoNome = l.operacaoId
+    ? nomeDe(lista('operacoes'), l.operacaoId)
+    : (l.operacaoOutro || 'Serviço');
+  const talhoesCurtos = (l.talhaoIds || []).map((id) => nomeDe(lista('talhoes'), id));
+  if (l.talhaoOutro) talhoesCurtos.push(l.talhaoOutro);
+  const placaLocal = [talhoesCurtos.join(', '), l.data.split('-').reverse().join('/'), l.autor || '']
+    .filter(Boolean).join(' · ');
+
+  no.querySelector('.cartao__titulo').textContent = servicoNome + ' — #' + l.id;
+  no.querySelector('.cartao__placa-local').textContent = placaLocal;
+
   const etiqueta = no.querySelector('.cartao__situacao');
   etiqueta.textContent = l.situacao;
   if (l.situacao === 'pendente' && (l.foraDoCadastro || []).length) {
@@ -257,29 +404,61 @@ function cartao(l) {
   }
 
   const dl = no.querySelector('.cartao__dados');
-  const area = l.areaId ? nomeDe(cadastro.areas, l.areaId) : l.areaOutro;
+  dado(dl, 'Categoria', perfil.categoria);
+  dado(dl, 'Quem enviou', l.autor);
+  dado(dl, 'Dia', l.data.split('-').reverse().join('/'));
+  const area = l.areaId ? nomeDe(lista('areas'), l.areaId) : l.areaOutro;
   dado(dl, 'Área', area, Boolean(l.areaOutro));
-  const talhoes = l.talhaoIds.map(nomeTalhaoComArea);
-  if (l.talhaoIds.length) talhoes[talhoes.length - 1] += ' (' + formatar(l.sugestao.areaTotalHa, 2) + ' ha)';
+  const talhoes = (l.talhaoIds || []).map(nomeTalhaoComArea);
+  if ((l.talhaoIds || []).length && l.sugestao && l.sugestao.areaTotalHa > 0) {
+    talhoes[talhoes.length - 1] += ' (' + formatar(l.sugestao.areaTotalHa, 2) + ' ha)';
+  }
   if (l.talhaoOutro) talhoes.push('"' + l.talhaoOutro + '"');
   dado(dl, 'Talhões', talhoes.join(', '), Boolean(l.talhaoOutro));
-  dado(dl, 'Trabalho', l.operacaoId ? nomeDe(cadastro.operacoes, l.operacaoId) : '"' + l.operacaoOutro + '"', Boolean(l.operacaoOutro));
-  const equip = (l.aplicadorIds || []).map((id) => nomeDe(cadastro.aplicadores, id));
+  dado(dl, 'Serviço', l.operacaoId ? servicoNome : '"' + l.operacaoOutro + '"', Boolean(l.operacaoOutro));
+
+  const equip = (l.aplicadorIds || []).map((id) => nomeDe(lista('aplicadores'), id));
   if (l.aplicadorOutro) equip.push('"' + l.aplicadorOutro + '"');
-  dado(dl, equip.length > 1 ? 'Equipamentos' : 'Equipamento', equip.join(' + '), Boolean(l.aplicadorOutro));
-  const quem = (l.trabalhadorIds || []).map(nomePessoa);
-  if (l.trabalhadorOutro) quem.push(l.trabalhadorOutro + ' (sem cadastro)');
-  dado(dl, 'Quem aplicou', quem.join(', '));
-  dado(dl, 'Produtos', l.itens.map((i) =>
-    (i.insumoId ? nomeDe(cadastro.insumos, i.insumoId) : '"' + i.produtoOutro + '"') +
-    ': ' + formatar(i.quantidade) + ' ' + i.unidade).join('; '),
-    l.itens.some((i) => !i.insumoId));
+  if (equip.length) {
+    dado(dl, equip.length > 1 ? 'Equipamentos' : 'Equipamento', equip.join(' + '), Boolean(l.aplicadorOutro));
+  }
+
+  if (Array.isArray(l.pessoas) && l.pessoas.length) {
+    const unidade = l.unidadeProducao || perfil.unidadeProducao;
+    const quem = l.pessoas.map((pe) => {
+      const n = pe.pessoaId ? (pe.nome || nomePessoaEquipe(pe.pessoaId)) : ('"' + pe.nomeOutro + '"');
+      if (pe.quantidade != null && unidade) {
+        return n + ' (' + formatar(pe.quantidade, 2) + ' ' + unidade + ')';
+      }
+      return n;
+    });
+    dado(dl, 'Equipe', quem.join(', '), l.pessoas.some((pe) => !pe.pessoaId));
+    if (l.totalProducao != null && unidade) {
+      dado(dl, 'Total da turma', formatar(l.totalProducao, 2) + ' ' + unidade);
+    }
+  } else {
+    const quem = (l.trabalhadorIds || []).map(nomeUsuarioCampo);
+    if (l.trabalhadorOutro) quem.push(l.trabalhadorOutro + ' (sem cadastro)');
+    dado(dl, 'Quem aplicou', quem.join(', '));
+  }
+
+  if (Array.isArray(l.itens) && l.itens.length) {
+    dado(dl, 'Produtos', l.itens.map((i) =>
+      (i.insumoId ? nomeDe(lista('insumos'), i.insumoId) : '"' + i.produtoOutro + '"') +
+      ': ' + formatar(i.quantidade) + ' ' + i.unidade).join('; '),
+      l.itens.some((i) => !i.insumoId));
+  }
   dado(dl, 'Tanques', l.tanques === null ? null : formatar(l.tanques));
-  dado(dl, 'Chuva', l.horasAteChuva === null ? 'não choveu' : formatar(l.horasAteChuva) + ' h depois');
+  if (Array.isArray(l.itens) && l.itens.length) {
+    dado(dl, 'Chuva', l.horasAteChuva === null ? 'não choveu' : formatar(l.horasAteChuva) + ' h depois');
+  } else if (l.horasAteChuva != null) {
+    dado(dl, 'Chuva', formatar(l.horasAteChuva) + ' h depois');
+  }
   dado(dl, 'Observação', l.observacao);
   dado(dl, 'Enviado em', new Date(l.enviadoEm).toLocaleString('pt-BR'));
   dado(dl, 'Motivo da recusa', l.motivoRecusa);
   dado(dl, 'Aplicação criada', l.aplicacaoId ? '#' + l.aplicacaoId : null);
+  dado(dl, 'Serviço criado', l.servicoId ? '#' + l.servicoId : null);
 
   if (l.situacao === 'pendente') montarDecisao(no, l);
   return no;
@@ -333,8 +512,7 @@ function campoSelect(rotulo, itens, valor) {
   return { rotulo: l, entrada: sel };
 }
 
-// Caixa amarela para o que veio como "Outro": o administrador cadastra na
-// hora (já marca o item novo) ou confirma que corrigiu na lista acima.
+// Caixa amarela para o que veio como "Outro" (talhão, trabalho, equipamento, produto).
 function caixaResolver(pai, estado, chave, titulo, montarCampos, cadastrar) {
   const caixa = document.createElement('div');
   caixa.className = 'resolver-outro';
@@ -383,7 +561,7 @@ function caixaResolver(pai, estado, chave, titulo, montarCampos, cadastrar) {
 }
 
 async function cadastrarRapido(endpoint, dados) {
-  let r = await api('POST', 'api/admin/cadastros/' + endpoint, dados);
+  const r = await api('POST', 'api/admin/cadastros/' + endpoint, dados);
   if (r.status === 409 && r.corpo && r.corpo.confirmar) {
     mensagem(r.corpo.erro + ' Toque em "Cadastrar e usar" de novo para gravar assim mesmo.', 'erro');
     if (dados.confirmado) return null;
@@ -398,13 +576,247 @@ async function cadastrarRapido(endpoint, dados) {
   return r.corpo;
 }
 
+function renderizarMotivosRapidos(no, l, perfil) {
+  const container = no.querySelector('.motivos-rapidos');
+  container.replaceChildren();
+  const motivos = perfil.usaInsumo ? MOTIVOS_PRODUTO : MOTIVOS_SERVICO;
+  const campoMotivo = no.querySelector('.cartao__motivo');
+  for (const [valor, rotulo] of motivos) {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'motivo-chip';
+    chip.setAttribute('data-motivo-rapido', valor);
+    chip.textContent = rotulo;
+    chip.addEventListener('click', () => {
+      campoMotivo.value = valor;
+      campoMotivo.focus();
+    });
+    container.appendChild(chip);
+  }
+}
+
 function montarDecisao(no, l) {
   const form = no.querySelector('.cartao__decisao');
   form.hidden = false;
   const resolvidos = {};
   const confirmarCadastro = {};
 
-  // Talhões, agrupados por área (a área contém os talhões).
+  // Estado editável das pessoas (formato novo)
+  const pessoasEdit = Array.isArray(l.pessoas)
+    ? l.pessoas.map((pe) => ({
+      pessoaId: pe.pessoaId || null,
+      nome: pe.nome || (pe.pessoaId ? nomePessoaEquipe(pe.pessoaId) : ''),
+      nomeOutro: pe.nomeOutro || null,
+      quantidade: pe.quantidade != null ? formatar(pe.quantidade, 2) : '',
+      resolvido: Boolean(pe.pessoaId),
+    }))
+    : [];
+
+  const botaoAprovar = no.querySelector('.cartao__aprovar');
+  const grupoPessoas = no.querySelector('.cartao__grupo-pessoas');
+  const grupoEquip = no.querySelector('.cartao__grupo-equipamentos');
+  const grupoProd = no.querySelector('.cartao__grupo-produtos');
+  const blocoTaxa = no.querySelector('.cartao__bloco-taxa');
+  const campoTaxa = no.querySelector('.cartao__taxa');
+
+  const atualizarEstadoBotaoAprovar = () => {
+    const pessoasPendentes = pessoasEdit.some((p) => !p.pessoaId);
+    botaoAprovar.disabled = pessoasPendentes;
+    if (pessoasPendentes) {
+      botaoAprovar.title = 'Cadastre ou escolha todas as pessoas marcadas em amarelo antes de aprovar.';
+    } else {
+      botaoAprovar.title = '';
+    }
+  };
+
+  const atualizarTotalPessoas = () => {
+    const opSelVal = no.querySelector('.cartao__operacao').value || null;
+    const perfil = perfilEfetivo(l, opSelVal);
+    const unidade = opSelVal ? perfil.unidadeProducao : (perfil.unidadeProducao || l.unidadeProducao);
+    const tfoot = no.querySelector('.cartao__pessoas-rodape');
+    tfoot.replaceChildren();
+    if (!unidade) return;
+    let soma = 0;
+    let tem = false;
+    for (const pe of pessoasEdit) {
+      const q = numero(pe.quantidade);
+      if (q !== null && !Number.isNaN(q) && q > 0) {
+        soma += q;
+        tem = true;
+      }
+    }
+    if (!tem) return;
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = 'Total da turma';
+    const tdQtd = document.createElement('td');
+    tdQtd.textContent = formatar(soma, 2);
+    const tdMed = document.createElement('td');
+    tdMed.textContent = unidade;
+    tr.append(th, tdQtd, tdMed);
+    tfoot.appendChild(tr);
+  };
+
+  const renderizarPessoas = () => {
+    const opSelVal = no.querySelector('.cartao__operacao').value || null;
+    const perfil = perfilEfetivo(l, opSelVal);
+    const unidade = opSelVal ? perfil.unidadeProducao : (perfil.unidadeProducao || l.unidadeProducao);
+    const contaProducao = Boolean(unidade);
+    const temOutroPessoa = pessoasEdit.some((pe) => !pe.pessoaId);
+    if (!pessoasEdit.length) {
+      grupoPessoas.hidden = true;
+      atualizarEstadoBotaoAprovar();
+      return;
+    }
+    if (!contaProducao && !temOutroPessoa) {
+      // Sem produção e sem "Outra pessoa" pendente: já está resumido no card
+      grupoPessoas.hidden = true;
+      atualizarEstadoBotaoAprovar();
+      return;
+    }
+    grupoPessoas.hidden = false;
+    no.querySelector('.cartao__titulo-pessoas').textContent = contaProducao
+      ? 'Equipe e produção'
+      : 'Resolver pessoas fora da equipe';
+    no.querySelector('.cartao__col-qtd').hidden = !contaProducao;
+    no.querySelector('.cartao__col-med').hidden = !contaProducao;
+
+    const aviso = no.querySelector('.cartao__aviso-producao');
+    if (temOutroPessoa) {
+      aviso.textContent = 'Há pessoa fora da equipe marcada em amarelo. Cadastre na equipe ou escolha alguém da lista para liberar a aprovação.';
+      aviso.hidden = false;
+    } else {
+      aviso.hidden = true;
+      aviso.textContent = '';
+    }
+
+    const tbody = no.querySelector('.cartao__pessoas');
+    tbody.replaceChildren();
+    pessoasEdit.forEach((pe) => {
+      const tr = document.createElement('tr');
+      const eraOutro = Boolean(pe.nomeOutro);
+      if (!pe.pessoaId) tr.className = 'linha-pessoa-producao--outro';
+      else if (eraOutro) tr.className = 'linha-pessoa-producao--resolvido';
+
+      const tdNome = document.createElement('td');
+      const nomeSpan = document.createElement('strong');
+      nomeSpan.textContent = pe.pessoaId
+        ? (pe.nome || nomePessoaEquipe(pe.pessoaId))
+        : (pe.nomeOutro || 'Outra pessoa');
+      tdNome.appendChild(nomeSpan);
+
+      if (eraOutro && !pe.pessoaId) {
+        const tag = document.createElement('span');
+        tag.className = 'etiqueta etiqueta--outro';
+        tag.textContent = 'Outra pessoa';
+        tdNome.append(' ', tag);
+
+        const acoes = document.createElement('div');
+        acoes.className = 'pessoa-outro-acoes';
+
+        // Opção 1: escolher existente
+        const selExist = document.createElement('select');
+        selExist.className = 'campo-form__entrada pessoa-outro-select';
+        const oVazio = document.createElement('option');
+        oVazio.value = '';
+        oVazio.textContent = 'Escolher existente...';
+        selExist.appendChild(oVazio);
+        for (const pCad of lista('pessoas')) {
+          const o = document.createElement('option');
+          o.value = String(pCad.id);
+          o.textContent = pCad.nome + (pCad.vinculo ? ' (' + pCad.vinculo + ')' : '');
+          selExist.appendChild(o);
+        }
+        selExist.addEventListener('change', () => {
+          if (!selExist.value) return;
+          const idEsc = Number(selExist.value);
+          pe.pessoaId = idEsc;
+          pe.nome = nomePessoaEquipe(idEsc);
+          pe.resolvido = true;
+          renderizarPessoas();
+        });
+
+        // Opção 2: cadastrar na equipe (1 toque)
+        const selVinc = document.createElement('select');
+        selVinc.className = 'campo-form__entrada pessoa-outro-vinculo';
+        for (const [v, t] of [['diarista', 'Diarista'], ['fixo', 'Fixo'], ['empreita', 'Empreita']]) {
+          const o = document.createElement('option');
+          o.value = v;
+          o.textContent = t;
+          selVinc.appendChild(o);
+        }
+        const btnCad = document.createElement('button');
+        btnCad.type = 'button';
+        btnCad.className = 'botao botao--secundario botao--compacto pessoa-outro-cadastrar';
+        btnCad.textContent = 'Cadastrar na equipe';
+        btnCad.addEventListener('click', async () => {
+          if (btnCad.disabled) return;
+          btnCad.disabled = true;
+          try {
+            const novo = await cadastrarRapido('pessoa', {
+              nome: pe.nomeOutro,
+              vinculo: selVinc.value,
+            });
+            if (!novo) return;
+            pe.pessoaId = novo.id;
+            pe.nome = novo.nome;
+            pe.resolvido = true;
+            // Atualiza todos os selects de pessoas existentes na fila
+            renderizarPessoas();
+            mensagem('Pessoa "' + novo.nome + '" cadastrada na equipe!', 'ok');
+          } finally {
+            btnCad.disabled = false;
+          }
+        });
+
+        acoes.append(selVinc, btnCad, selExist);
+        tdNome.appendChild(acoes);
+      } else if (eraOutro && pe.pessoaId) {
+        const tag = document.createElement('span');
+        tag.className = 'etiqueta';
+        tag.textContent = 'vinculada';
+        tdNome.append(' ', tag);
+      }
+
+      tr.appendChild(tdNome);
+
+      if (contaProducao) {
+        const tdQtd = document.createElement('td');
+        const inQtd = entrada('linha-pessoa__qtd', pe.quantidade);
+        inQtd.placeholder = 'opcional';
+        inQtd.addEventListener('input', () => {
+          pe.quantidade = inQtd.value;
+          atualizarTotalPessoas();
+        });
+        tdQtd.appendChild(inQtd);
+
+        const tdMed = document.createElement('td');
+        tdMed.textContent = unidade;
+        tr.append(tdQtd, tdMed);
+      }
+
+      tbody.appendChild(tr);
+    });
+
+    atualizarTotalPessoas();
+    atualizarEstadoBotaoAprovar();
+  };
+
+  const aplicarPerfilNoCartao = () => {
+    const opSelVal = no.querySelector('.cartao__operacao').value || null;
+    const perfil = perfilEfetivo(l, opSelVal);
+    no.dataset.categoria = perfil.categoria || 'Outros';
+    const usaProd = perfil.usaInsumo === true;
+    grupoProd.hidden = !usaProd;
+    blocoTaxa.hidden = !usaProd;
+    campoTaxa.required = usaProd;
+    grupoEquip.hidden = perfil.equipamento === 'nao';
+    botaoAprovar.textContent = usaProd ? 'Aprovar lançamento' : 'Aprovar serviço';
+    renderizarMotivosRapidos(no, l, perfil);
+    renderizarPessoas();
+  };
+
+  // Talhões, agrupados por área.
   const talhoes = no.querySelector('.cartao__talhoes');
   const grupos = new Map();
   for (const a of lista('areas')) grupos.set(a.id, { nome: a.nome, itens: [] });
@@ -422,11 +834,10 @@ function montarDecisao(no, l) {
     const grade = document.createElement('div');
     grade.className = 'grupo-area__lista';
     for (const t of g.itens) {
-      marcarItem(grade, t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha)', l.talhaoIds.includes(t.id));
+      marcarItem(grade, t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha)', (l.talhaoIds || []).includes(t.id));
     }
     bloco.append(titulo, grade);
     blocosArea.set(areaId, grade);
-    // Mostra primeiro a área escolhida no celular.
     if (areaId === l.areaId) talhoes.prepend(bloco); else talhoes.appendChild(bloco);
   }
   if (l.talhaoOutro || l.areaOutro) {
@@ -491,6 +902,8 @@ function montarDecisao(no, l) {
     op.appendChild(opt);
   }
   op.value = l.operacaoId ? String(l.operacaoId) : '';
+  op.addEventListener('change', aplicarPerfilNoCartao);
+
   if (l.operacaoOutro) {
     caixaResolver(no.querySelector('.cartao__outro-operacao'), resolvidos, 'operacao',
       'Veio do celular, fora do cadastro: trabalho "' + l.operacaoOutro + '"',
@@ -500,13 +913,22 @@ function montarDecisao(no, l) {
         return { nome: nome.entrada };
       },
       async (c) => {
-        const o = await cadastrarRapido('operacao', { nome: c.nome.value.trim() });
+        const temItens = Array.isArray(l.itens) && l.itens.length > 0;
+        const payloadOp = {
+          nome: c.nome.value.trim(),
+          categoria: temItens ? 'Aplicação' : 'Outros',
+          usaInsumo: temItens,
+          equipamento: temItens ? 'obrigatorio' : 'opcional',
+          unidadeProducao: l.unidadeProducao || null,
+        };
+        const o = await cadastrarRapido('operacao', payloadOp);
         if (!o) return null;
         const opt = document.createElement('option');
         opt.value = String(o.id);
         opt.textContent = o.nome;
         op.appendChild(opt);
         op.value = String(o.id);
+        aplicarPerfilNoCartao();
         return 'Trabalho "' + o.nome + '" cadastrado e escolhido.';
       });
   }
@@ -536,7 +958,7 @@ function montarDecisao(no, l) {
 
   // Produtos.
   const corpo = no.querySelector('.cartao__produtos');
-  l.itens.forEach((item, i) => {
+  (l.itens || []).forEach((item, i) => {
     const tr = document.createElement('tr');
     tr.className = 'linha-produto';
     const select = document.createElement('select');
@@ -580,7 +1002,7 @@ function montarDecisao(no, l) {
     const qtd = entrada('linha-produto__qtd', formatar(item.quantidade));
     const unidade = document.createElement('select');
     unidade.className = 'campo-form__entrada linha-produto__unidade';
-    for (const u of cadastro.unidades) {
+    for (const u of (cadastro.unidades || ['L', 'mL', 'kg', 'g'])) {
       const o = document.createElement('option');
       o.value = u;
       o.textContent = u;
@@ -589,7 +1011,7 @@ function montarDecisao(no, l) {
     }
     const dose = document.createElement('span');
     dose.className = 'linha-produto__dose';
-    const d = l.sugestao.doses[i];
+    const d = l.sugestao && l.sugestao.doses ? l.sugestao.doses[i] : null;
     dose.textContent = textoDose(d);
     const prevista = entrada('linha-produto__prevista', '');
     prevista.placeholder = 'igual à aplicada';
@@ -601,35 +1023,33 @@ function montarDecisao(no, l) {
     corpo.appendChild(tr);
   });
 
-  no.querySelector('.cartao__taxa').value =
-    l.sugestao.taxaSugerida ? formatar(l.sugestao.taxaSugerida, 1) : '';
+  campoTaxa.value = (l.sugestao && l.sugestao.taxaSugerida) ? formatar(l.sugestao.taxaSugerida, 1) : '';
+  aplicarPerfilNoCartao();
 
   const reconferir = async () => {
     no.dataset.confirmar = '';
     no.querySelector('.cartao__fora-do-comum').hidden = true;
-    no.querySelector('.cartao__aprovar').textContent = 'Aprovar lançamento';
+    const opSelVal = no.querySelector('.cartao__operacao').value || null;
+    const perfil = perfilEfetivo(l, opSelVal);
+    botaoAprovar.textContent = perfil.usaInsumo ? 'Aprovar lançamento' : 'Aprovar serviço';
+    if (!perfil.usaInsumo) return;
     let correcao;
-    try { correcao = lerCorrecao(no, l, null); } catch (e) { return; }
+    try { correcao = lerCorrecao(no, l, null, pessoasEdit, perfil); } catch (e) { return; }
     const r = await api('POST', 'api/admin/lancamentos/' + l.id + '/conferir', { correcao: correcao });
     if (r.status !== 200) return;
     const linhas = no.querySelectorAll('.linha-produto');
     r.corpo.doses.forEach((d, i) => {
       if (linhas[i]) linhas[i].querySelector('.linha-produto__dose').textContent = textoDose(d);
     });
-    const campoTaxa = no.querySelector('.cartao__taxa');
     if (!campoTaxa.value.trim() && r.corpo.taxaSugerida) {
       campoTaxa.value = formatar(r.corpo.taxaSugerida, 1);
     }
   };
   form.addEventListener('change', reconferir);
-  form.addEventListener('submit', (e) => { e.preventDefault(); aprovar(no, l, resolvidos); });
-  const campoMotivo = no.querySelector('.cartao__motivo');
-  for (const chip of no.querySelectorAll('[data-motivo-rapido]')) {
-    chip.addEventListener('click', () => {
-      campoMotivo.value = chip.getAttribute('data-motivo-rapido') || '';
-      campoMotivo.focus();
-    });
-  }
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    aprovar(no, l, resolvidos, pessoasEdit);
+  });
   no.querySelector('.cartao__recusar').addEventListener('click', () => recusar(no, l));
 }
 
@@ -646,59 +1066,108 @@ function entrada(classe, valor) {
   return i;
 }
 
-// Monta a correção com tudo o que está na tela. Com [resolvidos], também
-// exige que cada "Outro" tenha sido resolvido.
-function lerCorrecao(no, l, resolvidos) {
+function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
   if (resolvidos) {
     const faltando = Object.keys(resolvidos).filter((k) => !resolvidos[k]);
     if (faltando.length) {
       throw new Error('Resolva os itens em amarelo (fora do cadastro): cadastre ou marque "Já escolhi o certo".');
     }
   }
+  if (pessoasEdit && pessoasEdit.some((pe) => !pe.pessoaId)) {
+    throw new Error('Resolva as pessoas marcadas em amarelo: cadastre na equipe ou escolha alguém existente.');
+  }
   const talhaoIds = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) => Number(c.value));
   if (!talhaoIds.length) throw new Error('Marque pelo menos um talhão.');
   const operacaoId = Number(no.querySelector('.cartao__operacao').value);
   if (!operacaoId) throw new Error('Escolha o trabalho.');
-  const aplicadorIds = Array.from(no.querySelectorAll('.cartao__aplicadores input:checked'), (c) => Number(c.value));
-  if (!aplicadorIds.length) throw new Error('Marque pelo menos um equipamento.');
-  const itens = [];
-  for (const tr of no.querySelectorAll('.linha-produto')) {
-    const insumo = tr.querySelector('.linha-produto__insumo').value;
-    const qtd = numero(tr.querySelector('.linha-produto__qtd').value);
-    if (!insumo) throw new Error('Escolha no cadastro todos os produtos antes de aprovar.');
-    if (!(qtd > 0)) throw new Error('A quantidade gasta precisa ser maior que zero.');
-    itens.push({ insumoId: Number(insumo), quantidade: qtd, unidade: tr.querySelector('.linha-produto__unidade').value });
+
+  const aplicadorIds = perfil.equipamento === 'nao'
+    ? []
+    : Array.from(no.querySelectorAll('.cartao__aplicadores input:checked'), (c) => Number(c.value));
+  if ((perfil.usaInsumo || perfil.equipamento === 'obrigatorio') && !aplicadorIds.length) {
+    throw new Error('Marque pelo menos um equipamento.');
   }
-  const ids = itens.map((i) => i.insumoId);
-  if (new Set(ids).size !== ids.length) throw new Error('O mesmo produto aparece duas vezes: some as quantidades numa linha.');
-  return { talhaoIds: talhaoIds, operacaoId: operacaoId, aplicadorIds: aplicadorIds, itens: itens };
+
+  const itens = [];
+  if (perfil.usaInsumo) {
+    for (const tr of no.querySelectorAll('.linha-produto')) {
+      const insumo = tr.querySelector('.linha-produto__insumo').value;
+      const qtd = numero(tr.querySelector('.linha-produto__qtd').value);
+      if (!insumo) throw new Error('Escolha no cadastro todos os produtos antes de aprovar.');
+      if (!(qtd > 0)) throw new Error('A quantidade gasta precisa ser maior que zero.');
+      itens.push({ insumoId: Number(insumo), quantidade: qtd, unidade: tr.querySelector('.linha-produto__unidade').value });
+    }
+    const ids = itens.map((i) => i.insumoId);
+    if (new Set(ids).size !== ids.length) throw new Error('O mesmo produto aparece duas vezes: some as quantidades numa linha.');
+  }
+
+  const correcao = {
+    talhaoIds: talhaoIds,
+    operacaoId: operacaoId,
+    aplicadorIds: aplicadorIds,
+    itens: itens,
+  };
+
+  if (Array.isArray(pessoasEdit) && pessoasEdit.length) {
+    const contaProducao = Boolean(perfil.unidadeProducao);
+    const listaPessoas = [];
+    for (const pe of pessoasEdit) {
+      const item = { pessoaId: Number(pe.pessoaId) };
+      if (contaProducao) {
+        const q = numero(pe.quantidade);
+        if (q !== null) {
+          if (Number.isNaN(q) || !(q > 0)) {
+            throw new Error('Quantidade inválida para ' + (pe.nome || pe.nomeOutro || 'pessoa') + '. Use número maior que zero ou deixe em branco.');
+          }
+          if (talhaoIds.length > 1) {
+            throw new Error('Para anotar quanto cada um fez, marque um talhão só.');
+          }
+          item.quantidade = q;
+        }
+      }
+      listaPessoas.push(item);
+    }
+    correcao.pessoas = listaPessoas;
+  }
+
+  return correcao;
 }
 
-async function aprovar(no, l, resolvidos) {
+async function aprovar(no, l, resolvidos, pessoasEdit) {
   const botao = no.querySelector('.cartao__aprovar');
-  if (botao.disabled) return; // duplo clique
+  if (botao.disabled) return;
+  const opSelVal = no.querySelector('.cartao__operacao').value || null;
+  const perfil = perfilEfetivo(l, opSelVal);
   let correcao;
-  try { correcao = lerCorrecao(no, l, resolvidos); } catch (e) {
+  try { correcao = lerCorrecao(no, l, resolvidos, pessoasEdit, perfil); } catch (e) {
     mensagem(e.message, 'erro');
     return;
   }
-  const taxa = numero(no.querySelector('.cartao__taxa').value);
-  if (!(taxa > 0)) {
-    mensagem('Informe a calda por hectare (L/ha), maior que zero.', 'erro');
-    return;
+
+  const payload = {
+    correcao: correcao,
+    confirmado: no.dataset.confirmar === 'sim',
+  };
+
+  if (perfil.usaInsumo) {
+    const taxa = numero(no.querySelector('.cartao__taxa').value);
+    if (!(taxa > 0)) {
+      mensagem('Informe a calda por hectare (L/ha), maior que zero.', 'erro');
+      return;
+    }
+    payload.taxa = taxa;
+    const dosesPrevistas = {};
+    no.querySelectorAll('.linha-produto').forEach((tr, i) => {
+      const v = numero(tr.querySelector('.linha-produto__prevista').value);
+      if (v !== null) dosesPrevistas[String(correcao.itens[i].insumoId)] = v;
+    });
+    payload.dosesPrevistas = dosesPrevistas;
   }
-  const dosesPrevistas = {};
-  no.querySelectorAll('.linha-produto').forEach((tr, i) => {
-    const v = numero(tr.querySelector('.linha-produto__prevista').value);
-    if (v !== null) dosesPrevistas[String(correcao.itens[i].insumoId)] = v;
-  });
-  const confirmado = no.dataset.confirmar === 'sim';
+
   botao.disabled = true;
   let r;
   try {
-    r = await api('POST', 'api/admin/lancamentos/' + l.id + '/aprovar', {
-      taxa: taxa, dosesPrevistas: dosesPrevistas, correcao: correcao, confirmado: confirmado,
-    });
+    r = await api('POST', 'api/admin/lancamentos/' + l.id + '/aprovar', payload);
   } catch (e) {
     mensagem('Sem conexão com o servidor. Confira e tente de novo.', 'erro');
     botao.disabled = false;
@@ -706,7 +1175,6 @@ async function aprovar(no, l, resolvidos) {
   }
   botao.disabled = false;
   if (r.status === 409 && r.corpo && r.corpo.confirmar) {
-    // Valor fora do comum: pergunta antes de gravar.
     const aviso = no.querySelector('.cartao__fora-do-comum');
     aviso.textContent = r.corpo.erro + '. Se está certo mesmo, toque em "Aprovar mesmo assim".';
     aviso.hidden = false;
@@ -721,7 +1189,10 @@ async function aprovar(no, l, resolvidos) {
     else if (r.status === 400 && /já foi/.test((r.corpo && r.corpo.erro) || '')) carregarFila();
     return;
   }
-  mensagem('Lançamento #' + l.id + ' aprovado. Virou a aplicação #' + r.corpo.aplicacaoId + '.', 'ok');
+  const virou = r.corpo.aplicacaoId != null
+    ? 'Virou a aplicação #' + r.corpo.aplicacaoId + '.'
+    : 'Virou o serviço #' + r.corpo.servicoId + '.';
+  mensagem('Lançamento #' + l.id + ' aprovado. ' + virou, 'ok');
   carregarFila();
 }
 
@@ -782,8 +1253,37 @@ function preencherListaCadastro(idLista, idQtd, itens, textoItem, vazio) {
   }
 }
 
+function preencherOpcoesOperacaoCadastro() {
+  const selCat = $('cad-operacao-categoria');
+  if (selCat && !selCat.options.length) {
+    const cats = lista('categoriasServico').length ? lista('categoriasServico') : CATEGORIAS_PADRAO;
+    for (const c of cats) {
+      const o = document.createElement('option');
+      o.value = c;
+      o.textContent = c;
+      if (c === 'Aplicação') o.selected = true;
+      selCat.appendChild(o);
+    }
+  }
+  const selUni = $('cad-operacao-unidade');
+  if (selUni && !selUni.options.length) {
+    const oVazio = document.createElement('option');
+    oVazio.value = '';
+    oVazio.textContent = 'Não conta produção';
+    selUni.appendChild(oVazio);
+    const unis = lista('unidadesProducao').length ? lista('unidadesProducao') : UNIDADES_PRODUCAO_PADRAO;
+    for (const u of unis) {
+      const o = document.createElement('option');
+      o.value = u;
+      o.textContent = u;
+      selUni.appendChild(o);
+    }
+  }
+}
+
 function desenharCadastrosAdmin() {
   if (!cadastro) return;
+  preencherOpcoesOperacaoCadastro();
   const areas = cadastro.areas || [];
   const selectArea = $('cad-talhao-area');
   const selecionadaAntes = selectArea.value;
@@ -814,7 +1314,10 @@ function desenharCadastrosAdmin() {
     'lista-cad-talhoes',
     'qtd-cad-talhoes',
     cadastro.talhoes || [],
-    (t) => (t.area ? t.area + ' / ' : '') + t.nome + ' — ' + formatar(t.hectares, 2) + ' ha',
+    (t) => {
+      const plantasTxt = t.plantas ? ' · ' + formatar(t.plantas, 0) + ' plantas' : '';
+      return (t.area ? t.area + ' / ' : '') + t.nome + ' — ' + formatar(t.hectares, 2) + ' ha' + plantasTxt;
+    },
     'Nenhum talhão cadastrado.',
   );
   preencherListaCadastro(
@@ -833,7 +1336,12 @@ function desenharCadastrosAdmin() {
     'lista-cad-operacoes',
     'qtd-cad-operacoes',
     cadastro.operacoes || [],
-    (o) => o.nome,
+    (o) => {
+      const detalhes = [o.categoria || 'Aplicação'];
+      detalhes.push(o.usaInsumo === false ? 'sem produto' : 'usa produto');
+      if (o.unidadeProducao) detalhes.push('conta ' + o.unidadeProducao);
+      return o.nome + ' (' + detalhes.join(' · ') + ')';
+    },
     'Nenhum trabalho cadastrado.',
   );
   preencherListaCadastro(
@@ -900,6 +1408,7 @@ async function enviarCadastro(endpoint, payload, form, textoOk) {
 }
 
 async function alternarAbaAdmin(idTela) {
+  if (idTela !== 'tela-ajuda') abaAtual = idTela;
   mostrarTela(idTela);
   for (const b of document.querySelectorAll('.aba-admin')) {
     b.classList.toggle('aba-admin--ativa', b.dataset.aba === idTela);
@@ -982,9 +1491,11 @@ async function enviarPerguntaAdmin(evento) {
   adicionarBalaoAdmin('user', pergunta);
   campo.value = '';
   try {
+    const contextoTela = abaAtual === 'tela-cadastros' ? 'cadastros_campo' : 'fila_aprovacoes';
     const r = await api('POST', 'api/admin/ajuda', {
       pergunta: pergunta,
       historico: historicoAjudaAdmin.slice(-4),
+      contextoTela: contextoTela,
     });
     if (r.status === 401 || r.status === 403) {
       mostrarEntrar();
@@ -1054,13 +1565,16 @@ async function iniciar() {
   });
   $('form-cad-talhao').addEventListener('submit', (e) => {
     e.preventDefault();
+    const plantasTxt = $('cad-talhao-plantas').value.trim();
+    const payload = {
+      areaId: Number($('cad-talhao-area').value),
+      nome: $('cad-talhao-nome').value.trim(),
+      hectares: numero($('cad-talhao-hectares').value),
+    };
+    if (plantasTxt) payload.plantas = Math.round(numero(plantasTxt));
     enviarCadastro(
       'talhao',
-      {
-        areaId: Number($('cad-talhao-area').value),
-        nome: $('cad-talhao-nome').value.trim(),
-        hectares: numero($('cad-talhao-hectares').value),
-      },
+      payload,
       e.target,
       (d) => 'Talhão "' + d.nome + '" cadastrado em ' + d.area + '!',
     );
@@ -1079,11 +1593,25 @@ async function iniciar() {
       (d) => 'Equipamento "' + d.nome + '" cadastrado!',
     );
   });
+  $('cad-operacao-usa-insumo').addEventListener('change', () => {
+    if ($('cad-operacao-usa-insumo').value === 'sim') {
+      $('cad-operacao-equipamento').value = 'obrigatorio';
+    }
+  });
   $('form-cad-operacao').addEventListener('submit', (e) => {
     e.preventDefault();
+    const usaInsumo = $('cad-operacao-usa-insumo').value === 'sim';
+    const equipamento = usaInsumo ? 'obrigatorio' : $('cad-operacao-equipamento').value;
+    const unidade = $('cad-operacao-unidade').value || null;
     enviarCadastro(
       'operacao',
-      { nome: $('cad-operacao-nome').value.trim() },
+      {
+        nome: $('cad-operacao-nome').value.trim(),
+        categoria: $('cad-operacao-categoria').value || 'Aplicação',
+        usaInsumo: usaInsumo,
+        equipamento: equipamento,
+        unidadeProducao: unidade,
+      },
       e.target,
       (d) => 'Trabalho "' + d.nome + '" cadastrado!',
     );
