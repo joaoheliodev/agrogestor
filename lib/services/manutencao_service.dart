@@ -21,6 +21,7 @@ import 'package:caderno_fazenda/repositories/interfaces/insumo_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/operacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// Corrige e exclui o que já está cadastrado.
 ///
@@ -50,16 +51,19 @@ class ManutencaoService {
   final AplicadorRepository _aplicadores;
   final OperacaoRepository _operacoes;
   final AplicacaoRepository _aplicacoes;
+  final ServicoRepository? _servicos;
 
-  /// Cria o serviço com os seis repositórios.
+  /// Cria o serviço com os repositórios principais (e [servicos] opcional para
+  /// impedir exclusão de talhão ou operação usados em serviços aprovados).
   ManutencaoService(
     this._areas,
     this._talhoes,
     this._insumos,
     this._aplicadores,
     this._operacoes,
-    this._aplicacoes,
-  );
+    this._aplicacoes, {
+    this._servicos,
+  });
 
   // ---------------------------------------------------------------------
   // Correções
@@ -347,6 +351,12 @@ class ManutencaoService {
     if (usos.isNotEmpty) {
       throw _emUso('talhão ${talhao.nome}', usos);
     }
+    final servicosUsando = await _servicos?.listar(
+      FiltroServicos(talhaoId: id),
+    );
+    if (servicosUsando != null && servicosUsando.isNotEmpty) {
+      throw _emUsoEmServicos('talhão ${talhao.nome}', servicosUsando);
+    }
     if (!apenasConferir) {
       await _remover(_talhoes, id, 'talhão');
     }
@@ -412,6 +422,17 @@ class ManutencaoService {
     });
     if (usos.isNotEmpty) {
       throw _emUso('operação ${operacao.descricao}', usos, feminino: true);
+    }
+    final servicosUsando = await _servicos?.listar(
+      FiltroServicos(operacaoId: id),
+    );
+    if (servicosUsando != null && servicosUsando.isNotEmpty) {
+      throw _emUsoEmServicos(
+        'operação ${operacao.descricao}',
+        servicosUsando,
+        feminino: true,
+        sugerirDesativar: true,
+      );
     }
     if (!apenasConferir) {
       await _remover(_operacoes, id, 'operação');
@@ -483,6 +504,24 @@ class ManutencaoService {
         ? '$participio na aplicação ${ids.first}; exclua-a antes'
         : '$participio nas aplicações ${_enumerar(ids)}; exclua-as antes';
     return ExclusaoNegadaException(registro, motivo);
+  }
+
+  /// A recusa de exclusão quando o registro aparece em serviços aprovados.
+  ExclusaoNegadaException _emUsoEmServicos(
+    String registro,
+    List<Servico> servicos, {
+    bool feminino = false,
+    bool sugerirDesativar = false,
+  }) {
+    final participio = feminino ? 'usada' : 'usado';
+    final ids = [for (final s in servicos) '#${s.id}'];
+    final onde = servicos.length == 1
+        ? '$participio no serviço ${ids.first}'
+        : '$participio nos serviços ${_enumerar(ids)}';
+    final dica = sugerirDesativar
+        ? 'desative o tipo de serviço em vez de excluir'
+        : 'remova ou altere esses serviços antes';
+    return ExclusaoNegadaException(registro, '$onde; $dica');
   }
 
   /// Junta os [itens] em texto corrido: `a`, `a e b`, `a, b e c`. Com mais de

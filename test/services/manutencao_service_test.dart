@@ -15,6 +15,7 @@ import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 import 'package:test/test.dart';
 
 import '../ajuda/erros.dart';
@@ -822,6 +823,55 @@ void main() {
           throwsA(isA<PersistenciaException>()),
         );
         expect(await talhoes.buscarPorId(chico1.id!), isNotNull);
+      },
+    );
+  });
+
+  group('protecao contra exclusao de registro usado em servico', () {
+    test(
+      'bloqueia excluir talhao e operacao referenciados em servico aprovado',
+      () async {
+        final repoServicos = ServicoRepositoryMemoria();
+        final manutComServicos = ManutencaoService(
+          areas,
+          talhoes,
+          insumos,
+          aplicadores,
+          operacoes,
+          aplicacoes,
+          servicos: repoServicos,
+        );
+        final desbrota = await operacoes.salvar(
+          Operacao(
+            descricao: 'Desbrota manual',
+            categoria: 'Tratos culturais',
+            usaInsumo: false,
+            equipamento: UsoEquipamento.nao,
+            unidadeProducao: 'plantas',
+          ),
+        );
+        await repoServicos.salvar(
+          Servico(
+            operacao: desbrota,
+            data: DateTime(2026, 12, 20),
+            talhaoIds: [chico2.id!],
+            pessoas: const [],
+          ),
+        );
+
+        await expectLater(
+          manutComServicos.excluirTalhao(chico2.id!, apenasConferir: true),
+          throwsA(isA<ExclusaoNegadaException>()),
+        );
+        final msgOp = await mensagemDoErroAsync(
+          () => manutComServicos.excluirOperacao(
+            desbrota.id!,
+            apenasConferir: true,
+          ),
+        );
+        expect(msgOp, contains('desative o tipo de serviço'));
+        expect(await talhoes.buscarPorId(chico2.id!), isNotNull);
+        expect(await operacoes.buscarPorId(desbrota.id!), isNotNull);
       },
     );
   });

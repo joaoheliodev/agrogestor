@@ -133,6 +133,7 @@ class AcoesCorrecoes {
          _repos.aplicadores,
          _repos.operacoes,
          _repos.aplicacoes,
+         servicos: _repos.servicos,
        ),
        _talhaoService = TalhaoService(_repos.areas, _repos.talhoes);
 

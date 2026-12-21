@@ -64,6 +64,7 @@ class MenuManutencao {
          repositorios.aplicadores,
          repositorios.operacoes,
          repositorios.aplicacoes,
+         servicos: repositorios.servicos,
        ),
        _talhaoService = TalhaoService(repositorios.areas, repositorios.talhoes);
 
