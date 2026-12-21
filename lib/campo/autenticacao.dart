@@ -352,13 +352,14 @@ class Autenticacao {
     String? aparelho,
   }) async {
     final agora = _agora();
-    final usuario = await _conferirSegredo(
+    final resultado = await _conferirSegredo(
       usuarioId,
       segredo,
       origem,
       agora,
       aparelho,
     );
+    final usuario = resultado.usuario;
     RegistroSeguranca.registrar(
       'login_ok',
       quando: agora,
@@ -366,6 +367,7 @@ class Autenticacao {
       usuario: usuario.nome,
       papel: usuario.papel.codigo,
       ip: origem,
+      aparelhoConhecido: resultado.aparelhoConhecido,
     );
     final expira =
         agora.add(duracaoPara(usuario)).millisecondsSinceEpoch ~/ 1000;
@@ -393,13 +395,14 @@ class Autenticacao {
     String? aparelho,
   }) async {
     final agora = _agora();
-    final usuario = await _conferirSegredo(
+    final resultado = await _conferirSegredo(
       usuarioId,
       segredo,
       origem,
       agora,
       aparelho,
     );
+    final usuario = resultado.usuario;
     RegistroSeguranca.registrar(
       'senha_confirmada',
       quando: agora,
@@ -414,7 +417,7 @@ class Autenticacao {
 
   /// Confere o segredo com os limites de erro do endereço e, conforme o
   /// [aparelho], os do aparelho conhecido ou os da conta.
-  Future<UsuarioCampo> _conferirSegredo(
+  Future<({UsuarioCampo usuario, bool aparelhoConhecido})> _conferirSegredo(
     int usuarioId,
     String segredo,
     String origem,
@@ -438,9 +441,9 @@ class Autenticacao {
     // Conta a tentativa como errada já na chegada (e tira se der certo):
     // pedidos que chegam juntos também esbarram no limite do aparelho.
     final marca = _anotarErro(origem, agora);
-    final UsuarioCampo usuario;
+    final ({UsuarioCampo usuario, bool aparelhoConhecido}) resultado;
     try {
-      usuario = await _umPorVez(usuarioId, () async {
+      resultado = await _umPorVez(usuarioId, () async {
         final usuario = await _repo.buscarUsuario(usuarioId);
         if (usuario == null || !usuario.ativo) {
           RegistroSeguranca.registrar(
@@ -456,7 +459,7 @@ class Autenticacao {
         }
         final conhecido = _aparelhoConhecido(aparelho, usuario, agora);
         if (conhecido != null) {
-          return _conferirNoAparelhoConhecido(
+          final logado = await _conferirNoAparelhoConhecido(
             usuario,
             segredo,
             conhecido,
@@ -464,6 +467,7 @@ class Autenticacao {
             marca,
             agora,
           );
+          return (usuario: logado, aparelhoConhecido: true);
         }
         if (travado(usuario)) {
           // Já travado não conta como erro do aparelho (não conferiu PIN).
@@ -515,7 +519,7 @@ class Autenticacao {
           RegistroSeguranca.registrar(
             'login_falhou',
             quando: agora,
-            motivo: 'pin_errado',
+            motivo: _motivoDoSegredoErrado(usuario, segredo),
             usuarioId: usuario.id ?? usuarioId,
             usuario: usuario.nome,
             papel: usuario.papel.codigo,
@@ -543,7 +547,7 @@ class Autenticacao {
             ..bloqueios = 0;
           await _repo.salvarUsuario(usuario);
         }
-        return usuario;
+        return (usuario: usuario, aparelhoConhecido: false);
       });
       _tirarErro(origem, marca);
     } on AcessoNegadoException {
@@ -553,7 +557,18 @@ class Autenticacao {
       _tirarErro(origem, marca);
       rethrow;
     }
-    return usuario;
+    return resultado;
+  }
+
+  /// Para trabalhador, PIN com qualquer caractere além de dígitos é registrado
+  /// como `formato_invalido` (sem nunca gravar o texto digitado). Senha de
+  /// administrador pode conter letras e símbolos.
+  static String _motivoDoSegredoErrado(UsuarioCampo usuario, String segredo) {
+    if (usuario.papel == PapelUsuario.trabalhador &&
+        RegExp(r'[^0-9]').hasMatch(segredo)) {
+      return 'formato_invalido';
+    }
+    return 'pin_errado';
   }
 
   /// Devolve o usuário da [sessao], ou null se ela for inválida, tiver
@@ -697,7 +712,7 @@ class Autenticacao {
       RegistroSeguranca.registrar(
         'login_falhou',
         quando: agora,
-        motivo: 'pin_errado',
+        motivo: _motivoDoSegredoErrado(usuario, segredo),
         usuarioId: usuario.id,
         usuario: usuario.nome,
         papel: usuario.papel.codigo,

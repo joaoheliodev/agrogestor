@@ -140,6 +140,7 @@ void main() {
       'usuario': 'Zé',
       'papel': 'trabalhador',
       'ip': '189.1.2.3',
+      'aparelho_conhecido': false,
     });
   });
 

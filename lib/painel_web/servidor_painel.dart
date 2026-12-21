@@ -1367,7 +1367,8 @@ class ServidorPainel {
       );
       return;
     }
-    final id = int.tryParse(_campoOpcional(form, 'usuario_id') ?? '');
+    final rawId = _campoOpcional(form, 'usuario_id');
+    final id = int.tryParse(rawId ?? '');
     final senha = form['senha']?.firstOrNull ?? '';
     Future<void> recusar(String mensagem) async => _enviarHtml(
       req,
@@ -1380,6 +1381,14 @@ class ServidorPainel {
       jaTemApp: true,
     );
     if (id == null) {
+      if (rawId != null && rawId.trim().isNotEmpty) {
+        RegistroSeguranca.registrar(
+          'login_falhou',
+          motivo: 'formato_invalido',
+          papel: PapelUsuario.administrador.codigo,
+          ip: _origemDoPedido(req),
+        );
+      }
       await recusar('Escolha o seu nome.');
       return;
     }

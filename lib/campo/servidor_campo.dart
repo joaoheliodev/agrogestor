@@ -17,6 +17,7 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
+import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -275,8 +276,22 @@ class ServidorCampo {
         ]);
       case ('POST', '/api/entrar'):
         final dados = _objeto(p.corpo);
+        final int usuarioId;
+        try {
+          usuarioId = _inteiro(dados['usuarioId'], 'usuário');
+        } on FormatException {
+          final bruto = dados['usuarioId'];
+          if (bruto != null && bruto.toString().trim().isNotEmpty) {
+            RegistroSeguranca.registrar(
+              'login_falhou',
+              motivo: 'formato_invalido',
+              ip: p.origem,
+            );
+          }
+          rethrow;
+        }
         final sessao = await autenticacao.entrar(
-          _inteiro(dados['usuarioId'], 'usuário'),
+          usuarioId,
           (dados['segredo'] ?? '').toString(),
           origem: p.origem,
           aparelho: p.aparelho,

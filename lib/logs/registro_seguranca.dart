@@ -9,9 +9,12 @@ import 'dart:io';
 /// combinar antes.
 ///
 /// Eventos válidos:
-/// - `login_ok`
+/// - `login_ok` (com `aparelho_conhecido`: `true` ou `false`, conforme o
+///   cookie `campo_aparelho`)
 /// - `login_falhou` (com `motivo`: `pin_errado`, `usuario_inexistente`,
-///   `bloqueado`, `travado` ou `limite_endereco`)
+///   `bloqueado`, `travado`, `limite_endereco` ou `formato_invalido` quando o
+///   usuário não é número ou o PIN do celular tem algo além de dígitos —
+///   **nunca** grave o texto digitado)
 /// - `usuario_bloqueado`
 /// - `conta_criada`
 /// - `conta_desativada`
@@ -58,6 +61,7 @@ class RegistroSeguranca {
     String? ip,
     int? porId,
     String? por,
+    bool? aparelhoConhecido,
   }) {
     if (caminho == 'desligado') {
       return;
@@ -74,6 +78,7 @@ class RegistroSeguranca {
       'por_id': ?porId,
       if (por != null && por.isNotEmpty) 'por': por,
       if (ip != null && ip.isNotEmpty) 'ip': ip,
+      'aparelho_conhecido': ?aparelhoConhecido,
     };
     final linha = '${jsonEncode(dados)}\n';
 

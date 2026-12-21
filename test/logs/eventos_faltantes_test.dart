@@ -339,6 +339,15 @@ void main() {
         );
 
         // Garantia estrita: nada da planilha (salários, valores, nomes) no log.
+        // Exclui o carimbo `quando` para não coincidir ao acaso com
+        // microssegundos do relógio.
+        final semQuando = jsonEncode([
+          for (final e in _lerEventos())
+            {
+              for (final par in e.entries)
+                if (par.key != 'quando') par.key: par.value,
+            },
+        ]);
         for (final sensivel in [
           'Fulano Salario Secreto',
           'Beltrano Confidencial',
@@ -353,7 +362,7 @@ void main() {
           'Tratorista',
           'Operador',
         ]) {
-          expect(bruto, isNot(contains(sensivel)));
+          expect(semQuando, isNot(contains(sensivel)));
         }
       },
     );
