@@ -197,8 +197,28 @@ class Autenticacao {
   }
 
   /// Derruba todas as sessões do usuário sem trocar o PIN.
-  Future<void> encerrarSessoes(UsuarioCampo usuario) async {
+  ///
+  /// Também invalida o cookie de aparelho conhecido, porque cada sinal do
+  /// cookie é preso à `versaoSessao` atual.
+  Future<void> encerrarSessoes(
+    UsuarioCampo usuario, {
+    String? por,
+    int? porId,
+    String origem = '',
+    String? motivo,
+  }) async {
     await _alterar(usuario, (u) => u.versaoSessao += 1);
+    RegistroSeguranca.registrar(
+      'sessoes_encerradas',
+      quando: _agora(),
+      motivo: motivo,
+      usuarioId: usuario.id,
+      usuario: usuario.nome,
+      papel: usuario.papel.codigo,
+      porId: porId,
+      por: por,
+      ip: origem,
+    );
   }
 
   /// Desativa (saiu da fazenda, celular perdido) ou reativa o acesso.

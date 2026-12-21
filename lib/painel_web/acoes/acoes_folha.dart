@@ -153,8 +153,13 @@ class AcoesFolha {
   }
 
   /// Grava a prévia [token]: os meses do arquivo trocam os mesmos meses da
-  /// folha; os outros ficam.
-  Future<String> confirmarImportacao(String? token, {required String sessao}) {
+  /// folha; os outros ficam. Se [aoImportar] for informado, ele é chamado
+  /// depois da gravação com o total de linhas (`lancamentos`) importadas.
+  Future<String> confirmarImportacao(
+    String? token, {
+    required String sessao,
+    void Function(int linhas)? aoImportar,
+  }) {
     final p = previa(token, sessao);
     if (p == null) {
       throw const FormatException(
@@ -173,6 +178,7 @@ class AcoesFolha {
       }
       await repo!.gravar(juntos);
       _previas.remove(token);
+      aoImportar?.call(p.novos.lancamentos.length);
       final problemas = conferirFolha(juntos).length;
       return 'Folha atualizada: agora são ${juntos.meses.length} meses. '
           '${problemas == 0 ? 'Nada de errado na conferência.' : '$problemas ponto(s) para conferir (veja "Conferir erros").'} '
