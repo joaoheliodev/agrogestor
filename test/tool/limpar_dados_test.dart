@@ -72,6 +72,39 @@ void main() {
       );
     });
 
+    test('mantém as mesmas operações que os scripts do banco criam', () {
+      // Cada INSERT de operação do systemagro.sql (banco novo) e do
+      // servicos_campo.sql (banco antigo) tem que estar em operacoesPadrao,
+      // com o mesmo perfil: senão a limpeza apaga um serviço do café ou o
+      // devolve com o perfil errado.
+      final insert = RegExp(
+        r"SELECT '([^']+)', '([^']+)', '([^']+)', ([01]), "
+        r"'(obrigatorio|opcional|nao)', (NULL|'[^']+'), 1",
+      );
+      final esperado = {
+        for (final o in operacoesPadrao)
+          o.nome: [
+            o.descricao,
+            o.categoria,
+            o.usaInsumo ? '1' : '0',
+            o.equipamento,
+            o.unidadeProducao == null ? 'NULL' : "'${o.unidadeProducao}'",
+          ],
+      };
+      for (final arquivo in [
+        'banco/systemagro.sql',
+        'banco/servicos_campo.sql',
+      ]) {
+        final sql = File(arquivo).readAsStringSync();
+        final achadas = {
+          for (final m in insert.allMatches(sql))
+            m[1]!: [m[2]!, m[3]!, m[4]!, m[5]!, m[6]!],
+        };
+        expect(achadas, esperado, reason: arquivo);
+      }
+      expect(operacoesPadrao, hasLength(14));
+    });
+
     test('tabela que a limpeza não conhece aparece em "outras tabelas"', () {
       expect(tabelasDesconhecidas(['talhao', 'servico_novo', 'area', 'b']), [
         'b',
@@ -122,7 +155,7 @@ void main() {
       expect(texto, contains('     5  talhões (talhao)'));
       expect(texto, contains('     4  áreas (area)'));
       expect(texto, contains('    43  histórico de alterações'));
-      expect(texto, contains('operações além de Adubação e Pulverização'));
+      expect(texto, contains('operações além das 14 que vêm com o SystemAgro'));
       expect(texto, contains('administradores do site (1): Admin Teste'));
       expect(
         texto,

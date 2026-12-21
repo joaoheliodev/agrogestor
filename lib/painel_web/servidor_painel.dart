@@ -763,6 +763,20 @@ class ServidorPainel {
             acao: 'CADASTRO',
             resumo: 'Trabalhador ${trabalhador.nome}',
           );
+          try {
+            await garantirPessoaDoLogin(
+              _repos.pessoas,
+              usuarioCampoId: trabalhador.id!,
+              nome: trabalhador.nome,
+            );
+          } catch (erro, pilha) {
+            // O trabalhador já foi criado; o celular liga na próxima abertura.
+            RegistroErros.registrar(
+              'ligar trabalhador #${trabalhador.id} na equipe',
+              erro,
+              pilha,
+            );
+          }
           await _redirecionar(
             req,
             aba: 'cadastros',
@@ -1484,17 +1498,11 @@ class ServidorPainel {
     final repos = statusBanco.repositorios;
     for (final u in await _campoRepo.listarUsuarios()) {
       if (u.papel == PapelUsuario.trabalhador && u.ativo && u.id != null) {
-        final vinculada = await repos.pessoas.buscarPorUsuarioCampo(u.id!);
-        if (vinculada == null &&
-            await repos.pessoas.buscarPorNome(u.nome) == null) {
-          await repos.pessoas.salvar(
-            PessoaEquipe(
-              nome: u.nome,
-              vinculo: VinculoPessoa.fixo,
-              usuarioCampoId: u.id,
-            ),
-          );
-        }
+        await garantirPessoaDoLogin(
+          repos.pessoas,
+          usuarioCampoId: u.id!,
+          nome: u.nome,
+        );
       }
     }
   }

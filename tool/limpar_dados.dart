@@ -14,9 +14,11 @@ import 'aplicar_sql.dart' show usuarioAdministrador;
 ///
 /// Fica como está: as tabelas, os gatilhos, os usuários do MySQL, as contas
 /// de administrador do site, as configurações (`parametros_fazenda`), as
-/// operações padrão (Adubação e Pulverização) e o banco da folha, que é outro
-/// banco e nem é aberto aqui. As contas de trabalhador só saem se você
-/// responder "s" na pergunta.
+/// 14 operações padrão (as aplicações e os serviços do café que o
+/// `banco/systemagro.sql` cria, ver [operacoesPadrao]) e o banco da folha, que
+/// é outro banco e nem é aberto aqui. As contas de trabalhador só saem se
+/// você responder "s" na pergunta; as que ficam voltam para a equipe
+/// (`pessoa_equipe`), para continuarem aparecendo no celular.
 ///
 /// Antes de apagar, mostra quantas linhas de cada tabela vão sair e pede que
 /// você digite o nome do banco. Tudo é apagado numa transação só: se der
@@ -219,11 +221,129 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('aplicador', 'aplicadores'),
 ];
 
-/// Operações que o `banco/systemagro.sql` cria e que ficam no banco.
-const operacoesPadrao = <String, String>{
-  'Adubação': 'Aplicação de fertilizante',
-  'Pulverização': 'Aplicação de defensivo ou foliar em calda',
-};
+/// Uma operação que vem com o SystemAgro e que a limpeza mantém.
+class OperacaoPadrao {
+  final String nome;
+  final String descricao;
+  final String categoria;
+  final bool usaInsumo;
+
+  /// `obrigatorio`, `opcional` ou `nao`.
+  final String equipamento;
+
+  /// Medida da produção por pessoa, ou `null` quando o serviço não conta.
+  final String? unidadeProducao;
+
+  const OperacaoPadrao(
+    this.nome,
+    this.descricao,
+    this.categoria, {
+    this.usaInsumo = false,
+    this.equipamento = 'nao',
+    this.unidadeProducao,
+  });
+}
+
+/// Operações que o `banco/systemagro.sql` (banco novo) e o
+/// `banco/servicos_campo.sql` (banco antigo) criam, com o mesmo perfil. Ficam
+/// no banco; as outras saem com a limpeza.
+const operacoesPadrao = <OperacaoPadrao>[
+  OperacaoPadrao(
+    'Pulverização',
+    'Aplicação de defensivo ou foliar em calda',
+    'Aplicação',
+    usaInsumo: true,
+    equipamento: 'obrigatorio',
+  ),
+  OperacaoPadrao(
+    'Adubação',
+    'Aplicação de fertilizante',
+    'Aplicação',
+    usaInsumo: true,
+    equipamento: 'obrigatorio',
+  ),
+  OperacaoPadrao(
+    'Formicida',
+    'Controle de formigas cortadeiras',
+    'Aplicação',
+    usaInsumo: true,
+    equipamento: 'obrigatorio',
+  ),
+  OperacaoPadrao(
+    'Desbrota',
+    'Retirada de brotos excedentes',
+    'Tratos culturais',
+    unidadeProducao: 'plantas',
+  ),
+  OperacaoPadrao(
+    'Poda',
+    'Esqueletamento, decote ou recepa',
+    'Tratos culturais',
+    equipamento: 'opcional',
+    unidadeProducao: 'plantas',
+  ),
+  OperacaoPadrao(
+    'Capina manual',
+    'Controle manual de plantas daninhas',
+    'Tratos culturais',
+    unidadeProducao: 'linhas',
+  ),
+  OperacaoPadrao(
+    'Roçada',
+    'Roçada nas entrelinhas',
+    'Tratos culturais',
+    equipamento: 'opcional',
+    unidadeProducao: 'linhas',
+  ),
+  OperacaoPadrao(
+    'Plantio e replantio',
+    'Plantio de mudas novas ou reposição de falhas',
+    'Plantio',
+    unidadeProducao: 'mudas',
+  ),
+  OperacaoPadrao(
+    'Arruação',
+    'Preparo do chão debaixo da saia do café',
+    'Colheita',
+    equipamento: 'opcional',
+    unidadeProducao: 'linhas',
+  ),
+  OperacaoPadrao(
+    'Colheita manual',
+    'Derriça no pano',
+    'Colheita',
+    unidadeProducao: 'medidas',
+  ),
+  OperacaoPadrao(
+    'Colheita com derriçadeira',
+    'Colheita semimecanizada no pano',
+    'Colheita',
+    equipamento: 'opcional',
+    unidadeProducao: 'medidas',
+  ),
+  OperacaoPadrao(
+    'Repasse',
+    'Colheita final dos grãos remanescentes',
+    'Colheita',
+    unidadeProducao: 'medidas',
+  ),
+  OperacaoPadrao(
+    'Varrição',
+    'Recolhimento do café caído no chão',
+    'Colheita',
+    equipamento: 'opcional',
+    unidadeProducao: 'medidas',
+  ),
+  OperacaoPadrao(
+    'Terreiro',
+    'Esparramar, rodar e amontoar café no terreiro',
+    'Pós-colheita',
+    unidadeProducao: 'horas',
+  ),
+];
+
+/// Nomes de [operacoesPadrao].
+Iterable<String> get _nomesPadrao => operacoesPadrao.map((o) => o.nome);
 
 /// Tabelas que a limpeza conhece e não esvazia por inteiro.
 const _tabelasTratadasAParte = {
@@ -305,8 +425,8 @@ String textoDaPrevia(RetratoDoBanco retrato, {required String host}) {
   );
   if (retrato.operacoesExtras > 0) {
     b.writeln(
-      '  ${_contagem(retrato.operacoesExtras)}  operações além de Adubação e '
-      'Pulverização',
+      '  ${_contagem(retrato.operacoesExtras)}  operações além das '
+      '${operacoesPadrao.length} que vêm com o SystemAgro',
     );
   }
   b
@@ -319,7 +439,10 @@ String textoDaPrevia(RetratoDoBanco retrato, {required String host}) {
       '  trabalhadores (${retrato.trabalhadores.length}): '
       '${_lista(retrato.trabalhadores)}  (vou perguntar)',
     )
-    ..writeln('  operações Adubação e Pulverização')
+    ..writeln(
+      '  as ${operacoesPadrao.length} operações que vêm com o SystemAgro '
+      '(aplicações e serviços do café)',
+    )
     ..writeln('  configurações da fazenda (parametros_fazenda)')
     ..writeln(
       '  tabelas, gatilhos, usuários do MySQL e o banco da folha '
@@ -399,7 +522,7 @@ Future<RetratoDoBanco> _retratar(ConexaoMysql banco) {
     final extras = existentes.contains('operacao')
         ? await contar(
             'SELECT COUNT(*) FROM operacao WHERE nome NOT IN '
-            '(${_listaSql(operacoesPadrao.keys)})',
+            '(${_listaSql(_nomesPadrao)})',
           )
         : 0;
 
@@ -445,7 +568,7 @@ Future<void> _apagarDados(
       if (retrato.operacoesExtras > 0) {
         await t.execute(
           'DELETE FROM operacao WHERE nome NOT IN '
-          '(${_listaSql(operacoesPadrao.keys)})',
+          '(${_listaSql(_nomesPadrao)})',
         );
       }
       if (apagarTrabalhadores) {
@@ -473,13 +596,58 @@ Future<void> _arrumarDepois(ConexaoMysql banco, RetratoDoBanco retrato) async {
       if (!retrato.linhas.containsKey(tabela.nome)) continue;
       await conexao.execute('ALTER TABLE `${tabela.nome}` AUTO_INCREMENT = 1');
     }
-    for (final MapEntry(key: nome, value: descricao)
-        in operacoesPadrao.entries) {
-      await conexao.execute(
-        'INSERT INTO operacao (nome, descricao) SELECT :nome, :descricao '
-        'FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = :nome)',
-        {'nome': nome, 'descricao': descricao},
+    // Banco sem o perfil dos serviços (sem o servicos_campo.sql): só as
+    // aplicações voltam. Um serviço gravado sem perfil viraria aplicação com
+    // produto quando o servicos_campo.sql criasse as colunas.
+    final perfil = await conexao.execute(
+      'SELECT COUNT(*) FROM information_schema.columns '
+      'WHERE table_schema = DATABASE() AND table_name = :t AND column_name = :c',
+      {'t': 'operacao', 'c': 'categoria'},
+    );
+    final temPerfil = (int.tryParse(perfil.rows.first.colAt(0) ?? '') ?? 0) > 0;
+    for (final o in operacoesPadrao) {
+      if (temPerfil) {
+        await conexao.execute(
+          'INSERT INTO operacao (nome, descricao, categoria, usa_insumo, '
+          'equipamento, unidade_producao, ativo) '
+          'SELECT :nome, :descricao, :categoria, :usaInsumo, :equipamento, '
+          ':unidade, 1 FROM DUAL '
+          'WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = :nome)',
+          {
+            'nome': o.nome,
+            'descricao': o.descricao,
+            'categoria': o.categoria,
+            'usaInsumo': o.usaInsumo ? 1 : 0,
+            'equipamento': o.equipamento,
+            'unidade': o.unidadeProducao,
+          },
+        );
+      } else if (o.usaInsumo) {
+        await conexao.execute(
+          'INSERT INTO operacao (nome, descricao) SELECT :nome, :descricao '
+          'FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = :nome)',
+          {'nome': o.nome, 'descricao': o.descricao},
+        );
+      }
+    }
+    if (retrato.linhas.containsKey('pessoa_equipe')) {
+      // Os trabalhadores que ficaram voltam para a equipe, como no
+      // servicos_campo.sql: sem isso somem da lista "Quem trabalhou".
+      final r = await conexao.execute(
+        'INSERT INTO pessoa_equipe (nome, vinculo, ativo, id_usuario_campo) '
+        "SELECT LEFT(u.nome, 80), 'fixo', u.ativo, u.id_usuario_campo "
+        'FROM usuario_campo u '
+        "WHERE u.papel = 'trabalhador' AND NOT EXISTS ("
+        'SELECT 1 FROM pessoa_equipe p '
+        'WHERE p.id_usuario_campo = u.id_usuario_campo '
+        'OR p.nome = LEFT(u.nome, 80))',
       );
+      if (r.affectedRows.toInt() > 0) {
+        stdout.writeln(
+          '  ${_contagem(r.affectedRows.toInt())}  trabalhadores de volta na '
+          'equipe',
+        );
+      }
     }
     stdout.writeln('  numeração recomeçando do 1');
   });

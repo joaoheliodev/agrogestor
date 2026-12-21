@@ -16,6 +16,7 @@ import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -736,6 +737,7 @@ class ServidorCampo {
           acao: 'CADASTRO',
           resumo: 'Trabalhador ${usuario.nome} (por ${admin.nome})',
         );
+        await _ligarNaEquipe(usuario);
         return RespostaCampo.ok(_usuario(usuario));
 
       case '/api/admin/cadastros/trocar-pin':
@@ -941,6 +943,25 @@ class ServidorCampo {
     return n;
   }
 
+  /// Liga o trabalhador à equipe (`pessoa_equipe`), para ele aparecer como
+  /// "Você" e na lista dos colegas. Se falhar, o celular abre mesmo assim:
+  /// o erro vai para o log e a próxima abertura tenta de novo.
+  Future<void> _ligarNaEquipe(UsuarioCampo usuario) async {
+    final id = usuario.id;
+    if (id == null || usuario.administrador || !usuario.ativo) {
+      return;
+    }
+    try {
+      await garantirPessoaDoLogin(
+        _repos.pessoas,
+        usuarioCampoId: id,
+        nome: usuario.nome,
+      );
+    } catch (erro, pilha) {
+      RegistroErros.registrar('ligar trabalhador #$id na equipe', erro, pilha);
+    }
+  }
+
   // ------------------------------------------------------------------
   // Montagem das respostas
   // ------------------------------------------------------------------
@@ -952,6 +973,9 @@ class ServidorCampo {
   };
 
   Future<Map<String, Object?>> _cadastro(UsuarioCampo usuario) async {
+    if (!usuario.administrador) {
+      await _ligarNaEquipe(usuario);
+    }
     return {
       'areas': [
         for (final a in await _repos.areas.listarTodos())

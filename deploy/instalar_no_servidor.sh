@@ -30,6 +30,15 @@ for programa in painel campo testar_conexao; do
   fi
 done
 
+# Atualização: confere o banco com o programa NOVO antes de parar o que está
+# no ar. Se o banco estiver atrasado (falta rodar um script do banco/, como o
+# servicos_campo.sql), para aqui e o site continua na versão antiga.
+if [[ -f "$ENV" ]] && id systemagro >/dev/null 2>&1; then
+  passo "Conferindo o banco com a versão nova (o site continua no ar)"
+  (cd "$PASTA" && sudo -u systemagro "$ORIGEM/testar_conexao") ||
+    parar "o banco ainda não está pronto para esta versão (veja a mensagem acima). Nada foi trocado: o site continua na versão antiga."
+fi
+
 if ! command -v caddy >/dev/null; then
   passo "Instalando o Caddy (HTTPS)"
   apt-get update -qq

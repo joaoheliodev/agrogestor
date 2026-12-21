@@ -303,6 +303,39 @@ void main() {
       (p) => p['nome'] == 'Joao da Roca',
     );
 
+    // O trabalhador novo já entra na equipe: um colega vê o nome dele em
+    // "Quem trabalhou" antes mesmo de ele abrir o celular.
+    final colega = listaPessoas.cast<Map<String, dynamic>>().firstWhere(
+      (p) => p['nome'] == 'Trabalhador de teste',
+    );
+    final loginColega = await cliente.postUrl(
+      base.resolve('/campo/api/entrar'),
+    );
+    loginColega.headers.contentType = ContentType.json;
+    loginColega.write(
+      jsonEncode({'usuarioId': colega['id'], 'segredo': '123456'}),
+    );
+    final respColega = await loginColega.close();
+    await respColega.drain<void>();
+    expect(respColega.statusCode, HttpStatus.ok);
+    final sessaoColega = respColega.cookies.firstWhere(
+      (c) => c.name == 'campo_sessao',
+    );
+    final cadastroReq = await cliente.getUrl(
+      base.resolve('/campo/api/cadastro'),
+    );
+    cadastroReq.cookies.add(sessaoColega);
+    final cadastroRes = await cadastroReq.close();
+    final cadastroColega = await utf8.decodeStream(cadastroRes);
+    expect(cadastroRes.statusCode, HttpStatus.ok);
+    final equipe =
+        (jsonDecode(cadastroColega) as Map<String, dynamic>)['pessoas']
+            as List<dynamic>;
+    expect(
+      equipe.cast<Map<String, dynamic>>().map((p) => p['nome']),
+      contains('Joao da Roca'),
+    );
+
     // Login como trabalhador e envio de 2 lançamentos com 2 equipamentos
     final loginReq = await cliente.postUrl(base.resolve('/campo/api/entrar'));
     loginReq.headers.contentType = ContentType.json;

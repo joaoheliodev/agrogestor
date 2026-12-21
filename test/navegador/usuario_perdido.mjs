@@ -107,6 +107,8 @@ async function checkPessoa(nome) {
   const cb = cel.locator('#lista-pessoas-aplicaram .pessoa-linha', { hasText: nome }).locator('input[type=checkbox]');
   await cb.check();
 }
+// Quem entrou no celular vem primeiro e já marcado ("Você").
+const linhaVoce = () => cel.locator('#lista-pessoas-aplicaram .pessoa-linha').first();
 
 console.log('\nCELULAR: entrar');
 await cel.goto(BASE + '/');
@@ -352,6 +354,10 @@ await caso('desbrota com 3 pessoas e o total certo (formato brasileiro)', async 
   verdade(await cel.locator('#bloco-choveu').isHidden(), 'chuva deve sumir na desbrota');
   await cel.selectOption('#area', { label: 'Sede' });
   await cel.locator('#lista-talhoes label', { hasText: 'Chico1' }).locator('input').check();
+  igual(await linhaVoce().locator('label.marcar span').innerText(), 'Trabalhador de teste (você)', 'quem entrou vem primeiro');
+  verdade(await linhaVoce().locator('input[type=checkbox]').isChecked(), '"Você" deve vir marcado');
+  // O fiscal lança a turma sem ele mesmo.
+  await linhaVoce().locator('input[type=checkbox]').uncheck();
   await checkPessoa('Fulano');
   await checkPessoa('Beltrano');
   await (await qtdInputDe('Fulano')).fill('400');
@@ -446,7 +452,7 @@ await caso('desbrota sem quantidade nenhuma vai sem total', async () => {
   igual(s.totalProducao, null, 'totalProducao null');
 });
 
-await caso('várias "Outra pessoa" com quantidade e serviço com equipamento opcional', async () => {
+await caso('várias "Outra pessoa" com quantidade, "Você" junto e serviço com equipamento opcional', async () => {
   await limparForm();
   await escolherServicoCartao('Roçada');
   // Equipamento opcional aparece fechado em <details>
@@ -454,21 +460,27 @@ await caso('várias "Outra pessoa" com quantidade e serviço com equipamento opc
   igual(await cel.locator('#detalhes-equipamentos').getAttribute('open'), null, 'deve começar fechado');
   await cel.selectOption('#area', { label: 'Sede' });
   await cel.locator('#lista-talhoes label', { hasText: 'Chico1' }).locator('input').check();
+  verdade(await linhaVoce().locator('input[type=checkbox]').isChecked(), '"Você" deve vir marcado');
+  await linhaVoce().locator('.pessoa-qtd__entrada').fill('5');
   await cel.click('#mais-outra-pessoa');
   await cel.locator('.outra-pessoa__nome >> nth=0').fill('Diarista Alfa');
   await cel.locator('.outra-pessoa__qtd >> nth=0').fill('12');
   await cel.click('#mais-outra-pessoa');
   await cel.locator('.outra-pessoa__nome >> nth=1').fill('Diarista Beta');
   await cel.locator('.outra-pessoa__qtd >> nth=1').fill('8');
-  igual(await cel.innerText('#total-turma'), 'Total da turma: 20 linhas', 'soma das duas outras');
+  igual(await cel.innerText('#total-turma'), 'Total da turma: 25 linhas', 'soma de você e das duas outras');
   await cel.fill('#observacao', 'rocada-duas-outras');
   await cel.dispatchEvent('#observacao', 'input');
   await conferir();
   await cel.click('#confirmar-envio');
   await cel.waitForFunction(() => document.querySelector('#aviso-fila').hidden);
   const r = (await lancamentosNoServidor()).find((x) => x.observacao === 'rocada-duas-outras');
-  igual(r.pessoas.length, 2, 'duas outras pessoas');
-  igual(r.totalProducao, 20, 'total 20 linhas');
+  igual(r.pessoas.length, 3, 'você e duas outras pessoas');
+  igual(r.pessoas.filter((x) => x.nomeOutro).length, 2, 'duas outras pessoas');
+  const voce = r.pessoas.find((x) => x.pessoaId !== null);
+  igual(voce && voce.nome, 'Trabalhador de teste', 'você vai pela equipe, não como "Outra pessoa"');
+  igual(voce && voce.quantidade, 5, 'sua quantidade');
+  igual(r.totalProducao, 25, 'total 25 linhas');
 });
 
 await caso('aviso não bloqueante quando quantidade > talhao.plantas ou > 3x mediana', async () => {

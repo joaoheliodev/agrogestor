@@ -86,8 +86,10 @@ dart run tool/aplicar_sql.dart banco/folha_usuario.sql         # pede a senha no
 dart run bin/testar_conexao.dart                               # tem que terminar com "OK"
 ```
 
-- O `systemagro.sql` cria todas as tabelas, os 14 gatilhos e as 2 operações
-  (`Adubação` e `Pulverização`) no banco do `DB_NAME`, sem apagar nada. O
+- O `systemagro.sql` cria todas as tabelas, os 14 gatilhos e as 14 operações
+  (as aplicações `Pulverização`, `Adubação` e `Formicida` e os serviços do
+  café, como `Desbrota` e `Colheita manual`) no banco do `DB_NAME`, sem apagar
+  nada. O
   `dados_da_fazenda_pi.sql` é opcional e carrega os cadastros do Projeto
   Integrador (4 áreas, 5 talhões, 11 aplicadores, 43 insumos e 18 compras).
 - `roles.sql` e `folha_usuario.sql` têm só marcadores no lugar da senha e do
@@ -106,8 +108,11 @@ dart run bin/testar_conexao.dart                               # tem que termina
 
 Para apagar áreas, talhões, insumos, aplicadores, compras, aplicações,
 lançamentos do celular, notas e despesas, e manter o resto (tabelas,
-gatilhos, usuários do MySQL, contas de administrador, configurações, as
-operações Adubação e Pulverização e o banco da folha):
+gatilhos, usuários do MySQL, contas de administrador, configurações, as 14
+operações que vêm com o SystemAgro e o banco da folha). Num banco que veio de
+uma versão antiga, rode antes o `banco/servicos_campo.sql` (veja "Atualizar
+para uma versão nova"): assim os serviços do café ficam com o perfil certo e
+os trabalhadores que ficarem voltam para a equipe:
 
 1. No console do RDS, tire um snapshot manual do `systemagro-db`
    (Actions > Take snapshot). É o único jeito de voltar atrás.
@@ -318,8 +323,37 @@ git pull
 bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
 ```
 
-Se a versão nova trouxer script SQL, rode antes (passo 1.3, com snapshot).
+Se a versão nova trouxer script SQL, rode antes (com snapshot). Se esquecer,
+o publicar para sem trocar nada: o servidor confere o banco com a versão nova
+antes de desligar a antiga, e o site continua no ar na versão anterior.
 Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
+
+### Serviços do café (dezembro de 2026)
+
+Esta versão precisa do `banco/servicos_campo.sql` no banco que já está no ar.
+Ele acrescenta o perfil das operações, as plantas do talhão, a equipe (com e
+sem celular, sem salário), a produção por pessoa e os serviços aprovados, e
+cria os 12 serviços do café que faltam. Não apaga nada e pode rodar de novo.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco (o mesmo do passo 1):
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/servicos_campo.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                          # tem que terminar com "OK"
+   ```
+
+3. Se for limpar os dados para começar do zero, é agora
+   (`dart run tool/limpar_dados.dart`, veja acima).
+4. Publique com o Dart oficial, como no passo 4:
+
+   ```bash
+   PATH=~/dart-oficial/dart-sdk/bin:$PATH bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda-cafe.duckdns.org ~/systemagro.pem
+   ```
+
+Os trabalhadores que já existiam entram sozinhos na equipe. Quem for
+cadastrado depois entra na hora do cadastro.
 
 ## Ver o que está acontecendo
 

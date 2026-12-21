@@ -78,6 +78,40 @@ abstract interface class PessoaEquipeRepository {
   Future<PessoaEquipe> salvar(PessoaEquipe pessoa);
 }
 
+/// Garante que o trabalhador com login [usuarioCampoId] tenha uma pessoa da
+/// equipe ligada a ele, para aparecer como "Você" no celular dele e na lista
+/// "Quem trabalhou" dos colegas.
+///
+/// Usa, nesta ordem: a pessoa já ligada ao login; uma pessoa sem login com o
+/// mesmo [nome] (liga as duas e deixa ativa); ou uma pessoa nova (vínculo
+/// fixo). Devolve `null` sem mexer em nada quando o nome já é de uma pessoa
+/// ligada a outro login, para não misturar duas pessoas.
+Future<PessoaEquipe?> garantirPessoaDoLogin(
+  PessoaEquipeRepository pessoas, {
+  required int usuarioCampoId,
+  required String nome,
+}) async {
+  final ligada = await pessoas.buscarPorUsuarioCampo(usuarioCampoId);
+  if (ligada != null) {
+    return ligada;
+  }
+  final limpo = nome.trim();
+  final nomeNaEquipe = limpo.length > 80 ? limpo.substring(0, 80) : limpo;
+  final mesmoNome = await pessoas.buscarPorNome(nomeNaEquipe);
+  if (mesmoNome != null) {
+    if (mesmoNome.usuarioCampoId != null) {
+      return null;
+    }
+    mesmoNome
+      ..usuarioCampoId = usuarioCampoId
+      ..ativo = true;
+    return pessoas.salvar(mesmoNome);
+  }
+  return pessoas.salvar(
+    PessoaEquipe(nome: nomeNaEquipe, usuarioCampoId: usuarioCampoId),
+  );
+}
+
 /// Repositório em memória de pessoas da equipe.
 class PessoaEquipeRepositoryMemoria implements PessoaEquipeRepository {
   final _registros = <int, PessoaEquipe>{};

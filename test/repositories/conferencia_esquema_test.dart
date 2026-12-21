@@ -64,6 +64,35 @@ void main() {
     expect(faltam.single.obrigatoria, isFalse);
   });
 
+  test('banco sem os serviços do café: pede o servicos_campo.sql', () {
+    // O programa lê o perfil das operações, a equipe e os serviços: sem o
+    // script, o testar_conexao falha e o instalador não troca a versão.
+    final b = _bancoSem({
+      'operacao.categoria',
+      'operacao.usa_insumo',
+      'operacao.equipamento',
+      'operacao.unidade_producao',
+      'operacao.ativo',
+      'talhao.plantas',
+      'lancamento_campo.unidade_producao',
+      'pessoa_equipe',
+      'lancamento_campo_pessoa',
+      'servico',
+      'servico_talhao',
+      'servico_pessoa',
+    });
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam, hasLength(12));
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+    final conferencia = ConferenciaEsquema(
+      faltando: faltam,
+      triggers: 14,
+      fusoServidor: 'UTC',
+    );
+    expect(conferencia.scriptsQueFaltam, ['servicos_campo.sql']);
+    expect(conferencia.completo, isFalse);
+  });
+
   test('falta a coluna da reaplicação: pede o ALTER', () {
     final b = _bancoSem({'aplicacao.horas_ate_chuva'});
     final faltam = pecasQueFaltam(b.tabelas, b.colunas);
