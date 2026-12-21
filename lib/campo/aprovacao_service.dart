@@ -2,7 +2,9 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
+import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -10,6 +12,7 @@ import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/resultado_aplicacao.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// O que o administrador muda antes de aprovar. Campo nulo = fica como o
 /// trabalhador mandou. O lançamento original não é alterado: a correção só
@@ -20,6 +23,7 @@ class CorrecaoLancamento {
   final int? aplicadorId;
   final List<int>? aplicadorIds;
   final List<int>? talhaoIds;
+  final List<PessoaLancamento>? pessoas;
   final List<ItemLancamento>? itens;
 
   const CorrecaoLancamento({
@@ -28,6 +32,7 @@ class CorrecaoLancamento {
     this.aplicadorId,
     this.aplicadorIds,
     this.talhaoIds,
+    this.pessoas,
     this.itens,
   });
 
@@ -35,6 +40,18 @@ class CorrecaoLancamento {
   /// `aplicadorId`).
   List<int>? get aplicadorIdsEfetivos =>
       aplicadorIds ?? (aplicadorId == null ? null : [aplicadorId!]);
+}
+
+/// Resultado de aprovar um lançamento: sempre cria um [servico] e, quando o
+/// serviço usa produto, também cria uma aplicação ([resultadoAplicacao]).
+class ResultadoAprovacao {
+  final Servico servico;
+  final ResultadoAplicacao? resultadoAplicacao;
+
+  const ResultadoAprovacao({required this.servico, this.resultadoAplicacao});
+
+  /// Aplicação criada, ou `null` quando o serviço não usa produto.
+  Aplicacao? get aplicacao => resultadoAplicacao?.aplicacao;
 }
 
 /// Dose calculada para um produto do lançamento.
@@ -98,7 +115,11 @@ class AprovacaoService {
   /// `RegistroNaoEncontradoException` para id que não existe.
   Future<LancamentoCampo> receber(LancamentoCampo lancamento) async {
     if (lancamento.operacaoId != null) {
-      await _repos.operacoes.exigirPorId(lancamento.operacaoId!, 'trabalho');
+      final operacao = await _repos.operacoes.exigirPorId(
+        lancamento.operacaoId!,
+        'trabalho',
+      );
+      lancamento.validarComOperacao(operacao);
     }
     for (final id in lancamento.aplicadorIds) {
       await _repos.aplicadores.exigirPorId(id, 'equipamento');
@@ -122,6 +143,17 @@ class AprovacaoService {
           'quem aplicou',
           'uma das pessoas marcadas não está mais cadastrada',
         );
+      }
+    }
+    for (final p in lancamento.pessoas) {
+      if (p.pessoaId != null) {
+        final pessoa = await _repos.pessoas.buscarPorId(p.pessoaId!);
+        if (pessoa == null || !pessoa.ativo) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'uma das pessoas marcadas não está mais cadastrada na equipe',
+          );
+        }
       }
     }
     for (final item in lancamento.itens) {
@@ -183,24 +215,14 @@ class AprovacaoService {
     );
   }
 
-  /// Aprova o lançamento [id]: cria a aplicação e marca como aprovado.
+  /// Aprova o lançamento [id]: grava o [Servico] (com talhões e produção por
+  /// pessoa) e, quando o serviço usa produto, cria também a aplicação.
   ///
-  /// [taxaLitrosPorHa] é a calda por hectare (o registro de aplicação
-  /// precisa dela). [dosesPrevistas] é o que o agrônomo pediu, por id do
-  /// insumo, em L/ha ou kg/ha; sem ela, a prevista é igual à aplicada (sem
-  /// desperdício). Lança [DadoInvalidoException] se o lançamento não estiver
-  /// pendente ou se algum produto não for do cadastro; as exceções do
-  /// registro de aplicação passam sem mudança, e aí nada é gravado.
-  ///
-  /// O que veio como "Outro" (área, talhão, trabalho, equipamento) precisa
-  /// estar resolvido na [correcao]: o administrador escolhe o item do
-  /// cadastro (ou cadastra um novo). Valor fora do comum (calda alta, dose
-  /// dez vezes maior) lança `ValorForaDoComumException`; para gravar assim
-  /// mesmo, chame de novo com [confirmado] `true`.
-  Future<ResultadoAplicacao> aprovar(
+  /// [taxaLitrosPorHa] é obrigatória apenas quando o serviço usa produto.
+  Future<ResultadoAprovacao> aprovar(
     int id,
     UsuarioCampo administrador, {
-    required double taxaLitrosPorHa,
+    double? taxaLitrosPorHa,
     Map<int, double> dosesPrevistas = const {},
     CorrecaoLancamento correcao = const CorrecaoLancamento(),
     bool confirmado = false,
@@ -212,43 +234,89 @@ class AprovacaoService {
     if (operacaoId == null) {
       throw DadoInvalidoException('trabalho', 'escolha o trabalho feito');
     }
+    final operacao = await _repos.operacoes.exigirPorId(operacaoId, 'trabalho');
     final talhaoIds = correcao.talhaoIds ?? lancamento.talhaoIds;
     if (talhaoIds.isEmpty) {
       throw DadoInvalidoException('talhões', 'marque ao menos um talhão');
     }
+
+    final pessoasEfetivas = await _resolverPessoasParaServico(
+      lancamento,
+      correcao,
+    );
+    final temQuantidade = pessoasEfetivas.any((p) => p.quantidade != null);
+    if (temQuantidade) {
+      if (!operacao.contaProducao) {
+        throw DadoInvalidoException(
+          'quantidade',
+          '${operacao.descricao} não conta produção; deixe as quantidades em branco',
+        );
+      }
+      if (talhaoIds.length > 1) {
+        throw DadoInvalidoException(
+          'talhões',
+          'para anotar quanto cada um fez, marque um talhão só',
+        );
+      }
+    }
+
     final idsAplicadores =
         (correcao.aplicadorIdsEfetivos ?? lancamento.aplicadorIds)
             .toSet()
             .toList();
-    if (idsAplicadores.isEmpty) {
+    final exigeEquipamento =
+        operacao.usaInsumo ||
+        operacao.equipamento == UsoEquipamento.obrigatorio;
+    if (exigeEquipamento && idsAplicadores.isEmpty) {
       throw DadoInvalidoException(
         'equipamentos',
         'escolha ao menos um equipamento',
+      );
+    }
+    if (operacao.equipamento == UsoEquipamento.nao &&
+        idsAplicadores.isNotEmpty) {
+      throw DadoInvalidoException(
+        'equipamentos',
+        '${operacao.descricao} não usa equipamento',
       );
     }
     final aplicadores = <Aplicador>[
       for (final aid in idsAplicadores)
         await _repos.aplicadores.exigirPorId(aid, 'equipamento'),
     ];
-    final sugestao = await sugerir(lancamento, correcao: correcao);
 
+    final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
-    for (final dose in sugestao.doses) {
-      final insumoId = dose.item.insumoId;
-      if (insumoId == null) {
+    if (operacao.usaInsumo) {
+      if (taxaLitrosPorHa == null) {
         throw DadoInvalidoException(
-          'produto',
-          '"${dose.item.produtoOutro}" não está no cadastro: cadastre o '
-              'produto e corrija o lançamento antes de aprovar',
+          'calda por hectare',
+          'informe a calda por hectare',
         );
       }
-      doses.add(
-        DoseInformada(
-          insumoId: insumoId,
-          dosePrevista: dosesPrevistas[insumoId] ?? dose.dosePorHa!,
-          doseRealizada: dose.dosePorHa!,
-          unidade: dose.unidade,
-        ),
+      final sugestao = await sugerir(lancamento, correcao: correcao);
+      for (final dose in sugestao.doses) {
+        final insumoId = dose.item.insumoId;
+        if (insumoId == null) {
+          throw DadoInvalidoException(
+            'produto',
+            '"${dose.item.produtoOutro}" não está no cadastro: cadastre o '
+                'produto e corrija o lançamento antes de aprovar',
+          );
+        }
+        doses.add(
+          DoseInformada(
+            insumoId: insumoId,
+            dosePrevista: dosesPrevistas[insumoId] ?? dose.dosePorHa!,
+            doseRealizada: dose.dosePorHa!,
+            unidade: dose.unidade,
+          ),
+        );
+      }
+    } else if (itensEfetivos.isNotEmpty) {
+      throw DadoInvalidoException(
+        'produtos',
+        '${operacao.descricao} não usa produto',
       );
     }
 
@@ -266,19 +334,43 @@ class AprovacaoService {
     }
 
     final autor = await _campo.buscarUsuario(lancamento.usuarioId);
-    final ResultadoAplicacao resultado;
+    final dataEfetiva = correcao.data ?? lancamento.data;
+    final obsTexto = await _observacao(lancamento, autor, aplicadores);
+    ResultadoAplicacao? resultadoAplicacao;
+    Servico servico;
     try {
-      resultado = await _servicoAplicacao().registrar(
-        data: correcao.data ?? lancamento.data,
-        operacaoId: operacaoId,
-        aplicadorId: idsAplicadores.first,
-        talhaoIds: talhaoIds,
-        doses: doses,
-        taxaLitrosPorHa: taxaLitrosPorHa,
-        horasAteChuva: lancamento.horasAteChuva,
-        observacao: await _observacao(lancamento, autor, aplicadores),
-        confirmado: confirmado,
-      );
+      if (operacao.usaInsumo) {
+        resultadoAplicacao = await _servicoAplicacao().registrar(
+          data: dataEfetiva,
+          operacaoId: operacaoId,
+          aplicadorId: idsAplicadores.first,
+          talhaoIds: talhaoIds,
+          doses: doses,
+          taxaLitrosPorHa: taxaLitrosPorHa!,
+          horasAteChuva: lancamento.horasAteChuva,
+          observacao: obsTexto,
+          confirmado: confirmado,
+        );
+      }
+      final existente = await _repos.servicos.buscarPorLancamentoCampo(id);
+      if (existente != null) {
+        servico = existente;
+      } else {
+        servico = await _repos.servicos.salvar(
+          Servico(
+            operacao: operacao,
+            data: dataEfetiva,
+            talhaoIds: talhaoIds,
+            pessoas: pessoasEfetivas,
+            unidadeProducao:
+                operacao.unidadeProducao ?? lancamento.unidadeProducaoOutro,
+            observacao: obsTexto,
+            lancamentoCampoId: id,
+            aplicacaoId: resultadoAplicacao?.aplicacao.id,
+            criadoPor: administrador.id,
+          ),
+        );
+      }
     } catch (_) {
       await _campo.voltarParaPendente(id);
       rethrow;
@@ -288,17 +380,96 @@ class AprovacaoService {
       ..situacao = SituacaoLancamento.aprovado
       ..decididoPor = administrador.id
       ..decididoEm = decididoEm
-      ..aplicacaoId = resultado.aplicacao.id;
+      ..aplicacaoId = resultadoAplicacao?.aplicacao.id;
     await _campo.salvarDecisao(lancamento);
+    if (resultadoAplicacao != null) {
+      _repos.auditoria.registrar(
+        tabela: 'aplicacao',
+        chaveRegistro: '${resultadoAplicacao.aplicacao.id}',
+        acao: 'CADASTRO',
+        resumo:
+            'Aplicação #${resultadoAplicacao.aplicacao.id} aprovada do celular '
+            '(lançamento #$id, por ${administrador.nome})',
+      );
+    }
     _repos.auditoria.registrar(
-      tabela: 'aplicacao',
-      chaveRegistro: '${resultado.aplicacao.id}',
+      tabela: 'servico',
+      chaveRegistro: '${servico.id}',
       acao: 'CADASTRO',
       resumo:
-          'Aplicação #${resultado.aplicacao.id} aprovada do celular '
+          'Serviço #${servico.id} (${operacao.descricao}) aprovado do celular '
           '(lançamento #$id, por ${administrador.nome})',
     );
-    return resultado;
+    return ResultadoAprovacao(
+      servico: servico,
+      resultadoAplicacao: resultadoAplicacao,
+    );
+  }
+
+  Future<List<ProducaoPessoa>> _resolverPessoasParaServico(
+    LancamentoCampo lancamento,
+    CorrecaoLancamento correcao,
+  ) async {
+    if (correcao.pessoas != null) {
+      final vistos = <int>{};
+      final lista = <ProducaoPessoa>[];
+      for (final p in correcao.pessoas!) {
+        final pid = p.pessoaId;
+        if (pid == null) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'cadastre "${p.nomeOutro}" na equipe antes de aprovar',
+          );
+        }
+        if (!vistos.add(pid)) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'a mesma pessoa não pode entrar duas vezes',
+          );
+        }
+        final cadastro = await _repos.pessoas.buscarPorId(pid);
+        if (cadastro == null) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'pessoa #$pid não encontrada na equipe',
+          );
+        }
+        lista.add(ProducaoPessoa(pessoaId: pid, quantidade: p.quantidade));
+      }
+      return lista;
+    }
+
+    if (lancamento.formatoNovo) {
+      final lista = <ProducaoPessoa>[];
+      for (final p in lancamento.pessoas) {
+        final pid = p.pessoaId;
+        if (pid == null) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'veio "${p.nomeOutro}", fora da equipe: cadastre a pessoa e '
+                'escolha na lista antes de aprovar',
+          );
+        }
+        await _repos.pessoas.buscarPorId(pid) ??
+            (throw DadoInvalidoException(
+              'pessoas',
+              'pessoa #$pid não encontrada na equipe',
+            ));
+        lista.add(ProducaoPessoa(pessoaId: pid, quantidade: p.quantidade));
+      }
+      return lista;
+    }
+
+    // Formato antigo: tenta ligar cada usuário do celular à sua PessoaEquipe.
+    final lista = <ProducaoPessoa>[];
+    final vistos = <int>{};
+    for (final uid in lancamento.trabalhadorIds) {
+      final pessoa = await _repos.pessoas.buscarPorUsuarioCampo(uid);
+      if (pessoa?.id != null && vistos.add(pessoa!.id!)) {
+        lista.add(ProducaoPessoa(pessoaId: pessoa.id!));
+      }
+    }
+    return lista;
   }
 
   /// Recusa o lançamento [id] com um [motivo] que o trabalhador vai ver.
@@ -438,6 +609,14 @@ class AprovacaoService {
         'equipamento',
         'veio "${l.aplicadorOutro}", fora do cadastro: marque o equipamento '
             '(ou cadastre) antes de aprovar',
+      );
+    }
+    if (l.pessoas.any((p) => p.pessoaId == null) && c.pessoas == null) {
+      final primeiro = l.pessoas.firstWhere((p) => p.pessoaId == null);
+      throw DadoInvalidoException(
+        'pessoas',
+        'veio "${primeiro.nomeOutro}", fora da equipe: cadastre e marque '
+            'antes de aprovar',
       );
     }
   }

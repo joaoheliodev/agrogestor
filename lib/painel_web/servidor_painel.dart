@@ -1008,7 +1008,9 @@ class ServidorPainel {
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
-    return 'Lançamento #$id aprovado! Virou a aplicação #${resultado.aplicacao.id}.';
+    return resultado.aplicacao != null
+        ? 'Lançamento #$id aprovado! Virou a aplicação #${resultado.aplicacao!.id}.'
+        : 'Lançamento #$id aprovado! Serviço #${resultado.servico.id}.';
   }
 
   Future<String> _acaoRecusarCampo(
@@ -1242,14 +1244,13 @@ class ServidorPainel {
       );
     }
     // Garante que trabalhadores de exemplo tenham pessoa da equipe vinculada.
+    final repos = statusBanco.repositorios;
     for (final u in await _campoRepo.listarUsuarios()) {
       if (u.papel == PapelUsuario.trabalhador && u.ativo && u.id != null) {
-        final vinculada = await repositorios.pessoas.buscarPorUsuarioCampo(
-          u.id!,
-        );
+        final vinculada = await repos.pessoas.buscarPorUsuarioCampo(u.id!);
         if (vinculada == null &&
-            await repositorios.pessoas.buscarPorNome(u.nome) == null) {
-          await repositorios.pessoas.salvar(
+            await repos.pessoas.buscarPorNome(u.nome) == null) {
+          await repos.pessoas.salvar(
             PessoaEquipe(
               nome: u.nome,
               vinculo: VinculoPessoa.fixo,

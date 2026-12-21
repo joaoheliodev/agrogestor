@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
@@ -20,9 +21,11 @@ import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// Nome do cookie que guarda a sessão.
 const cookieSessao = 'campo_sessao';
@@ -170,6 +173,10 @@ class ServidorCampo {
       if (prefixo.isNotEmpty && caminho.startsWith(prefixo)) {
         caminho = caminho.substring(prefixo.length);
       }
+      if (caminho.startsWith('/assets/fonts/') &&
+          await tentarServirAtivoCarbon(req, caminho)) {
+        return;
+      }
       if (!_mesmaOrigem(req)) {
         await _escrever(
           resposta,
@@ -286,7 +293,7 @@ class ServidorCampo {
       case ('GET', '/api/eu'):
         return RespostaCampo.ok(_usuario(usuario));
       case ('GET', '/api/cadastro'):
-        return RespostaCampo.ok(await _cadastro());
+        return RespostaCampo.ok(await _cadastro(usuario));
       case ('POST', '/api/lancamentos'):
         final l = await aprovacao.receber(
           _lancamento(_objeto(p.corpo), usuario),
@@ -301,7 +308,25 @@ class ServidorCampo {
           usuarioId: usuario.id,
           limite: 50,
         );
-        return RespostaCampo.ok([for (final l in lista) _resumo(l)]);
+        if (lista.isEmpty) {
+          return const RespostaCampo.ok([]);
+        }
+        final operacoesPorId = {
+          for (final o in await _repos.operacoes.listarTodos())
+            if (o.id != null) o.id!: o,
+        };
+        final pessoasPorId = {
+          for (final pe in await _repos.pessoas.listar())
+            if (pe.id != null) pe.id!: pe,
+        };
+        return RespostaCampo.ok([
+          for (final l in lista)
+            _resumo(
+              l,
+              operacoesPorId: operacoesPorId,
+              pessoasPorId: pessoasPorId,
+            ),
+        ]);
       case ('GET', '/api/ajuda/info'):
         // Rota do celular: entrega SEMPRE apenas o perfil do trabalhador.
         return RespostaCampo.ok({
@@ -395,6 +420,19 @@ class ServidorCampo {
         for (final a in await _repos.aplicadores.listarTodos())
           if (a.id != null) a.id!: a,
       };
+      final operacoesPorId = {
+        for (final o in await _repos.operacoes.listarTodos())
+          if (o.id != null) o.id!: o,
+      };
+      final pessoasPorId = {
+        for (final pe in await _repos.pessoas.listar())
+          if (pe.id != null) pe.id!: pe,
+      };
+      final servicoPorLanc = <int, Servico>{
+        if (lista.any((l) => l.situacao == SituacaoLancamento.aprovado))
+          for (final s in await _repos.servicos.listar())
+            if (s.lancamentoCampoId != null) s.lancamentoCampoId!: s,
+      };
       return RespostaCampo.ok([
         for (final l in lista)
           await _detalhe(
@@ -402,6 +440,9 @@ class ServidorCampo {
             nomes[l.usuarioId],
             talhoesPorId: talhoesPorId,
             aplicadoresPorId: aplicadoresPorId,
+            operacoesPorId: operacoesPorId,
+            pessoasPorId: pessoasPorId,
+            servico: l.id == null ? null : servicoPorLanc[l.id],
           ),
       ]);
     }
@@ -445,7 +486,7 @@ class ServidorCampo {
         final r = await aprovacao.aprovar(
           id,
           admin,
-          taxaLitrosPorHa: _numero(dados['taxa'], 'calda por hectare'),
+          taxaLitrosPorHa: _numeroOuNulo(dados['taxa'], 'calda por hectare'),
           dosesPrevistas: previstas,
           correcao: _correcao(dados),
           confirmado: dados['confirmado'] == true,
@@ -453,7 +494,8 @@ class ServidorCampo {
         return RespostaCampo.ok({
           'id': id,
           'situacao': 'aprovado',
-          'aplicacaoId': r.aplicacao.id,
+          'servicoId': r.servico.id,
+          'aplicacaoId': r.aplicacao?.id,
         });
     }
   }
@@ -506,11 +548,18 @@ class ServidorCampo {
         final areaId = _inteiro(dados['areaId'], 'área');
         final nome = (dados['nome'] ?? '').toString();
         final hectares = _numero(dados['hectares'], 'hectares');
+        final plantas =
+            dados['plantas'] == null ||
+                (dados['plantas'] is String &&
+                    (dados['plantas'] as String).trim().isEmpty)
+            ? null
+            : _inteiro(dados['plantas'], 'plantas');
         final talhao = await TalhaoService(_repos.areas, _repos.talhoes)
             .cadastrar(
               areaId: areaId,
               nome: nome,
               hectares: hectares,
+              plantas: plantas,
               confirmado: dados['confirmado'] == true,
             );
         _repos.auditoria.registrar(
@@ -524,13 +573,29 @@ class ServidorCampo {
           'id': talhao.id,
           'nome': talhao.nome,
           'hectares': talhao.hectares,
+          'plantas': talhao.plantas,
           'areaId': talhao.area.id,
           'area': talhao.area.nome,
         });
 
       case '/api/admin/cadastros/operacao':
         final texto = (dados['nome'] ?? dados['descricao'] ?? '').toString();
-        final nova = Operacao(descricao: texto);
+        final categoria = _textoOuNulo(dados['categoria']) ?? 'Aplicação';
+        final usaInsumo = dados['usaInsumo'] is bool
+            ? dados['usaInsumo'] as bool
+            : true;
+        final equipCodigo = _textoOuNulo(dados['equipamento']);
+        final equipamento = equipCodigo == null
+            ? (usaInsumo ? UsoEquipamento.obrigatorio : UsoEquipamento.nao)
+            : UsoEquipamento.deCodigo(equipCodigo);
+        final unidadeProducao = _textoOuNulo(dados['unidadeProducao']);
+        final nova = Operacao(
+          descricao: texto,
+          categoria: categoria,
+          usaInsumo: usaInsumo,
+          equipamento: equipamento,
+          unidadeProducao: unidadeProducao,
+        );
         final existente = await _repos.operacoes.buscarPorDescricao(
           nova.descricao,
         );
@@ -547,7 +612,39 @@ class ServidorCampo {
           acao: 'CADASTRO',
           resumo: 'Operação ${salva.descricao} (por ${admin.nome})',
         );
-        return RespostaCampo.ok({'id': salva.id, 'nome': salva.descricao});
+        return RespostaCampo.ok({
+          'id': salva.id,
+          'nome': salva.descricao,
+          'categoria': salva.categoria,
+          'usaInsumo': salva.usaInsumo,
+          'equipamento': salva.equipamento.codigo,
+          'unidadeProducao': salva.unidadeProducao,
+        });
+
+      case '/api/admin/cadastros/pessoa':
+        final nome = (dados['nome'] ?? '').toString().trim();
+        final vinculoTexto = _textoOuNulo(dados['vinculo']) ?? 'fixo';
+        final vinculo = VinculoPessoa.deCodigo(vinculoTexto);
+        final nova = PessoaEquipe(nome: nome, vinculo: vinculo);
+        final existente = await _repos.pessoas.buscarPorNome(nova.nome);
+        if (existente != null) {
+          throw DadoInvalidoException(
+            'pessoa',
+            'já existe "${existente.nome}" na equipe',
+          );
+        }
+        final salva = await _repos.pessoas.salvar(nova);
+        _repos.auditoria.registrar(
+          tabela: 'pessoa_equipe',
+          chaveRegistro: '${salva.id}',
+          acao: 'CADASTRO',
+          resumo: 'Pessoa ${salva.nome} (por ${admin.nome})',
+        );
+        return RespostaCampo.ok({
+          'id': salva.id,
+          'nome': salva.nome,
+          'vinculo': salva.vinculo.codigo,
+        });
 
       case '/api/admin/cadastros/aplicador':
         final tipo = (dados['tipo'] ?? '').toString();
@@ -694,6 +791,8 @@ class ServidorCampo {
           ? const []
           : _inteiros(d['trabalhadorIds'], 'quem aplicou'),
       trabalhadorOutro: _textoOuNulo(d['trabalhadorOutro']),
+      pessoas: d['pessoas'] == null ? const [] : _pessoas(d['pessoas']),
+      unidadeProducaoOutro: _textoOuNulo(d['unidadeProducaoOutro']),
       itens: _itens(d['itens']),
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
       horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
@@ -731,8 +830,30 @@ class ServidorCampo {
       talhaoIds: c['talhaoIds'] == null
           ? null
           : _inteiros(c['talhaoIds'], 'talhões'),
+      pessoas: c['pessoas'] == null ? null : _pessoas(c['pessoas']),
       itens: c['itens'] == null ? null : _itens(c['itens']),
     );
+  }
+
+  List<PessoaLancamento> _pessoas(Object? lista) {
+    if (lista is! List || lista.length > maximoPessoasLancamento) {
+      throw const FormatException('lista de pessoas inválida');
+    }
+    return [
+      for (final raw in lista)
+        () {
+          if (raw is! Map<String, dynamic>) {
+            throw const FormatException('pessoa inválida');
+          }
+          return PessoaLancamento(
+            pessoaId: raw['pessoaId'] == null
+                ? null
+                : _inteiro(raw['pessoaId'], 'pessoa'),
+            nomeOutro: _textoOuNulo(raw['nomeOutro']),
+            quantidade: _numeroOuNulo(raw['quantidade'], 'quantidade'),
+          );
+        }(),
+    ];
   }
 
   List<ItemLancamento> _itens(Object? lista) {
@@ -809,7 +930,7 @@ class ServidorCampo {
     'papel': u.papel.codigo,
   };
 
-  Future<Map<String, Object?>> _cadastro() async {
+  Future<Map<String, Object?>> _cadastro(UsuarioCampo usuario) async {
     return {
       'areas': [
         for (final a in await _repos.areas.listarTodos())
@@ -821,13 +942,32 @@ class ServidorCampo {
             'id': t.id,
             'nome': t.nome,
             'hectares': t.hectares,
+            'plantas': t.plantas,
             'areaId': t.area.id,
             'area': t.area.nome,
           },
       ],
       'operacoes': [
         for (final o in await _repos.operacoes.listarTodos())
-          {'id': o.id, 'nome': o.descricao},
+          if (o.ativo)
+            {
+              'id': o.id,
+              'nome': o.descricao,
+              'categoria': o.categoria,
+              'usaInsumo': o.usaInsumo,
+              'equipamento': o.equipamento.codigo,
+              'unidadeProducao': o.unidadeProducao,
+            },
+      ],
+      'pessoas': [
+        for (final pe in await _repos.pessoas.listar(soAtivas: true))
+          {
+            'id': pe.id,
+            'nome': pe.nome,
+            'vinculo': pe.vinculo.codigo,
+            'euMesmo':
+                pe.usuarioCampoId != null && pe.usuarioCampoId == usuario.id,
+          },
       ],
       'aplicadores': [
         for (final a in await _repos.aplicadores.listarTodos())
@@ -849,45 +989,82 @@ class ServidorCampo {
           if (u.ativo && !u.administrador) {'id': u.id, 'nome': u.nome},
       ],
       'unidades': unidadesDeQuantidade,
+      'unidadesProducao': unidadesDeProducao,
+      'categoriasServico': categoriasDeServico,
     };
   }
 
-  static Map<String, Object?> _resumo(LancamentoCampo l) => {
-    'id': l.id,
-    'codigo': l.codigo,
-    'data': _dataIso(l.data),
-    'situacao': l.situacao.codigo,
-    'motivoRecusa': l.motivoRecusa,
-    'areaId': l.areaId,
-    'areaOutro': l.areaOutro,
-    'operacaoId': l.operacaoId,
-    'operacaoOutro': l.operacaoOutro,
-    'aplicadorId': l.aplicadorId,
-    'aplicadorIds': l.aplicadorIds,
-    'aplicadorOutro': l.aplicadorOutro,
-    'talhaoIds': l.talhaoIds,
-    'talhaoOutro': l.talhaoOutro,
-    'trabalhadorIds': l.trabalhadorIds,
-    'trabalhadorOutro': l.trabalhadorOutro,
-    'itens': [for (final i in l.itens) _item(i)],
-    // O celular usa estes três para "Corrigir e enviar de novo" sem perder
-    // nada do que a pessoa anotou.
-    'tanques': l.tanques,
-    'horasAteChuva': l.horasAteChuva,
-    'observacao': l.observacao,
-    'enviadoEm': l.enviadoEm.toIso8601String(),
-  };
+  static Map<String, Object?> _resumo(
+    LancamentoCampo l, {
+    Map<int, Operacao>? operacoesPorId,
+    Map<int, PessoaEquipe>? pessoasPorId,
+  }) {
+    final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
+    final unidade = op?.unidadeProducao ?? l.unidadeProducaoOutro;
+    return {
+      'id': l.id,
+      'codigo': l.codigo,
+      'data': _dataIso(l.data),
+      'situacao': l.situacao.codigo,
+      'motivoRecusa': l.motivoRecusa,
+      'areaId': l.areaId,
+      'areaOutro': l.areaOutro,
+      'operacaoId': l.operacaoId,
+      'operacaoOutro': l.operacaoOutro,
+      'aplicadorId': l.aplicadorId,
+      'aplicadorIds': l.aplicadorIds,
+      'aplicadorOutro': l.aplicadorOutro,
+      'talhaoIds': l.talhaoIds,
+      'talhaoOutro': l.talhaoOutro,
+      'trabalhadorIds': l.trabalhadorIds,
+      'trabalhadorOutro': l.trabalhadorOutro,
+      'pessoas': [
+        for (final pe in l.pessoas)
+          {
+            'pessoaId': pe.pessoaId,
+            'nome': pe.pessoaId == null
+                ? null
+                : pessoasPorId?[pe.pessoaId!]?.nome,
+            'nomeOutro': pe.nomeOutro,
+            'quantidade': pe.quantidade,
+          },
+      ],
+      'unidadeProducao': unidade,
+      'totalProducao': l.totalProducao,
+      'itens': [for (final i in l.itens) _item(i)],
+      // O celular usa estes três para "Corrigir e enviar de novo" sem perder
+      // nada do que a pessoa anotou.
+      'tanques': l.tanques,
+      'horasAteChuva': l.horasAteChuva,
+      'observacao': l.observacao,
+      'enviadoEm': l.enviadoEm.toIso8601String(),
+    };
+  }
 
   Future<Map<String, Object?>> _detalhe(
     LancamentoCampo l,
     String? autor, {
     Map<int, Talhao>? talhoesPorId,
     Map<int, Aplicador>? aplicadoresPorId,
+    Map<int, Operacao>? operacoesPorId,
+    Map<int, PessoaEquipe>? pessoasPorId,
+    Servico? servico,
   }) async {
+    final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
+    final perfil = op == null
+        ? null
+        : {
+            'categoria': op.categoria,
+            'usaInsumo': op.usaInsumo,
+            'equipamento': op.equipamento.codigo,
+            'unidadeProducao': op.unidadeProducao,
+          };
     return {
-      ..._resumo(l),
+      ..._resumo(l, operacoesPorId: operacoesPorId, pessoasPorId: pessoasPorId),
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
+      'perfil': perfil,
+      'servicoId': servico?.id,
       'aplicacaoId': l.aplicacaoId,
       'sugestao': _sugestao(
         await aprovacao.sugerir(

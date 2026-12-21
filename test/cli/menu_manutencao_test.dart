@@ -3,7 +3,6 @@ import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
-import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
@@ -424,15 +423,20 @@ void main() {
   group('corrigir - operação', () {
     test('troca a descrição', () async {
       final repos = await _comExemplo();
-      final sessao = await _corrigir(repos, '5', ['1', 'Adubação', '']);
-      expect(sessao.saida, contains('descrição: Pulverização -> Adubação'));
-      expect(sessao.saida, contains('Operação corrigida: [1] Adubação'));
-      expect((await repos.operacoes.buscarPorId(1))?.descricao, 'Adubação');
+      final sessao = await _corrigir(repos, '5', ['1', 'Adubação foliar', '']);
+      expect(
+        sessao.saida,
+        contains('descrição: Pulverização -> Adubação foliar'),
+      );
+      expect(sessao.saida, contains('Operação corrigida: [1] Adubação foliar'));
+      expect(
+        (await repos.operacoes.buscarPorId(1))?.descricao,
+        'Adubação foliar',
+      );
     });
 
     test('recusa a descrição de outra operação', () async {
       final repos = await _comExemplo();
-      await repos.operacoes.salvar(Operacao(descricao: 'Adubação'));
       final sessao = await _corrigir(repos, '5', ['2', 'pulverização', '']);
       expect(sessao.saida, contains('Não foi possível concluir:'));
       expect(sessao.saida, contains('já existe a operação "Pulverização"'));
@@ -910,7 +914,7 @@ void main() {
           'Exclusão negada: operação Pulverização (usada na aplicação 1',
         ),
       );
-      expect(await repos.operacoes.listarTodos(), hasLength(1));
+      expect(await repos.operacoes.listarTodos(), hasLength(5));
     });
   });
 
@@ -971,7 +975,7 @@ void main() {
       expect(await repos.talhoes.listarTodos(), hasLength(2));
       expect(await repos.insumos.listarTodos(), hasLength(2));
       expect(await repos.aplicadores.listarTodos(), hasLength(1));
-      expect(await repos.operacoes.listarTodos(), hasLength(1));
+      expect(await repos.operacoes.listarTodos(), hasLength(5));
     });
 
     test('depois de excluir a aplicação, o resto fica livre', () async {
@@ -1001,7 +1005,7 @@ void main() {
       expect(await repos.talhoes.listarTodos(), isEmpty);
       expect(await repos.insumos.listarTodos(), isEmpty);
       expect(await repos.aplicadores.listarTodos(), isEmpty);
-      expect(await repos.operacoes.listarTodos(), isEmpty);
+      expect(await repos.operacoes.listarTodos(), hasLength(4));
     });
 
     test('um talhão que ninguém usa pode sair, e a área segue', () async {

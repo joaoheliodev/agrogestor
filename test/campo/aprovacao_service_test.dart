@@ -71,7 +71,7 @@ void main() {
 
     final gravado = await a.campo.buscarLancamento(l.id!);
     expect(gravado!.situacao, SituacaoLancamento.aprovado);
-    expect(gravado.aplicacaoId, r.aplicacao.id);
+    expect(gravado.aplicacaoId, r.aplicacao!.id);
     expect(gravado.decididoPor, a.admin.id);
   });
 
@@ -236,10 +236,10 @@ void main() {
       );
       final aplicacoes = await a.repos.aplicacoes.listarTodos();
       expect(aplicacoes, hasLength(1));
-      expect(resultado.aplicacao.observacao, contains('Equipamentos:'));
-      expect(resultado.aplicacao.observacao, contains('drone DJI'));
+      expect(resultado.aplicacao!.observacao, contains('Equipamentos:'));
+      expect(resultado.aplicacao!.observacao, contains('drone DJI'));
       expect(
-        resultado.aplicacao.observacao,
+        resultado.aplicacao!.observacao,
         contains('bomba costal Jacto PJH'),
       );
     },

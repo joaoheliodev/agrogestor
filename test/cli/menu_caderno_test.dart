@@ -324,7 +324,7 @@ void main() {
       expect((await repos.areas.listarTodos()).length, 1);
       expect((await repos.talhoes.listarTodos()).length, 2);
       expect((await repos.insumos.listarTodos()).length, 2);
-      expect((await repos.operacoes.listarTodos()).length, 1);
+      expect((await repos.operacoes.listarTodos()).length, 5);
     });
 
     test('Enter em branco cancela sem cadastrar nada', () async {
@@ -779,7 +779,7 @@ void main() {
       expect((await repos.areas.listarTodos()).length, 1);
       expect((await repos.talhoes.listarTodos()).length, 2);
       expect((await repos.aplicadores.listarTodos()).length, 1);
-      expect((await repos.operacoes.listarTodos()).length, 1);
+      expect((await repos.operacoes.listarTodos()).length, 5);
       expect((await repos.insumos.listarTodos()).length, 2);
     });
   });

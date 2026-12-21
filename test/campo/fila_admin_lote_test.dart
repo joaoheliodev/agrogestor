@@ -104,6 +104,16 @@ class _AplicadorRepoContador extends AplicadorRepositoryMemoria {
   }
 }
 
+class _OperacaoRepoContador extends OperacaoRepositoryMemoria {
+  int consultas = 0;
+
+  @override
+  Future<List<Operacao>> listarTodos() async {
+    consultas++;
+    return super.listarTodos();
+  }
+}
+
 class _CampoRepoContador extends CampoRepositoryMemoria {
   int consultas = 0;
 
@@ -219,6 +229,7 @@ void main() {
   test('GET /api/admin/lancamentos com 200 lançamentos faz bem menos de 15 consultas', () async {
     final talhoesRepo = _TalhaoRepoContador();
     final aplicadoresRepo = _AplicadorRepoContador();
+    final operacoesRepo = _OperacaoRepoContador();
     final campoRepo = _CampoRepoContador();
     final repos = Repositorios(
       origem: 'teste',
@@ -227,7 +238,7 @@ void main() {
       talhoes: talhoesRepo,
       insumos: InsumoRepositoryMemoria(),
       aplicadores: aplicadoresRepo,
-      operacoes: OperacaoRepositoryMemoria(),
+      operacoes: operacoesRepo,
       aplicacoes: AplicacaoRepositoryMemoria(),
     );
 
@@ -291,6 +302,7 @@ void main() {
     // Zera contadores antes da requisição da fila do admin.
     talhoesRepo.consultas = 0;
     aplicadoresRepo.consultas = 0;
+    operacoesRepo.consultas = 0;
     campoRepo.consultas = 0;
 
     final resp = await servidor.responder(
@@ -305,15 +317,19 @@ void main() {
     expect(resp.status, 200);
     final dados = resp.json as List;
     expect(dados, hasLength(200));
-    // Mesmo somando as 6 queries do MySQL em listarLancamentos:
-    // 6 (lancamentos + 5 filhas) + 1 (usuarios) + 1 (talhoes) + 1 (aplicadores) = 9 < 15!
+    // Mesmo somando as queries do MySQL:
+    // 6 (lancamentos + 5 filhas) + 1 (usuarios) + 1 (talhoes) +
+    // 1 (aplicadores) + 1 (operacoes) + 1 (pessoas) = 11 < 15!
     final totalEstimadoMysql =
         6 +
         (campoRepo.consultas - 1) +
         talhoesRepo.consultas +
-        aplicadoresRepo.consultas;
+        aplicadoresRepo.consultas +
+        operacoesRepo.consultas +
+        1; // pessoas.listar()
     expect(talhoesRepo.consultas, 1);
     expect(aplicadoresRepo.consultas, 1);
+    expect(operacoesRepo.consultas, 1);
     expect(totalEstimadoMysql, lessThan(15));
   });
 }
