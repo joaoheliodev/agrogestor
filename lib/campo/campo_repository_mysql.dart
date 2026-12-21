@@ -143,21 +143,15 @@ class CampoRepositoryMysql implements CampoRepository {
       ];
       final where = filtros.isEmpty ? '' : 'WHERE ${filtros.join(' AND ')}';
       final r = await conexao.execute(
-        'SELECT id_lancamento_campo FROM lancamento_campo $where '
+        'SELECT * FROM lancamento_campo $where '
         'ORDER BY id_lancamento_campo DESC LIMIT ${limite.clamp(1, 1000)}',
         {'situacao': ?situacao?.codigo, 'usuario': ?usuarioId},
       );
-      final lista = <LancamentoCampo>[];
-      for (final linha in r.rows) {
-        final l = await _carregar(
-          conexao,
-          inteiro(linha.colByName('id_lancamento_campo')),
-        );
-        if (l != null) {
-          lista.add(l);
-        }
+      if (r.rows.isEmpty) {
+        return <LancamentoCampo>[];
       }
-      return lista;
+      final cabecalhos = [for (final linha in r.rows) linha.assoc()];
+      return _carregarEmLote(conexao, cabecalhos);
     });
   }
 
@@ -240,35 +234,117 @@ class CampoRepositoryMysql implements CampoRepository {
     if (r.rows.isEmpty) {
       return null;
     }
-    final l = r.rows.first.assoc();
-    final talhoes = await conexao.execute(
-      'SELECT id_talhao FROM lancamento_campo_talhao '
-      'WHERE id_lancamento_campo = :id ORDER BY id_talhao',
-      {'id': id},
+    final lista = await _carregarEmLote(conexao, [r.rows.first.assoc()]);
+    return lista.firstOrNull;
+  }
+
+  /// Carrega as tabelas filhas de todos os [cabecalhos] em lote (uma query por
+  /// tabela filha usando `WHERE id_lancamento_campo IN (...)`), evitando N+1.
+  Future<List<LancamentoCampo>> _carregarEmLote(
+    MySQLConnection conexao,
+    List<Map<String, dynamic>> cabecalhos,
+  ) async {
+    if (cabecalhos.isEmpty) {
+      return const [];
+    }
+    final ids = [for (final l in cabecalhos) inteiro(l['id_lancamento_campo'])];
+    final placeholders = <String>[];
+    final parametros = <String, dynamic>{};
+    for (var i = 0; i < ids.length; i++) {
+      final chave = 'id$i';
+      placeholders.add(':$chave');
+      parametros[chave] = ids[i];
+    }
+    final listaIn = placeholders.join(', ');
+
+    final talhoesPorLanc = <int, List<int>>{};
+    final talhoesRes = await conexao.execute(
+      'SELECT id_lancamento_campo, id_talhao FROM lancamento_campo_talhao '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_talhao',
+      parametros,
     );
-    final aplicadores = await conexao.execute(
-      'SELECT id_aplicador FROM lancamento_campo_aplicador '
-      'WHERE id_lancamento_campo = :id ORDER BY id_aplicador',
-      {'id': id},
+    for (final linha in talhoesRes.rows) {
+      final lid = inteiro(linha.colByName('id_lancamento_campo'));
+      talhoesPorLanc
+          .putIfAbsent(lid, () => <int>[])
+          .add(inteiro(linha.colByName('id_talhao')));
+    }
+
+    final aplicadoresPorLanc = <int, List<int>>{};
+    final aplicadoresRes = await conexao.execute(
+      'SELECT id_lancamento_campo, id_aplicador FROM lancamento_campo_aplicador '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_aplicador',
+      parametros,
     );
-    final aplicadorPrincipal = _inteiroOuNulo(l['id_aplicador']);
-    final idsAplicadores = <int>[
-      for (final a in aplicadores.rows) inteiro(a.colByName('id_aplicador')),
+    for (final linha in aplicadoresRes.rows) {
+      final lid = inteiro(linha.colByName('id_lancamento_campo'));
+      aplicadoresPorLanc
+          .putIfAbsent(lid, () => <int>[])
+          .add(inteiro(linha.colByName('id_aplicador')));
+    }
+
+    final trabalhadoresPorLanc = <int, List<int>>{};
+    final trabalhadoresRes = await conexao.execute(
+      'SELECT id_lancamento_campo, id_usuario_campo '
+      'FROM lancamento_campo_trabalhador '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_usuario_campo',
+      parametros,
+    );
+    for (final linha in trabalhadoresRes.rows) {
+      final lid = inteiro(linha.colByName('id_lancamento_campo'));
+      trabalhadoresPorLanc
+          .putIfAbsent(lid, () => <int>[])
+          .add(inteiro(linha.colByName('id_usuario_campo')));
+    }
+
+    final itensPorLanc = <int, List<ItemLancamento>>{};
+    final itensRes = await conexao.execute(
+      'SELECT * FROM lancamento_campo_item '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_lancamento_campo_item',
+      parametros,
+    );
+    for (final linha in itensRes.rows) {
+      final mapa = linha.assoc();
+      final lid = inteiro(mapa['id_lancamento_campo']);
+      itensPorLanc
+          .putIfAbsent(lid, () => <ItemLancamento>[])
+          .add(_paraItem(mapa));
+    }
+
+    return [
+      for (final l in cabecalhos)
+        _montarLancamento(
+          l,
+          talhaoIds:
+              talhoesPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
+          aplicadoresExtras:
+              aplicadoresPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
+          trabalhadorIds:
+              trabalhadoresPorLanc[inteiro(l['id_lancamento_campo'])] ??
+              const [],
+          itens: itensPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
+        ),
     ];
+  }
+
+  LancamentoCampo _montarLancamento(
+    Map<String, dynamic> l, {
+    required List<int> talhaoIds,
+    required List<int> aplicadoresExtras,
+    required List<int> trabalhadorIds,
+    required List<ItemLancamento> itens,
+  }) {
+    final id = inteiro(l['id_lancamento_campo']);
+    final aplicadorPrincipal = _inteiroOuNulo(l['id_aplicador']);
+    final idsAplicadores = <int>[...aplicadoresExtras];
     if (aplicadorPrincipal != null &&
         !idsAplicadores.contains(aplicadorPrincipal)) {
       idsAplicadores.insert(0, aplicadorPrincipal);
     }
-    final pessoas = await conexao.execute(
-      'SELECT id_usuario_campo FROM lancamento_campo_trabalhador '
-      'WHERE id_lancamento_campo = :id ORDER BY id_usuario_campo',
-      {'id': id},
-    );
-    final itens = await conexao.execute(
-      'SELECT * FROM lancamento_campo_item WHERE id_lancamento_campo = :id '
-      'ORDER BY id_lancamento_campo_item',
-      {'id': id},
-    );
     return LancamentoCampo(
       id: id,
       codigo: l['codigo'].toString(),
@@ -280,15 +356,11 @@ class CampoRepositoryMysql implements CampoRepository {
       operacaoOutro: textoOuNulo(l['operacao_outro']),
       aplicadorIds: idsAplicadores,
       aplicadorOutro: textoOuNulo(l['aplicador_outro']),
-      talhaoIds: [
-        for (final t in talhoes.rows) inteiro(t.colByName('id_talhao')),
-      ],
+      talhaoIds: talhaoIds,
       talhaoOutro: textoOuNulo(l['talhao_outro']),
-      trabalhadorIds: [
-        for (final p in pessoas.rows) inteiro(p.colByName('id_usuario_campo')),
-      ],
+      trabalhadorIds: trabalhadorIds,
       trabalhadorOutro: textoOuNulo(l['trabalhador_outro']),
-      itens: [for (final linha in itens.rows) _paraItem(linha.assoc())],
+      itens: itens,
       tanques: decimalOuNulo(l['tanques']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
       observacao: textoOuNulo(l['observacao']),

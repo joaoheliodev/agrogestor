@@ -3,6 +3,7 @@ import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
@@ -140,11 +141,19 @@ class AprovacaoService {
   }
 
   /// Faz as contas de conferência para o lançamento (sem gravar nada).
+  ///
+  /// Quando [talhoesPorId] e/ou [aplicadoresPorId] são passados (como na fila
+  /// do administrador), evita uma consulta ao banco por lançamento.
   Future<SugestaoAprovacao> sugerir(
     LancamentoCampo lancamento, {
     CorrecaoLancamento correcao = const CorrecaoLancamento(),
+    Map<int, Talhao>? talhoesPorId,
+    Map<int, Aplicador>? aplicadoresPorId,
   }) async {
-    final area = await _area(correcao.talhaoIds ?? lancamento.talhaoIds);
+    final area = await _area(
+      correcao.talhaoIds ?? lancamento.talhaoIds,
+      talhoesPorId: talhoesPorId,
+    );
     final itens = correcao.itens ?? lancamento.itens;
     final idsAplicadores =
         (correcao.aplicadorIdsEfetivos ?? lancamento.aplicadorIds)
@@ -152,7 +161,9 @@ class AprovacaoService {
             .toList();
     final aplicadores = <Aplicador?>[
       for (final aid in idsAplicadores)
-        await _repos.aplicadores.buscarPorId(aid),
+        aplicadoresPorId != null
+            ? aplicadoresPorId[aid]
+            : await _repos.aplicadores.buscarPorId(aid),
     ];
     final capacidade = _capacidadeUniformeL(aplicadores);
     final tanques = lancamento.tanques;
@@ -329,10 +340,20 @@ class AprovacaoService {
     );
   }
 
-  Future<double> _area(List<int> talhaoIds) async {
+  Future<double> _area(
+    List<int> talhaoIds, {
+    Map<int, Talhao>? talhoesPorId,
+  }) async {
     var total = 0.0;
     for (final id in talhaoIds) {
-      total += (await _repos.talhoes.exigirPorId(id, 'talhão')).hectares;
+      if (talhoesPorId != null) {
+        final talhao = talhoesPorId[id];
+        if (talhao != null) {
+          total += talhao.hectares;
+        }
+      } else {
+        total += (await _repos.talhoes.exigirPorId(id, 'talhão')).hectares;
+      }
     }
     return total;
   }

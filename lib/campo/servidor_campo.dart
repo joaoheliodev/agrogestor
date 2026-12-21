@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
@@ -383,8 +384,25 @@ class ServidorCampo {
       final nomes = {
         for (final u in await campo.listarUsuarios()) u.id: u.nome,
       };
+      if (lista.isEmpty) {
+        return const RespostaCampo.ok([]);
+      }
+      final talhoesPorId = {
+        for (final t in await _repos.talhoes.listarTodos())
+          if (t.id != null) t.id!: t,
+      };
+      final aplicadoresPorId = {
+        for (final a in await _repos.aplicadores.listarTodos())
+          if (a.id != null) a.id!: a,
+      };
       return RespostaCampo.ok([
-        for (final l in lista) await _detalhe(l, nomes[l.usuarioId]),
+        for (final l in lista)
+          await _detalhe(
+            l,
+            nomes[l.usuarioId],
+            talhoesPorId: talhoesPorId,
+            aplicadoresPorId: aplicadoresPorId,
+          ),
       ]);
     }
     if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
@@ -862,14 +880,22 @@ class ServidorCampo {
 
   Future<Map<String, Object?>> _detalhe(
     LancamentoCampo l,
-    String? autor,
-  ) async {
+    String? autor, {
+    Map<int, Talhao>? talhoesPorId,
+    Map<int, Aplicador>? aplicadoresPorId,
+  }) async {
     return {
       ..._resumo(l),
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
       'aplicacaoId': l.aplicacaoId,
-      'sugestao': _sugestao(await aprovacao.sugerir(l)),
+      'sugestao': _sugestao(
+        await aprovacao.sugerir(
+          l,
+          talhoesPorId: talhoesPorId,
+          aplicadoresPorId: aplicadoresPorId,
+        ),
+      ),
     };
   }
 
