@@ -305,6 +305,115 @@ await caso('parâmetros: salva novos valores e persiste ao recarregar', async ()
   await foto(pa, 'painel-parametros');
 });
 
+console.log('\nPAINEL: serviços, cadastros B4 e equipe');
+
+await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece em Serviços e no CSV', async () => {
+  // Envia uma Desbrota (3.400 plantas em Chico1, que tem 8.400 = 40%) pelo celular.
+  const statusEnvio = await pa.evaluate(async () => {
+    const json = { 'Content-Type': 'application/json' };
+    const usuarios = await (await fetch('/campo/api/pessoas')).json();
+    const t = usuarios.find((p) => p.papel === 'trabalhador');
+    const e = await fetch('/campo/api/entrar', {
+      method: 'POST', headers: json, body: JSON.stringify({ usuarioId: t.id, segredo: '135790' }),
+    });
+    if (e.status !== 200) return 'entrar:' + e.status;
+    try {
+      const cad = await (await fetch('/campo/api/cadastro')).json();
+      const desbrota = cad.operacoes.find((o) => o.nome === 'Desbrota');
+      const chico1 = cad.talhoes.find((x) => x.nome === 'Chico1');
+      const fulano = cad.pessoas[0];
+      const agora = new Date();
+      const dataLocal = [
+        agora.getFullYear(),
+        String(agora.getMonth() + 1).padStart(2, '0'),
+        String(agora.getDate()).padStart(2, '0'),
+      ].join('-');
+      const r = await fetch('/campo/api/lancamentos', {
+        method: 'POST', headers: json, body: JSON.stringify({
+          codigo: 'painel-navegador-servico-0001',
+          data: dataLocal,
+          areaId: chico1.areaId,
+          talhaoIds: [chico1.id],
+          operacaoId: desbrota.id,
+          pessoas: [{ pessoaId: fulano.id, quantidade: 3400 }],
+          itens: [],
+          aplicadorIds: [],
+        }),
+      });
+      return r.status;
+    } finally {
+      await fetch('/campo/api/sair', { method: 'POST', headers: json, body: '{}' });
+    }
+  });
+  igual(statusEnvio, 200, 'envio da desbrota pelo celular');
+
+  // Aprova no painel sem calda (botão "Aprovar serviço").
+  await pa.goto(PAINEL + '/?aba=aprovacoes');
+  const cartaoDesbrota = pa.locator('article.cc-campo-card', { hasText: 'Desbrota' }).first();
+  verdade(await cartaoDesbrota.locator('text=Sem produto').count() >= 1, 'sem selo Sem produto');
+  igual(await cartaoDesbrota.locator('input[name=taxa]').count(), 0, 'mostrou campo de calda para serviço sem produto');
+  await Promise.all([pa.waitForNavigation(), cartaoDesbrota.locator('button:has-text("Aprovar serviço")').click()]);
+  verdade(/Servi%C3%A7o|Serviço/.test(pa.url()) || /ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  // Aba Serviços mostra filtros, andamento por talhão (40%) e CSV com ";".
+  await pa.goto(PAINEL + '/?aba=servicos');
+  await pa.waitForSelector('h1:has-text("Serviços da Fazenda")');
+  await pa.selectOption('#srv_categoria', 'Tratos culturais');
+  await Promise.all([pa.waitForNavigation(), pa.click('#form-filtro-servicos button[type=submit]')]);
+  const corpoServ = await pa.innerText('.cc-main');
+  verdade(corpoServ.includes('3.400 de 8.400 plantas, 40%'), 'sem barra de 40%: ' + corpoServ.slice(0, 400));
+
+  const hrefCsv = await pa.locator('a:has-text("Salvar cópia (CSV)")').getAttribute('href');
+  verdade(hrefCsv && hrefCsv.startsWith('/exportar/servicos.csv'), 'link CSV inválido: ' + hrefCsv);
+  const csvTexto = await pa.evaluate(async (url) => (await fetch(url)).text(), hrefCsv);
+  verdade(csvTexto.includes('Dia;Serviço;Categoria;'), 'CSV sem separador ;');
+  verdade(csvTexto.includes('3.400'), 'CSV sem total brasileiro 3.400');
+  await foto(pa, 'painel-servicos');
+});
+
+await caso('cadastros B4: cadastra tipo de serviço sem produto e desativa/reativa', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros');
+  await pa.fill('#c_op_desc', 'Desbrota Teste');
+  await pa.selectOption('#c_op_categoria', 'Tratos culturais');
+  await pa.uncheck('#c_op_usa_insumo');
+  await pa.selectOption('#c_op_equipamento', 'nao');
+  await pa.selectOption('#c_op_unidade', 'plantas');
+  await Promise.all([pa.waitForNavigation(), pa.click('#form-cadastro-operacao button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  const linha = pa.locator('#sec-cad-operacoes tr', { hasText: 'Desbrota Teste' });
+  verdade(await linha.count() === 1, 'Desbrota Teste não apareceu na lista');
+  verdade((await linha.innerText()).includes('Sem produto'), 'perfil sem produto ausente');
+  await Promise.all([pa.waitForNavigation(), linha.locator('button:has-text("Desativar")').click()]);
+  verdade((await pa.locator('#sec-cad-operacoes tr', { hasText: 'Desbrota Teste' }).innerText()).includes('Desativado'), 'não desativou');
+});
+
+await caso('cadastros B4: cadastra pessoa da equipe sem celular e desativa', async () => {
+  await pa.goto(PAINEL + '/?aba=equipe');
+  await pa.fill('#pe_nome', 'Beltrano Teste');
+  await pa.selectOption('#pe_vinculo', 'diarista');
+  await Promise.all([pa.waitForNavigation(), pa.click('#form-nova-pessoa button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+
+  const linha = pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' });
+  verdade(await linha.count() === 1, 'Beltrano Teste não apareceu na lista');
+  const texto = await linha.innerText();
+  verdade(texto.includes('Diarista') && texto.includes('Sem celular'), 'dados errados: ' + texto);
+  await Promise.all([pa.waitForNavigation(), linha.locator('button:has-text("Desativar")').click()]);
+  verdade((await pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' }).innerText()).includes('Desativado'), 'não desativou');
+});
+
+await caso('cadastros B4: cadastra talhão com quantidade de plantas (pés)', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros');
+  await pa.fill('#c_tal_nome', 'Talhão Plantas Teste');
+  await pa.fill('#c_tal_ha', '2,5');
+  await pa.fill('#c_tal_plantas', '7.500');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/cadastro-talhao"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  verdade(await pa.locator('.cc-cad-item', { hasText: 'Talhão Plantas Teste' }).count() === 1, 'talhão não apareceu');
+  verdade((await pa.locator('.cc-cad-item', { hasText: 'Talhão Plantas Teste' }).innerText()).includes('7.500 plantas'), 'plantas não exibidas');
+});
+
 console.log('\nPAINEL: celular 360x740 (todas as abas)');
 
 await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () => {
@@ -322,6 +431,7 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
   const abas = [
     '/?aba=inicio',
     '/?aba=aplicar',
+    '/?aba=servicos',
     '/?aba=aprovacoes',
     '/?aba=estoque',
     '/?aba=consumo',
@@ -331,6 +441,7 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     '/?aba=correcoes',
     '/?aba=despesas',
     '/?aba=parametros',
+    '/?aba=equipe',
     '/?aba=ajuda',
     '/compras/',
   ];
@@ -362,18 +473,21 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
   igual(problemas, [], 'problemas mobile');
 });
 
-await caso('página inicial "Hoje na Fazenda" mostra as 4 seções e os atalhos', async () => {
+await caso('página inicial "Hoje na Fazenda" mostra as 5 seções, serviços da semana e atalho Serviços', async () => {
   await pa.goto(PAINEL + '/');
   await pa.waitForSelector('h1:has-text("Hoje na Fazenda")');
   const html = await pa.innerText('.cc-main');
   const iPend = html.indexOf('1. Pendentes para aprovar');
   const iEst = html.indexOf('2. Estoque baixo');
   const iUlt = html.indexOf('3. Últimas aplicações');
-  const iAta = html.indexOf('4. Atalhos');
-  verdade(iPend >= 0 && iPend < iEst && iEst < iUlt && iUlt < iAta, 'ordem das 4 seções: ' + [iPend, iEst, iUlt, iAta].join(','));
+  const iServ = html.indexOf('4. Serviços da semana por talhão');
+  const iAta = html.indexOf('5. Atalhos');
+  verdade(iPend >= 0 && iPend < iEst && iEst < iUlt && iUlt < iServ && iServ < iAta, 'ordem das 5 seções: ' + [iPend, iEst, iUlt, iServ, iAta].join(','));
   verdade(await pa.locator('a:has-text("Conferir pendentes")').isVisible(), 'sem Conferir pendentes');
   verdade(await pa.locator('.cc-atalhos-grid a:has-text("Nova aplicação")').isVisible(), 'sem atalho Nova aplicação');
+  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Serviços")').isVisible(), 'sem atalho Serviços');
   verdade(await pa.locator('.cc-atalhos-grid a:has-text("Despesas")').isVisible(), 'sem atalho Despesas');
+  verdade(html.includes('3.400 de 8.400 plantas, 40%'), 'sem andamento da semana no Início');
   await foto(pa, 'painel-inicio');
 });
 
