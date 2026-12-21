@@ -311,7 +311,13 @@ class AcoesCorrecoes {
     final talhao = await _repos.talhoes.exigirPorId(id, 'talhão');
     final nome = _obrigatorio(form, 'nome', 'nome do talhão');
     final hectares = _numero(form, 'hectares', 'hectares');
-    final conferido = Talhao(nome: nome, hectares: hectares, area: talhao.area);
+    final plantas = _inteiroOpcionalBr(form, 'plantas', 'quantas plantas');
+    final conferido = Talhao(
+      nome: nome,
+      hectares: hectares,
+      plantas: plantas,
+      area: talhao.area,
+    );
     final outro = talhao.area.id == null
         ? null
         : await _repos.talhoes.buscarPorAreaENome(
@@ -342,6 +348,7 @@ class AcoesCorrecoes {
         );
       }
     }
+    String fmtPlantas(int? v) => v == null ? '(vazio)' : '$v';
     return PreviaCorrecao(
       tipo: TipoRegistroCorrecao.talhao,
       id: id,
@@ -353,6 +360,11 @@ class AcoesCorrecoes {
           formatarCompacto(talhao.hectares),
           formatarCompacto(hectares),
         ),
+        MudancaRegistro(
+          'plantas (pés)',
+          fmtPlantas(talhao.plantas),
+          fmtPlantas(conferido.plantas),
+        ),
       ],
       avisos: avisos,
       exigeConfirmacaoExtra: extra,
@@ -361,6 +373,8 @@ class AcoesCorrecoes {
           id,
           nome: conferido.nome,
           hectares: hectares,
+          plantas: conferido.plantas,
+          limparPlantas: conferido.plantas == null,
           confirmado: confirmado,
         );
       },
@@ -693,6 +707,25 @@ class AcoesCorrecoes {
   ) {
     final bruto = _opcional(form, chave);
     return bruto == null ? null : _parseNumero(bruto, rotulo);
+  }
+
+  static int? _inteiroOpcionalBr(
+    Map<String, List<String>> form,
+    String chave,
+    String rotulo,
+  ) {
+    final bruto = _opcional(form, chave);
+    if (bruto == null) return null;
+    final numero = lerNumero(bruto);
+    if (numero == null ||
+        !numero.isFinite ||
+        numero <= 0 ||
+        numero != numero.truncateToDouble()) {
+      throw FormatException(
+        'Use um número inteiro maior que zero para $rotulo (ex.: 8.400).',
+      );
+    }
+    return numero.toInt();
   }
 
   static double _parseNumero(String bruto, String rotulo) {

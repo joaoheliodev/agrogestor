@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 
 const _htmlEsc = HtmlEscape();
 String _esc(Object? valor) => _htmlEsc.convert(valor?.toString() ?? '');
@@ -23,12 +25,16 @@ class DadosTelaEquipe {
 
   final DateTime agora;
 
+  /// Pessoas da equipe (com e sem login no celular, sem dados salariais).
+  final List<PessoaEquipe> pessoas;
+
   const DadosTelaEquipe({
     required this.usuarios,
     required this.logado,
     required this.dono,
     required this.online,
     required this.agora,
+    this.pessoas = const [],
   });
 
   bool get logadoEhDono => ehDonoDaFazenda(logado, dono);
@@ -46,11 +52,114 @@ void renderizarAbaEquipe(StringBuffer buffer, DadosTelaEquipe tela) {
       if (u.administrador) u,
   ]..sort((a, b) => _ordem(a, b));
 
+  _secaoPessoasEquipe(buffer, tela);
   _secaoTrabalhadores(buffer, tela, trabalhadores);
   _secaoAdministradores(buffer, tela, administradores);
   if (tela.online && tela.logado != null) {
     _secaoMinhaSenha(buffer);
   }
+}
+
+void _secaoPessoasEquipe(StringBuffer buffer, DadosTelaEquipe tela) {
+  final loginsPorId = {
+    for (final u in tela.usuarios)
+      if (u.id != null) u.id!: u,
+  };
+  final pessoasOrdenadas = [...tela.pessoas]
+    ..sort((a, b) {
+      if (a.ativo != b.ativo) return a.ativo ? -1 : 1;
+      return a.nome.toLowerCase().compareTo(b.nome.toLowerCase());
+    });
+
+  buffer.writeln('<section id="sec-pessoas-equipe" class="cc-tile">');
+  buffer.writeln(
+    '<h2 class="cc-section-title">Pessoas da equipe (com e sem celular)</h2>',
+  );
+  buffer.writeln(
+    '<p class="cc-section-subtitle">Lista usada para anotar quem trabalhou nos '
+    'serviços (inclui diaristas sem login no celular).</p>',
+  );
+
+  buffer.writeln(
+    '<form method="post" action="/acao/equipe/nova-pessoa" '
+    'id="form-nova-pessoa" style="margin-bottom:1.25rem;" autocomplete="off">',
+  );
+  buffer.writeln('<div class="cc-form-grid">');
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="pe_nome">Nome da pessoa</label>'
+    '<input id="pe_nome" class="cc-input" type="text" name="nome" '
+    'maxlength="80" placeholder="Ex.: Beltrano Teste" required>'
+    '</div>',
+  );
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<label class="cds--label" for="pe_vinculo">Vínculo</label>'
+    '<select id="pe_vinculo" class="cc-select" name="vinculo">'
+    '<option value="fixo">Fixo</option>'
+    '<option value="diarista">Diarista</option>'
+    '<option value="empreita">Empreita</option>'
+    '</select>'
+    '</div>',
+  );
+  buffer.writeln(
+    '<div class="cc-field">'
+    '<button type="submit" class="cds--btn cds--btn--primary cc-btn">'
+    'Acrescentar pessoa</button>'
+    '</div>',
+  );
+  buffer.writeln('</div></form>');
+
+  if (pessoasOrdenadas.isEmpty) {
+    buffer.writeln(
+      '<p class="cc-subtext">Nenhuma pessoa da equipe cadastrada ainda.</p>',
+    );
+    buffer.writeln('</section>');
+    return;
+  }
+
+  buffer.writeln('<div class="cc-table-scroll">');
+  buffer.writeln(
+    '<table class="cds--data-table cds--data-table--compact">'
+    '<thead><tr>'
+    '<th>Nome</th>'
+    '<th>Vínculo</th>'
+    '<th>Celular</th>'
+    '<th>Situação</th>'
+    '<th class="cc-no-print">Ação</th>'
+    '</tr></thead><tbody>',
+  );
+  for (final p in pessoasOrdenadas) {
+    final login = p.usuarioCampoId != null
+        ? loginsPorId[p.usuarioCampoId!]
+        : null;
+    final celularHtml = login != null
+        ? _tag('Ligado: ${login.nome}', 'blue')
+        : '<span class="cc-subtext">Sem celular</span>';
+    final statusHtml = p.ativo
+        ? _tag('Ativo', 'green')
+        : _tag('Desativado', 'cool-gray');
+    final rotulo = p.ativo ? 'Desativar' : 'Reativar';
+    final classe = p.ativo
+        ? 'cds--btn--danger--tertiary'
+        : 'cds--btn--tertiary';
+    buffer.writeln(
+      '<tr>'
+      '<td><strong>${_esc(p.nome)}</strong></td>'
+      '<td>${_esc(rotuloVinculo(p.vinculo))}</td>'
+      '<td>$celularHtml</td>'
+      '<td>$statusHtml</td>'
+      '<td class="cc-no-print">'
+      '<form method="post" action="/acao/equipe/alternar-pessoa" style="margin:0">'
+      '<input type="hidden" name="pessoa_id" value="${p.id}">'
+      '<button type="submit" class="cds--btn $classe cc-btn-sm" '
+      'aria-label="$rotulo ${_esc(p.nome)}">$rotulo</button>'
+      '</form></td>'
+      '</tr>',
+    );
+  }
+  buffer.writeln('</tbody></table></div>');
+  buffer.writeln('</section>');
 }
 
 int _ordem(UsuarioCampo a, UsuarioCampo b) {

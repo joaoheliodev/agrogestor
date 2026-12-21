@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -13,6 +14,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/cabecalho_carbon.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
@@ -20,6 +22,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_servicos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
@@ -72,6 +75,9 @@ class DadosTelaPainel {
   final DadosTelaEquipe? equipe;
   final DadosTelaFolha? folha;
   final DadosTelaInicio? inicio;
+  final DadosTelaServicos? servicosTela;
+  final List<PessoaEquipe> pessoasEquipe;
+  final Map<int, int> servicosPorLancamento;
 
   /// Painel na internet, com login.
   final bool online;
@@ -115,6 +121,9 @@ class DadosTelaPainel {
     this.equipe,
     this.folha,
     this.inicio,
+    this.servicosTela,
+    this.pessoasEquipe = const [],
+    this.servicosPorLancamento = const {},
     this.online = false,
     this.mostrarFolha = false,
   });
@@ -243,6 +252,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
       if (dados.inicio != null) {
         renderizarAbaInicio(buffer, dados.inicio!);
       }
+    case 'servicos':
+      if (dados.servicosTela != null) {
+        renderizarAbaServicos(buffer, dados.servicosTela!);
+      }
     case 'aprovacoes':
       _renderizarAbaAprovacoes(buffer, dados);
     case 'estoque':
@@ -299,7 +312,13 @@ extension on DadosTelaPainel {
       titulo: 'Hoje na Fazenda',
       subtitulo:
           'Pendentes do celular para aprovar, produtos com estoque baixo, '
-          'últimas aplicações e atalhos do dia.',
+          'últimas aplicações, serviços da semana e atalhos do dia.',
+    ),
+    'servicos' => (
+      titulo: 'Serviços da Fazenda',
+      subtitulo:
+          'Produção por pessoa, andamento por talhão, total por semana e '
+          'lista dos serviços aprovados.',
     ),
     'aprovacoes' => (
       titulo: 'Aprovações do Campo',
@@ -1640,7 +1659,7 @@ void _renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
           _tagCarbon('green', 'OK'),
       ].join(' ');
 
-      buffer.writeln('<article class="cc-tile">');
+      buffer.writeln('<article class="cc-tile" id="app-${app.id}">');
       buffer.writeln(
         '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">'
         '<div><strong>#${app.id} — ${formatarData(app.data)}</strong> · '
@@ -1793,8 +1812,16 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
   };
   final mapaOperacoes = {
     for (final o in dados.operacoes)
-      if (o.id != null) o.id!: o.descricao,
+      if (o.id != null) o.id!: o,
   };
+  final mapaPessoas = {
+    for (final p in dados.pessoasEquipe)
+      if (p.id != null) p.id!: p,
+  };
+  final pessoasAtivas = [
+    for (final p in dados.pessoasEquipe)
+      if (p.ativo) p,
+  ];
   final mapaAplicadores = {
     for (final a in dados.aplicadores)
       if (a.id != null) a.id!: a.descreverCapacidade(),
@@ -1916,8 +1943,20 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '"${l.talhaoOutro!.trim()}"',
     ];
     final talhoesTexto = talhoesLista.join(', ');
+    final operacao = l.operacaoId != null ? mapaOperacoes[l.operacaoId!] : null;
+    final usaInsumo = operacao != null
+        ? operacao.usaInsumo
+        : l.itens.isNotEmpty;
+    final equipamentoModo = operacao?.equipamento ?? UsoEquipamento.obrigatorio;
+    final mostraEquipamentos =
+        usaInsumo ||
+        equipamentoModo != UsoEquipamento.nao ||
+        l.aplicadorIds.isNotEmpty ||
+        (l.aplicadorOutro != null && l.aplicadorOutro!.trim().isNotEmpty);
+    final medidaProducao = operacao?.unidadeProducao ?? l.unidadeProducaoOutro;
+    final servicoCriadoId = dados.servicosPorLancamento[id];
     final trabalhoTexto = l.operacaoId != null
-        ? (mapaOperacoes[l.operacaoId!] ?? '#${l.operacaoId}')
+        ? (operacao?.descricao ?? '#${l.operacaoId}')
         : (l.operacaoOutro != null && l.operacaoOutro!.trim().isNotEmpty
               ? '"${l.operacaoOutro!.trim()}"'
               : 'Não informado');
@@ -1928,18 +1967,36 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
     ];
     final equipsTexto = equipsLista.join(' + ');
     final quemLista = <String>[
-      for (final uid in l.trabalhadorIds)
-        dados.nomesAutoresCampo[uid] ?? 'Trabalhador #$uid',
-      if (l.trabalhadorOutro != null && l.trabalhadorOutro!.trim().isNotEmpty)
-        '${l.trabalhadorOutro!.trim()} (sem cadastro)',
+      if (l.pessoas.isNotEmpty)
+        for (final p in l.pessoas)
+          () {
+            final nome = p.pessoaId != null
+                ? (mapaPessoas[p.pessoaId!]?.nome ?? 'Pessoa #${p.pessoaId}')
+                : '${p.nomeOutro} (fora da equipe)';
+            if (p.quantidade == null) return nome;
+            final un = medidaProducao == null ? '' : ' $medidaProducao';
+            return '$nome: ${formatarNumeroBr(p.quantidade!)}$un';
+          }()
+      else ...[
+        for (final uid in l.trabalhadorIds)
+          dados.nomesAutoresCampo[uid] ?? 'Trabalhador #$uid',
+        if (l.trabalhadorOutro != null && l.trabalhadorOutro!.trim().isNotEmpty)
+          '${l.trabalhadorOutro!.trim()} (sem cadastro)',
+      ],
     ];
     final quemTexto = quemLista.isNotEmpty ? quemLista.join(', ') : autor;
+    final temPessoaFora = l.pessoas.any((p) => p.pessoaId == null);
     final tagFora = ' ${_tagCarbon('warm-gray', 'fora do cadastro')}';
     final itensTexto = [
       for (final it in l.itens)
         '${it.insumoId != null ? (mapaInsumos[it.insumoId!]?.nome ?? '#${it.insumoId}') : '${it.produtoOutro} (fora do cadastro)'}: '
             '${formatarCompacto(it.quantidade)} ${it.unidade}',
     ].join('; ');
+    final somaProducao = l.pessoas.fold<double>(
+      0,
+      (acc, p) => acc + (p.quantidade ?? 0),
+    );
+    final temAlgumaQtd = l.pessoas.any((p) => p.quantidade != null);
     final cardMod = switch (l.situacao) {
       SituacaoLancamento.aprovado => ' cc-campo-card--aprovado',
       SituacaoLancamento.recusado => ' cc-campo-card--recusado',
@@ -1951,6 +2008,8 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       '<div class="cc-campo-card__head">'
       '<h3 class="cc-section-title" style="margin:0;">#$id — ${formatarData(l.data)} · ${_esc(autor)}</h3>'
       '<div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center;">'
+      '${operacao != null ? _tagCarbon('blue', operacao.categoria) : ''}'
+      '${!usaInsumo ? _tagCarbon('green', 'Sem produto') : ''}'
       '${l.foraDoCadastro.isNotEmpty ? _tagCarbon('warm-gray', '${l.foraDoCadastro.length} fora do cadastro') : ''}'
       '${_tagCarbon(tagClasse, l.situacao.codigo)}'
       '</div>'
@@ -1972,26 +2031,38 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       '<dt>Trabalho</dt><dd>${_esc(trabalhoTexto)}'
       '${l.operacaoOutro != null ? tagFora : ''}</dd>',
     );
-    buffer.writeln(
-      '<dt>${equipsLista.length > 1 ? 'Equipamentos' : 'Equipamento'}</dt>'
-      '<dd>${_esc(equipsTexto)}${l.aplicadorOutro != null ? tagFora : ''}</dd>',
-    );
-    buffer.writeln(
-      '<dt>Quem aplicou</dt><dd>${_esc(quemTexto)}'
-      '${l.trabalhadorOutro != null ? tagFora : ''}</dd>',
-    );
-    buffer.writeln(
-      '<dt>Produtos</dt><dd>${_esc(itensTexto)}'
-      '${l.itens.any((it) => it.insumoId == null) ? tagFora : ''}</dd>',
-    );
-    if (l.tanques != null) {
+    if (mostraEquipamentos) {
       buffer.writeln(
-        '<dt>Tanques</dt><dd>${formatarCompacto(l.tanques!)}</dd>',
+        '<dt>${equipsLista.length > 1 ? 'Equipamentos' : 'Equipamento'}</dt>'
+        '<dd>${_esc(equipsTexto.isEmpty ? 'Nenhum' : equipsTexto)}'
+        '${l.aplicadorOutro != null ? tagFora : ''}</dd>',
       );
     }
     buffer.writeln(
-      '<dt>Chuva</dt><dd>${l.horasAteChuva == null ? 'Não choveu' : '${formatarCompacto(l.horasAteChuva!)} h depois'}</dd>',
+      '<dt>${l.pessoas.isNotEmpty ? 'Pessoas / produção' : 'Quem aplicou'}</dt>'
+      '<dd>${_esc(quemTexto)}'
+      '${(l.trabalhadorOutro != null || temPessoaFora) ? tagFora : ''}</dd>',
     );
+    if (temAlgumaQtd && medidaProducao != null) {
+      buffer.writeln(
+        '<dt>Total da turma</dt>'
+        '<dd class="cc-tabular"><strong>${_esc(formatarNumeroBr(somaProducao))} ${_esc(medidaProducao)}</strong></dd>',
+      );
+    }
+    if (usaInsumo || l.itens.isNotEmpty) {
+      buffer.writeln(
+        '<dt>Produtos</dt><dd>${_esc(itensTexto)}'
+        '${l.itens.any((it) => it.insumoId == null) ? tagFora : ''}</dd>',
+      );
+      if (l.tanques != null) {
+        buffer.writeln(
+          '<dt>Tanques</dt><dd>${formatarCompacto(l.tanques!)}</dd>',
+        );
+      }
+      buffer.writeln(
+        '<dt>Chuva</dt><dd>${l.horasAteChuva == null ? 'Não choveu' : '${formatarCompacto(l.horasAteChuva!)} h depois'}</dd>',
+      );
+    }
     if (l.observacao != null) {
       buffer.writeln('<dt>Observação</dt><dd>${_esc(l.observacao)}</dd>');
     }
@@ -2001,7 +2072,14 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       );
     }
     if (l.aplicacaoId != null) {
-      buffer.writeln('<dt>Aplicação criada</dt><dd>#${l.aplicacaoId}</dd>');
+      buffer.writeln(
+        '<dt>Aplicação criada</dt><dd><a href="/?aba=historico#app-${l.aplicacaoId}">#${l.aplicacaoId}</a></dd>',
+      );
+    }
+    if (servicoCriadoId != null) {
+      buffer.writeln(
+        '<dt>Serviço criado</dt><dd><a href="/?aba=servicos">Serviço #$servicoCriadoId</a></dd>',
+      );
     }
     buffer.writeln('</dl>');
 
@@ -2016,7 +2094,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
               <div class="cds--inline-notification__text-wrapper">
                 <div class="cds--inline-notification__title">Veio item fora do cadastro: ${_esc(itensFora.join(', '))}</div>
                 <div class="cds--inline-notification__subtitle">
-                  Cadastre o que faltar na aba <a href="/?aba=cadastros">Cadastros</a> e escolha os itens certos nas listas abaixo antes de aprovar.
+                  Cadastre o que faltar na aba <a href="/?aba=cadastros">Cadastros</a> (ou em <a href="/?aba=equipe">Equipe</a>) e escolha os itens certos nas listas abaixo antes de aprovar.
                 </div>
               </div>
             </div>
@@ -2030,6 +2108,11 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       buffer.writeln(
         '<input type="hidden" name="item_count" value="${l.itens.length}">',
       );
+      if (l.pessoas.isNotEmpty) {
+        buffer.writeln(
+          '<input type="hidden" name="pessoa_count" value="${l.pessoas.length}">',
+        );
+      }
 
       buffer.writeln(
         '<div class="cc-field">'
@@ -2056,92 +2139,157 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
       );
       buffer.writeln('</div>');
 
-      buffer.writeln(
-        '<div class="cc-field">'
-        '<span class="cds--label">Equipamentos confirmados (um ou mais)</span>'
-        '<div class="cc-check-grid">',
-      );
-      final apsMarcados = l.aplicadorIds.toSet();
-      for (final a in dados.aplicadores) {
-        final checked = apsMarcados.contains(a.id) ? ' checked' : '';
-        buffer.writeln('''
+      if (mostraEquipamentos) {
+        final rotuloEq =
+            usaInsumo || equipamentoModo == UsoEquipamento.obrigatorio
+            ? 'Equipamentos confirmados (um ou mais)'
+            : 'Equipamentos confirmados (opcional)';
+        buffer.writeln(
+          '<div class="cc-field">'
+          '<span class="cds--label">$rotuloEq</span>'
+          '<div class="cc-check-grid">',
+        );
+        final apsMarcados = l.aplicadorIds.toSet();
+        for (final a in dados.aplicadores) {
+          final checked = apsMarcados.contains(a.id) ? ' checked' : '';
+          buffer.writeln('''
           <label class="cc-check-card">
             <input type="checkbox" name="aplicador_ids" value="${a.id}"$checked>
             <span>${_esc(a.descreverCapacidade())}</span>
           </label>
 ''');
+        }
+        buffer.writeln('</div></div>');
       }
-      buffer.writeln('</div></div>');
 
-      buffer.writeln(
-        '<div class="cc-table-scroll" style="margin-bottom:1rem;">',
-      );
-      buffer.writeln('<table class="cds--data-table cds--data-table--lg">');
-      buffer.writeln(
-        '<thead><tr>'
-        '<th>Produto</th><th>Gasto</th><th>Medida</th>'
-        '<th class="cc-num">Dose aplicada</th><th>Dose pedida (opcional)</th>'
-        '</tr></thead><tbody>',
-      );
-      for (var i = 0; i < l.itens.length; i++) {
-        final item = l.itens[i];
-        final dose = (sugestao != null && i < sugestao.doses.length)
-            ? sugestao.doses[i]
-            : null;
-        buffer.writeln('<tr>');
+      if (l.pessoas.isNotEmpty) {
         buffer.writeln(
-          '<td><select class="cc-select" name="item_insumo_$i" required>',
+          '<div class="cc-table-scroll" style="margin-bottom:1rem;">',
         );
+        buffer.writeln('<table class="cds--data-table cds--data-table--lg">');
         buffer.writeln(
-          '<option value="">${_esc(item.produtoOutro != null ? 'Escolha (veio: ${item.produtoOutro})' : 'Escolha')}</option>',
+          '<thead><tr>'
+          '<th>Pessoa da equipe</th>'
+          '${medidaProducao != null ? '<th>Quantidade (${_esc(medidaProducao)}, opcional)</th>' : ''}'
+          '</tr></thead><tbody>',
         );
-        for (final ins in dados.insumos) {
-          final sel = ins.id == item.insumoId ? ' selected' : '';
+        for (var i = 0; i < l.pessoas.length; i++) {
+          final p = l.pessoas[i];
+          buffer.writeln('<tr>');
           buffer.writeln(
-            '<option value="${ins.id}"$sel>${_esc(ins.nome)}</option>',
+            '<td><select class="cc-select" name="pessoa_id_$i" required>'
+            '<option value="">${_esc(p.nomeOutro != null ? 'Escolha (veio: ${p.nomeOutro})' : 'Escolha a pessoa')}</option>',
           );
+          final opcoesPessoas = <PessoaEquipe>[
+            ...pessoasAtivas,
+            if (p.pessoaId != null &&
+                mapaPessoas[p.pessoaId!] != null &&
+                !mapaPessoas[p.pessoaId!]!.ativo)
+              mapaPessoas[p.pessoaId!]!,
+          ];
+          for (final pe in opcoesPessoas) {
+            final sel = pe.id == p.pessoaId ? ' selected' : '';
+            buffer.writeln(
+              '<option value="${pe.id}"$sel>${_esc(pe.nome)}</option>',
+            );
+          }
+          buffer.writeln('</select></td>');
+          if (medidaProducao != null) {
+            final qtdValor = p.quantidade == null
+                ? ''
+                : formatarNumeroBr(p.quantidade!);
+            buffer.writeln(
+              '<td><input class="cc-input cc-num" type="text" '
+              'name="pessoa_qtd_$i" inputmode="decimal" '
+              'value="${_esc(qtdValor)}" placeholder="Em branco se não souber"></td>',
+            );
+          }
+          buffer.writeln('</tr>');
         }
-        buffer.writeln('</select></td>');
-        buffer.writeln(
-          '<td><input class="cc-input cc-num" type="text" name="item_qtd_$i" '
-          'value="${_esc(formatarCompacto(item.quantidade))}" required></td>',
-        );
-        buffer.writeln('<td><select class="cc-select" name="item_un_$i">');
-        for (final u in unidadesDeQuantidade) {
-          final sel = u == item.unidade ? ' selected' : '';
-          buffer.writeln('<option value="$u"$sel>$u</option>');
-        }
-        buffer.writeln('</select></td>');
-        buffer.writeln(
-          '<td class="cc-num"><strong>${dose?.dosePorHa != null ? '${formatarNumero(dose!.dosePorHa!, 3)} ${dose.unidade}' : 'marque os talhões'}</strong></td>',
-        );
-        buffer.writeln(
-          '<td><input class="cc-input cc-num" type="text" name="item_prevista_$i" placeholder="igual à aplicada"></td>',
-        );
-        buffer.writeln('</tr>');
+        buffer.writeln('</tbody></table></div>');
       }
-      buffer.writeln('</tbody></table></div>');
+
+      if (usaInsumo || l.itens.isNotEmpty) {
+        buffer.writeln(
+          '<div class="cc-table-scroll" style="margin-bottom:1rem;">',
+        );
+        buffer.writeln('<table class="cds--data-table cds--data-table--lg">');
+        buffer.writeln(
+          '<thead><tr>'
+          '<th>Produto</th><th>Gasto</th><th>Medida</th>'
+          '<th class="cc-num">Dose aplicada</th><th>Dose pedida (opcional)</th>'
+          '</tr></thead><tbody>',
+        );
+        for (var i = 0; i < l.itens.length; i++) {
+          final item = l.itens[i];
+          final dose = (sugestao != null && i < sugestao.doses.length)
+              ? sugestao.doses[i]
+              : null;
+          buffer.writeln('<tr>');
+          buffer.writeln(
+            '<td><select class="cc-select" name="item_insumo_$i" required>',
+          );
+          buffer.writeln(
+            '<option value="">${_esc(item.produtoOutro != null ? 'Escolha (veio: ${item.produtoOutro})' : 'Escolha')}</option>',
+          );
+          for (final ins in dados.insumos) {
+            final sel = ins.id == item.insumoId ? ' selected' : '';
+            buffer.writeln(
+              '<option value="${ins.id}"$sel>${_esc(ins.nome)}</option>',
+            );
+          }
+          buffer.writeln('</select></td>');
+          buffer.writeln(
+            '<td><input class="cc-input cc-num" type="text" name="item_qtd_$i" '
+            'value="${_esc(formatarCompacto(item.quantidade))}" required></td>',
+          );
+          buffer.writeln('<td><select class="cc-select" name="item_un_$i">');
+          for (final u in unidadesDeQuantidade) {
+            final sel = u == item.unidade ? ' selected' : '';
+            buffer.writeln('<option value="$u"$sel>$u</option>');
+          }
+          buffer.writeln('</select></td>');
+          buffer.writeln(
+            '<td class="cc-num"><strong>${dose?.dosePorHa != null ? '${formatarNumero(dose!.dosePorHa!, 3)} ${dose.unidade}' : 'marque os talhões'}</strong></td>',
+          );
+          buffer.writeln(
+            '<td><input class="cc-input cc-num" type="text" name="item_prevista_$i" placeholder="igual à aplicada"></td>',
+          );
+          buffer.writeln('</tr>');
+        }
+        buffer.writeln('</tbody></table></div>');
+      }
 
       final taxaValor = sugestao?.taxaSugeridaLPorHa != null
           ? formatarNumero(sugestao!.taxaSugeridaLPorHa!, 1)
           : '';
       buffer.writeln('<div class="cc-decision-grid">');
       buffer.writeln('<div class="cc-decision-box">');
-      buffer.writeln(
-        '<div class="cc-field">'
-        '<label class="cds--label" for="taxa_$id">Calda por hectare (L/ha)</label>'
-        '<input id="taxa_$id" class="cc-input cc-num" type="text" name="taxa" value="${_esc(taxaValor)}" placeholder="Ex.: 120" required>'
-        '</div>',
-      );
-      buffer.writeln(
-        '<label class="cc-check-card">'
-        '<input type="checkbox" name="confirmado" value="sim">'
-        '<span>Conferi: os valores estão certos mesmo se o sistema achar fora do comum</span>'
-        '</label>',
-      );
-      buffer.writeln(
-        '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Aprovar Lançamento</button>',
-      );
+      if (usaInsumo || l.itens.isNotEmpty) {
+        buffer.writeln(
+          '<div class="cc-field">'
+          '<label class="cds--label" for="taxa_$id">Calda por hectare (L/ha)</label>'
+          '<input id="taxa_$id" class="cc-input cc-num" type="text" name="taxa" value="${_esc(taxaValor)}" placeholder="Ex.: 120" required>'
+          '</div>',
+        );
+        buffer.writeln(
+          '<label class="cc-check-card">'
+          '<input type="checkbox" name="confirmado" value="sim">'
+          '<span>Conferi: os valores estão certos mesmo se o sistema achar fora do comum</span>'
+          '</label>',
+        );
+        buffer.writeln(
+          '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Aprovar Lançamento</button>',
+        );
+      } else {
+        buffer.writeln(
+          '<p class="cc-subtext" style="margin:0 0 0.75rem;">'
+          'Serviço sem produto: não precisa de calda nem baixa de estoque.</p>',
+        );
+        buffer.writeln(
+          '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Aprovar serviço</button>',
+        );
+      }
       buffer.writeln('</div>');
       buffer.writeln('</form>');
 
@@ -2155,14 +2303,30 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
         '<input id="motivo_$id" class="cc-input" type="text" name="motivo" maxlength="255" placeholder="Explique para o trabalhador ver no celular" required>'
         '</div>',
       );
+      final motivosChips = usaInsumo
+          ? const [
+              ('Quantidade errada, confira', 'Quantidade errada'),
+              ('Talhão errado', 'Talhão errado'),
+              ('Lançamento repetido', 'Lançamento repetido'),
+              ('Faltou informar produto', 'Faltou informar produto'),
+            ]
+          : const [
+              ('Quantidade errada', 'Quantidade errada'),
+              ('Talhão errado', 'Talhão errado'),
+              ('Faltou alguém', 'Faltou alguém'),
+              ('Lançamento repetido', 'Lançamento repetido'),
+            ];
       buffer.writeln(
-        '<div class="cc-chip-list cc-motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar">'
-        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Quantidade errada, confira" data-alvo-motivo="motivo_$id">Quantidade errada</button>'
-        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Talhão errado" data-alvo-motivo="motivo_$id">Talhão errado</button>'
-        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Lançamento repetido" data-alvo-motivo="motivo_$id">Lançamento repetido</button>'
-        '<button type="button" class="cc-chip-btn" data-motivo-rapido="Faltou informar produto" data-alvo-motivo="motivo_$id">Faltou informar produto</button>'
-        '</div>',
+        '<div class="cc-chip-list cc-motivos-rapidos" role="group" aria-label="Motivos rápidos para recusar">',
       );
+      for (final chip in motivosChips) {
+        buffer.writeln(
+          '<button type="button" class="cc-chip-btn" '
+          'data-motivo-rapido="${_esc(chip.$1)}" '
+          'data-alvo-motivo="motivo_$id">${_esc(chip.$2)}</button>',
+        );
+      }
+      buffer.writeln('</div>');
       buffer.writeln(
         '<button type="submit" class="cds--btn cds--btn--danger cc-btn">Recusar Lançamento</button>',
       );
@@ -2334,6 +2498,12 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
     );
     buffer.writeln(
       '<div class="cc-field">'
+      '<label class="cds--label" for="c_tal_plantas">Quantas plantas (pés, opcional)</label>'
+      '<input id="c_tal_plantas" class="cc-input cc-num" type="text" name="plantas" inputmode="numeric" placeholder="Ex.: 8.400">'
+      '</div>',
+    );
+    buffer.writeln(
+      '<div class="cc-field">'
       '<label class="cc-check-card">'
       '<input type="checkbox" name="confirmado" value="sim">'
       '<span>Conferi: o tamanho está certo mesmo se for fora do comum</span>'
@@ -2346,8 +2516,11 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
     if (dados.talhoes.isNotEmpty) {
       buffer.writeln('<ul class="cc-cad-list">');
       for (final t in dados.talhoes) {
+        final plantasTexto = t.plantas != null
+            ? ' · ${formatarNumeroBr(t.plantas!, maximoCasas: 0)} plantas'
+            : '';
         buffer.writeln(
-          '<li class="cc-cad-item">${_esc(t.area.nome)} / ${_esc(t.nome)} — ${formatarNumero(t.hectares)} ha</li>',
+          '<li class="cc-cad-item">${_esc(t.area.nome)} / ${_esc(t.nome)} — ${formatarNumero(t.hectares)} ha$plantasTexto</li>',
         );
       }
       buffer.writeln('</ul>');
@@ -2433,24 +2606,97 @@ void _renderizarAbaCadastros(StringBuffer buffer, DadosTelaPainel dados) {
   }
   buffer.writeln('</section>');
 
-  // 5. Novo Trabalho (Operação)
-  buffer.writeln('''
-  <section class="cc-tile">
-    <h2 class="cc-section-title">5. Novo Trabalho (Operação)</h2>
-    <form method="post" action="/acao/cadastro-operacao">
-      <div class="cc-field">
-        <label class="cds--label" for="c_op_desc">Descrição</label>
-        <input id="c_op_desc" class="cc-input" type="text" name="descricao" placeholder="Ex.: Pulverização" required>
-      </div>
-      <button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Operação</button>
-    </form>
-''');
+  // 5. Novo Trabalho (Operação / Tipo de serviço)
+  buffer.writeln(
+    '<section class="cc-tile" id="sec-cad-operacoes">'
+    '<h2 class="cc-section-title">5. Novo Trabalho (Tipo de serviço)</h2>'
+    '<p class="cc-subtext" style="margin:0 0 0.75rem;">Aviso: serviço que usa produto exige equipamento obrigatório.</p>'
+    '<form method="post" action="/acao/cadastro-operacao" id="form-cadastro-operacao">'
+    '<input type="hidden" name="tem_perfil" value="1">'
+    '<div class="cc-field">'
+    '<label class="cds--label" for="c_op_desc">Descrição</label>'
+    '<input id="c_op_desc" class="cc-input" type="text" name="descricao" placeholder="Ex.: Desbrota" required>'
+    '</div>'
+    '<div class="cc-field">'
+    '<label class="cds--label" for="c_op_categoria">Categoria</label>'
+    '<select id="c_op_categoria" class="cc-select" name="categoria">',
+  );
+  for (final cat in categoriasDeServico) {
+    final sel = cat == 'Aplicação' ? ' selected' : '';
+    buffer.writeln('<option value="${_esc(cat)}"$sel>${_esc(cat)}</option>');
+  }
+  buffer.writeln(
+    '</select></div>'
+    '<div class="cc-field">'
+    '<label class="cc-check-card">'
+    '<input id="c_op_usa_insumo" type="checkbox" name="usa_insumo" value="sim" checked>'
+    '<span>Usa produto (insumo)?</span>'
+    '</label>'
+    '</div>'
+    '<div class="cc-field">'
+    '<label class="cds--label" for="c_op_equipamento">Equipamento</label>'
+    '<select id="c_op_equipamento" class="cc-select" name="equipamento">'
+    '<option value="obrigatorio">Obrigatório</option>'
+    '<option value="opcional">Opcional</option>'
+    '<option value="nao">Não usa</option>'
+    '</select>'
+    '<p id="c_op_aviso_equip" class="cc-alert-explain" role="alert" style="margin-top:0.5rem;" hidden>'
+    'Serviço que usa produto exige equipamento obrigatório.'
+    '</p>'
+    '</div>'
+    '<div class="cc-field">'
+    '<label class="cds--label" for="c_op_unidade">Medida da produção (opcional)</label>'
+    '<select id="c_op_unidade" class="cc-select" name="unidade_producao">'
+    '<option value="">Não conta produção</option>',
+  );
+  for (final u in unidadesDeProducao) {
+    buffer.writeln('<option value="${_esc(u)}">${_esc(u)}</option>');
+  }
+  buffer.writeln(
+    '</select></div>'
+    '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Cadastrar Operação</button>'
+    '</form>',
+  );
   if (dados.operacoes.isNotEmpty) {
-    buffer.writeln('<ul class="cc-cad-list">');
+    buffer.writeln('<div class="cc-table-scroll" style="margin-top:1rem;">');
+    buffer.writeln(
+      '<table class="cds--data-table cds--data-table--compact">'
+      '<thead><tr>'
+      '<th>Serviço</th>'
+      '<th>Perfil</th>'
+      '<th>Situação</th>'
+      '<th class="cc-no-print">Ação</th>'
+      '</tr></thead><tbody>',
+    );
     for (final op in dados.operacoes) {
-      buffer.writeln('<li class="cc-cad-item">${_esc(op.descricao)}</li>');
+      final produtoTxt = op.usaInsumo ? 'Usa produto' : 'Sem produto';
+      final equipTxt = 'Equip.: ${rotuloEquipamento(op.equipamento)}';
+      final prodTxt = op.unidadeProducao == null
+          ? 'Sem contagem'
+          : 'Medida: ${op.unidadeProducao}';
+      final statusTag = op.ativo
+          ? _tagCarbon('green', 'Ativo')
+          : _tagCarbon('cool-gray', 'Desativado');
+      final rotuloAcao = op.ativo ? 'Desativar' : 'Reativar';
+      final classeBtn = op.ativo
+          ? 'cds--btn--danger--tertiary'
+          : 'cds--btn--tertiary';
+      buffer.writeln(
+        '<tr>'
+        '<td><strong>${_esc(op.descricao)}</strong>'
+        '<div class="cc-subtext">${_esc(op.categoria)}</div></td>'
+        '<td class="cc-subtext">${_esc(produtoTxt)} · ${_esc(equipTxt)} · ${_esc(prodTxt)}</td>'
+        '<td>$statusTag</td>'
+        '<td class="cc-no-print">'
+        '<form method="post" action="/acao/alternar-operacao" style="margin:0">'
+        '<input type="hidden" name="operacao_id" value="${op.id}">'
+        '<button type="submit" class="cds--btn $classeBtn cc-btn-sm" '
+        'aria-label="$rotuloAcao ${_esc(op.descricao)}">$rotuloAcao</button>'
+        '</form></td>'
+        '</tr>',
+      );
     }
-    buffer.writeln('</ul>');
+    buffer.writeln('</tbody></table></div>');
   }
   buffer.writeln('</section>');
 
