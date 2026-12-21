@@ -1,5 +1,6 @@
-/// Comportamento da tela do celular: login, formulário, conferência, fila
-/// guardada no celular e envio quando houver sinal.
+/// Comportamento da tela do celular: login, seleção do serviço, formulário
+/// condicional, produção opcional por pessoa, conferência, fila sem sinal e
+/// envio quando houver sinal.
 ///
 /// Todo texto que veio de fora entra na página por `textContent`, nunca por
 /// `innerHTML`, para ninguém conseguir injetar código pela observação.
@@ -18,7 +19,69 @@ const CHAVE_RASCUNHO = 'campo.rascunho';
 const CHAVE_FAQ = 'campo.ajuda.faq';
 const OUTRO = '__outro__';
 const LIMITE_QTD = 9999999;
+const LIMITE_PRODUCAO = 1000000;
+const MAX_PESSOAS = 60;
 const TEMPO_LIMITE_MS = 20000;
+
+const CATEGORIAS_PADRAO = [
+  'Colheita',
+  'Tratos culturais',
+  'Aplicação',
+  'Plantio',
+  'Pós-colheita',
+  'Manutenção',
+  'Outros',
+];
+
+const UNIDADES_PRODUCAO_PADRAO = [
+  'plantas',
+  'mudas',
+  'covas',
+  'medidas',
+  'latas',
+  'litros',
+  'sacas',
+  'metros',
+  'linhas',
+  'hectares',
+  'horas',
+  'diárias',
+];
+
+// Ícones SVG Tabler Icons (licença MIT), definidos localmente.
+const ICONES_CATEGORIA = {
+  'Colheita': [
+    'M7 10h10l-1 10h-8z',
+    'M9 10a3 3 0 1 1 6 0',
+    'M5 10h14',
+  ],
+  'Tratos culturais': [
+    'M5 21c.5 -4.5 2.5 -8 7 -10',
+    'M9 18c6.218 0 10.5 -3.288 11 -12v-2h-4.014c-9 0 -11.986 4 -12 9c0 1 0 3 2 5h3z',
+  ],
+  'Aplicação': [
+    'M12 3l5 6a7 7 0 1 1 -10 0z',
+    'M9 15a3 3 0 0 0 3 3',
+  ],
+  'Plantio': [
+    'M12 10a6 6 0 0 0 -6 -6h-3v2a6 6 0 0 0 6 6h3',
+    'M12 14a6 6 0 0 1 6 -6h3v1a6 6 0 0 1 -6 6h-3',
+    'M12 20l0 -10',
+  ],
+  'Pós-colheita': [
+    'M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9z',
+    'M12 12l8 -4.5',
+    'M12 12l0 9',
+    'M12 12l-8 -4.5',
+  ],
+  'Manutenção': [
+    'M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5',
+  ],
+  'Outros': [
+    'M12 5l0 14',
+    'M5 12l14 0',
+  ],
+};
 
 const $ = (id) => document.getElementById(id);
 let cadastro = lerLocal(CHAVE_CADASTRO, null);
@@ -28,11 +91,13 @@ let enviando = false;
 let entrando = false;
 let estado = null;
 let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
+let ultimoEnviado = null; // usado por "Lançar o mesmo serviço em outro talhão"
 let confirmandoDescarte = null;
 let confirmandoTroca = null;
 let filtroMeus = 'todos';
 let historicoAjuda = [];
 let perguntandoAjuda = false;
+let ultimaTelaAntesAjuda = 'tela-nova';
 // O celular pode dizer que tem rede (Wi-Fi da sede, 4G fraco) e mesmo assim
 // o pedido não chegar ao servidor. Isto guarda se o último pedido falhou.
 let servidorSemResposta = false;
@@ -67,7 +132,27 @@ function minhaFila() {
   return fila().filter((x) => !usuario || x.usuarioId === usuario.id || x.usuarioId == null);
 }
 
-// ---------------- Tela ----------------
+// ---------------- Tela e utilidades ----------------
+
+function criarIconeSvg(paths, tamanho) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icone-tabler');
+  svg.setAttribute('width', String(tamanho || 22));
+  svg.setAttribute('height', String(tamanho || 22));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of (paths || ICONES_CATEGORIA['Outros'])) {
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
 
 function mensagem(texto, tipo) {
   const m = $('mensagem');
@@ -107,6 +192,9 @@ const TELAS = ['tela-entrar', 'tela-nova', 'tela-conferir', 'tela-meus', 'tela-a
 
 function mostrarTela(id, semHistorico) {
   if (!TELAS.includes(id)) id = 'tela-nova';
+  if (id !== 'tela-ajuda' && id !== 'tela-entrar') {
+    ultimaTelaAntesAjuda = id;
+  }
   for (const t of document.querySelectorAll('.tela')) t.hidden = t.id !== id;
   $('menu').hidden = id === 'tela-entrar';
   for (const b of document.querySelectorAll('[data-tela]')) {
@@ -151,8 +239,6 @@ function atualizarAvisos() {
 function atualizarSelo() {
   const sinal = $('status-sinal');
   if (!sinal) return;
-  // A falha só conta enquanto tem coisa esperando para ir: é aí que o
-  // trabalhador precisa saber por que não foi.
   const travado = servidorSemResposta && minhaFila().some((x) => !x.erro);
   const online = navigator.onLine && !travado;
   sinal.textContent = online ? 'Com sinal' : 'Sem sinal';
@@ -170,7 +256,10 @@ function destacar(idBloco) {
   for (const e of document.querySelectorAll('.com-erro')) e.classList.remove('com-erro');
   const bloco = idBloco && $(idBloco);
   if (bloco) {
+    if (bloco.hidden) return;
     bloco.classList.add('com-erro');
+    const det = bloco.querySelector('details');
+    if (det && !det.hidden) det.open = true;
     const campo = bloco.querySelector('input:not([type=checkbox]), select, textarea');
     if (campo && !campo.closest('[hidden]')) {
       try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
@@ -194,9 +283,9 @@ async function mostrarEntrar(texto) {
   $('form-pin').hidden = true;
   $('tentar-de-novo').hidden = true;
   $('nome-usuario').hidden = true;
-  const lista = $('lista-pessoas');
-  lista.replaceChildren();
-  lista.hidden = false;
+  const listaEl = $('lista-pessoas');
+  listaEl.replaceChildren();
+  listaEl.hidden = false;
   if (texto) mensagem(texto, 'erro');
   let r;
   try { r = await api('GET', 'api/pessoas'); } catch (e) {
@@ -211,9 +300,9 @@ async function mostrarEntrar(texto) {
     b.className = 'botao botao--grande';
     b.textContent = p.nome;
     b.addEventListener('click', () => escolherPessoa(p));
-    lista.appendChild(b);
+    listaEl.appendChild(b);
   }
-  if (!lista.children.length) {
+  if (!listaEl.children.length) {
     mensagem('Nenhum trabalhador cadastrado. Peça ao administrador.', 'erro');
   }
 }
@@ -304,6 +393,21 @@ function nomeDe(nome, id) {
   return achado ? achado.nome : '(não está mais na lista)';
 }
 
+function usandoPessoasEquipe() {
+  return lista('pessoas').length > 0;
+}
+
+function nomePessoaLancamento(p) {
+  if (p.nome) return p.nome;
+  if (p.nomeOutro) return p.nomeOutro + ' (outra)';
+  if (p.pessoaId != null) {
+    const achada = acharPorId('pessoas', p.pessoaId);
+    if (achada) return achada.nome;
+    return 'Pessoa #' + p.pessoaId;
+  }
+  return 'Pessoa';
+}
+
 function opcao(select, valor, texto) {
   const o = document.createElement('option');
   o.value = valor;
@@ -344,18 +448,114 @@ function formatarNumero(n, casas) {
   return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: casas ?? 2 });
 }
 
-// Aceita "1,5", "1.5", "1.000,5" e " 2 ". Devolve null se vazio e NaN se
-// não for número.
+// Aceita "1,5", "1.5", "1.200" (milhar brasileiro), "1.200,5" e " 2 ".
+// Devolve null se vazio e NaN se não for número.
 function numero(texto) {
   let t = String(texto ?? '').trim().replace(/\s/g, '');
   if (t === '') return null;
-  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.');
-  else t = t.replace(',', '.');
+  if (t.includes(',') && t.includes('.')) {
+    t = t.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(t)) {
+    t = t.replace(/\./g, '');
+  } else {
+    t = t.replace(',', '.');
+  }
   if (!/^[0-9]*\.?[0-9]+$|^[0-9]+\.$/.test(t)) return NaN;
   return Number(t);
 }
 
+function semAcento(texto) {
+  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+// ---------------- Perfil do serviço selecionado ----------------
+
+function perfilServicoAtual() {
+  if (!estado || !estado.operacao) {
+    return {
+      vazio: true,
+      ehOutro: false,
+      usaInsumo: false,
+      equipamento: 'nao',
+      unidadeProducao: null,
+      contaProducao: false,
+      nome: '',
+      categoria: '',
+    };
+  }
+  if (estado.operacao === OUTRO) {
+    const unidade = (estado.unidadeProducaoOutro || '').trim() || null;
+    return {
+      vazio: false,
+      ehOutro: true,
+      usaInsumo: null, // opcional
+      equipamento: 'opcional',
+      unidadeProducao: unidade,
+      contaProducao: Boolean(unidade),
+      nome: estado.operacaoOutro.trim() || 'Outro serviço',
+      categoria: 'Outros',
+    };
+  }
+  const op = acharPorId('operacoes', estado.operacao);
+  if (!op) {
+    return {
+      vazio: true,
+      ehOutro: false,
+      usaInsumo: false,
+      equipamento: 'nao',
+      unidadeProducao: null,
+      contaProducao: false,
+      nome: '',
+      categoria: '',
+    };
+  }
+  const usaInsumo = typeof op.usaInsumo === 'boolean' ? op.usaInsumo : true;
+  const equipamento = op.equipamento || (usaInsumo ? 'obrigatorio' : 'nao');
+  const unidade = op.unidadeProducao || null;
+  return {
+    vazio: false,
+    ehOutro: false,
+    usaInsumo: usaInsumo,
+    equipamento: equipamento,
+    unidadeProducao: unidade,
+    contaProducao: Boolean(unidade),
+    nome: op.nome,
+    categoria: op.categoria || 'Aplicação',
+  };
+}
+
+function talhoesValidosMarcados() {
+  if (!estado) return [];
+  if (estado.area === OUTRO) return [];
+  const daArea = new Set(talhoesDaArea().map((t) => t.id));
+  return (estado.talhoes || []).filter((id) => daArea.has(id));
+}
+
+function temMaisDeUmTalhao() {
+  if (!estado) return false;
+  if (estado.area === OUTRO) return false;
+  const ids = talhoesValidosMarcados();
+  return ids.length > 1 || (ids.length >= 1 && Boolean(estado.talhaoOutroMarcado));
+}
+
+function deveMostrarQuantidadePessoa() {
+  const p = perfilServicoAtual();
+  return p.contaProducao && !temMaisDeUmTalhao();
+}
+
+function usaDetalhesProduto() {
+  const p = perfilServicoAtual();
+  return p.usaInsumo === true || p.ehOutro;
+}
+
 // ---------------- Rascunho (o que está sendo anotado) ----------------
+
+function pessoasPadrao() {
+  if (usandoPessoasEquipe()) {
+    return lista('pessoas').filter((p) => p.euMesmo).map((p) => p.id);
+  }
+  return usuario ? [usuario.id] : [];
+}
 
 function estadoVazio() {
   return {
@@ -363,23 +563,65 @@ function estadoVazio() {
     data: hoje(),
     area: '', areaOutro: '',
     talhoes: [], talhaoOutroMarcado: false, talhaoOutro: '',
-    operacao: '', operacaoOutro: '',
+    operacao: '', operacaoOutro: '', unidadeProducaoOutro: '',
     aplicadores: [], aplicadorOutroMarcado: false, aplicadorOutro: '',
-    pessoas: usuario ? [usuario.id] : [], pessoaOutroMarcado: false, pessoaOutro: '',
+    pessoas: pessoasPadrao(),
+    pessoasIniciadas: true,
+    quantidades: {},
+    outrasPessoas: [],
+    // Campos antigos mantidos apenas para migração de rascunho/fila legada
+    pessoaOutroMarcado: false, pessoaOutro: '',
     produtos: [{ insumo: '', nome: '', qtd: '', unidade: '' }],
     tanques: '', choveu: 'nao', horas: '', observacao: '',
   };
 }
 
+function migrarRascunho(e) {
+  if (!e.quantidades || typeof e.quantidades !== 'object') e.quantidades = {};
+  if (!Array.isArray(e.outrasPessoas)) {
+    e.outrasPessoas = [];
+    if (e.pessoaOutroMarcado && String(e.pessoaOutro || '').trim()) {
+      e.outrasPessoas.push({ nome: String(e.pessoaOutro).trim(), qtd: '' });
+    }
+  }
+  if (!Array.isArray(e.pessoas)) e.pessoas = [];
+  if (!Array.isArray(e.talhoes)) e.talhoes = [];
+  if (!Array.isArray(e.aplicadores)) e.aplicadores = [];
+  if (!Array.isArray(e.produtos) || !e.produtos.length) {
+    e.produtos = [{ insumo: '', nome: '', qtd: '', unidade: '' }];
+  }
+  if (typeof e.unidadeProducaoOutro !== 'string') e.unidadeProducaoOutro = '';
+  if (!e.pessoasIniciadas && !e.pessoas.length && !e.outrasPessoas.length) {
+    e.pessoas = pessoasPadrao();
+    e.pessoasIniciadas = true;
+  }
+  return e;
+}
+
+function pessoasValidasMarcadas() {
+  const validos = usandoPessoasEquipe()
+    ? new Set(lista('pessoas').map((x) => x.id))
+    : new Set(lista('trabalhadores').map((x) => x.id).concat(usuario ? [usuario.id] : []));
+  return (estado.pessoas || []).filter((id) => validos.has(id));
+}
+
+function temAlgumaPessoa() {
+  if (pessoasValidasMarcadas().length > 0) return true;
+  if ((estado.outrasPessoas || []).some((o) => String(o.nome || '').trim().length > 0)) return true;
+  return Boolean(estado.pessoaOutroMarcado && String(estado.pessoaOutro || '').trim());
+}
+
 function atualizarProgressoFormulario() {
   const el = $('progresso-form');
   if (!el || !estado) return;
-  const ondeOk = estado.area === OUTRO
-    ? Boolean(estado.areaOutro.trim() && estado.talhaoOutro.trim())
-    : Boolean(estado.area && (estado.talhoes.length > 0 || (estado.talhaoOutroMarcado && estado.talhaoOutro.trim())));
+  const perfil = perfilServicoAtual();
   const trabalhoOk = estado.operacao === OUTRO
     ? Boolean(estado.operacaoOutro.trim())
     : Boolean(estado.operacao);
+  const ondeOk = estado.area === OUTRO
+    ? Boolean(estado.areaOutro.trim() && estado.talhaoOutro.trim())
+    : Boolean(estado.area && (estado.talhoes.length > 0 || (estado.talhaoOutroMarcado && estado.talhaoOutro.trim())));
+  const pessoasOk = temAlgumaPessoa();
   const equipOk = estado.aplicadores.length > 0 ||
     (estado.aplicadorOutroMarcado && Boolean(estado.aplicadorOutro.trim()));
   const produtosOk = estado.produtos.length > 0 && estado.produtos.every((p) => {
@@ -389,11 +631,23 @@ function atualizarProgressoFormulario() {
   });
 
   const etapas = [
-    ['bloco-onde', ondeOk],
     ['bloco-trabalho', trabalhoOk],
-    ['bloco-equipamentos', equipOk],
-    ['bloco-produtos', produtosOk],
+    ['bloco-onde', ondeOk],
+    ['bloco-pessoas', pessoasOk],
   ];
+  if (perfil.usaInsumo === true) {
+    etapas.push(['bloco-produtos', produtosOk]);
+  }
+  if (perfil.equipamento === 'obrigatorio') {
+    etapas.push(['bloco-equipamentos', equipOk]);
+  }
+
+  // Limpa marca verde em blocos que deixaram de ser obrigatórios
+  for (const id of ['bloco-produtos', 'bloco-equipamentos']) {
+    const b = $(id);
+    if (b && !etapas.some(([eid]) => eid === id)) b.classList.remove('grupo--pronto');
+  }
+
   let prontas = 0;
   for (const [id, ok] of etapas) {
     const bloco = $(id);
@@ -405,8 +659,6 @@ function atualizarProgressoFormulario() {
   const texto = faltam === 0
     ? 'Tudo preenchido! Toque em "Conferir antes de enviar".'
     : 'Faltam ' + faltam + ' de ' + etapas.length + ' partes obrigatórias.';
-  // Só troca quando muda: a frase é lida em voz alta (aria-live) e não deve
-  // repetir a cada letra digitada.
   if (el.textContent !== texto) el.textContent = texto;
   atualizarPlacaFormulario();
 }
@@ -428,11 +680,11 @@ function atualizarPlacaFormulario() {
   } else if (estado.area) {
     const areaNome = nomeDe('areas', Number(estado.area));
     if (areaNome) partesLocal.push(areaNome);
-    const tals = (estado.talhoes || []).map((id) => nomeDe('talhoes', Number(id))).filter(Boolean);
+    const tals = talhoesValidosMarcados().map((id) => nomeDe('talhoes', Number(id))).filter(Boolean);
     if (estado.talhaoOutroMarcado && estado.talhaoOutro.trim()) tals.push(estado.talhaoOutro.trim());
     if (tals.length) partesLocal.push(tals.join(', '));
   }
-  const textoLocal = partesLocal.length ? partesLocal.join(' · ') : 'Escolha a área e o talhão';
+  const textoLocal = partesLocal.length ? partesLocal.join(' · ') : 'Escolha o serviço e o talhão';
   if (titulo.textContent !== servico) titulo.textContent = servico;
   if (local.textContent !== textoLocal) local.textContent = textoLocal;
 }
@@ -444,41 +696,148 @@ function salvarRascunho() {
 
 function rascunhoTemConteudo(e) {
   if (!e) return false;
-  return Boolean(e.area || e.talhoes.length || e.operacao || e.aplicadores.length ||
-    e.produtos.some((p) => p.insumo || p.qtd) || e.tanques || e.observacao);
+  return Boolean(
+    e.area ||
+    (e.talhoes && e.talhoes.length) ||
+    e.operacao ||
+    e.operacaoOutro ||
+    (e.aplicadores && e.aplicadores.length) ||
+    (e.produtos && e.produtos.some((p) => p.insumo || p.qtd)) ||
+    (e.outrasPessoas && e.outrasPessoas.some((o) => o.nome || o.qtd)) ||
+    (e.quantidades && Object.values(e.quantidades).some((v) => String(v || '').trim())) ||
+    e.tanques ||
+    e.observacao,
+  );
 }
 
-function montarFormulario(novo) {
+function aplicarVisibilidadePerfil() {
+  const perfil = perfilServicoAtual();
+
+  // Produtos
+  const blocoProdutos = $('bloco-produtos');
+  const dicaProdOpc = $('dica-produtos-opcional');
+  if (perfil.usaInsumo === true) {
+    blocoProdutos.hidden = false;
+    dicaProdOpc.hidden = true;
+  } else if (perfil.ehOutro) {
+    blocoProdutos.hidden = false;
+    dicaProdOpc.hidden = false;
+  } else {
+    blocoProdutos.hidden = true;
+    dicaProdOpc.hidden = true;
+  }
+
+  // Equipamentos (move o mesmo nó #conteudo-equipamentos para evitar IDs duplicados)
+  const blocoEquip = $('bloco-equipamentos');
+  const conteudoEquip = $('conteudo-equipamentos');
+  const detEquip = $('detalhes-equipamentos');
+  const corpoOpc = $('conteudo-equipamentos-opcional');
+  if (perfil.equipamento === 'obrigatorio') {
+    blocoEquip.hidden = false;
+    detEquip.hidden = true;
+    if (conteudoEquip.parentElement !== blocoEquip) {
+      blocoEquip.insertBefore(conteudoEquip, detEquip);
+    }
+  } else if (perfil.equipamento === 'opcional') {
+    blocoEquip.hidden = false;
+    detEquip.hidden = false;
+    if (conteudoEquip.parentElement !== corpoOpc) {
+      corpoOpc.appendChild(conteudoEquip);
+    }
+    const jaMarcou = (estado.aplicadores && estado.aplicadores.length > 0) || estado.aplicadorOutroMarcado;
+    if (jaMarcou) detEquip.open = true;
+  } else {
+    blocoEquip.hidden = true;
+  }
+
+  // Tanques e chuva só em serviço com produto (ou Outro serviço)
+  const mostrarProdutoDetalhes = usaDetalhesProduto();
+  $('bloco-tanques').hidden = !mostrarProdutoDetalhes;
+  $('bloco-choveu').hidden = !mostrarProdutoDetalhes;
+  if (!mostrarProdutoDetalhes) {
+    $('campo-horas').hidden = true;
+    $('dica-chuva').hidden = true;
+  } else {
+    $('campo-horas').hidden = estado.choveu !== 'sim';
+    atualizarDicaChuva();
+  }
+
+  // Títulos do bloco de pessoas
+  const tituloP = $('titulo-pessoas');
+  const dicaP = $('dica-pessoas');
+  if (perfil.contaProducao) {
+    tituloP.textContent = '3. Quem trabalhou e quanto cada um fez';
+    dicaP.textContent = 'Marque quem trabalhou. A quantidade de cada um é opcional.';
+  } else if (perfil.usaInsumo === true) {
+    tituloP.textContent = '3. Quem aplicou';
+    dicaP.textContent = 'Marque todos que trabalharam nesta aplicação.';
+  } else {
+    tituloP.textContent = '3. Quem trabalhou';
+    dicaP.textContent = 'Marque todos que trabalharam neste serviço.';
+  }
+
+  // Aviso de vários talhões
+  const multi = perfil.contaProducao && temMaisDeUmTalhao();
+  $('aviso-multi-talhao').hidden = !multi;
+
+  // Campo de operação Outro
+  $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
+  $('unidade-producao-outro').value = estado.unidadeProducaoOutro || '';
+
+  // Sincroniza destaque nos cartões de serviço e select
+  $('operacao').value = estado.operacao;
+  for (const b of document.querySelectorAll('.servico-cartao')) {
+    const ativo = b.dataset.operacao === String(estado.operacao);
+    b.classList.toggle('servico-cartao--ativo', ativo);
+    b.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+  }
+
+  // Atualiza caixas de quantidade e total sem perder valores digitados
+  atualizarSecaoPessoas();
+}
+
+function montarFormulario(novo, manterPosEnvio) {
   if (!cadastro) {
     mensagem('Abra esta tela uma vez com sinal para baixar as listas.', 'erro');
-    cadastro = { areas: [], talhoes: [], operacoes: [], aplicadores: [], insumos: [], trabalhadores: [], unidades: ['L', 'mL', 'kg', 'g'] };
+    cadastro = {
+      areas: [],
+      talhoes: [],
+      operacoes: [],
+      pessoas: [],
+      aplicadores: [],
+      insumos: [],
+      trabalhadores: [],
+      unidades: ['L', 'mL', 'kg', 'g'],
+      unidadesProducao: UNIDADES_PRODUCAO_PADRAO,
+      categoriasServico: CATEGORIAS_PADRAO,
+    };
   }
   const guardado = novo ? null : lerLocal(CHAVE_RASCUNHO, null);
-  estado = (guardado && guardado.usuarioId === usuario.id && Array.isArray(guardado.produtos))
-    ? Object.assign(estadoVazio(), guardado)
+  const temGuardadoDoUsuario = guardado && guardado.usuarioId === usuario.id;
+  estado = temGuardadoDoUsuario
+    ? migrarRascunho(Object.assign(estadoVazio(), guardado))
     : estadoVazio();
-  if (!estado.produtos.length) estado.produtos.push({ insumo: '', nome: '', qtd: '', unidade: '' });
-  if (!estado.pessoas.includes(usuario.id)) estado.pessoas.unshift(usuario.id);
-  $('aviso-rascunho').hidden = !rascunhoTemConteudo(guardado && guardado.usuarioId === usuario.id ? guardado : null);
+  if (!manterPosEnvio && $('pos-envio')) {
+    $('pos-envio').hidden = true;
+  }
+  $('aviso-rascunho').hidden = !rascunhoTemConteudo(temGuardadoDoUsuario ? guardado : null);
   for (const e of document.querySelectorAll('.com-erro')) e.classList.remove('com-erro');
 
   $('data').value = estado.data;
   $('data').max = hoje();
   $('data').min = '2000-01-01';
   atualizarAtalhosData();
-  montarAreas();
+  montarUnidadesProducaoOutro();
   montarOperacoes();
-  montarMarcar('lista-aplicadores', lista('aplicadores'), 'aplicadores',
-    'aplicadorOutroMarcado', 'campo-aplicador-outro', 'aplicador-outro', 'aplicadorOutro',
-    'Outro equipamento (não está na lista)', descreverAplicador);
+  montarAreas();
+  montarMarcarAplicadores();
   montarPessoas();
   desenharProdutos();
   $('tanques').value = estado.tanques;
   $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
   $('horas-chuva').value = estado.horas;
-  $('campo-horas').hidden = estado.choveu !== 'sim';
-  atualizarDicaChuva();
   $('observacao').value = estado.observacao;
+  aplicarVisibilidadePerfil();
   atualizarProgressoFormulario();
 }
 
@@ -489,7 +848,108 @@ function descreverAplicador(a) {
   return a.nome + (extras.length ? ' (máx. ' + extras.join(' / ') + ')' : '');
 }
 
-// Área: escolhe a área e só os talhões dela aparecem.
+// ---------------- Operações (cartões por categoria + select oculto/sincronizado) ----------------
+
+function montarUnidadesProducaoOutro() {
+  const sel = $('unidade-producao-outro');
+  sel.replaceChildren();
+  opcao(sel, '', 'Não conta produção');
+  const unidades = lista('unidadesProducao').length ? lista('unidadesProducao') : UNIDADES_PRODUCAO_PADRAO;
+  for (const u of unidades) opcao(sel, u, u);
+  sel.value = estado.unidadeProducaoOutro || '';
+}
+
+function selecionarOperacao(valor, focarOutro) {
+  if (!estado) return;
+  estado.operacao = String(valor || '');
+  $('operacao').value = estado.operacao;
+  if (estado.operacao === OUTRO && focarOutro) {
+    $('campo-operacao-outro').hidden = false;
+    $('operacao-outro').focus();
+  }
+  aplicarVisibilidadePerfil();
+  salvarRascunho();
+}
+
+function montarOperacoes() {
+  const select = $('operacao');
+  select.replaceChildren();
+  const ops = lista('operacoes');
+  opcao(select, '', 'Escolha o serviço');
+  for (const o of ops) opcao(select, String(o.id), o.nome);
+  opcao(select, OUTRO, 'Outro serviço (não está na lista)');
+  if (estado.operacao && estado.operacao !== OUTRO && !acharPorId('operacoes', estado.operacao)) {
+    estado.operacao = '';
+  }
+  select.value = estado.operacao;
+  $('operacao-outro').value = estado.operacaoOutro;
+
+  const container = $('lista-servicos');
+  container.replaceChildren();
+  const categoriasOrdem = lista('categoriasServico').length ? lista('categoriasServico') : CATEGORIAS_PADRAO;
+  const grupos = new Map();
+  for (const c of categoriasOrdem) grupos.set(c, []);
+  for (const o of ops) {
+    const cat = o.categoria || 'Aplicação';
+    if (!grupos.has(cat)) grupos.set(cat, []);
+    grupos.get(cat).push(o);
+  }
+
+  for (const [cat, itens] of grupos.entries()) {
+    const ehOutros = cat === 'Outros';
+    if (!itens.length && !ehOutros) continue;
+    const grupoEl = document.createElement('div');
+    grupoEl.className = 'servico-grupo';
+    const titulo = document.createElement('p');
+    titulo.className = 'servico-grupo__titulo';
+    titulo.textContent = cat;
+    const grade = document.createElement('div');
+    grade.className = 'servico-grade';
+    for (const o of itens) {
+      grade.appendChild(criarCartaoServico(String(o.id), o.nome, cat, o.unidadeProducao));
+    }
+    if (ehOutros) {
+      grade.appendChild(criarCartaoServico(OUTRO, 'Outro serviço', 'Outros', null, true));
+    }
+    grupoEl.append(titulo, grade);
+    container.appendChild(grupoEl);
+  }
+
+  if (!grupos.has('Outros')) {
+    const grupoEl = document.createElement('div');
+    grupoEl.className = 'servico-grupo';
+    const grade = document.createElement('div');
+    grade.className = 'servico-grade';
+    grade.appendChild(criarCartaoServico(OUTRO, 'Outro serviço', 'Outros', null, true));
+    grupoEl.appendChild(grade);
+    container.appendChild(grupoEl);
+  }
+}
+
+function criarCartaoServico(valor, nome, categoria, unidadeProducao, ehOutro) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'servico-cartao' + (ehOutro ? ' servico-cartao--outro' : '');
+  b.dataset.operacao = valor;
+  const ativo = String(estado.operacao) === valor;
+  if (ativo) b.classList.add('servico-cartao--ativo');
+  b.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+  b.appendChild(criarIconeSvg(ICONES_CATEGORIA[categoria] || ICONES_CATEGORIA['Outros'], 22));
+  const spanNome = document.createElement('span');
+  spanNome.textContent = nome;
+  b.appendChild(spanNome);
+  if (unidadeProducao) {
+    const meta = document.createElement('span');
+    meta.className = 'servico-cartao__meta';
+    meta.textContent = 'Conta ' + unidadeProducao;
+    b.appendChild(meta);
+  }
+  b.addEventListener('click', () => selecionarOperacao(valor, ehOutro));
+  return b;
+}
+
+// ---------------- Área e talhões ----------------
+
 function montarAreas() {
   const select = $('area');
   select.replaceChildren();
@@ -514,12 +974,12 @@ function trocarArea() {
   const nova = $('area').value;
   if (nova === estado.area) return;
   estado.area = nova;
-  // Talhões de outra área não valem mais: some com eles para não ir junto.
   const daArea = new Set(talhoesDaArea().map((t) => t.id));
   estado.talhoes = estado.talhoes.filter((id) => daArea.has(id));
   if (nova === OUTRO) estado.talhaoOutroMarcado = true;
-  salvarRascunho();
   desenharTalhoes();
+  aplicarVisibilidadePerfil();
+  salvarRascunho();
 }
 
 function desenharTalhoes() {
@@ -542,15 +1002,19 @@ function desenharTalhoes() {
     avisoVazio(caixa, 'Esta área ainda não tem talhão na lista. Use "Outro talhão".');
   }
   for (const t of visiveis) {
+    const detalhe = t.plantas
+      ? formatarNumero(t.hectares, 2) + ' ha · ' + formatarNumero(t.plantas, 0) + ' plantas'
+      : formatarNumero(t.hectares, 2) + ' ha';
     caixa.appendChild(caixaDeMarcar('talhao', t.id,
-      t.nome + ' (' + formatarNumero(t.hectares, 2) + ' ha)',
+      t.nome + ' (' + detalhe + ')',
       estado.talhoes.includes(t.id),
       (marcado) => {
         estado.talhoes = estado.talhoes.filter((x) => x !== t.id);
         if (marcado) estado.talhoes.push(t.id);
-        salvarRascunho();
         atualizarBotaoMarcarArea();
         atualizarResumoTalhoes();
+        aplicarVisibilidadePerfil();
+        salvarRascunho();
       }));
   }
   if (areaOutra) {
@@ -561,6 +1025,7 @@ function desenharTalhoes() {
       estado.talhaoOutroMarcado, (marcado) => {
         estado.talhaoOutroMarcado = marcado;
         $('campo-talhao-outro').hidden = !marcado;
+        aplicarVisibilidadePerfil();
         salvarRascunho();
         if (marcado) $('talhao-outro').focus();
       }, true));
@@ -599,9 +1064,268 @@ function alternarMarcarArea() {
   const visiveis = talhoesDaArea();
   const todos = visiveis.every((t) => estado.talhoes.includes(t.id));
   estado.talhoes = todos ? [] : visiveis.map((t) => t.id);
-  salvarRascunho();
   desenharTalhoes();
+  aplicarVisibilidadePerfil();
+  salvarRascunho();
 }
+
+// ---------------- Equipamentos ----------------
+
+function montarMarcarAplicadores() {
+  const caixa = $('lista-aplicadores');
+  caixa.replaceChildren();
+  const itens = lista('aplicadores');
+  const validos = new Set(itens.map((i) => i.id));
+  estado.aplicadores = (estado.aplicadores || []).filter((id) => validos.has(id));
+  if (!itens.length) avisoVazio(caixa, 'Nada na lista ainda. Use "Outro".');
+  for (const i of itens) {
+    caixa.appendChild(caixaDeMarcar('aplicadores', i.id, descreverAplicador(i),
+      estado.aplicadores.includes(i.id), (marcado) => {
+        estado.aplicadores = estado.aplicadores.filter((x) => x !== i.id);
+        if (marcado) estado.aplicadores.push(i.id);
+        salvarRascunho();
+      }));
+  }
+  caixa.appendChild(caixaDeMarcar('aplicadores-outro', OUTRO,
+    'Outro equipamento (não está na lista)', estado.aplicadorOutroMarcado, (marcado) => {
+      estado.aplicadorOutroMarcado = marcado;
+      $('campo-aplicador-outro').hidden = !marcado;
+      salvarRascunho();
+      if (marcado) $('aplicador-outro').focus();
+    }, true));
+  $('campo-aplicador-outro').hidden = !estado.aplicadorOutroMarcado;
+  $('aplicador-outro').value = estado.aplicadorOutro;
+}
+
+// ---------------- Pessoas e quantidade opcional ----------------
+
+function pessoasDaLista() {
+  if (usandoPessoasEquipe()) {
+    const arr = lista('pessoas').slice();
+    arr.sort((a, b) => (a.euMesmo === b.euMesmo ? a.nome.localeCompare(b.nome) : (a.euMesmo ? -1 : 1)));
+    return arr;
+  }
+  const arr = lista('trabalhadores').slice();
+  if (usuario && !arr.some((p) => p.id === usuario.id)) arr.unshift({ id: usuario.id, nome: usuario.nome });
+  arr.sort((a, b) => (usuario && a.id === usuario.id ? -1 : usuario && b.id === usuario.id ? 1 : a.nome.localeCompare(b.nome)));
+  return arr;
+}
+
+function montarPessoas() {
+  const caixa = $('lista-pessoas-aplicaram');
+  caixa.replaceChildren();
+  const pessoas = pessoasDaLista();
+  const validos = new Set(pessoas.map((p) => p.id));
+  estado.pessoas = (estado.pessoas || []).filter((id) => validos.has(id));
+  if (!pessoas.length) avisoVazio(caixa, 'Nenhuma pessoa na equipe ainda. Use "+ Outra pessoa".');
+
+  const perfil = perfilServicoAtual();
+  const mostrarQtd = deveMostrarQuantidadePessoa();
+  const unidade = perfil.unidadeProducao || '';
+
+  for (const p of pessoas) {
+    const ehVoce = Boolean(p.euMesmo || (!usandoPessoasEquipe() && usuario && p.id === usuario.id));
+    const marcado = estado.pessoas.includes(p.id);
+    const linha = document.createElement('div');
+    linha.className = 'pessoa-linha' + (marcado ? ' pessoa-linha--marcada' : '');
+    linha.dataset.pessoaId = String(p.id);
+
+    const rotulo = ehVoce ? p.nome + ' (você)' : p.nome + (p.vinculo && p.vinculo !== 'fixo' ? ' (' + p.vinculo + ')' : '');
+    const checkLabel = caixaDeMarcar('pessoas', p.id, rotulo, marcado, (m) => {
+      estado.pessoas = estado.pessoas.filter((x) => x !== p.id);
+      if (m) estado.pessoas.push(p.id);
+      linha.classList.toggle('pessoa-linha--marcada', m);
+      const boxQtd = linha.querySelector('.pessoa-qtd');
+      if (boxQtd) boxQtd.hidden = !(m && deveMostrarQuantidadePessoa());
+      atualizarTotalTurma();
+      salvarRascunho();
+    });
+    linha.appendChild(checkLabel);
+
+    const boxQtd = document.createElement('label');
+    boxQtd.className = 'pessoa-qtd';
+    boxQtd.hidden = !(marcado && mostrarQtd);
+    const rotQtd = document.createElement('span');
+    rotQtd.className = 'pessoa-qtd__rotulo';
+    rotQtd.textContent = 'Quantas ' + (unidade || 'unidades') + '? (se souber)';
+    const inputQtd = document.createElement('input');
+    inputQtd.type = 'text';
+    inputQtd.inputMode = 'decimal';
+    inputQtd.className = 'pessoa-qtd__entrada';
+    inputQtd.placeholder = 'Opcional';
+    inputQtd.value = estado.quantidades[String(p.id)] || '';
+    inputQtd.addEventListener('input', () => {
+      estado.quantidades[String(p.id)] = inputQtd.value;
+      atualizarTotalTurma();
+      salvarRascunho();
+    });
+    const med = document.createElement('span');
+    med.className = 'pessoa-qtd__medida';
+    med.textContent = unidade;
+    boxQtd.append(rotQtd, inputQtd, med);
+    linha.appendChild(boxQtd);
+
+    caixa.appendChild(linha);
+  }
+
+  // Esconde campo legado de pessoa única
+  $('campo-pessoa-outro').hidden = true;
+  desenharOutrasPessoas();
+  atualizarTotalTurma();
+}
+
+function desenharOutrasPessoas() {
+  const caixa = $('lista-outras-pessoas');
+  caixa.replaceChildren();
+  const perfil = perfilServicoAtual();
+  const mostrarQtd = deveMostrarQuantidadePessoa();
+  const unidade = perfil.unidadeProducao || '';
+  const outras = estado.outrasPessoas || [];
+
+  outras.forEach((op, idx) => {
+    const card = document.createElement('div');
+    card.className = 'outra-pessoa';
+    const topo = document.createElement('div');
+    topo.className = 'outra-pessoa__cabecalho';
+    const tit = document.createElement('span');
+    tit.className = 'outra-pessoa__titulo';
+    tit.textContent = 'Outra pessoa ' + (idx + 1);
+    const rem = document.createElement('button');
+    rem.type = 'button';
+    rem.className = 'botao botao--perigo outra-pessoa__remover';
+    rem.textContent = 'Remover';
+    rem.addEventListener('click', () => {
+      estado.outrasPessoas.splice(idx, 1);
+      desenharOutrasPessoas();
+      atualizarTotalTurma();
+      salvarRascunho();
+    });
+    topo.append(tit, rem);
+
+    const labNome = document.createElement('label');
+    labNome.className = 'campo-form';
+    const rotNome = document.createElement('span');
+    rotNome.className = 'campo-form__rotulo';
+    rotNome.textContent = 'Nome';
+    const inNome = document.createElement('input');
+    inNome.type = 'text';
+    inNome.maxLength = 80;
+    inNome.className = 'campo-form__entrada outra-pessoa__nome';
+    inNome.placeholder = 'Ex.: Beltrano da diária';
+    inNome.value = op.nome || '';
+    inNome.addEventListener('input', () => {
+      op.nome = inNome.value;
+      salvarRascunho();
+    });
+    labNome.append(rotNome, inNome);
+
+    const boxQtd = document.createElement('label');
+    boxQtd.className = 'pessoa-qtd outra-pessoa__qtd-box';
+    boxQtd.hidden = !mostrarQtd;
+    const rotQtd = document.createElement('span');
+    rotQtd.className = 'pessoa-qtd__rotulo';
+    rotQtd.textContent = 'Quantas ' + (unidade || 'unidades') + '? (se souber)';
+    const inQtd = document.createElement('input');
+    inQtd.type = 'text';
+    inQtd.inputMode = 'decimal';
+    inQtd.className = 'pessoa-qtd__entrada outra-pessoa__qtd';
+    inQtd.placeholder = 'Opcional';
+    inQtd.value = op.qtd || '';
+    inQtd.addEventListener('input', () => {
+      op.qtd = inQtd.value;
+      atualizarTotalTurma();
+      salvarRascunho();
+    });
+    const med = document.createElement('span');
+    med.className = 'pessoa-qtd__medida';
+    med.textContent = unidade;
+    boxQtd.append(rotQtd, inQtd, med);
+
+    card.append(topo, labNome, boxQtd);
+    caixa.appendChild(card);
+  });
+}
+
+function adicionarOutraPessoa() {
+  if (!estado) return;
+  if (!Array.isArray(estado.outrasPessoas)) estado.outrasPessoas = [];
+  if (pessoasValidasMarcadas().length + estado.outrasPessoas.length >= MAX_PESSOAS) {
+    mensagem('No máximo ' + MAX_PESSOAS + ' pessoas por lançamento.', 'erro');
+    return;
+  }
+  estado.outrasPessoas.push({ nome: '', qtd: '' });
+  desenharOutrasPessoas();
+  salvarRascunho();
+  const ultimo = $('lista-outras-pessoas').lastElementChild;
+  if (ultimo) {
+    const input = ultimo.querySelector('.outra-pessoa__nome');
+    if (input) input.focus();
+  }
+}
+
+function atualizarSecaoPessoas() {
+  const perfil = perfilServicoAtual();
+  const mostrarQtd = deveMostrarQuantidadePessoa();
+  const unidade = perfil.unidadeProducao || '';
+
+  for (const linha of document.querySelectorAll('#lista-pessoas-aplicaram .pessoa-linha')) {
+    const id = linha.dataset.pessoaId;
+    const marcado = estado.pessoas.some((x) => String(x) === id);
+    const boxQtd = linha.querySelector('.pessoa-qtd');
+    if (!boxQtd) continue;
+    boxQtd.hidden = !(marcado && mostrarQtd);
+    const rot = boxQtd.querySelector('.pessoa-qtd__rotulo');
+    if (rot) rot.textContent = 'Quantas ' + (unidade || 'unidades') + '? (se souber)';
+    const med = boxQtd.querySelector('.pessoa-qtd__medida');
+    if (med) med.textContent = unidade;
+  }
+
+  for (const boxQtd of document.querySelectorAll('#lista-outras-pessoas .outra-pessoa__qtd-box')) {
+    boxQtd.hidden = !mostrarQtd;
+    const rot = boxQtd.querySelector('.pessoa-qtd__rotulo');
+    if (rot) rot.textContent = 'Quantas ' + (unidade || 'unidades') + '? (se souber)';
+    const med = boxQtd.querySelector('.pessoa-qtd__medida');
+    if (med) med.textContent = unidade;
+  }
+
+  atualizarTotalTurma();
+}
+
+function atualizarTotalTurma() {
+  const el = $('total-turma');
+  if (!el || !estado) return;
+  const perfil = perfilServicoAtual();
+  if (!perfil.contaProducao || temMaisDeUmTalhao()) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  let soma = 0;
+  let temAlgum = false;
+  for (const id of pessoasValidasMarcadas()) {
+    const n = numero(estado.quantidades[String(id)]);
+    if (n !== null && !Number.isNaN(n) && n > 0) {
+      soma += n;
+      temAlgum = true;
+    }
+  }
+  for (const op of (estado.outrasPessoas || [])) {
+    const n = numero(op.qtd);
+    if (n !== null && !Number.isNaN(n) && n > 0) {
+      soma += n;
+      temAlgum = true;
+    }
+  }
+  if (!temAlgum) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.textContent = 'Total da turma: ' + formatarNumero(soma, 2) + ' ' + perfil.unidadeProducao;
+  el.hidden = false;
+}
+
+// ---------------- Produtos ----------------
 
 const ROTULO_UNIDADE = {
   L: 'Litros (L)',
@@ -610,18 +1334,9 @@ const ROTULO_UNIDADE = {
   g: 'Gramas (g)',
 };
 
-// Acima disto por hectare o celular pede para conferir: a dica do produto fica
-// laranja e a tela de conferir avisa. Defensivo fica em poucos litros ou
-// quilos por hectare (50 já é muito e pega quem escolheu kg em vez de g).
-// Adubo e corretivo sólidos passam fácil de 100 kg/ha: para eles o aviso só
-// vem acima de 1.000 kg/ha (vírgula esquecida).
 const ALERTA_POR_HA = 50;
 const ALERTA_POR_HA_ADUBO_SOLIDO = 1000;
 const PALAVRAS_DE_ADUBO = /fertiliz|adubo|corretiv|calcario|gesso|ureia|npk|esterco|composto|potassio|fosfato/;
-
-function semAcento(texto) {
-  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-}
 
 function limitePorHa(insumoId, nomeOutro, unidade) {
   if (unidade !== 'kg' && unidade !== 'g') return ALERTA_POR_HA;
@@ -690,60 +1405,6 @@ function avisoVazio(pai, texto) {
   pai.appendChild(p);
 }
 
-function montarOperacoes() {
-  const select = $('operacao');
-  select.replaceChildren();
-  const ops = lista('operacoes');
-  opcao(select, '', 'Escolha o trabalho');
-  for (const o of ops) opcao(select, String(o.id), o.nome);
-  opcao(select, OUTRO, 'Outro trabalho (não está na lista)');
-  if (estado.operacao && estado.operacao !== OUTRO && !acharPorId('operacoes', estado.operacao)) estado.operacao = '';
-  select.value = estado.operacao;
-  $('operacao-outro').value = estado.operacaoOutro;
-  $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
-}
-
-// Lista de marcar com "Outro" no fim (equipamentos e pessoas).
-function montarMarcar(idLista, itens, chave, chaveOutro, idCampoOutro, idEntradaOutro, chaveTexto, textoOutro, descrever) {
-  const caixa = $(idLista);
-  caixa.replaceChildren();
-  const validos = new Set(itens.map((i) => i.id));
-  estado[chave] = estado[chave].filter((id) => validos.has(id) || (usuario && id === usuario.id));
-  if (!itens.length) avisoVazio(caixa, 'Nada na lista ainda. Use "Outro".');
-  for (const i of itens) {
-    const ehVoce = chave === 'pessoas' && usuario && i.id === usuario.id;
-    const caixaItem = caixaDeMarcar(chave, i.id, ehVoce ? i.nome + ' (você)' : descrever(i),
-      estado[chave].includes(i.id), (marcado) => {
-        estado[chave] = estado[chave].filter((x) => x !== i.id);
-        if (marcado || ehVoce) estado[chave].push(i.id);
-        salvarRascunho();
-      });
-    if (ehVoce) {
-      const c = caixaItem.querySelector('input');
-      c.checked = true;
-      c.disabled = true;
-    }
-    caixa.appendChild(caixaItem);
-  }
-  caixa.appendChild(caixaDeMarcar(chave + '-outro', OUTRO, textoOutro, estado[chaveOutro], (marcado) => {
-    estado[chaveOutro] = marcado;
-    $(idCampoOutro).hidden = !marcado;
-    salvarRascunho();
-    if (marcado) $(idEntradaOutro).focus();
-  }, true));
-  $(idCampoOutro).hidden = !estado[chaveOutro];
-  $(idEntradaOutro).value = estado[chaveTexto];
-}
-
-function montarPessoas() {
-  const pessoas = lista('trabalhadores').slice();
-  if (usuario && !pessoas.some((p) => p.id === usuario.id)) pessoas.unshift({ id: usuario.id, nome: usuario.nome });
-  pessoas.sort((a, b) => (a.id === usuario.id ? -1 : b.id === usuario.id ? 1 : a.nome.localeCompare(b.nome)));
-  montarMarcar('lista-pessoas-aplicaram', pessoas, 'pessoas', 'pessoaOutroMarcado',
-    'campo-pessoa-outro', 'pessoa-outro', 'pessoaOutro', 'Outra pessoa (não está na lista)',
-    (p) => p.nome);
-}
-
 function desenharProdutos() {
   const caixa = $('lista-produtos');
   caixa.replaceChildren();
@@ -776,7 +1437,7 @@ function linhaProduto(p, indice) {
     caixaOutro.hidden = p.insumo !== OUTRO;
     if (p.insumo === OUTRO) nome.focus();
     salvarRascunho();
-    atualizarPreviasDose(); // o limite do aviso depende do produto (adubo ou não)
+    atualizarPreviasDose();
   });
   nome.addEventListener('input', () => {
     p.nome = nome.value;
@@ -814,7 +1475,6 @@ function adicionarProduto() {
   if (ultimo) ultimo.querySelector('select').focus();
 }
 
-// Campos simples: cada digitação vai para o rascunho.
 function ligarCampo(id, chave, evento) {
   $(id).addEventListener(evento || 'input', () => {
     if (!estado) return;
@@ -839,17 +1499,41 @@ function textoOutro(texto, rotulo, bloco) {
   return t;
 }
 
-// Lê o rascunho e devolve o lançamento pronto para enviar, ou lança
-// ErroFormulario dizendo o que falta e onde.
+function validarQtdProducao(texto, nomePessoa) {
+  const n = numero(texto);
+  if (n === null) return null;
+  if (Number.isNaN(n)) {
+    throw new ErroFormulario('Quantidade de ' + nomePessoa + ': "' + texto + '" não é um número válido.', 'bloco-pessoas');
+  }
+  if (!(n > 0)) {
+    throw new ErroFormulario('Quantidade de ' + nomePessoa + ' precisa ser maior que zero (ou deixe em branco).', 'bloco-pessoas');
+  }
+  if (n > LIMITE_PRODUCAO) {
+    throw new ErroFormulario('Quantidade de ' + nomePessoa + ' grande demais (máximo 1.000.000).', 'bloco-pessoas');
+  }
+  return n;
+}
+
 function montarLancamento() {
   const e = estado;
+  const perfil = perfilServicoAtual();
   const d = { usuarioId: usuario.id };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.data || '')) throw new ErroFormulario('Escolha o dia da aplicação.', 'bloco-data');
-  if (e.data > hoje()) throw new ErroFormulario('O dia da aplicação não pode ser depois de hoje.', 'bloco-data');
-  if (e.data < '2000-01-01') throw new ErroFormulario('Confira o ano do dia da aplicação.', 'bloco-data');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.data || '')) throw new ErroFormulario('Escolha o dia do serviço.', 'bloco-data');
+  if (e.data > hoje()) throw new ErroFormulario('O dia do serviço não pode ser depois de hoje.', 'bloco-data');
+  if (e.data < '2000-01-01') throw new ErroFormulario('Confira o ano do dia do serviço.', 'bloco-data');
   d.data = e.data;
 
-  if (!e.area) throw new ErroFormulario('Escolha a área onde aplicou.', 'bloco-onde');
+  // 1. O que você fez?
+  if (!e.operacao) throw new ErroFormulario('Escolha o serviço feito.', 'bloco-trabalho');
+  if (e.operacao === OUTRO) {
+    d.operacaoOutro = textoOutro(e.operacaoOutro, 'qual foi o serviço', 'bloco-trabalho');
+    if (e.unidadeProducaoOutro) d.unidadeProducaoOutro = e.unidadeProducaoOutro;
+  } else {
+    d.operacaoId = Number(e.operacao);
+  }
+
+  // 2. Onde
+  if (!e.area) throw new ErroFormulario('Escolha a área onde trabalhou.', 'bloco-onde');
   if (e.area === OUTRO) {
     d.areaOutro = textoOutro(e.areaOutro, 'o nome da área', 'bloco-onde');
     d.talhaoIds = [];
@@ -864,74 +1548,195 @@ function montarLancamento() {
     }
   }
 
-  if (!e.operacao) throw new ErroFormulario('Escolha o trabalho feito.', 'bloco-trabalho');
-  if (e.operacao === OUTRO) d.operacaoOutro = textoOutro(e.operacaoOutro, 'qual foi o trabalho', 'bloco-trabalho');
-  else d.operacaoId = Number(e.operacao);
+  // 3. Pessoas e produção opcional
+  const multiTalhao = temMaisDeUmTalhao();
+  const incluirQtd = perfil.contaProducao && !multiTalhao;
 
-  d.aplicadorIds = e.aplicadores.filter((id) => acharPorId('aplicadores', id));
-  if (e.aplicadorOutroMarcado) d.aplicadorOutro = textoOutro(e.aplicadorOutro, 'qual equipamento', 'bloco-equipamentos');
-  if (!d.aplicadorIds.length && !d.aplicadorOutro) {
-    throw new ErroFormulario('Marque pelo menos um equipamento (ou "Outro equipamento").', 'bloco-equipamentos');
+  if (usandoPessoasEquipe()) {
+    const pessoasPayload = [];
+    const vistosPessoa = new Set();
+    for (const id of pessoasValidasMarcadas()) {
+      if (vistosPessoa.has(id)) continue;
+      vistosPessoa.add(id);
+      const item = { pessoaId: Number(id) };
+      if (incluirQtd) {
+        const q = validarQtdProducao(e.quantidades[String(id)], nomeDe('pessoas', id));
+        if (q !== null) item.quantidade = q;
+      }
+      pessoasPayload.push(item);
+    }
+    for (const op of (e.outrasPessoas || [])) {
+      const nome = String(op.nome || '').trim();
+      const qtdTxt = String(op.qtd || '').trim();
+      if (!nome && !qtdTxt) continue;
+      if (!nome) throw new ErroFormulario('Escreva o nome de "Outra pessoa" (ou remova a linha).', 'bloco-pessoas');
+      if (nome.length > 80) throw new ErroFormulario('Nome de "Outra pessoa" com até 80 letras.', 'bloco-pessoas');
+      const item = { nomeOutro: nome };
+      if (incluirQtd) {
+        const q = validarQtdProducao(qtdTxt, nome);
+        if (q !== null) item.quantidade = q;
+      }
+      pessoasPayload.push(item);
+    }
+    if (!pessoasPayload.length) {
+      throw new ErroFormulario('Marque pelo menos uma pessoa (ou adicione "Outra pessoa").', 'bloco-pessoas');
+    }
+    if (pessoasPayload.length > MAX_PESSOAS) {
+      throw new ErroFormulario('No máximo ' + MAX_PESSOAS + ' pessoas por lançamento.', 'bloco-pessoas');
+    }
+    d.pessoas = pessoasPayload;
+  } else {
+    // Fallback para servidor antigo sem cadastro.pessoas
+    const marcados = pessoasValidasMarcadas();
+    const outra = (e.outrasPessoas || []).map((o) => String(o.nome || '').trim()).filter(Boolean).join(', ');
+    if (!marcados.length && !outra) {
+      throw new ErroFormulario('Marque pelo menos uma pessoa.', 'bloco-pessoas');
+    }
+    d.trabalhadorIds = Array.from(new Set(marcados));
+    if (outra) d.trabalhadorOutro = outra.slice(0, 120);
   }
 
-  d.trabalhadorIds = Array.from(new Set([usuario.id, ...e.pessoas]));
-  if (e.pessoaOutroMarcado) d.trabalhadorOutro = textoOutro(e.pessoaOutro, 'o nome de quem mais aplicou', 'bloco-pessoas');
+  // 4. Equipamentos
+  if (perfil.equipamento === 'nao') {
+    d.aplicadorIds = [];
+  } else {
+    d.aplicadorIds = e.aplicadores.filter((id) => acharPorId('aplicadores', id));
+    if (e.aplicadorOutroMarcado) {
+      d.aplicadorOutro = textoOutro(e.aplicadorOutro, 'qual equipamento', 'bloco-equipamentos');
+    }
+    if (perfil.equipamento === 'obrigatorio' && !d.aplicadorIds.length && !d.aplicadorOutro) {
+      throw new ErroFormulario('Marque pelo menos um equipamento (ou "Outro equipamento").', 'bloco-equipamentos');
+    }
+  }
 
+  // 5. Produtos
   d.itens = [];
-  const vistos = new Set();
-  e.produtos.forEach((p, i) => {
-    const n = e.produtos.length > 1 ? ' (produto ' + (i + 1) + ')' : '';
-    if (!p.insumo) throw new ErroFormulario('Escolha o produto' + n + '.', 'bloco-produtos');
-    const qtd = numero(p.qtd);
-    if (qtd === null) throw new ErroFormulario('Diga quanto gastou' + n + '.', 'bloco-produtos');
-    if (Number.isNaN(qtd)) throw new ErroFormulario('"' + p.qtd + '" não é um número' + n + '. Use só números e vírgula, ex.: 1,5', 'bloco-produtos');
-    if (!(qtd > 0)) throw new ErroFormulario('A quantidade gasta precisa ser maior que zero' + n + '.', 'bloco-produtos');
-    if (qtd > LIMITE_QTD) throw new ErroFormulario('Quantidade grande demais' + n + '. Confira.', 'bloco-produtos');
-    const item = { quantidade: qtd, unidade: p.unidade || 'L' };
-    let chave;
-    if (p.insumo === OUTRO) {
-      const nome = String(p.nome || '').trim();
-      if (!nome) throw new ErroFormulario('Escreva o nome do produto' + n + ' (você marcou "Outro").', 'bloco-produtos');
-      if (nome.length > 80) throw new ErroFormulario('Nome do produto com até 80 letras' + n + '.', 'bloco-produtos');
-      item.produtoOutro = nome;
-      chave = 'outro:' + nome.toLowerCase();
-    } else {
-      item.insumoId = Number(p.insumo);
-      chave = 'id:' + p.insumo;
+  if (perfil.usaInsumo === true || perfil.ehOutro) {
+    const vistos = new Set();
+    const obrigatorio = perfil.usaInsumo === true;
+    e.produtos.forEach((p, i) => {
+      const temAlgumaCoisa = Boolean(p.insumo || String(p.qtd || '').trim() || String(p.nome || '').trim());
+      if (!obrigatorio && !temAlgumaCoisa) return;
+      const n = e.produtos.length > 1 ? ' (produto ' + (i + 1) + ')' : '';
+      if (!p.insumo) throw new ErroFormulario('Escolha o produto' + n + '.', 'bloco-produtos');
+      const qtd = numero(p.qtd);
+      if (qtd === null) throw new ErroFormulario('Diga quanto gastou' + n + '.', 'bloco-produtos');
+      if (Number.isNaN(qtd)) throw new ErroFormulario('"' + p.qtd + '" não é um número' + n + '. Use só números e vírgula, ex.: 1,5', 'bloco-produtos');
+      if (!(qtd > 0)) throw new ErroFormulario('A quantidade gasta precisa ser maior que zero' + n + '.', 'bloco-produtos');
+      if (qtd > LIMITE_QTD) throw new ErroFormulario('Quantidade grande demais' + n + '. Confira.', 'bloco-produtos');
+      const item = { quantidade: qtd, unidade: p.unidade || 'L' };
+      let chave;
+      if (p.insumo === OUTRO) {
+        const nome = String(p.nome || '').trim();
+        if (!nome) throw new ErroFormulario('Escreva o nome do produto' + n + ' (você marcou "Outro").', 'bloco-produtos');
+        if (nome.length > 80) throw new ErroFormulario('Nome do produto com até 80 letras' + n + '.', 'bloco-produtos');
+        item.produtoOutro = nome;
+        chave = 'outro:' + nome.toLowerCase();
+      } else {
+        item.insumoId = Number(p.insumo);
+        chave = 'id:' + p.insumo;
+      }
+      if (vistos.has(chave)) {
+        throw new ErroFormulario('O mesmo produto está duas vezes. Some as quantidades numa linha só.', 'bloco-produtos');
+      }
+      vistos.add(chave);
+      d.itens.push(item);
+    });
+    if (obrigatorio && !d.itens.length) {
+      throw new ErroFormulario('Informe pelo menos um produto.', 'bloco-produtos');
     }
-    if (vistos.has(chave)) {
-      throw new ErroFormulario('O mesmo produto está duas vezes. Some as quantidades numa linha só.', 'bloco-produtos');
-    }
-    vistos.add(chave);
-    d.itens.push(item);
-  });
-
-  const tanques = numero(e.tanques);
-  if (tanques !== null) {
-    if (Number.isNaN(tanques) || !(tanques > 0)) throw new ErroFormulario('Bombas ou tanques: use um número maior que zero, ou deixe em branco.', 'bloco-tanques');
-    if (tanques > 999999) throw new ErroFormulario('Número de tanques grande demais. Confira.', 'bloco-tanques');
-    d.tanques = tanques;
   }
-  if (e.choveu === 'sim') {
-    const horas = numero(e.horas);
-    if (horas !== null && (Number.isNaN(horas) || horas < 0 || horas > 9999)) {
-      throw new ErroFormulario('Horas até a chuva: use um número, ex.: 2,5', 'campo-horas');
+
+  // 6. Detalhes
+  if (usaDetalhesProduto()) {
+    const tanques = numero(e.tanques);
+    if (tanques !== null) {
+      if (Number.isNaN(tanques) || !(tanques > 0)) {
+        throw new ErroFormulario('Bombas ou tanques: use um número maior que zero, ou deixe em branco.', 'bloco-tanques');
+      }
+      if (tanques > 999999) throw new ErroFormulario('Número de tanques grande demais. Confira.', 'bloco-tanques');
+      d.tanques = tanques;
     }
-    d.horasAteChuva = horas ?? 0;
+    if (e.choveu === 'sim') {
+      const horas = numero(e.horas);
+      if (horas !== null && (Number.isNaN(horas) || horas < 0 || horas > 9999)) {
+        throw new ErroFormulario('Horas até a chuva: use um número, ex.: 2,5', 'campo-horas');
+      }
+      d.horasAteChuva = horas ?? 0;
+    }
   }
   const obs = String(e.observacao || '').trim();
   if (obs) d.observacao = obs.slice(0, 255);
   return d;
 }
 
+function mediana(valores) {
+  const ord = valores.slice().sort((a, b) => a - b);
+  const meio = Math.floor(ord.length / 2);
+  if (ord.length % 2 === 1) return ord[meio];
+  return (ord[meio - 1] + ord[meio]) / 2;
+}
+
+function unidadeDeLancamento(d) {
+  if (d.unidadeProducao) return d.unidadeProducao;
+  if (d.unidadeProducaoOutro) return d.unidadeProducaoOutro;
+  if (d.operacaoId) {
+    const op = acharPorId('operacoes', d.operacaoId);
+    if (op && op.unidadeProducao) return op.unidadeProducao;
+  }
+  return null;
+}
+
 // Avisos que não impedem o envio, só pedem atenção.
 function avisosDoLancamento(d) {
   const avisos = [];
   const dias = (new Date(hoje()) - new Date(d.data)) / 86400000;
-  if (dias > 30) avisos.push('O dia da aplicação é de mais de um mês atrás. Está certo?');
-  const ha = d.talhaoIds.reduce((s, id) => s + Number((acharPorId('talhoes', id) || {}).hectares || 0), 0);
+  if (dias > 30) avisos.push('O dia do serviço é de mais de um mês atrás. Está certo?');
+
+  // Produção: > 3x mediana da turma ou > talhao.plantas
+  const unidade = unidadeDeLancamento(d);
+  if (unidade && Array.isArray(d.pessoas) && d.pessoas.length) {
+    const comNumero = d.pessoas
+      .map((p) => ({
+        nome: p.pessoaId ? nomeDe('pessoas', p.pessoaId) : (p.nomeOutro || 'Outra pessoa'),
+        qtd: p.quantidade,
+      }))
+      .filter((x) => typeof x.qtd === 'number' && x.qtd > 0);
+    if (comNumero.length >= 2) {
+      const med = mediana(comNumero.map((x) => x.qtd));
+      for (const x of comNumero) {
+        if (med > 0 && x.qtd > 3 * med) {
+          avisos.push(
+            x.nome + ' está com ' + formatarNumero(x.qtd, 2) + ' ' + unidade +
+            ', mais de 3x a mediana da turma (' + formatarNumero(med, 2) + ' ' + unidade + '). Confira o número.',
+          );
+        }
+      }
+    }
+    const umTalhao = Array.isArray(d.talhaoIds) && d.talhaoIds.length === 1 && !d.talhaoOutro;
+    if (umTalhao && comNumero.length > 0 && ['plantas', 'mudas', 'covas'].includes(unidade)) {
+      const t = acharPorId('talhoes', d.talhaoIds[0]);
+      if (t && t.plantas > 0) {
+        const soma = comNumero.reduce((s, x) => s + x.qtd, 0);
+        const maior = comNumero.find((x) => x.qtd > t.plantas);
+        if (maior) {
+          avisos.push(
+            maior.nome + ' tem ' + formatarNumero(maior.qtd, 2) + ' ' + unidade +
+            ', mais do que o total do talhão ' + t.nome + ' (' + formatarNumero(t.plantas, 0) + ' plantas). Confira.',
+          );
+        } else if (soma > t.plantas) {
+          avisos.push(
+            'A soma da turma (' + formatarNumero(soma, 2) + ' ' + unidade +
+            ') passou do total do talhão ' + t.nome + ' (' + formatarNumero(t.plantas, 0) + ' plantas). Confira.',
+          );
+        }
+      }
+    }
+  }
+
+  const ha = (d.talhaoIds || []).reduce((s, id) => s + Number((acharPorId('talhoes', id) || {}).hectares || 0), 0);
   if (ha > 0) {
-    for (const i of d.itens) {
+    for (const i of (d.itens || [])) {
       const base = (i.unidade === 'mL' || i.unidade === 'g') ? i.quantidade / 1000 : i.quantidade;
       const porHa = base / ha;
       if (porHa > limitePorHa(i.insumoId, i.produtoOutro, i.unidade)) {
@@ -942,7 +1747,9 @@ function avisosDoLancamento(d) {
   }
   if (d.tanques && d.tanques > 500) avisos.push('Mais de 500 tanques? Confira o número.');
   const foraDaLista = [d.areaOutro, d.talhaoOutro, d.operacaoOutro, d.aplicadorOutro]
-    .concat(d.itens.map((i) => i.produtoOutro)).filter(Boolean);
+    .concat((d.pessoas || []).map((p) => p.nomeOutro))
+    .concat((d.itens || []).map((i) => i.produtoOutro))
+    .filter(Boolean);
   if (foraDaLista.length) {
     avisos.push('Vai como "Outro" (o administrador confere): ' + foraDaLista.join(', ') + '.');
   }
@@ -961,27 +1768,97 @@ function linhaResumo(dl, rotulo, valor) {
   dl.append(dt, dd);
 }
 
+function totalDeLancamento(d) {
+  if (d.totalProducao != null) return Number(d.totalProducao);
+  if (!Array.isArray(d.pessoas)) return null;
+  let soma = 0;
+  let tem = false;
+  for (const p of d.pessoas) {
+    if (typeof p.quantidade === 'number' && p.quantidade > 0) {
+      soma += p.quantidade;
+      tem = true;
+    }
+  }
+  return tem ? soma : null;
+}
+
 function descreverLancamento(d) {
   const linhas = [];
-  linhas.push(['Dia', d.data.split('-').reverse().join('/')]);
-  linhas.push(['Área', d.areaId ? nomeDe('areas', d.areaId) : d.areaOutro + ' (outra)']);
+  linhas.push(['Dia', (d.data || '').split('-').reverse().join('/')]);
+  linhas.push(['Área', d.areaId ? nomeDe('areas', d.areaId) : (d.areaOutro || '') + ' (outra)']);
   const talhoes = (d.talhaoIds || []).map((id) => nomeDe('talhoes', id));
   if (d.talhaoOutro) talhoes.push(d.talhaoOutro + ' (outro)');
   linhas.push(['Talhões', talhoes.join(', ')]);
-  linhas.push(['Trabalho', d.operacaoId ? nomeDe('operacoes', d.operacaoId) : d.operacaoOutro + ' (outro)']);
+  linhas.push(['Serviço', d.operacaoId ? nomeDe('operacoes', d.operacaoId) : (d.operacaoOutro || '') + ' (outro)']);
   const equip = (d.aplicadorIds || []).map((id) => nomeDe('aplicadores', id));
   if (d.aplicadorOutro) equip.push(d.aplicadorOutro + ' (outro)');
-  linhas.push(['Equipamentos', equip.join(' + ')]);
-  const pessoas = (d.trabalhadorIds || []).map((id) =>
-    (usuario && id === usuario.id) ? usuario.nome : nomeDe('trabalhadores', id));
-  if (d.trabalhadorOutro) pessoas.push(d.trabalhadorOutro);
-  linhas.push(['Quem aplicou', pessoas.join(', ')]);
-  linhas.push(['Produtos', d.itens.map((i) => nomeProduto(i) + ': ' +
-    formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join('; ')]);
+  if (equip.length) linhas.push(['Equipamentos', equip.join(' + ')]);
+  if (Array.isArray(d.pessoas) && d.pessoas.length) {
+    const nomes = d.pessoas.map(nomePessoaLancamento);
+    linhas.push(['Quem trabalhou', nomes.join(', ')]);
+    const unidade = unidadeDeLancamento(d);
+    const total = totalDeLancamento(d);
+    if (unidade && total != null) {
+      linhas.push(['Total', formatarNumero(total, 2) + ' ' + unidade]);
+    }
+  } else {
+    const pessoas = (d.trabalhadorIds || []).map((id) =>
+      (usuario && id === usuario.id) ? usuario.nome : nomeDe('trabalhadores', id));
+    if (d.trabalhadorOutro) pessoas.push(d.trabalhadorOutro);
+    if (pessoas.length) linhas.push(['Quem aplicou', pessoas.join(', ')]);
+  }
+  if (Array.isArray(d.itens) && d.itens.length) {
+    linhas.push(['Produtos', d.itens.map((i) => nomeProduto(i) + ': ' +
+      formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join('; ')]);
+  }
   if (d.tanques != null) linhas.push(['Tanques', formatarNumero(d.tanques, 2)]);
-  linhas.push(['Chuva', d.horasAteChuva == null ? 'Não choveu' : 'Choveu ' + formatarNumero(d.horasAteChuva, 1) + ' h depois']);
+  if (d.horasAteChuva != null) {
+    linhas.push(['Chuva', 'Choveu ' + formatarNumero(d.horasAteChuva, 1) + ' h depois']);
+  } else if (Array.isArray(d.itens) && d.itens.length) {
+    linhas.push(['Chuva', 'Não choveu']);
+  }
   if (d.observacao) linhas.push(['Observação', d.observacao]);
   return linhas;
+}
+
+function renderizarTabelaProducaoConferir(d) {
+  const bloco = $('bloco-producao-conferir');
+  const tbody = $('corpo-conferir-producao');
+  const tfoot = $('rodape-conferir-producao');
+  tbody.replaceChildren();
+  tfoot.replaceChildren();
+  const unidade = unidadeDeLancamento(d);
+  if (!unidade || !Array.isArray(d.pessoas) || !d.pessoas.length) {
+    bloco.hidden = true;
+    return;
+  }
+  let soma = 0;
+  let temAlgum = false;
+  for (const p of d.pessoas) {
+    const tr = document.createElement('tr');
+    const tdNome = document.createElement('td');
+    tdNome.textContent = nomePessoaLancamento(p);
+    const tdQtd = document.createElement('td');
+    if (typeof p.quantidade === 'number' && p.quantidade > 0) {
+      tdQtd.textContent = formatarNumero(p.quantidade, 2) + ' ' + unidade;
+      soma += p.quantidade;
+      temAlgum = true;
+    } else {
+      tdQtd.textContent = 'não informado';
+    }
+    tr.append(tdNome, tdQtd);
+    tbody.appendChild(tr);
+  }
+  if (temAlgum) {
+    const trTot = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = 'Total da turma';
+    const td = document.createElement('td');
+    td.textContent = formatarNumero(soma, 2) + ' ' + unidade;
+    trTot.append(th, td);
+    tfoot.appendChild(trTot);
+  }
+  bloco.hidden = false;
 }
 
 function conferir(evento) {
@@ -996,6 +1873,7 @@ function conferir(evento) {
   destacar(null);
   d.codigo = codigoNovo();
   pronto = d;
+  renderizarTabelaProducaoConferir(d);
   const dl = $('resumo-conferir');
   dl.replaceChildren();
   for (const [rotulo, valor] of descreverLancamento(d)) linhaResumo(dl, rotulo, valor);
@@ -1033,13 +1911,53 @@ function confirmarEnvio() {
     f.push(d);
     if (!gravarLocal(CHAVE_FILA, f)) { $('confirmar-envio').disabled = false; pronto = d; return; }
   }
+  ultimoEnviado = d;
   localStorage.removeItem(CHAVE_RASCUNHO);
-  montarFormulario(true);
+  montarFormulario(true, true);
+  const servNome = d.operacaoId ? nomeDe('operacoes', d.operacaoId) : (d.operacaoOutro || 'Serviço');
+  $('pos-envio-texto').textContent = navigator.onLine
+    ? servNome + ' anotado!'
+    : servNome + ' guardado no celular. Vai sozinho quando tiver sinal.';
+  $('pos-envio').hidden = false;
   history.replaceState({ tela: 'tela-nova' }, '', '#nova');
   mostrarTela('tela-nova', true);
   mensagem(navigator.onLine ? 'Anotado! Enviando...' : 'Anotado e guardado no celular. Vai sozinho quando tiver sinal.', 'ok');
   atualizarAvisos();
   enviarFila();
+}
+
+function lancarMesmoServicoOutroTalhao() {
+  if (!ultimoEnviado) return;
+  const base = ultimoEnviado;
+  const e = estadoVazio();
+  e.data = base.data || hoje();
+  e.area = base.areaOutro ? OUTRO : (base.areaId ? String(base.areaId) : '');
+  e.areaOutro = base.areaOutro || '';
+  e.talhoes = [];
+  e.talhaoOutroMarcado = false;
+  e.talhaoOutro = '';
+  e.operacao = base.operacaoOutro ? OUTRO : (base.operacaoId ? String(base.operacaoId) : '');
+  e.operacaoOutro = base.operacaoOutro || '';
+  e.unidadeProducaoOutro = base.unidadeProducaoOutro || '';
+  e.aplicadores = Array.isArray(base.aplicadorIds) ? base.aplicadorIds.slice() : [];
+  e.aplicadorOutroMarcado = Boolean(base.aplicadorOutro);
+  e.aplicadorOutro = base.aplicadorOutro || '';
+  if (Array.isArray(base.pessoas) && base.pessoas.length) {
+    e.pessoas = base.pessoas.filter((p) => p.pessoaId != null).map((p) => p.pessoaId);
+    e.outrasPessoas = base.pessoas
+      .filter((p) => p.pessoaId == null && p.nomeOutro)
+      .map((p) => ({ nome: p.nomeOutro, qtd: '' }));
+  } else {
+    e.pessoas = Array.isArray(base.trabalhadorIds) ? base.trabalhadorIds.slice() : pessoasPadrao();
+    e.outrasPessoas = base.trabalhadorOutro ? [{ nome: base.trabalhadorOutro, qtd: '' }] : [];
+  }
+  e.quantidades = {};
+  e.pessoasIniciadas = true;
+  gravarLocal(CHAVE_RASCUNHO, e);
+  $('pos-envio').hidden = true;
+  mensagem('Serviço e pessoas copiados. Escolha o novo talhão.', 'ok');
+  montarFormulario(false, true);
+  $('bloco-onde').scrollIntoView({ block: 'center' });
 }
 
 function voltarCorrigir() {
@@ -1065,14 +1983,13 @@ async function enviarFila() {
       if (item.erro) continue;
       let r;
       try {
+        // Mantém itens antigos (trabalhadorIds/trabalhadorOutro) intactos!
         const { guardadoEm, erro, usuarioId, ...dados } = item;
         r = await api('POST', 'api/lancamentos', dados);
       } catch (e) {
         break; // sem sinal ou demorou demais: tenta de novo depois
       }
       if (r.status === 200) {
-        // Se o sinal caiu depois de chegar, o reenvio volta 200 com o
-        // mesmo código e não duplica.
         gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
         enviados++;
       } else if (r.status === 401) {
@@ -1110,9 +2027,19 @@ const TEXTO_SITUACAO = {
 };
 
 function textoCurto(l) {
-  const linhas = descreverLancamento(l);
-  const pega = (r) => (linhas.find((x) => x[0] === r) || [])[1] || '';
-  return pega('Dia') + ' - ' + pega('Talhões') + ' - ' + pega('Produtos');
+  const dia = (l.data || '').split('-').reverse().join('/');
+  const servico = l.operacaoId ? nomeDe('operacoes', l.operacaoId) : (l.operacaoOutro || 'Serviço');
+  const talhoes = (l.talhaoIds || []).map((id) => nomeDe('talhoes', id));
+  if (l.talhaoOutro) talhoes.push(l.talhaoOutro);
+  const partes = [dia, servico, talhoes.join(', ')].filter(Boolean);
+  const unidade = unidadeDeLancamento(l);
+  const total = totalDeLancamento(l);
+  if (unidade && total != null) {
+    partes.push('Total: ' + formatarNumero(total, 2) + ' ' + unidade);
+  } else if (Array.isArray(l.itens) && l.itens.length) {
+    partes.push(l.itens.map((i) => nomeProduto(i) + ': ' + formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join('; '));
+  }
+  return partes.join(' - ');
 }
 
 function itemLista(l, situacao, detalhe, acoes) {
@@ -1152,20 +2079,40 @@ function preencherRascunhoDeLancamento(item) {
   e.talhaoOutro = item.talhaoOutro || '';
   e.operacao = item.operacaoOutro ? OUTRO : (item.operacaoId ? String(item.operacaoId) : '');
   e.operacaoOutro = item.operacaoOutro || '';
+  e.unidadeProducaoOutro = item.unidadeProducaoOutro || item.unidadeProducao || '';
   e.aplicadores = Array.isArray(item.aplicadorIds) ? item.aplicadorIds.slice() : [];
   e.aplicadorOutroMarcado = Boolean(item.aplicadorOutro);
   e.aplicadorOutro = item.aplicadorOutro || '';
-  e.pessoas = Array.isArray(item.trabalhadorIds) && item.trabalhadorIds.length
-    ? item.trabalhadorIds.slice()
-    : [usuario.id];
-  e.pessoaOutroMarcado = Boolean(item.trabalhadorOutro);
-  e.pessoaOutro = item.trabalhadorOutro || '';
-  e.produtos = (item.itens || []).map((i) => ({
-    insumo: i.insumoId ? String(i.insumoId) : OUTRO,
-    nome: i.produtoOutro || '',
-    qtd: String(i.quantidade).replace('.', ','),
-    unidade: i.unidade,
-  }));
+  e.quantidades = {};
+  e.outrasPessoas = [];
+  if (Array.isArray(item.pessoas) && item.pessoas.length) {
+    e.pessoas = [];
+    for (const p of item.pessoas) {
+      const qTxt = p.quantidade == null ? '' : String(p.quantidade).replace('.', ',');
+      if (p.pessoaId != null) {
+        e.pessoas.push(p.pessoaId);
+        if (qTxt) e.quantidades[String(p.pessoaId)] = qTxt;
+      } else if (p.nomeOutro) {
+        e.outrasPessoas.push({ nome: p.nomeOutro, qtd: qTxt });
+      }
+    }
+  } else {
+    e.pessoas = Array.isArray(item.trabalhadorIds) && item.trabalhadorIds.length
+      ? item.trabalhadorIds.slice()
+      : pessoasPadrao();
+    if (item.trabalhadorOutro) {
+      e.outrasPessoas.push({ nome: item.trabalhadorOutro, qtd: '' });
+    }
+  }
+  e.pessoasIniciadas = true;
+  e.produtos = (Array.isArray(item.itens) && item.itens.length)
+    ? item.itens.map((i) => ({
+      insumo: i.insumoId ? String(i.insumoId) : OUTRO,
+      nome: i.produtoOutro || '',
+      qtd: String(i.quantidade).replace('.', ','),
+      unidade: i.unidade,
+    }))
+    : [{ insumo: '', nome: '', qtd: '', unidade: '' }];
   e.tanques = item.tanques == null ? '' : String(item.tanques).replace('.', ',');
   e.choveu = item.horasAteChuva == null ? 'nao' : 'sim';
   e.horas = item.horasAteChuva == null ? '' : String(item.horasAteChuva).replace('.', ',');
@@ -1173,8 +2120,6 @@ function preencherRascunhoDeLancamento(item) {
   return e;
 }
 
-// Se já tem uma anotação começada no formulário, o primeiro toque só avisa;
-// o segundo (em até 4 s) troca. Devolve true quando é para parar.
 function esperarSegundoToque(chave, botao) {
   if (!botao) return false;
   const guardado = lerLocal(CHAVE_RASCUNHO, null);
@@ -1196,10 +2141,9 @@ function esperarSegundoToque(chave, botao) {
   return true;
 }
 
-// Coloca de volta no formulário um lançamento que não foi aceito.
 async function abrirParaCorrigir(item, botao) {
   if (esperarSegundoToque('corrigir-' + item.codigo, botao)) return;
-  await carregarCadastro(); // a lista pode ter mudado (era isso o erro)
+  await carregarCadastro();
   gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(item));
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
   atualizarAvisos();
@@ -1208,7 +2152,6 @@ async function abrirParaCorrigir(item, botao) {
   mensagem('Corrija o que o servidor apontou e confira de novo: ' + (item.erro || ''), 'erro');
 }
 
-// Copia um lançamento recusado para um novo rascunho (mantém o histórico).
 async function copiarRecusadoParaNovo(l, botao) {
   if (esperarSegundoToque('copiar-' + l.codigo, botao)) return;
   await carregarCadastro();
@@ -1240,7 +2183,7 @@ function descartar(item, botao) {
 function atualizarDicaChuva() {
   const dica = $('dica-chuva');
   if (!dica) return;
-  if (!estado || estado.choveu !== 'sim') {
+  if (!estado || !usaDetalhesProduto() || estado.choveu !== 'sim') {
     dica.hidden = true;
     dica.textContent = '';
     return;
@@ -1348,7 +2291,7 @@ async function desenharMeus() {
       }
     }
   } catch (e) { /* sem sinal: mostra só o guardado */ }
-  if (vez !== desenhandoMeus) return; // outra chamada mais nova já desenhou
+  if (vez !== desenhandoMeus) return;
   caixa.replaceChildren(...itens);
   desenharFiltrosMeus(itens.length);
   if (!itens.length) {
@@ -1360,6 +2303,21 @@ async function desenharMeus() {
 }
 
 // ---------------- Ajuda ----------------
+
+function contextoTelaAtual() {
+  if (ultimaTelaAntesAjuda === 'tela-meus') return 'meus';
+  if (ultimaTelaAntesAjuda === 'tela-nova' || ultimaTelaAntesAjuda === 'tela-conferir') {
+    const perfil = perfilServicoAtual();
+    if (perfil.contaProducao && perfil.nome) {
+      const slug = semAcento(perfil.nome).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      return slug ? slug + '_producao' : 'servico_producao';
+    }
+    if (perfil.usaInsumo === true) return 'nova_aplicacao';
+    if (!perfil.vazio) return 'novo_servico';
+    return 'nova_aplicacao';
+  }
+  return 'ajuda';
+}
 
 function desenharFaqAjuda(listaFaq) {
   const caixa = $('ajuda-faq');
@@ -1445,6 +2403,7 @@ async function enviarPerguntaAjuda(evento) {
     const r = await api('POST', 'api/ajuda', {
       pergunta: pergunta,
       historico: historicoAjuda.slice(-4),
+      contextoTela: contextoTelaAtual(),
     });
     if (r.status === 401) {
       await mostrarEntrar('Sua sessão venceu. Entre de novo para usar o ajudante.');
@@ -1500,10 +2459,12 @@ async function iniciar() {
   $('area').addEventListener('change', trocarArea);
   $('marcar-area').addEventListener('click', alternarMarcarArea);
   $('operacao').addEventListener('change', () => {
+    selecionarOperacao($('operacao').value, $('operacao').value === OUTRO);
+  });
+  $('unidade-producao-outro').addEventListener('change', () => {
     if (!estado) return;
-    estado.operacao = $('operacao').value;
-    $('campo-operacao-outro').hidden = estado.operacao !== OUTRO;
-    if (estado.operacao === OUTRO) $('operacao-outro').focus();
+    estado.unidadeProducaoOutro = $('unidade-producao-outro').value;
+    aplicarVisibilidadePerfil();
     salvarRascunho();
   });
   ligarCampo('data', 'data', 'change');
@@ -1526,6 +2487,8 @@ async function iniciar() {
     atualizarDicaChuva();
     salvarRascunho();
   });
+  $('mais-outra-pessoa').addEventListener('click', adicionarOutraPessoa);
+  $('lancar-outro-talhao').addEventListener('click', lancarMesmoServicoOutroTalhao);
   $('form-aplicacao').addEventListener('submit', conferir);
   $('mais-produto').addEventListener('click', adicionarProduto);
   $('confirmar-envio').addEventListener('click', confirmarEnvio);
@@ -1563,7 +2526,6 @@ async function iniciar2() {
       mostrarEntrar();
     }
   } catch (e) {
-    // Sem sinal: se já entrou antes neste celular, deixa anotar.
     const salvo = lerLocal(CHAVE_USUARIO, null);
     if (salvo && cadastro) {
       await iniciarLogado(salvo);

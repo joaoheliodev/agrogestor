@@ -65,11 +65,15 @@ const paginaCelular = r'''<!DOCTYPE html>
   </form>
 </section>
 
-<!-- 2. Nova aplicação -->
+<!-- 2. Nova anotação -->
 <section class="tela" id="tela-nova" hidden>
   <div class="tela__cabecalho">
-    <h2 class="tela__titulo">Nova aplicação</h2>
-    <p class="tela__subtitulo">Preencha o que foi feito na roça. Se algo não estiver na lista, escolha "Outro" e escreva.</p>
+    <h2 class="tela__titulo">Anotar serviço</h2>
+    <p class="tela__subtitulo">Escolha o que você fez primeiro. Os campos abaixo se ajustam ao serviço.</p>
+  </div>
+  <div class="pos-envio" id="pos-envio" hidden>
+    <p class="pos-envio__texto" id="pos-envio-texto"></p>
+    <button type="button" class="botao botao--secundario" id="lancar-outro-talhao">Lançar o mesmo serviço em outro talhão</button>
   </div>
   <p class="aviso-rascunho" id="aviso-rascunho" hidden>
     Continuando o que você começou a anotar.
@@ -80,11 +84,11 @@ const paginaCelular = r'''<!DOCTYPE html>
     <div class="placa-talhao" id="placa-formulario" aria-live="polite">
       <span class="placa-talhao__etiqueta">Placa do serviço</span>
       <strong class="placa-talhao__titulo" id="placa-form-servico">Anotar serviço</strong>
-      <span class="placa-talhao__local" id="placa-form-local">Escolha onde e o trabalho feito</span>
+      <span class="placa-talhao__local" id="placa-form-local">Escolha o serviço e o talhão</span>
     </div>
     <div class="painel-bloco">
       <div class="campo-form" id="bloco-data">
-        <label class="campo-form__rotulo" for="data">Dia da aplicação</label>
+        <label class="campo-form__rotulo" for="data">Dia do serviço</label>
         <input class="campo-form__entrada campo-form__entrada--mono" id="data" type="date" required>
         <div class="atalhos-data">
           <button type="button" class="botao botao--secundario botao--compacto" id="data-hoje">Hoje</button>
@@ -93,8 +97,27 @@ const paginaCelular = r'''<!DOCTYPE html>
       </div>
     </div>
 
+    <fieldset class="grupo" id="bloco-trabalho">
+      <legend class="grupo__titulo">1. O que você fez?</legend>
+      <div class="servicos-categorias" id="lista-servicos"></div>
+      <label class="campo-form campo-operacao-lista">
+        <span class="campo-form__rotulo">Ou escolha na lista</span>
+        <select class="campo-form__entrada" id="operacao"></select>
+      </label>
+      <div class="campo-outro campo-outro--bloco" id="campo-operacao-outro" hidden>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Qual serviço?</span>
+          <input class="campo-form__entrada" id="operacao-outro" type="text" maxlength="120" placeholder="Escreva o serviço feito">
+        </label>
+        <label class="campo-form">
+          <span class="campo-form__rotulo">Medida da produção (opcional)</span>
+          <select class="campo-form__entrada" id="unidade-producao-outro"></select>
+        </label>
+      </div>
+    </fieldset>
+
     <fieldset class="grupo" id="bloco-onde">
-      <legend class="grupo__titulo">1. Onde aplicou</legend>
+      <legend class="grupo__titulo">2. Onde</legend>
       <label class="campo-form">
         <span class="campo-form__rotulo">Área da fazenda</span>
         <select class="campo-form__entrada" id="area"></select>
@@ -115,52 +138,51 @@ const paginaCelular = r'''<!DOCTYPE html>
       <p class="resumo-selecao" id="resumo-talhoes" hidden></p>
     </fieldset>
 
-    <fieldset class="grupo" id="bloco-trabalho">
-      <legend class="grupo__titulo">2. Trabalho feito</legend>
-      <label class="campo-form">
-        <span class="campo-form__rotulo">Trabalho</span>
-        <select class="campo-form__entrada" id="operacao"></select>
-      </label>
-      <label class="campo-form campo-outro" id="campo-operacao-outro" hidden>
-        <span class="campo-form__rotulo">Qual trabalho?</span>
-        <input class="campo-form__entrada" id="operacao-outro" type="text" maxlength="120" placeholder="Escreva o trabalho feito">
-      </label>
-    </fieldset>
-
-    <fieldset class="grupo" id="bloco-equipamentos">
-      <legend class="grupo__titulo">3. Equipamentos (aplicadores) usados</legend>
-      <span class="campo-form__rotulo">Marque um ou mais</span>
-      <div class="lista-marcar" id="lista-aplicadores"></div>
-      <label class="campo-form campo-outro" id="campo-aplicador-outro" hidden>
-        <span class="campo-form__rotulo">Qual equipamento?</span>
-        <input class="campo-form__entrada" id="aplicador-outro" type="text" maxlength="120" placeholder="Ex.: bomba emprestada do vizinho">
-      </label>
-    </fieldset>
-
     <fieldset class="grupo" id="bloco-pessoas">
-      <legend class="grupo__titulo">4. Quem aplicou</legend>
-      <span class="campo-form__rotulo">Marque todos que trabalharam nesta aplicação</span>
+      <legend class="grupo__titulo" id="titulo-pessoas">3. Quem trabalhou</legend>
+      <span class="campo-form__rotulo" id="dica-pessoas">Marque todos que trabalharam</span>
+      <p class="aviso-multi-talhao" id="aviso-multi-talhao" hidden>Para anotar quanto cada um fez, marque um talhão só.</p>
       <div class="lista-marcar" id="lista-pessoas-aplicaram"></div>
+      <div class="lista-outras-pessoas" id="lista-outras-pessoas"></div>
+      <button type="button" class="botao botao--secundario" id="mais-outra-pessoa">+ Outra pessoa (não está na lista)</button>
       <label class="campo-form campo-outro" id="campo-pessoa-outro" hidden>
-        <span class="campo-form__rotulo">Nome de quem mais aplicou</span>
-        <input class="campo-form__entrada" id="pessoa-outro" type="text" maxlength="120" placeholder="Ex.: Zé da diária">
+        <span class="campo-form__rotulo">Nome de quem mais trabalhou</span>
+        <input class="campo-form__entrada" id="pessoa-outro" type="text" maxlength="120" placeholder="Ex.: Fulano da diária">
       </label>
+      <p class="total-turma" id="total-turma" hidden aria-live="polite"></p>
     </fieldset>
 
-    <fieldset class="grupo" id="bloco-produtos">
-      <legend class="grupo__titulo">5. Produto e quanto gastou</legend>
+    <fieldset class="grupo" id="bloco-produtos" hidden>
+      <legend class="grupo__titulo">4. Produto e quanto gastou</legend>
+      <p class="campo-form__dica" id="dica-produtos-opcional" hidden>Opcional para "Outro serviço": preencha só se usou produto.</p>
       <div id="lista-produtos"></div>
       <button type="button" class="botao botao--secundario" id="mais-produto">+ Mais um produto</button>
     </fieldset>
 
-    <fieldset class="grupo">
+    <fieldset class="grupo" id="bloco-equipamentos" hidden>
+      <legend class="grupo__titulo">5. Equipamentos usados</legend>
+      <div id="conteudo-equipamentos">
+        <span class="campo-form__rotulo">Marque um ou mais</span>
+        <div class="lista-marcar" id="lista-aplicadores"></div>
+        <label class="campo-form campo-outro" id="campo-aplicador-outro" hidden>
+          <span class="campo-form__rotulo">Qual equipamento?</span>
+          <input class="campo-form__entrada" id="aplicador-outro" type="text" maxlength="120" placeholder="Ex.: bomba emprestada do vizinho">
+        </label>
+      </div>
+      <details class="equip-opcional" id="detalhes-equipamentos" hidden>
+        <summary class="equip-opcional__resumo" id="resumo-equipamentos">Usou equipamento? (opcional)</summary>
+        <div class="equip-opcional__corpo" id="conteudo-equipamentos-opcional"></div>
+      </details>
+    </fieldset>
+
+    <fieldset class="grupo" id="bloco-detalhes">
       <legend class="grupo__titulo">6. Mais detalhes (opcional)</legend>
       <label class="campo-form" id="bloco-tanques">
         <span class="campo-form__rotulo">Quantas bombas ou tanques</span>
         <input class="campo-form__entrada campo-form__entrada--mono" id="tanques" type="text" inputmode="decimal" placeholder="Ex.: 2">
       </label>
 
-      <label class="campo-form">
+      <label class="campo-form" id="bloco-choveu">
         <span class="campo-form__rotulo">Choveu depois de aplicar?</span>
         <select class="campo-form__entrada" id="choveu">
           <option value="nao">Não</option>
@@ -195,6 +217,21 @@ const paginaCelular = r'''<!DOCTYPE html>
     <span class="placa-talhao__etiqueta">Conferência do lançamento</span>
     <strong class="placa-talhao__titulo" id="placa-conferir-servico"></strong>
     <span class="placa-talhao__local" id="placa-conferir-local"></span>
+  </div>
+  <div class="painel-bloco bloco-producao-conferir" id="bloco-producao-conferir" hidden>
+    <h3 class="ajuda-bloco__titulo">Produção da turma</h3>
+    <div class="tabela-scroll">
+      <table class="tabela tabela--compacta" id="tabela-conferir-producao">
+        <thead>
+          <tr>
+            <th>Pessoa</th>
+            <th>Quantidade</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-conferir-producao"></tbody>
+        <tfoot id="rodape-conferir-producao"></tfoot>
+      </table>
+    </div>
   </div>
   <dl class="painel-bloco resumo-conferir" id="resumo-conferir"></dl>
   <div class="botoes-conferir">

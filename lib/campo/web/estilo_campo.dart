@@ -1761,4 +1761,368 @@ body.campo--admin .botao--compacto {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* Cartões de serviço ("O que você fez?") */
+.servicos-categorias {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.servico-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.servico-grupo__titulo {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sa-tinta-secundaria);
+}
+
+.servico-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.625rem;
+}
+
+.servico-cartao {
+  font-family: inherit;
+  min-height: 4.5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--sa-borda-forte);
+  border-radius: var(--sa-raio);
+  background-color: var(--sa-superficie-suave);
+  color: var(--sa-tinta);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.375rem;
+  transition: transform 120ms ease, opacity 120ms ease;
+}
+
+.servico-cartao:hover {
+  background-color: var(--sa-placa-suave);
+  border-color: var(--sa-placa);
+}
+
+.servico-cartao:focus-visible {
+  outline: 3px solid var(--sa-placa);
+  outline-offset: 2px;
+}
+
+.servico-cartao:active {
+  transform: scale(0.985);
+  opacity: 0.92;
+}
+
+.servico-cartao--ativo {
+  background-color: var(--sa-placa);
+  border-color: var(--sa-placa);
+  color: var(--sa-texto-placa);
+}
+
+.servico-cartao--ativo:hover {
+  background-color: var(--sa-placa-hover);
+  border-color: var(--sa-placa-hover);
+  color: var(--sa-texto-placa);
+}
+
+.servico-cartao--outro {
+  border-style: dashed;
+}
+
+.servico-cartao__meta {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--sa-tinta-secundaria);
+}
+
+.servico-cartao--ativo .servico-cartao__meta {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.campo-outro--bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.campo-operacao-lista {
+  padding-top: 0.25rem;
+}
+
+/* Pessoa com caixa de quantidade opcional */
+.pessoa-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  background-color: var(--sa-superficie-suave);
+  border: 1px solid var(--sa-borda);
+  border-radius: var(--sa-raio);
+}
+
+.pessoa-linha--marcada {
+  background-color: var(--sa-placa-suave);
+  border-color: var(--sa-placa);
+}
+
+.pessoa-linha .marcar {
+  border: 0;
+  padding: 0;
+  min-height: 3rem;
+  background: transparent;
+}
+
+.pessoa-linha .marcar:has(input:checked) {
+  background: transparent;
+}
+
+.pessoa-qtd {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--sa-borda);
+}
+
+.pessoa-qtd__rotulo {
+  grid-column: 1 / -1;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sa-tinta);
+}
+
+.pessoa-qtd__entrada {
+  font-family: inherit;
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+  min-height: 3.5rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--sa-borda-forte);
+  border-radius: var(--sa-raio);
+  background-color: var(--sa-superficie);
+  color: var(--sa-tinta);
+  width: 100%;
+}
+
+.pessoa-qtd__entrada:focus {
+  outline: 3px solid var(--sa-placa);
+  outline-offset: -1px;
+  border-color: var(--sa-placa);
+}
+
+.pessoa-qtd__medida {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--sa-tinta-secundaria);
+  white-space: nowrap;
+}
+
+.aviso-multi-talhao {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  background-color: var(--sa-pendente-fundo);
+  color: var(--sa-pendente-texto);
+  border: 1px solid var(--sa-pendente);
+  border-left: 5px solid var(--sa-pendente);
+  border-radius: var(--sa-raio);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.total-turma {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background-color: var(--sa-placa-suave);
+  color: var(--sa-tinta);
+  border: 1px solid var(--sa-placa);
+  border-left: 5px solid var(--sa-placa);
+  border-radius: var(--sa-raio);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Linhas dinâmicas de "Outra pessoa" */
+.lista-outras-pessoas {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.outra-pessoa {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem;
+  background-color: var(--sa-pendente-fundo);
+  border: 1px solid var(--sa-pendente);
+  border-left: 4px solid var(--sa-pendente);
+  border-radius: var(--sa-raio);
+}
+
+.outra-pessoa__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.outra-pessoa__titulo {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sa-pendente-texto);
+}
+
+.outra-pessoa__remover {
+  width: auto;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.9375rem;
+}
+
+/* Equipamento opcional em <details> */
+.equip-opcional {
+  border: 1px solid var(--sa-borda);
+  border-radius: var(--sa-raio);
+  background-color: var(--sa-superficie-suave);
+  padding: 0.25rem 0.75rem;
+}
+
+.equip-opcional__resumo {
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--sa-tinta);
+}
+
+.equip-opcional__corpo {
+  padding: 0.5rem 0 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Pós-envio: lançar o mesmo serviço em outro talhão */
+.pos-envio {
+  margin-bottom: 1rem;
+  padding: 0.875rem 1rem;
+  background-color: var(--sa-aprovado-fundo);
+  border: 1px solid var(--sa-aprovado);
+  border-left: 5px solid var(--sa-aprovado);
+  border-radius: var(--sa-raio);
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.pos-envio__texto {
+  margin: 0;
+  font-weight: 700;
+  color: var(--sa-aprovado-texto);
+}
+
+/* Tabela compacta de produção (conferir e aprovações) */
+.bloco-producao-conferir {
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.tabela--compacta {
+  min-width: 0;
+}
+
+.tabela--compacta tfoot td,
+.tabela--compacta tfoot th {
+  font-weight: 700;
+  background-color: var(--sa-placa-suave);
+  border-bottom: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.linha-pessoa-producao--outro {
+  background-color: var(--sa-pendente-fundo);
+}
+
+.linha-pessoa-producao--resolvido {
+  background-color: var(--sa-aprovado-fundo);
+}
+
+.pessoa-outro-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  align-items: end;
+}
+
+.pessoa-outro-acoes .campo-form {
+  flex: 1 1 10rem;
+}
+
+.pessoa-outro-acoes .botao {
+  width: auto;
+  min-height: 2.75rem;
+}
+
+/* Filtros rápidos por categoria em /aprovacoes */
+.filtros-categoria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.cartao__placa-textos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+
+.cartao__placa-local {
+  font-size: 0.9375rem;
+  color: rgba(255, 255, 255, 0.94);
+  font-variant-numeric: tabular-nums;
+}
+
+.cartao__topo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.cartao__total-producao {
+  margin: 0.5rem 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--sa-tinta);
+}
+
+.cartao__aviso-producao {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sa-pendente-texto);
+}
+
+/* No celular da página de aprovações, chips de filtro seguem legíveis */
+body.campo--admin .filtro-chip {
+  min-height: 2.75rem;
+}
 ''';
