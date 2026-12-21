@@ -553,8 +553,37 @@ void main() {
       final resRebind = await reqRebind.close();
       await resRebind.drain<void>();
       expect(resRebind.statusCode, 403);
+
+      // Fontes também respeitam validação de Host no modo isolado.
+      final reqFonte = await cliente.getUrl(
+        Uri.parse('$base/assets/fonts/IBMPlexSans-Regular.woff2'),
+      );
+      reqFonte.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
+      final resFonte = await reqFonte.close();
+      await resFonte.drain<void>();
+      expect(resFonte.statusCode, 403);
+      expect(
+        resFonte.headers.value('content-security-policy'),
+        contains("form-action 'self'"),
+      );
     },
   );
+
+  test('cadastro de pessoa recusa nome que não seja texto JSON', () async {
+    final adminSessao = await entrar(a.admin.id!, 'senha-forte');
+    final r = await a.servidor.responder(
+      PedidoCampo(
+        'POST',
+        '/api/admin/cadastros/pessoa',
+        sessao: adminSessao,
+        corpo: jsonEncode({
+          'nome': ['a'],
+          'vinculo': 'fixo',
+        }),
+      ),
+    );
+    expect(r.status, 400);
+  });
 
   test(
     'enviadoEm vem em UTC com Z e número BR com milhar é aceito corretamente',

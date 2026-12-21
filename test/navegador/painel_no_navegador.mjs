@@ -545,11 +545,13 @@ await caso('nome SystemAgro nas 3 telas e selo do cabeçalho em uma linha (1366 
 
 await caso('aba Ajuda abre perguntas rápidas e formulário do ajudante', async () => {
   await pa.goto(PAINEL + '/?aba=ajuda');
-  await pa.waitForSelector('#form-ajuda-painel, .cc-help-faq, .cc-ajuda-form, [data-ajuda-form], h1, h2');
-  const texto = await pa.innerText('.cc-main');
-  verdade(texto.includes('Perguntas rápidas') || texto.includes('Ajuda'), 'aba Ajuda sem conteúdo esperado');
-  const temFaq = await pa.locator('details').count();
+  await pa.waitForSelector('#form-painel-ajuda');
+  await pa.waitForSelector('.cc-help-faq details');
+  const temFaq = await pa.locator('.cc-help-faq details').count();
   verdade(temFaq > 0, 'sem perguntas rápidas na aba Ajuda');
+  verdade(await pa.locator('#painel-ajuda-pergunta').isVisible(), 'campo de pergunta ausente');
+  verdade(await pa.locator('#painel-ajuda-enviar').isVisible(), 'botão enviar ausente');
+  verdade(await pa.locator('#painel-ajuda-limpar').isVisible(), 'botão limpar ausente');
 });
 
 await caso('nenhum erro de JavaScript nem janela de alerta', async () => {

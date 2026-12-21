@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
+import 'package:mysql_client_plus/exception.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -273,6 +274,27 @@ DB_PASSWORD=123
         ),
         isTrue,
       );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException(
+            'salvar',
+            causa: const MySQLServerException('server lost', 2013),
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('salvar', causa: 'MySQL error 2006'),
+        ),
+        isTrue,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('salvar', causa: 'errno: 2055'),
+        ),
+        isTrue,
+      );
     });
 
     test('dado recusado pelo banco não é falha de conexão', () {
@@ -288,6 +310,30 @@ DB_PASSWORD=123
       expect(
         falhaDeConexaoComBanco(
           PersistenciaException('salvar', causa: "Duplicate entry 'x'"),
+        ),
+        isFalse,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException(
+            'salvar',
+            causa: "Duplicate entry 'Talhao 2013'",
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException('salvar', causa: "Valor inválido: 2006 / 2055"),
+        ),
+        isFalse,
+      );
+      expect(
+        falhaDeConexaoComBanco(
+          PersistenciaException(
+            'salvar',
+            causa: const MySQLServerException("Duplicate entry '2013'", 1062),
+          ),
         ),
         isFalse,
       );

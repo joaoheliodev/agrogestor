@@ -350,6 +350,11 @@ void main() {
     );
     expect(aprovHtml.status, HttpStatus.ok);
     expect(aprovHtml.corpo, contains('Joao da Roca'));
+    expect(aprovHtml.corpo, contains('cc-placa-talhao--compacta'));
+    expect(
+      aprovHtml.corpo,
+      contains('Enviado por <strong>Joao da Roca</strong>'),
+    );
     expect(aprovHtml.corpo, contains('Drone DJI'));
     expect(aprovHtml.corpo, contains('Bomba costal Jacto PJH'));
     expect(aprovHtml.corpo, contains('cc-nav-badge'));
@@ -750,5 +755,26 @@ void main() {
       expect(res.statusCode, HttpStatus.ok, reason: fonte);
       expect(res.headers.contentType?.mimeType, 'font/woff2', reason: fonte);
     }
+  });
+
+  test('cabeçalhos de segurança em HTML e JSON da ajuda', () async {
+    final base = Uri.parse(servidor.url!);
+    final reqHtml = await cliente.getUrl(base);
+    final resHtml = await reqHtml.close();
+    await resHtml.drain<void>();
+    expect(resHtml.statusCode, HttpStatus.ok);
+    expect(
+      resHtml.headers.value('content-security-policy'),
+      contains("form-action 'self'"),
+    );
+
+    final reqJson = await cliente.postUrl(base.resolve('/api/ajuda'));
+    reqJson.headers.contentType = ContentType.json;
+    reqJson.write(jsonEncode({'pergunta': 'Como funciona?'}));
+    final resJson = await reqJson.close();
+    await resJson.drain<void>();
+    expect(resJson.statusCode, HttpStatus.ok);
+    expect(resJson.headers.value('x-content-type-options'), 'nosniff');
+    expect(resJson.headers.value('x-frame-options'), 'DENY');
   });
 }

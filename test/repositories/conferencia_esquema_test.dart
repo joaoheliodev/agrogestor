@@ -50,9 +50,18 @@ void main() {
     final b = _bancoSem({
       'lancamento_campo.talhao_outro',
       'lancamento_campo_trabalhador',
+      'lancamento_campo_aplicador',
     });
     final scripts = pecasQueFaltam(b.tabelas, b.colunas).map((p) => p.script);
     expect(scripts.toSet(), {'lancamentos_campo_atualizar.sql'});
+  });
+
+  test('falta apenas lancamento_campo_aplicador: pede o atualizar', () {
+    final b = _bancoSem({'lancamento_campo_aplicador'});
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam.single.tabela, 'lancamento_campo_aplicador');
+    expect(faltam.single.script, 'lancamentos_campo_atualizar.sql');
+    expect(faltam.single.obrigatoria, isFalse);
   });
 
   test('falta a coluna da reaplicação: pede o ALTER', () {

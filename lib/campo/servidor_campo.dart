@@ -180,15 +180,15 @@ class ServidorCampo {
       if (prefixo.isNotEmpty && caminho.startsWith(prefixo)) {
         caminho = caminho.substring(prefixo.length);
       }
-      if (caminho.startsWith('/assets/fonts/') &&
-          await tentarServirAtivoCarbon(req, caminho)) {
-        return;
-      }
       if (!_mesmaOrigem(req, validarHost: prefixo.isEmpty)) {
         await _escrever(
           resposta,
           RespostaCampo.erro(403, 'Pedido de outro site recusado.'),
         );
+        return;
+      }
+      if (caminho.startsWith('/assets/fonts/') &&
+          await tentarServirAtivoCarbon(req, caminho)) {
         return;
       }
       final corpo = await _lerCorpo(req);
@@ -631,7 +631,7 @@ class ServidorCampo {
         });
 
       case '/api/admin/cadastros/pessoa':
-        final nome = (dados['nome'] ?? '').toString().trim();
+        final nome = _textoOuNulo(dados['nome'])?.trim() ?? '';
         final vinculoTexto = _textoOuNulo(dados['vinculo']) ?? 'fixo';
         final vinculo = VinculoPessoa.deCodigo(vinculoTexto);
         final nova = PessoaEquipe(nome: nome, vinculo: vinculo);
@@ -1132,7 +1132,7 @@ class ServidorCampo {
       ..set(
         'Content-Security-Policy',
         "default-src 'self'; img-src 'self' data:; object-src 'none'; "
-            "base-uri 'none'; frame-ancestors 'none'",
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
       )
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Referrer-Policy', 'no-referrer')
@@ -1182,10 +1182,10 @@ class ServidorCampo {
     }
     final bytes = <int>[];
     await for (final pedaco in req) {
-      bytes.addAll(pedaco);
-      if (bytes.length > tamanhoMaximoPedido) {
+      if (bytes.length + pedaco.length > tamanhoMaximoPedido) {
         return null;
       }
+      bytes.addAll(pedaco);
     }
     return utf8.decode(bytes, allowMalformed: true);
   }

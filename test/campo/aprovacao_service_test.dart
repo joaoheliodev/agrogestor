@@ -1,9 +1,15 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
+import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/bomba_costal.dart';
+import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
 import 'package:test/test.dart';
 
@@ -302,4 +308,119 @@ void main() {
     expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
     expect(await a.repos.servicos.listar(), hasLength(1));
   });
+
+  test(
+    'se remover órfã e salvarDecisao falharem, não chama voltarParaPendente',
+    () async {
+      final campoFalho = _CampoQueFalhaAoSalvarDecisao(a.campo);
+      final appNaoRemove = _AplicacaoQueNaoRemove(a.repos.aplicacoes);
+      final reposFalho = Repositorios(
+        origem: a.repos.origem,
+        persistente: a.repos.persistente,
+        areas: a.repos.areas,
+        talhoes: a.repos.talhoes,
+        operacoes: a.repos.operacoes,
+        aplicadores: a.repos.aplicadores,
+        insumos: a.repos.insumos,
+        aplicacoes: appNaoRemove,
+        pessoas: a.repos.pessoas,
+        servicos: a.repos.servicos,
+        auditoria: a.repos.auditoria,
+      );
+      final aprovacao = AprovacaoService(
+        campoFalho,
+        reposFalho,
+        parametros: () =>
+            ParametrosOperacionais(toleranciaSobredosePercentual: 10),
+      );
+
+      final srvRepo = a.repos.servicos as ServicoRepositoryMemoria;
+      final l = await aprovacao.receber(a.lancamento());
+      srvRepo.bancoIndisponivel = true;
+
+      await expectLater(
+        aprovacao.aprovar(l.id!, a.admin, taxaLitrosPorHa: 100),
+        throwsA(isA<PersistenciaException>()),
+      );
+      expect(campoFalho.chamouVoltarParaPendente, isFalse);
+      expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+    },
+  );
+}
+
+class _CampoQueFalhaAoSalvarDecisao implements CampoRepository {
+  final CampoRepository _base;
+  bool chamouVoltarParaPendente = false;
+
+  _CampoQueFalhaAoSalvarDecisao(this._base);
+
+  @override
+  String get origem => _base.origem;
+  @override
+  Future<UsuarioCampo> salvarUsuario(UsuarioCampo u) => _base.salvarUsuario(u);
+  @override
+  Future<UsuarioCampo?> buscarUsuario(int id) => _base.buscarUsuario(id);
+  @override
+  Future<List<UsuarioCampo>> listarUsuarios() => _base.listarUsuarios();
+  @override
+  Future<LancamentoCampo> inserirLancamento(LancamentoCampo l) =>
+      _base.inserirLancamento(l);
+  @override
+  Future<LancamentoCampo?> buscarLancamento(int id) =>
+      _base.buscarLancamento(id);
+  @override
+  Future<List<LancamentoCampo>> listarLancamentos({
+    SituacaoLancamento? situacao,
+    int? usuarioId,
+    int limite = 200,
+  }) => _base.listarLancamentos(
+    situacao: situacao,
+    usuarioId: usuarioId,
+    limite: limite,
+  );
+  @override
+  Future<bool> reservarDecisao(
+    int id,
+    SituacaoLancamento nova, {
+    required int decididoPor,
+    required DateTime decididoEm,
+    String? motivoRecusa,
+  }) => _base.reservarDecisao(
+    id,
+    nova,
+    decididoPor: decididoPor,
+    decididoEm: decididoEm,
+    motivoRecusa: motivoRecusa,
+  );
+  @override
+  Future<void> voltarParaPendente(int id) {
+    chamouVoltarParaPendente = true;
+    return _base.voltarParaPendente(id);
+  }
+
+  @override
+  Future<void> salvarDecisao(LancamentoCampo lancamento) async {
+    throw PersistenciaException('salvar decisão (simulado)');
+  }
+}
+
+class _AplicacaoQueNaoRemove implements AplicacaoRepository {
+  final AplicacaoRepository _base;
+
+  _AplicacaoQueNaoRemove(this._base);
+
+  @override
+  Future<Aplicacao> salvar(Aplicacao entidade) => _base.salvar(entidade);
+  @override
+  Future<Aplicacao?> buscarPorId(int id) => _base.buscarPorId(id);
+  @override
+  Future<List<Aplicacao>> listarTodos() => _base.listarTodos();
+  @override
+  Future<bool> remover(int id) async => false;
+  @override
+  Future<List<Aplicacao>> listarPorPeriodo(DateTime de, DateTime ate) =>
+      _base.listarPorPeriodo(de, ate);
+  @override
+  Future<List<Aplicacao>> listarPorTalhao(int talhaoId) =>
+      _base.listarPorTalhao(talhaoId);
 }

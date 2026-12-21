@@ -81,6 +81,12 @@ const List<PecaDoBanco> pecasDoBanco = [
     obrigatoria: false,
   ),
   PecaDoBanco(
+    'lancamento_campo_aplicador',
+    'lancamentos_campo_atualizar.sql',
+    'equipamentos do lançamento',
+    obrigatoria: false,
+  ),
+  PecaDoBanco(
     'operacao',
     'servicos_campo.sql',
     'serviços do café (perfil)',

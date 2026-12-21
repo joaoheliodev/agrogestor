@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:mysql_client_plus/exception.dart';
 
 /// Situação da conexão com o banco escolhida ao abrir o aplicativo.
 enum ModoConexaoBanco {
@@ -110,10 +111,18 @@ bool falhaDeConexaoComBanco(Object erro) {
       causa is HandshakeException) {
     return true;
   }
+  if (causa is MySQLServerException &&
+      const {2006, 2013, 2055}.contains(causa.errorCode)) {
+    return true;
+  }
   if (erro is PersistenciaException && erro.operacao.contains('conectar')) {
     return true;
   }
   final texto = causa.toString().toLowerCase();
+  if (RegExp(r'(?:(?:error|errno|code)[\s:#=]*|\[)(?:2006|2013|2055)(?:\b|\])')
+      .hasMatch(texto)) {
+    return true;
+  }
   return const [
     'socket',
     'connection',
@@ -124,9 +133,6 @@ bool falhaDeConexaoComBanco(Object erro) {
     'broken pipe',
     'not connected',
     'gone away',
-    '2006',
-    '2013',
-    '2055',
     'closed',
   ].any(texto.contains);
 }

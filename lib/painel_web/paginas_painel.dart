@@ -533,7 +533,7 @@ void _renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
     return;
   }
 
-  final hoje = DateTime.now();
+  final hoje = hojeEmBrasilia();
   final dataPadrao =
       '${hoje.year.toString().padLeft(4, '0')}-'
       '${hoje.month.toString().padLeft(2, '0')}-'
@@ -2005,7 +2005,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
 
     buffer.writeln('<article class="cc-tile cc-campo-card$cardMod">');
     buffer.writeln(
-      '<div class="cc-placa-talhao">'
+      '<div class="cc-placa-talhao cc-placa-talhao--compacta">'
       '<span class="cc-placa-talhao__etiqueta">${_esc(operacao?.categoria ?? 'Serviço de campo')} · #${_esc(id)} · ${formatarData(l.data)}</span>'
       '<strong class="cc-placa-talhao__titulo">${_esc(trabalhoTexto)}</strong>'
       '<span class="cc-placa-talhao__local">${_esc(talhoesTexto.isEmpty ? 'Local não informado' : talhoesTexto)}</span>'
@@ -2013,7 +2013,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
     );
     buffer.writeln(
       '<div class="cc-campo-card__head">'
-      '<h3 class="cc-section-title" style="margin:0;">#$id — ${formatarData(l.data)} · ${_esc(autor)}</h3>'
+      '<span class="cc-subtext">Enviado por <strong>${_esc(autor)}</strong></span>'
       '<div style="display:flex;flex-wrap:wrap;gap:0.375rem;align-items:center;">'
       '${operacao != null ? _tagCarbon('blue', operacao.categoria) : ''}'
       '${!usaInsumo ? _tagCarbon('green', 'Sem produto') : ''}'
@@ -2213,6 +2213,7 @@ void _renderizarAbaAprovacoes(StringBuffer buffer, DadosTelaPainel dados) {
               '<div class="cc-pessoa-outro-acoes">'
               '<button type="submit" class="cds--btn cds--btn--tertiary cc-btn-sm" '
               'form="cad-rapido-pessoa-$id-$i">Cadastrar "${_esc(p.nomeOutro!.trim())}" na equipe</button>'
+              '<span class="cc-subtext">Salva a pessoa e recarrega a fila.</span>'
               '</div>',
             );
           }

@@ -250,8 +250,9 @@ class AprovacaoService {
     if (talhaoIds.isEmpty) {
       throw DadoInvalidoException('talhões', 'marque ao menos um talhão');
     }
+    final talhoesPorId = <int, Talhao>{};
     for (final tid in talhaoIds) {
-      await _repos.talhoes.exigirPorId(tid, 'talhão');
+      talhoesPorId[tid] = await _repos.talhoes.exigirPorId(tid, 'talhão');
     }
 
     final pessoasEfetivas = await _resolverPessoasParaServico(
@@ -298,6 +299,10 @@ class AprovacaoService {
       for (final aid in idsAplicadores)
         await _repos.aplicadores.exigirPorId(aid, 'equipamento'),
     ];
+    final aplicadoresPorId = <int, Aplicador>{
+      for (final a in aplicadores)
+        if (a.id != null) a.id!: a,
+    };
 
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
@@ -308,7 +313,12 @@ class AprovacaoService {
           'informe a calda por hectare',
         );
       }
-      final sugestao = await sugerir(lancamento, correcao: correcao);
+      final sugestao = await sugerir(
+        lancamento,
+        correcao: correcao,
+        talhoesPorId: talhoesPorId,
+        aplicadoresPorId: aplicadoresPorId,
+      );
       for (final dose in sugestao.doses) {
         final insumoId = dose.item.insumoId;
         if (insumoId == null) {
@@ -412,15 +422,20 @@ class AprovacaoService {
     } catch (erro, pilha) {
       if (servicoGravado) {
         // Aplicação e serviço já foram gravados: NÃO volta para pendente para
-        // não gerar duplicata no retry. Registra para inspeção.
+        // não gerar duplicata no retry. Registra para inspeção e reconciliação.
+        final appId = aplicacaoEfetiva?.id;
+        final detalheReconciliacao = appId == null
+            ? ''
+            : ' — reconciliar lancamento_campo.id_aplicacao com servico.id_aplicacao (#$appId)';
         RegistroErros.registrar(
-          'gravar decisão do lançamento #$id após criar serviço',
+          'gravar decisão do lançamento #$id após criar serviço'
+          '$detalheReconciliacao',
           erro,
           pilha,
         );
         rethrow;
       }
-      var appPreservada = false;
+      var manterIdAplicacao = false;
       final idOrfao = appIdParaCompensar ?? lancamento.aplicacaoId;
       if (idOrfao != null) {
         var removeuOrfa = false;
@@ -436,8 +451,9 @@ class AprovacaoService {
           }
         }
         if (!removeuOrfa) {
-          // Mantém id_aplicacao no lançamento pendente para que a próxima
-          // tentativa reaproveite a aplicação já criada sem duplicar.
+          // Não chama voltarParaPendente(id): ele grava id_aplicacao = NULL e
+          // apagaria o vínculo com a aplicação órfã, gerando duplicata no retry.
+          manterIdAplicacao = true;
           try {
             lancamento
               ..situacao = SituacaoLancamento.pendente
@@ -446,7 +462,6 @@ class AprovacaoService {
               ..motivoRecusa = null
               ..aplicacaoId = idOrfao;
             await _campo.salvarDecisao(lancamento);
-            appPreservada = true;
           } catch (erroDec, pilhaDec) {
             RegistroErros.registrar(
               'preservar id_aplicacao #$idOrfao no lançamento #$id',
@@ -456,7 +471,7 @@ class AprovacaoService {
           }
         }
       }
-      if (!appPreservada) {
+      if (!manterIdAplicacao) {
         try {
           await _campo.voltarParaPendente(id);
         } catch (erroVoltar, pilhaVoltar) {

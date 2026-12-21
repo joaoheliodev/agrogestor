@@ -89,14 +89,23 @@ void main() {
         expect(trecho, isNot(contains(']]')));
       }
 
-      // Glossário rural e exemplos few-shot presentes.
+      // Glossário rural e exemplos few-shot presentes e alinhados às telas reais.
       expect(instTrab, contains('Glossário da roça'));
       expect(instTrab, contains('Outra pessoa'));
       expect(instTrab, contains('desbrota'));
+      expect(
+        instTrab,
+        contains('Em "O que você fez?", toque em "Tratos culturais"'),
+      );
       expect(instTrab, contains('dois talhões'));
+      expect(instTrab, contains('Lançar o mesmo serviço em outro talhão'));
       expect(instTrab, contains('Não posso recomendar produto'));
 
-      expect(instAdmin, contains('tipo de serviço'));
+      expect(instAdmin, contains('5. Novo Trabalho (Tipo de serviço)'));
+      expect(instAdmin, contains('Cadastrar Operação'));
+      expect(instAdmin, contains('4. Trabalhos (operações)'));
+      expect(instAdmin, contains('Cadastrar trabalho'));
+      expect(instAdmin, contains('Medida da produção (opcional)'));
       expect(instAdmin, contains('calda'));
       expect(instAdmin, contains('--dominio'));
       expect(instAdmin, contains('127.0.0.1'));
@@ -144,6 +153,24 @@ void main() {
         faqAprovar.resposta,
         contains('somente em serviços que usam produto'),
       );
+
+      final faqCadastroServico = PerfilAjuda.administrador.faqOffline
+          .firstWhere((f) => f.pergunta == 'Como cadastro um tipo de serviço?');
+      expect(
+        faqCadastroServico.resposta,
+        contains('5. Novo Trabalho (Tipo de serviço)'),
+      );
+      expect(faqCadastroServico.resposta, contains('Cadastrar Operação'));
+      expect(
+        faqCadastroServico.resposta,
+        contains('Medida da produção (opcional)'),
+      );
+
+      final faqMesmoAssim = PerfilAjuda.administrador.faqOffline.firstWhere(
+        (f) => f.pergunta == 'Quando aparece "Aprovar mesmo assim"?',
+      );
+      expect(faqMesmoAssim.resposta, contains('Na aba Aprovações do painel'));
+      expect(faqMesmoAssim.resposta, isNot(contains('No painel local')));
     });
 
     test('manuais exportados não têm prompts duplicados, termos obsoletos nem vazamento', () {
@@ -166,6 +193,14 @@ void main() {
           '1. Onde aplicou',
           'nunca deve ser colocado na internet',
           'observação da aplicação',
+          'Veja Ajuda - ',
+          'Veja Admin Ajuda - ',
+          'em Ajuda - ',
+          'em Admin Ajuda - ',
+          'do Admin Ajuda - ',
+          'Resposta pronta:',
+          'Esta pasta guarda',
+          'Esta nota também serve',
         ]) {
           expect(
             manual,
@@ -196,9 +231,12 @@ void main() {
       expect(mAdmin, contains('127.0.0.1'));
       expect(mAdmin, contains('somente em serviços que usam produto'));
       expect(mAdmin, contains('Cadastrar na equipe'));
+      expect(mAdmin, contains('Cadastrar "<nome>" na equipe'));
       expect(mAdmin, contains('Sem AWS'));
       expect(mAdmin, isNot(contains('AWS online')));
       expect(mAdmin, isNot(contains('menu com duas abas')));
+      expect(mAdmin, isNot(contains('desativar/reativar/trocar PIN')));
+      expect(mAdmin, isNot(contains('**não** possui placa verde')));
     });
   });
 
@@ -314,6 +352,31 @@ Texto interno que não deve repetir no manual.
       expect(limpo, isNot(contains('_atenção_')));
       expect(limpo, contains('Dica rápida: veja o guia com atenção'));
       expect(limpo, contains('desbrota_producao'));
+      expect(limpo, contains('Serviço: Medida'));
+      expect(limpo, contains('Desbrota: plantas'));
+      expect(limpo, contains('Colheita: medidas'));
+    });
+
+    test('limparRespostaAjuda trata negrito com itálico aninhado, tabela sem barras externas, tachado e HTML comum', () {
+      const bruto = '''
+**Use *Produto* aqui** e ~~ignore isto~~ com <b>atenção</b>.<br>Confira se choveu em < 3 horas (a < b).
+
+Serviço | Medida
+--- | ---
+Desbrota | plantas
+Colheita | medidas
+''';
+
+      final limpo = limparRespostaAjuda(bruto);
+      expect(limpo, isNot(contains('**')));
+      expect(limpo, isNot(contains('*Produto*')));
+      expect(limpo, isNot(contains('~~')));
+      expect(limpo, isNot(contains('<b>')));
+      expect(limpo, isNot(contains('</b>')));
+      expect(limpo, isNot(contains('<br>')));
+      expect(limpo, isNot(contains('|')));
+      expect(limpo, contains('Use Produto aqui e ignore isto com atenção.'));
+      expect(limpo, contains('Confira se choveu em < 3 horas (a < b).'));
       expect(limpo, contains('Serviço: Medida'));
       expect(limpo, contains('Desbrota: plantas'));
       expect(limpo, contains('Colheita: medidas'));

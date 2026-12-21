@@ -162,13 +162,20 @@ final _padraoLinhaSoLink = RegExp(
   r'^\s*[-*]\s*(?:[^:\n]{0,40}:\s*)?(?:!?\[\[[^\]]+\]\]\s*[·,;/]?\s*)+$',
 );
 
+final _padraoLinhaMetaAutoria = RegExp(
+  r'^\s*(?:Esta pasta guarda \*\*todo e somente\*\* o contexto|Respostas curtas para as dúvidas mais comuns na roça\.\s+Esta nota também serve)',
+);
+final _padraoRespostaPronta = RegExp(r'^\s*\*\*Resposta pronta:\*\*\s*$');
+
 /// Remove seções meta (`## Instrução do sistema`, `## O que fica FORA desta
-/// base`, `## Ligações`, mapas de navegação) e descarta seções de atualização
-/// que só contenham listas puras de wikilinks.
+/// base`, `## Ligações`, mapas de navegação), linhas de meta-autoria do índice,
+/// blockquotes `**Resposta pronta:**` e descarta seções de atualização que só
+/// contenham listas puras de wikilinks.
 String _removerSecoesMeta(String texto) {
   final linhas = texto.split('\n');
   final saida = <String>[];
   var pulando = false;
+  var pulandoRespostaPronta = false;
   var bufferSecao = <String>[];
   var emSecaoSoLinks = false;
 
@@ -191,6 +198,7 @@ String _removerSecoesMeta(String texto) {
   for (final linha in linhas) {
     if (linha.startsWith('## ')) {
       descarregarSecaoSoLinks();
+      pulandoRespostaPronta = false;
       final titulo = linha.substring(3).trim().toLowerCase();
       if (_tituloComecaCom(titulo, _titulosSecoesRemovidas)) {
         pulando = true;
@@ -204,6 +212,19 @@ String _removerSecoesMeta(String texto) {
       }
     }
     if (pulando) {
+      continue;
+    }
+    if (pulandoRespostaPronta) {
+      if (linha.trim().isEmpty || linha.trimLeft().startsWith('>')) {
+        continue;
+      }
+      pulandoRespostaPronta = false;
+    }
+    if (_padraoRespostaPronta.hasMatch(linha)) {
+      pulandoRespostaPronta = true;
+      continue;
+    }
+    if (_padraoLinhaMetaAutoria.hasMatch(linha)) {
       continue;
     }
     if (emSecaoSoLinks) {

@@ -1857,7 +1857,7 @@ body.campo--admin .botao--compacto {
 }
 
 .servico-cartao__meta {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 400;
   color: var(--sa-tinta-secundaria);
 }

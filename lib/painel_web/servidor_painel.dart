@@ -63,6 +63,7 @@ import 'package:caderno_fazenda/services/parametros_repository.dart';
 import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 import 'package:caderno_fazenda/servicos/consulta_servicos.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// Servidor HTTP local para o Painel Web Rural (sem dependências externas).
 class _FormularioGrandeDemais implements Exception {
@@ -1554,11 +1555,23 @@ class ServidorPainel {
             for (final l in todosCampo)
               if (l.situacao.codigo == situacaoCodigo) l,
           ];
+    final talhoesPorId = {
+      for (final t in talhoes)
+        if (t.id != null) t.id!: t,
+    };
+    final aplicadoresPorId = {
+      for (final a in aplicadores)
+        if (a.id != null) a.id!: a,
+    };
     final sugestoesCampo = <int, SugestaoAprovacao>{};
     if (abaAtiva == 'aprovacoes') {
       for (final l in lancamentosFiltrados) {
         if (l.id != null) {
-          sugestoesCampo[l.id!] = await _aprovacaoCampo.sugerir(l);
+          sugestoesCampo[l.id!] = await _aprovacaoCampo.sugerir(
+            l,
+            talhoesPorId: talhoesPorId,
+            aplicadoresPorId: aplicadoresPorId,
+          );
         }
       }
     }
@@ -1586,10 +1599,6 @@ class ServidorPainel {
         : const <PessoaEquipe>[];
     final agora = _agoraBrasilia();
     final consultaServicos = ConsultaServicos.dosRepositorios(_repos);
-    final talhoesPorId = {
-      for (final t in talhoes)
-        if (t.id != null) t.id!: t,
-    };
     final servicosSemana = abaAtiva == 'inicio'
         ? await () async {
             final sem = periodoEstaSemana(agora);
@@ -1614,14 +1623,13 @@ class ServidorPainel {
             hoje: agora,
           )
         : null;
-    final servicosPorLancamento = abaAtiva == 'aprovacoes'
-        ? {
-            for (final s in await consultaServicos.listar(
-              const FiltroServicos(),
-            ))
-              if (s.lancamentoCampoId != null && s.id != null)
-                s.lancamentoCampoId!: s.id!,
-          }
+    final aprovadosIds = [
+      for (final l in lancamentosFiltrados)
+        if (l.situacao == SituacaoLancamento.aprovado && l.id != null) l.id!,
+    ];
+    final servicosPorLancamento =
+        (abaAtiva == 'aprovacoes' && aprovadosIds.isNotEmpty)
+        ? await _repos.servicos.buscarIdsPorLancamentos(aprovadosIds)
         : const <int, int>{};
 
     return DadosTelaPainel(
@@ -1843,8 +1851,6 @@ class ServidorPainel {
     final filtro = lerFiltroServicos(queryParams, hoje: hoje);
     final consulta = ConsultaServicos.dosRepositorios(_repos);
     final servicos = await consulta.listar(filtro);
-    final porPessoa = await consulta.producaoPorPessoa(filtro);
-    final porSemana = await consulta.porSemana(filtro);
     final talhoesPorId = {
       for (final t in talhoes)
         if (t.id != null) t.id!: t,
@@ -1853,6 +1859,8 @@ class ServidorPainel {
       for (final p in pessoas)
         if (p.id != null) p.id!: p,
     };
+    final porPessoa = _agregarProducaoPorPessoa(servicos, pessoasPorId);
+    final porSemana = _agregarPorSemana(servicos);
     final andamento = await calcularAndamentoTalhoes(
       consulta: consulta,
       servicosFiltrados: servicos,
@@ -2067,13 +2075,13 @@ class ServidorPainel {
     }
     final bytes = <int>[];
     await for (final pedaco in req) {
-      bytes.addAll(pedaco);
-      if (bytes.length > tamanhoMaximoPedido) {
+      if (bytes.length + pedaco.length > tamanhoMaximoPedido) {
         await _enviarJson(req, {
           'erro': 'Pedido grande demais.',
         }, status: HttpStatus.requestEntityTooLarge);
         return;
       }
+      bytes.addAll(pedaco);
     }
     try {
       final bruto = jsonDecode(utf8.decode(bytes, allowMalformed: true));
@@ -2112,8 +2120,11 @@ class ServidorPainel {
     int status = HttpStatus.ok,
   }) async {
     req.response.statusCode = status;
-    req.response.headers.contentType = ContentType.json;
-    req.response.headers.set('Cache-Control', 'no-store');
+    req.response.headers
+      ..contentType = ContentType.json
+      ..set('X-Content-Type-Options', 'nosniff')
+      ..set('X-Frame-Options', 'DENY')
+      ..set('Cache-Control', 'no-store');
     req.response.write(jsonEncode(dados));
     await req.response.close();
   }
@@ -2131,7 +2142,7 @@ class ServidorPainel {
         'Content-Security-Policy',
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data:; object-src 'none'; base-uri 'none'; "
-            "frame-ancestors 'none'",
+            "form-action 'self'; frame-ancestors 'none'",
       )
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('X-Frame-Options', 'DENY')
@@ -2161,4 +2172,88 @@ class ServidorPainel {
     req.response.headers.set(HttpHeaders.locationHeader, destino.toString());
     await req.response.close();
   }
+
+  static List<ProducaoPorPessoa> _agregarProducaoPorPessoa(
+    List<Servico> servicos,
+    Map<int, PessoaEquipe> pessoasPorId,
+  ) {
+    final agrupado =
+        <({int pessoaId, String? unidade}), _AcumuloPessoaPainel>{};
+    for (final s in servicos) {
+      final unidade = s.unidadeProducao ?? s.operacao.unidadeProducao;
+      final dia = DateTime(s.data.year, s.data.month, s.data.day);
+      for (final sp in s.pessoas) {
+        final chave = (pessoaId: sp.pessoaId, unidade: unidade);
+        final acc = agrupado.putIfAbsent(chave, _AcumuloPessoaPainel.new);
+        acc.servicos++;
+        acc.dias.add(dia);
+        final q = sp.quantidade;
+        if (q == null) {
+          acc.semQuantidade++;
+        } else {
+          acc.total += q;
+        }
+      }
+    }
+
+    final lista = <ProducaoPorPessoa>[];
+    for (final e in agrupado.entries) {
+      final pessoa = pessoasPorId[e.key.pessoaId];
+      if (pessoa == null) continue;
+      lista.add(
+        ProducaoPorPessoa(
+          pessoa: pessoa,
+          unidade: e.key.unidade,
+          total: e.value.total,
+          dias: e.value.dias.length,
+          servicos: e.value.servicos,
+          semQuantidade: e.value.semQuantidade,
+        ),
+      );
+    }
+    lista.sort((a, b) {
+      final porNome = a.pessoa.nome.toLowerCase().compareTo(
+        b.pessoa.nome.toLowerCase(),
+      );
+      if (porNome != 0) return porNome;
+      return (a.unidade ?? '').compareTo(b.unidade ?? '');
+    });
+    return lista;
+  }
+
+  static List<TotalSemana> _agregarPorSemana(List<Servico> servicos) {
+    final agrupado = <({DateTime semana, String? unidade}), double>{};
+    for (final s in servicos) {
+      final total = s.totalProducao;
+      if (total == null) continue;
+      final unidade = s.unidadeProducao ?? s.operacao.unidadeProducao;
+      final dia = DateTime(s.data.year, s.data.month, s.data.day);
+      final segunda = dia.subtract(
+        Duration(days: dia.weekday - DateTime.monday),
+      );
+      final chave = (semana: segunda, unidade: unidade);
+      agrupado[chave] = (agrupado[chave] ?? 0) + total;
+    }
+    final lista = [
+      for (final e in agrupado.entries)
+        TotalSemana(
+          semana: e.key.semana,
+          unidade: e.key.unidade,
+          total: e.value,
+        ),
+    ];
+    lista.sort((a, b) {
+      final porSemana = a.semana.compareTo(b.semana);
+      if (porSemana != 0) return porSemana;
+      return (a.unidade ?? '').compareTo(b.unidade ?? '');
+    });
+    return lista;
+  }
+}
+
+class _AcumuloPessoaPainel {
+  double total = 0;
+  final Set<DateTime> dias = {};
+  int servicos = 0;
+  int semQuantidade = 0;
 }

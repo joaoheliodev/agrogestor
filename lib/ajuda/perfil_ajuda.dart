@@ -85,20 +85,15 @@ const String _instrucaoTrabalhador =
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Fiz desbrota sozinho e não medi quantidade. Como lanço?\n'
     'Resposta: Dá para lançar mesmo sozinho e sem quantidade medida.\n'
-    '1. Escolha a área e marque o talhão onde trabalhou.\n'
-    '2. Selecione o serviço de desbrota e marque o seu nome (ou "Outra pessoa" '
-    'se não estiver na lista).\n'
-    '3. Deixe a quantidade em branco se não houver medição e toque em '
-    '"Conferir antes de enviar".\n'
-    '4. Confira o resumo e toque em "Está certo, enviar".\n\n'
+    '1. Em "O que você fez?", toque em "Tratos culturais" e depois em "Desbrota".\n'
+    '2. Em "Onde", escolha a área e marque o talhão onde trabalhou.\n'
+    '3. Em "Quem trabalhou", deixe o seu nome marcado (ou use "+ Outra pessoa (não está na lista)" se não estiver na lista).\n'
+    '4. Deixe a quantidade em branco se não houver medição, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
     'Pergunta: Colhi café em dois talhões hoje. Faço tudo junto?\n'
-    'Resposta: Depende da área.\n'
-    '1. Se os dois talhões forem da mesma área, marque os dois no mesmo '
-    'lançamento.\n'
-    '2. Se forem de áreas diferentes, faça um lançamento separado para cada '
-    'área.\n'
-    '3. Ao terminar cada um, toque em "Conferir antes de enviar" e depois em '
-    '"Está certo, enviar".\n\n'
+    'Resposta: Depende se você precisa anotar a produção separada por talhão.\n'
+    '1. Se precisar contar as medidas por talhão (ou se forem de áreas diferentes), lance um talhão primeiro e depois toque em "Lançar o mesmo serviço em outro talhão".\n'
+    '2. Se forem da mesma área e você não precisar anotar produção por talhão, pode marcar os dois juntos (com 2 ou mais talhões as caixas de quantidade somem, sem apagar o que já foi digitado).\n'
+    '3. Ao terminar cada lançamento, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
     'Pergunta: Qual veneno e qual dose passo na ferrugem do café?\n'
     'Resposta: Não posso recomendar produto, receita ou dose.\n'
     '1. Confirme com o agrônomo ou com o administrador qual produto e dose '
@@ -132,12 +127,11 @@ const String _instrucaoAdministrador =
     '127.0.0.1 e nunca deve ser exposto na internet.\n\n'
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Como cadastro um tipo de serviço novo?\n'
-    'Resposta: Você cadastra em Cadastros no SystemAgro.\n'
-    '1. Abra a aba "Cadastros" no painel do escritório (ou "Cadastros do '
-    'trabalhador" em /aprovacoes, se estiver disponível ali).\n'
-    '2. Entre no bloco de tipos de serviço e toque para adicionar novo.\n'
-    '3. Informe o nome do serviço e se exige produção ou medida, depois salve.\n'
-    '4. Ele passa a aparecer na lista do celular para os trabalhadores.\n\n'
+    'Resposta: Você cadastra na aba "Cadastros" do painel (ou em "Cadastros do trabalhador" em /aprovacoes).\n'
+    '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /aprovacoes, use "4. Trabalhos (operações)").\n'
+    '2. Preencha "Descrição" (ou "Nome do trabalho"), escolha a "Categoria", marque "Usa produto (insumo)?" quando for aplicação, defina "Equipamento" e, se quiser contar produção, "Medida da produção (opcional)".\n'
+    '3. Toque em "Cadastrar Operação" (ou "Cadastrar trabalho" em /aprovacoes).\n'
+    '4. O novo serviço passa a aparecer no celular para os trabalhadores.\n\n'
     'Pergunta: Posso aprovar um lançamento sem informar calda por hectare?\n'
     'Resposta: Em aplicações com calda, não; o campo de calda (L/ha) é '
     'obrigatório.\n'
@@ -248,10 +242,10 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Como cadastro um tipo de serviço?',
-    'O cadastro é feito na área de cadastros do SystemAgro.\n'
-        '1. Abra a aba "Cadastros" no painel do escritório.\n'
-        '2. Localize o bloco de tipos de serviço e escolha adicionar novo.\n'
-        '3. Preencha o nome e a unidade ou regra de medição e salve.\n'
+    'Você cadastra em "Cadastros" no painel ou em "Cadastros do trabalhador" em /aprovacoes.\n'
+        '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /aprovacoes, use "4. Trabalhos (operações)").\n'
+        '2. Preencha "Descrição" (ou "Nome do trabalho"), "Categoria", "Usa produto (insumo)?" (ou "Usa produto?"), "Equipamento" e "Medida da produção (opcional)".\n'
+        '3. Clique em "Cadastrar Operação" (ou "Cadastrar trabalho" em /aprovacoes).\n'
         '4. O novo tipo passa a aparecer no celular dos trabalhadores.',
   ),
   PerguntaFrequente(
@@ -275,7 +269,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
     'Quando aparece "Aprovar mesmo assim"?',
     'Quando há valor fora do comum (calda acima de 1.000 L/ha, dose 10x a '
         'prevista, talhão acima de 500 ha ou aplicação repetida no mesmo dia). '
-        'Confira os números antes de confirmar. No painel local, marque "Conferi".',
+        'Confira os números antes de confirmar. Na aba Aprovações do painel, marque "Conferi".',
   ),
   PerguntaFrequente(
     'Um lançamento pendente já baixa o estoque?',

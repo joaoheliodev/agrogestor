@@ -1178,7 +1178,7 @@ await caso('celular 360px sem rolagem horizontal e alvos de toque >= 56px', asyn
         const raiz = document.getElementById(id);
         const baixos = [];
         if (raiz) {
-          for (const el of raiz.querySelectorAll('button, input:not([type=checkbox]):not([type=hidden]), select, textarea, label.marcar, summary.ajuda-faq__pergunta')) {
+          for (const el of raiz.querySelectorAll('button, input:not([type=checkbox]):not([type=hidden]), select, textarea, label.marcar, summary.ajuda-faq__pergunta, summary.equip-opcional__resumo')) {
             if (el.closest('[hidden]')) continue;
             const r = el.getBoundingClientRect();
             if (r.width === 0 || r.height === 0) continue;

@@ -1,7 +1,5 @@
 # Admin Ajuda - Índice do administrador
 
-Esta pasta guarda **todo e somente** o contexto que o agente de IA do **administrador** (tela `/aprovacoes` e Painel do escritório) pode ler. Ela é **totalmente separada** da pasta `8 Ajuda do trabalhador/` (Ajuda - Índice do trabalhador).
-
 - **Trabalhador rural** (`/` no celular) -> recebe **apenas** `8 Ajuda do trabalhador/`.
 - **Administrador / escritório** (`/aprovacoes` e painel do escritório `bin/painel.dart`, local ou online com `--dominio`) -> recebe **apenas** `9 Ajuda do administrador/`.
 
@@ -50,7 +48,7 @@ E no canto superior direito, o botão **Sair**.
 - **Atualizar fila:** recarrega os lançamentos mais recentes vindos do campo.
 
 ## Alertas de bloqueio de trabalhador
-Se algum trabalhador errar o PIN várias vezes, a tela de aprovações mostra um aviso (a partir do **3º bloqueio** seguido). No **5º bloqueio**, o usuário fica travado até você trocar o PIN dele em Admin Ajuda - Cadastros e PINs.
+Se algum trabalhador errar o PIN várias vezes, a tela de aprovações mostra um aviso (a partir do **3º bloqueio** seguido). No **5º bloqueio**, o usuário fica travado até você trocar o PIN dele na aba **Cadastros do trabalhador**.
 
 ## Lembrete importante
 Um lançamento **Pendente** ou **Recusado** **não entra** no estoque, no desperdício nem no BI. Só a aprovação grava a aplicação nas tabelas principais do sistema.
@@ -69,7 +67,7 @@ O **Painel do escritório** (`bin/painel.dart`) pode rodar em **dois modos**:
 
 ## Resumo das principais abas
 - **Nova Aplicação:** escolhe a área e só os talhões dela aparecem; botão **Marcar todos desta área**; calculadora ao vivo (lê `1.000` como mil; produto sólido não tem calda) e rascunho preservado após erro.
-- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu. Em serviços sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`. Para aprovar aplicação com valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
+- **Aprovações:** fila de lançamentos do celular com selo de pendentes no menu, placa verde no topo de cada cartão, total da turma ao vivo, botão rápido **`Cadastrar "<nome>" na equipe`** para resolver `"Outra pessoa"` e motivos rápidos de recusa. Em serviços sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`. Para aprovar aplicação com valor fora do comum pelo painel, marque **Conferi** antes de aprovar.
 - **Estoque:** saldo do galpão, filtro e botão **+ Entrada**.
 - **Talhão e Safra:** acompanhamento por talhão e ano agrícola.
 - **Desperdício:** diferença entre o gasto real e o previsto.
@@ -79,7 +77,7 @@ O **Painel do escritório** (`bin/painel.dart`) pode rodar em **dois modos**:
 - **`/campo/`:** abre a tela do celular.
 - Também tem impressão limpa para o galpão e para o agrônomo.
 
-Veja o mapa completo de todas as abas em Admin Ajuda - SystemAgro online e todas as abas do painel e o guia de serviços/equipe em Admin Ajuda - Serviços do café, equipe e produção.
+Veja o mapa completo de todas as abas e o guia de serviços do café, equipe e produção.
 
 ## Observação de uso (modo local)
 No computador, o modo local recusa pedidos vindos de outros sites ou de endereço diferente de `127.0.0.1`/`localhost`, mas qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com senha do sistema operacional.
@@ -116,7 +114,7 @@ Para cada item amarelo, você tem duas opções:
 - **Cadastrar e usar:** cria o item no cadastro na hora e já seleciona ele no lançamento.
 - **Já escolhi o certo na lista acima:** selecione o item que já existia no cadastro e confirme essa marcação.
 
-O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) ou alguma **"Outra pessoa"** sem resolver. Para **"Outra pessoa"** (nome de pessoa sem cadastro), em `/aprovacoes` use o botão **"Cadastrar na equipe"** ou escolha uma pessoa já cadastrada na lista — o botão de aprovar fica travado até todas as pessoas pendentes serem resolvidas. (Na aba `Aprovações` do painel, escolha uma pessoa já cadastrada; se precisar cadastrar alguém novo, use a aba `Equipe` ou aprove por `/aprovacoes`.)
+O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) ou alguma **"Outra pessoa"** sem resolver. Para **"Outra pessoa"** (nome de pessoa sem cadastro), tanto em `/aprovacoes` (**"Cadastrar na equipe"**) quanto na aba `Aprovações` do painel (**`Cadastrar "<nome>" na equipe`**), você pode cadastrar a pessoa na hora ou escolher alguém já cadastrado na lista — o botão de aprovar fica travado até todas as pessoas pendentes serem resolvidas.
 
 ## 2. Conferir campos obrigatórios
 - **Trabalho confirmado:** obrigatório. O servidor bloqueia a aprovação se não estiver escolhido.
@@ -126,7 +124,7 @@ O servidor **não aprova** enquanto sobrar algum item amarelo (**Outro**) ou alg
 
 ## 3. Aprovar (e "Aprovar mesmo assim")
 - Toque em **Aprovar lançamento**.
-- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **Aprovar mesmo assim**. Só confirme depois de checar se o número está certo de verdade. *(Na aba Aprovações do Admin Ajuda - Painel do escritório, marque **Conferi** antes de aprovar.)*
+- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **Aprovar mesmo assim**. Só confirme depois de checar se o número está certo de verdade. *(Na aba Aprovações do painel do escritório, marque **Conferi** antes de aprovar.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para `Pendente`.
 
 ---
@@ -192,10 +190,10 @@ Regra de segurança
 6. **Recusar um serviço com motivos rápidos:** toque em um dos motivos rápidos de serviço (`"Quantidade errada"`, `"Talhão errado"`, `"Faltou alguém"`, `"Lançamento repetido"`), ajuste o texto se necessário e confirme a recusa.
 
 ### Na aba `Aprovações` do painel (`bin/painel.dart`)
-- Exibe a tabela de produção editável (em serviços com medida) e o seletor para escolher uma pessoa já cadastrada quando vier `"Outra pessoa"`.
+- Também exibe a **placa verde no topo** de cada cartão, a **tabela de produção editável** com **soma do total da turma em tempo real** (em serviços com medida), o botão rápido **`Cadastrar "<nome>" na equipe`** (ou seletor de pessoa já cadastrada) para resolver `"Outra pessoa"` e os **motivos rápidos de recusa**.
 - Em serviço sem produto, esconde produtos/calda e mostra o botão `"Aprovar serviço"`.
-- Possui o formulário de recusa com campo de motivo obrigatório.
-- **Diferença em relação a `/aprovacoes`:** a aba `Aprovações` do painel **não** possui placa verde, filtro por categoria, busca sem acento, soma da turma em tempo real nem botão `"Cadastrar na equipe"`. Para cadastrar uma pessoa nova enquanto usa o painel, cadastre na aba `Equipe` ou faça a aprovação pela tela `/aprovacoes`.
+- Para aprovar aplicação com alerta de valor fora do comum, marque **Conferi** antes de aprovar.
+- **Diferença em relação a `/aprovacoes`:** o **filtro rápido por categoria** e a **busca sem acento** na fila ficam disponíveis apenas na tela `/aprovacoes`.
 
 ---
 
@@ -254,17 +252,17 @@ Guia direto dos **dois modos de funcionamento** do **SystemAgro**, do **mapa com
 |---|---|
 | `Início` (**Hoje na Fazenda**) | Resumo do dia: pendentes para aprovar, estoque baixo, serviços da semana por talhão, últimas aplicações e atalhos rápidos. |
 | `Nova Aplicação` | Lança aplicação diretamente pelo escritório, com área/talhões, calculadora ao vivo e rascunho preservado em erro. |
-| `Serviços` | Acompanhamento de serviços aprovados por pessoa, por talhão (barra `%`) e por semana, com `"Salvar cópia (CSV)"` e `"Imprimir"`. Veja Admin Ajuda - Serviços do café, equipe e produção. |
-| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (tabela de produção editável, seleção de pessoa cadastrada para `"Outra pessoa"`, `"Aprovar serviço"` sem calda quando não usa produto e `"Conferi"` para alertas). Placa verde, filtro por categoria, busca sem acento, total ao vivo e `"Cadastrar na equipe"` ficam na tela `/aprovacoes`. |
+| `Serviços` | Acompanhamento de serviços aprovados por pessoa, por talhão (barra `%`) e por semana, com `"Salvar cópia (CSV)"` e `"Imprimir"`. |
+| `Aprovações` | Fila de aprovações de aplicações e serviços vindos do celular (placa verde, tabela de produção editável, soma da turma ao vivo, botão rápido `Cadastrar "<nome>" na equipe` ou seleção de pessoa cadastrada para `"Outra pessoa"`, `"Aprovar serviço"` sem calda quando não usa produto, motivos rápidos de recusa e `"Conferi"` para alertas). Filtro por categoria e busca sem acento ficam na tela `/aprovacoes`. |
 | `Estoque` | Saldo atual do galpão, filtros e botão `+ Entrada`. |
 | `Talhão e Safra` | Acompanhamento por talhão e ano agrícola. |
 | `Desperdício` | Comparativo entre o gasto real e o previsto. |
 | `Histórico` | Aplicações registradas com explicação simples dos alertas. |
-| `Cadastros` | Áreas, talhões (incluindo `"Quantas plantas (pés)"`), equipamentos, tipos de serviço (`categoria`, `"usa produto?"`, `equipamento`, `unidade de produção`, `ativo`), produtos e trabalhadores. |
+| `Cadastros` | Áreas, talhões (incluindo `"Quantas plantas (pés)"`), equipamentos, tipos de serviço (`Descrição`, `Categoria`, `Usa produto (insumo)?`, `Equipamento`, `Medida da produção (opcional)` e `ativo`), produtos e trabalhadores (incluindo **troca de PIN**). |
 | `Correções` | Edita ou exclui registros com prévia **"antes e depois"**. Trava exclusão de registro que já está em uso e pede **confirmação vermelha** quando a exclusão é livre. Também permite editar `"Quantas plantas (pés)"`. |
 | `Despesas` | Cheques aguardando baixa, contas do mês, vencimentos em 7 dias, comparativo anual e importação/exportação **CSV (até 2 MB)**. |
 | `Parâmetros` | Ajusta tolerância de sobredose (`%`), limite de chuva (`h`) e fator de compra. **Passam a valer na hora, sem reiniciar o servidor.** |
-| `Equipe` | Trabalhadores (desativar/reativar/trocar PIN), seção `"Pessoas da equipe (com e sem celular)"`, **trocar minha senha** e (só o dono) criar, trocar senha ou desativar outros administradores. |
+| `Equipe` | Trabalhadores (desativar/reativar; a troca de PIN fica na aba `Cadastros`), seção `"Pessoas da equipe (com e sem celular)"`, **trocar minha senha** e (só o dono) criar, trocar senha ou desativar outros administradores. |
 | `Folha` | **Só online e só o dono.** Pede a senha de novo ao abrir e fecha automaticamente após **10 min parada**. **Nunca envie ou peça valores/salários para o ajudante de IA.** |
 | `Compras e Notas` (`/compras/`) | Consulta e gestão de notas fiscais (XML de NF-e) e compras. |
 | `Ajuda` | Acesso à ajuda do administrador dentro do próprio sistema. |

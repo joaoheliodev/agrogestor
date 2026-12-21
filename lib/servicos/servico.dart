@@ -467,13 +467,8 @@ class ServicoRepositoryMysql implements ServicoRepository {
     List<Map<String, dynamic>> cabecalhos,
   ) async {
     final ids = [for (final c in cabecalhos) inteiro(c['id_servico'])];
-    final placeholders = <String>[];
-    final params = <String, dynamic>{};
-    for (var i = 0; i < ids.length; i++) {
-      placeholders.add(':id$i');
-      params['id$i'] = ids[i];
-    }
-    final inClause = placeholders.join(', ');
+    // IDs são inteiros recém-lidos do próprio banco: seguro montar o IN (...).
+    final inClause = ids.join(', ');
 
     final ops = {
       for (final o in await _operacoes.listarTodos())
@@ -484,7 +479,6 @@ class ServicoRepositoryMysql implements ServicoRepository {
     final talhoesRes = await conexao.execute(
       'SELECT id_servico, id_talhao FROM servico_talhao '
       'WHERE id_servico IN ($inClause) ORDER BY id_servico, id_talhao',
-      params,
     );
     for (final linha in talhoesRes.rows) {
       final sid = inteiro(linha.colByName('id_servico'));
@@ -497,7 +491,6 @@ class ServicoRepositoryMysql implements ServicoRepository {
     final pessoasRes = await conexao.execute(
       'SELECT id_servico, id_pessoa_equipe, quantidade FROM servico_pessoa '
       'WHERE id_servico IN ($inClause) ORDER BY id_servico, id_servico_pessoa',
-      params,
     );
     for (final linha in pessoasRes.rows) {
       final m = linha.assoc();
@@ -531,8 +524,17 @@ class ServicoRepositoryMysql implements ServicoRepository {
           criadoPor: c['criado_por'] == null ? null : inteiro(c['criado_por']),
           criadoEm: c['criado_em'] == null
               ? null
-              : DateTime.parse(c['criado_em'].toString()),
+              : _parseDataHoraUtc(c['criado_em'].toString()),
         ),
     ];
+  }
+
+  static DateTime _parseDataHoraUtc(String texto) {
+    final s = texto.trim().replaceFirst(' ', 'T');
+    final temFuso =
+        s.endsWith('Z') ||
+        s.endsWith('z') ||
+        RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(s);
+    return DateTime.parse(temFuso ? s : '${s}Z').toUtc();
   }
 }

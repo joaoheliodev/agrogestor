@@ -34,11 +34,17 @@ final _padraoBlockquoteMd = RegExp(r'^[ \t]*>[ \t]?', multiLine: true);
 final _padraoCabecalhoMd = RegExp(r'^[ \t]*#{1,6}[ \t]+', multiLine: true);
 final _padraoNegritoAsterisco = RegExp(r'\*\*([^\*\n]+?)\*\*');
 final _padraoNegritoSublinhado = RegExp(r'__([^_\n]+?)__');
+final _padraoTachadoMd = RegExp(r'~~([^~\n]+?)~~');
 final _padraoItalicoAsterisco = RegExp(
   r'(?<!\w)\*([^\s\*](?:[^\*\n]*[^\s\*])?)\*(?!\w)',
 );
 final _padraoItalicoSublinhado = RegExp(
   r'(?<!\w)_([^\s_](?:[^_\n]*[^\s_])?)_(?!\w)',
+);
+final _padraoBrHtml = RegExp(r'<br\s*/?>', caseSensitive: false);
+final _padraoTagHtmlComum = RegExp(
+  r'</?(?:b|strong|i|em|u|s|del|code|pre|span|div|p|ul|ol|li|h[1-6]|table|thead|tbody|tr|th|td|blockquote|hr|small|mark|sup|sub)\b[^>]*>',
+  caseSensitive: false,
 );
 final _padraoSeparadorTabelaMd = RegExp(r'^:?-{2,}:?$');
 final _padraoListaMd = RegExp(r'^([ \t]*)[-*][ \t]+', multiLine: true);
@@ -47,31 +53,74 @@ final _padraoRegraHorizontal = RegExp(
   multiLine: true,
 );
 
+bool _ehLinhaSeparadorTabelaMd(String linha) {
+  final aparada = linha.trim();
+  if (!aparada.contains('|')) return false;
+  final interna =
+      aparada.startsWith('|') && aparada.endsWith('|') && aparada.length >= 2
+      ? aparada.substring(1, aparada.length - 1)
+      : aparada;
+  final celulas = interna.split('|').map((c) => c.trim()).toList();
+  return celulas.length >= 2 &&
+      celulas.every((c) => c.isEmpty || _padraoSeparadorTabelaMd.hasMatch(c)) &&
+      celulas.any((c) => _padraoSeparadorTabelaMd.hasMatch(c));
+}
+
+String _formatarLinhaTabelaMd(String linha) {
+  final aparada = linha.trim();
+  final interna =
+      aparada.startsWith('|') && aparada.endsWith('|') && aparada.length >= 2
+      ? aparada.substring(1, aparada.length - 1)
+      : aparada;
+  final preenchidas = interna
+      .split('|')
+      .map((c) => c.trim())
+      .where((c) => c.isNotEmpty)
+      .toList();
+  return preenchidas.join(': ');
+}
+
 String _achatarTabelasMd(String texto) {
+  final linhas = texto.split('\n');
   final saida = <String>[];
-  for (final linha in texto.split('\n')) {
-    final aparada = linha.trim();
+  var i = 0;
+
+  while (i < linhas.length) {
+    final aparada = linhas[i].trim();
+
+    // Tabela com barras externas (`| a | b |`).
     if (aparada.startsWith('|') &&
         aparada.endsWith('|') &&
         aparada.length >= 2) {
-      final celulas = aparada
-          .substring(1, aparada.length - 1)
-          .split('|')
-          .map((c) => c.trim())
-          .toList();
-      if (celulas.isNotEmpty &&
-          celulas.every(
-            (c) => c.isEmpty || _padraoSeparadorTabelaMd.hasMatch(c),
-          )) {
-        continue;
+      if (!_ehLinhaSeparadorTabelaMd(aparada)) {
+        final formatada = _formatarLinhaTabelaMd(aparada);
+        if (formatada.isNotEmpty) saida.add(formatada);
       }
-      final preenchidas = celulas.where((c) => c.isNotEmpty).toList();
-      if (preenchidas.isNotEmpty) {
-        saida.add(preenchidas.join(': '));
+      i++;
+      continue;
+    }
+
+    // Tabela sem barras externas (`a | b` seguida de `--- | ---`).
+    if (i + 1 < linhas.length &&
+        aparada.contains('|') &&
+        _ehLinhaSeparadorTabelaMd(linhas[i + 1])) {
+      final cabecalho = _formatarLinhaTabelaMd(linhas[i]);
+      if (cabecalho.isNotEmpty) saida.add(cabecalho);
+      i += 2;
+      while (i < linhas.length) {
+        final prox = linhas[i].trim();
+        if (prox.isEmpty || !prox.contains('|')) break;
+        if (!_ehLinhaSeparadorTabelaMd(prox)) {
+          final linhaFmt = _formatarLinhaTabelaMd(prox);
+          if (linhaFmt.isNotEmpty) saida.add(linhaFmt);
+        }
+        i++;
       }
       continue;
     }
-    saida.add(linha);
+
+    saida.add(linhas[i]);
+    i++;
   }
   return saida.join('\n');
 }
@@ -108,11 +157,14 @@ String limparRespostaAjuda(String bruto) {
     (m) => (m.group(1) ?? '').trim(),
   );
 
+  texto = texto.replaceAll(_padraoBrHtml, '\n');
+  texto = texto.replaceAll(_padraoTagHtmlComum, '');
   texto = texto.replaceAll(_padraoCercaCodigo, '');
   texto = texto.replaceAll('`', '');
   texto = texto.replaceAll(_padraoBlockquoteMd, '');
   texto = _achatarTabelasMd(texto);
   texto = texto.replaceAll(_padraoCabecalhoMd, '');
+  texto = texto.replaceAllMapped(_padraoTachadoMd, (m) => m.group(1) ?? '');
   texto = texto.replaceAllMapped(
     _padraoNegritoAsterisco,
     (m) => m.group(1) ?? '',
@@ -123,6 +175,11 @@ String limparRespostaAjuda(String bruto) {
   );
   texto = texto.replaceAllMapped(
     _padraoItalicoAsterisco,
+    (m) => m.group(1) ?? '',
+  );
+  // Segunda passada para negrito envolvendo itálico (`**Use *Produto* aqui**`).
+  texto = texto.replaceAllMapped(
+    _padraoNegritoAsterisco,
     (m) => m.group(1) ?? '',
   );
   texto = texto.replaceAllMapped(
