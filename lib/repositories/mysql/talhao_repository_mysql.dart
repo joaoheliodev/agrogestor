@@ -19,7 +19,7 @@ class TalhaoRepositoryMysql implements TalhaoRepository {
   TalhaoRepositoryMysql(this._banco);
 
   static const _selecao =
-      'SELECT t.id_talhao, t.nome, t.hectares, a.id_area, '
+      'SELECT t.id_talhao, t.nome, t.hectares, t.plantas, a.id_area, '
       'a.nome AS nome_area '
       'FROM talhao t JOIN area a ON a.id_area = t.id_area';
 
@@ -40,6 +40,7 @@ class TalhaoRepositoryMysql implements TalhaoRepository {
           'id_area': areaId,
           'nome': talhao.nome,
           'hectares': arredondar(talhao.hectares, 2),
+          'plantas': talhao.plantas,
         },
       );
       return talhao;
@@ -108,10 +109,12 @@ class TalhaoRepositoryMysql implements TalhaoRepository {
   }
 
   Talhao _paraTalhao(Map<String, dynamic> linha) {
+    final plantasRaw = linha['plantas'];
     return Talhao(
       id: inteiro(linha['id_talhao']),
       nome: linha['nome'].toString(),
       hectares: decimal(linha['hectares']),
+      plantas: plantasRaw == null ? null : inteiro(plantasRaw),
       area: Area(
         id: inteiro(linha['id_area']),
         nome: linha['nome_area'].toString(),

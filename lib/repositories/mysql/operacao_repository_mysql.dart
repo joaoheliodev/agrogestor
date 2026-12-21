@@ -18,7 +18,9 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
   /// Cria o repositório usando uma conexão já aberta.
   OperacaoRepositoryMysql(this._banco);
 
-  static const _selecao = 'SELECT id_operacao, nome FROM operacao';
+  static const _selecao =
+      'SELECT id_operacao, nome, categoria, usa_insumo, equipamento, '
+      'unidade_producao, ativo FROM operacao';
 
   @override
   Future<Operacao> salvar(Operacao operacao) {
@@ -29,7 +31,14 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
         tabela: 'operacao',
         colunaId: 'id_operacao',
         nomeEntidade: 'operação',
-        valores: {'nome': operacao.descricao},
+        valores: {
+          'nome': operacao.descricao,
+          'categoria': operacao.categoria,
+          'usa_insumo': operacao.usaInsumo ? 1 : 0,
+          'equipamento': operacao.equipamento.codigo,
+          'unidade_producao': operacao.unidadeProducao,
+          'ativo': operacao.ativo ? 1 : 0,
+        },
       );
       return operacao;
     });
@@ -86,9 +95,19 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
   }
 
   Operacao _paraOperacao(Map<String, dynamic> linha) {
+    final usaRaw = linha['usa_insumo'];
+    final equipRaw = linha['equipamento'];
+    final ativoRaw = linha['ativo'];
     return Operacao(
       id: inteiro(linha['id_operacao']),
       descricao: linha['nome'].toString(),
+      categoria: textoOuNulo(linha['categoria']) ?? 'Aplicação',
+      usaInsumo: usaRaw == null ? true : usaRaw.toString() == '1',
+      equipamento: equipRaw == null
+          ? UsoEquipamento.obrigatorio
+          : UsoEquipamento.deCodigo(equipRaw.toString()),
+      unidadeProducao: textoOuNulo(linha['unidade_producao']),
+      ativo: ativoRaw == null ? true : ativoRaw.toString() == '1',
     );
   }
 }

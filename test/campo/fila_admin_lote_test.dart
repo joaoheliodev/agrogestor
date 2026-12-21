@@ -129,7 +129,7 @@ class _CampoRepoContador extends CampoRepositoryMemoria {
 }
 
 void main() {
-  test('CampoRepositoryMysql.listarLancamentos carrega 200 lançamentos em lote (5 queries)', () async {
+  test('CampoRepositoryMysql.listarLancamentos carrega 200 lançamentos em lote (6 queries)', () async {
     final cabecalhos = [
       for (var i = 1; i <= 200; i++)
         <String, String?>{
@@ -168,6 +168,15 @@ void main() {
       for (var i = 1; i <= 200; i++)
         <String, String?>{'id_lancamento_campo': '$i', 'id_usuario_campo': '1'},
     ];
+    final pessoasEquipe = [
+      for (var i = 1; i <= 200; i++)
+        <String, String?>{
+          'id_lancamento_campo': '$i',
+          'id_pessoa_equipe': '1',
+          'pessoa_outro': null,
+          'quantidade': null,
+        },
+    ];
     final itens = [
       for (var i = 1; i <= 200; i++)
         <String, String?>{
@@ -190,6 +199,9 @@ void main() {
       if (sql.contains('FROM lancamento_campo_trabalhador')) {
         return {'linhas': trabalhadores};
       }
+      if (sql.contains('FROM lancamento_campo_pessoa')) {
+        return {'linhas': pessoasEquipe};
+      }
       if (sql.contains('FROM lancamento_campo_item')) {
         return {'linhas': itens};
       }
@@ -200,7 +212,7 @@ void main() {
     final lista = await repo.listarLancamentos(limite: 200);
 
     expect(lista, hasLength(200));
-    expect(fake.consultas, hasLength(5));
+    expect(fake.consultas, hasLength(6));
     expect(fake.consultas.skip(1), everyElement(contains('IN (')));
   });
 
@@ -293,10 +305,10 @@ void main() {
     expect(resp.status, 200);
     final dados = resp.json as List;
     expect(dados, hasLength(200));
-    // Mesmo somando as 5 queries do MySQL em listarLancamentos:
-    // 5 (lancamentos + 4 filhas) + 1 (usuarios) + 1 (talhoes) + 1 (aplicadores) = 8 < 15!
+    // Mesmo somando as 6 queries do MySQL em listarLancamentos:
+    // 6 (lancamentos + 5 filhas) + 1 (usuarios) + 1 (talhoes) + 1 (aplicadores) = 9 < 15!
     final totalEstimadoMysql =
-        5 +
+        6 +
         (campoRepo.consultas - 1) +
         talhoesRepo.consultas +
         aplicadoresRepo.consultas;

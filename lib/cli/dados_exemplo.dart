@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/drone.dart';
@@ -52,18 +53,19 @@ Future<DadosExemplo> garantirDadosExemplo(Repositorios repositorios) async {
   final idSede = sede.id!;
   final talhaoService = TalhaoService(areas, talhoes);
 
-  Future<Talhao> talhao(String nome, double hectares) async {
+  Future<Talhao> talhao(String nome, double hectares, {int? plantas}) async {
     final existente = await talhoes.buscarPorAreaENome(idSede, nome);
     return existente ??
         await talhaoService.cadastrar(
           areaId: idSede,
           nome: nome,
           hectares: hectares,
+          plantas: plantas,
         );
   }
 
-  final chico1 = await talhao('Chico1', 2.8);
-  final chico2 = await talhao('Chico2', 3.8);
+  final chico1 = await talhao('Chico1', 2.8, plantas: 8400);
+  final chico2 = await talhao('Chico2', 3.8, plantas: 11400);
 
   final drone =
       await _acharDrone(aplicadores, 'DJI') ??
@@ -73,6 +75,29 @@ Future<DadosExemplo> garantirDadosExemplo(Repositorios repositorios) async {
   final operacao =
       await operacoes.buscarPorDescricao('Pulverização') ??
       await operacoes.salvar(Operacao(descricao: 'Pulverização'));
+  // Serviços de café de exemplo (só os que faltam).
+  for (final s in _servicosExemplo) {
+    if (await operacoes.buscarPorDescricao(s.descricao) == null) {
+      await operacoes.salvar(
+        Operacao(
+          descricao: s.descricao,
+          categoria: s.categoria,
+          usaInsumo: s.usaInsumo,
+          equipamento: s.equipamento,
+          unidadeProducao: s.unidadeProducao,
+        ),
+      );
+    }
+  }
+  // Pessoas da equipe de exemplo (nomes fictícios, sem salário).
+  if ((await repositorios.pessoas.listar()).isEmpty) {
+    await repositorios.pessoas.salvar(
+      PessoaEquipe(nome: 'Fulano', vinculo: VinculoPessoa.fixo),
+    );
+    await repositorios.pessoas.salvar(
+      PessoaEquipe(nome: 'Beltrano', vinculo: VinculoPessoa.diarista),
+    );
+  }
   final orkestra = await _acharInsumo(insumos, 'Orkestra SC', 'Fungicida');
   final boro = await _acharInsumo(insumos, 'Boro Super', 'Fertilizante');
 
@@ -113,3 +138,34 @@ Future<Insumo> _acharInsumo(
   }
   return insumos.salvar(Insumo(nome: nome, tipo: tipo));
 }
+
+const _servicosExemplo = [
+  (
+    descricao: 'Adubação',
+    categoria: 'Aplicação',
+    usaInsumo: true,
+    equipamento: UsoEquipamento.obrigatorio,
+    unidadeProducao: null,
+  ),
+  (
+    descricao: 'Desbrota',
+    categoria: 'Tratos culturais',
+    usaInsumo: false,
+    equipamento: UsoEquipamento.nao,
+    unidadeProducao: 'plantas',
+  ),
+  (
+    descricao: 'Colheita manual',
+    categoria: 'Colheita',
+    usaInsumo: false,
+    equipamento: UsoEquipamento.nao,
+    unidadeProducao: 'medidas',
+  ),
+  (
+    descricao: 'Roçada',
+    categoria: 'Tratos culturais',
+    usaInsumo: false,
+    equipamento: UsoEquipamento.opcional,
+    unidadeProducao: 'linhas',
+  ),
+];

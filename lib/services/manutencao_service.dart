@@ -170,9 +170,27 @@ class ManutencaoService {
   /// Lança `DadoInvalidoException` se a descrição ficar vazia ou já for de
   /// outra operação, e `RegistroNaoEncontradoException` se a operação não
   /// existir.
-  Future<Operacao> corrigirOperacao(int id, {required String descricao}) async {
+  Future<Operacao> corrigirOperacao(
+    int id, {
+    required String descricao,
+    String? categoria,
+    bool? usaInsumo,
+    UsoEquipamento? equipamento,
+    String? unidadeProducao,
+    bool atualizarUnidade = false,
+    bool? ativo,
+  }) async {
     final operacao = await _operacoes.exigirPorId(id, 'operação');
-    final conferida = Operacao(descricao: descricao);
+    final conferida = Operacao(
+      descricao: descricao,
+      categoria: categoria ?? operacao.categoria,
+      usaInsumo: usaInsumo ?? operacao.usaInsumo,
+      equipamento: equipamento ?? operacao.equipamento,
+      unidadeProducao: atualizarUnidade
+          ? unidadeProducao
+          : (unidadeProducao ?? operacao.unidadeProducao),
+      ativo: ativo ?? operacao.ativo,
+    );
     final outra = await _operacoes.buscarPorDescricao(conferida.descricao);
     if (outra != null && !outra.mesmoRegistro(operacao)) {
       throw DadoInvalidoException(
@@ -181,11 +199,34 @@ class ManutencaoService {
       );
     }
     final descricaoAnterior = operacao.descricao;
-    operacao.descricao = conferida.descricao;
+    final categoriaAnterior = operacao.categoria;
+    final usaAnterior = operacao.usaInsumo;
+    final equipAnterior = operacao.equipamento;
+    final unidAnterior = operacao.unidadeProducao;
+    final ativoAnterior = operacao.ativo;
+    operacao
+      ..descricao = conferida.descricao
+      ..atualizarPerfil(
+        categoria: conferida.categoria,
+        usaInsumo: conferida.usaInsumo,
+        equipamento: conferida.equipamento,
+        unidadeProducao: conferida.unidadeProducao,
+        atualizarUnidade: true,
+        ativo: conferida.ativo,
+      );
     try {
       return await _operacoes.salvar(operacao);
     } catch (_) {
-      operacao.descricao = descricaoAnterior;
+      operacao
+        ..descricao = descricaoAnterior
+        ..atualizarPerfil(
+          categoria: categoriaAnterior,
+          usaInsumo: usaAnterior,
+          equipamento: equipAnterior,
+          unidadeProducao: unidAnterior,
+          atualizarUnidade: true,
+          ativo: ativoAnterior,
+        );
       rethrow;
     }
   }

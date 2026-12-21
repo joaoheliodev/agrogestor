@@ -27,6 +27,7 @@ class TalhaoService {
     required int areaId,
     required String nome,
     required double hectares,
+    int? plantas,
     int? id,
     bool confirmado = false,
   }) async {
@@ -38,7 +39,13 @@ class TalhaoService {
     if (existente != null) {
       throw TalhaoInvalidoException(nome, motivo: 'já existe nesta área');
     }
-    final talhao = Talhao(nome: nome, hectares: hectares, area: area, id: id);
+    final talhao = Talhao(
+      nome: nome,
+      hectares: hectares,
+      plantas: plantas,
+      area: area,
+      id: id,
+    );
     return _talhoes.salvar(talhao);
   }
 
@@ -63,17 +70,21 @@ class TalhaoService {
     int talhaoId, {
     String? nome,
     double? hectares,
+    int? plantas,
+    bool limparPlantas = false,
     bool confirmado = false,
   }) async {
     if (!confirmado && hectares != null) {
       _conferirHectares(hectares);
     }
     final talhao = await _talhoes.exigirPorId(talhaoId, 'talhão');
+    final novasPlantas = limparPlantas ? null : (plantas ?? talhao.plantas);
     // Um talhão montado só para conferir os valores novos: se algum for
     // inválido, o erro sai aqui, antes de mexer no talhão gravado.
     final conferido = Talhao(
       nome: nome ?? talhao.nome,
       hectares: hectares ?? talhao.hectares,
+      plantas: novasPlantas,
       area: talhao.area,
     );
     final areaId = talhao.area.id;
@@ -88,13 +99,16 @@ class TalhaoService {
     }
     final nomeAnterior = talhao.nome;
     final hectaresAnteriores = talhao.hectares;
+    final plantasAnteriores = talhao.plantas;
     talhao.nome = conferido.nome;
     talhao.hectares = conferido.hectares;
+    talhao.plantas = conferido.plantas;
     try {
       return await _talhoes.salvar(talhao);
     } catch (_) {
       talhao.nome = nomeAnterior;
       talhao.hectares = hectaresAnteriores;
+      talhao.plantas = plantasAnteriores;
       rethrow;
     }
   }

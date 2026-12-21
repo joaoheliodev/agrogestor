@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -14,6 +15,7 @@ import 'package:caderno_fazenda/repositories/mysql/insumo_repository_mysql.dart'
 import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/operacao_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/talhao_repository_mysql.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// Os seis repositórios do sistema, montados e prontos para usar.
 ///
@@ -40,6 +42,12 @@ class Repositorios {
   final OperacaoRepository operacoes;
   final AplicacaoRepository aplicacoes;
 
+  /// Pessoas da equipe (com e sem login no celular).
+  final PessoaEquipeRepository pessoas;
+
+  /// Serviços aprovados (com ou sem aplicação de insumo).
+  final ServicoRepository servicos;
+
   /// Entradas manuais de insumos no galpão informadas na sessão atual.
   final EstoqueMemoria entradasEstoque;
 
@@ -58,11 +66,15 @@ class Repositorios {
     required this.aplicadores,
     required this.operacoes,
     required this.aplicacoes,
+    PessoaEquipeRepository? pessoas,
+    ServicoRepository? servicos,
     this.avisoOffline,
     EstoqueMemoria? entradasEstoque,
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
-  }) : entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
+  }) : pessoas = pessoas ?? PessoaEquipeRepositoryMemoria(),
+       servicos = servicos ?? ServicoRepositoryMemoria(),
+       entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
        auditoria = auditoria ?? AuditoriaMemoria();
 
   /// Repositórios provisórios em memória: não precisam de banco.
@@ -79,6 +91,8 @@ class Repositorios {
       aplicadores: AplicadorRepositoryMemoria(),
       operacoes: OperacaoRepositoryMemoria(),
       aplicacoes: AplicacaoRepositoryMemoria(),
+      pessoas: PessoaEquipeRepositoryMemoria(),
+      servicos: ServicoRepositoryMemoria(),
     );
   }
 
@@ -105,6 +119,8 @@ class Repositorios {
         talhoes: talhoes,
         insumos: insumos,
       ),
+      pessoas: PessoaEquipeRepositoryMysql(banco),
+      servicos: ServicoRepositoryMysql(banco, operacoes: operacoes),
       leitorConsultaMysql: LeitorConsultaMysql(banco),
     );
   }

@@ -81,6 +81,7 @@ class CampoRepositoryMysql implements CampoRepository {
           'aplicador_outro': lancamento.aplicadorOutro,
           'talhao_outro': lancamento.talhaoOutro,
           'trabalhador_outro': lancamento.trabalhadorOutro,
+          'unidade_producao': lancamento.unidadeProducaoOutro,
           'tanques': lancamento.tanques,
           'horas_ate_chuva': lancamento.horasAteChuva,
           'observacao': lancamento.observacao,
@@ -107,6 +108,16 @@ class CampoRepositoryMysql implements CampoRepository {
             '(id_lancamento_campo, id_usuario_campo) VALUES (:l, :u)',
             {'l': id, 'u': pessoa},
           );
+        }
+        for (final p in lancamento.pessoas) {
+          await inserirLinha(t, 'lancamento_campo_pessoa', {
+            'id_lancamento_campo': id,
+            'id_pessoa_equipe': p.pessoaId,
+            'pessoa_outro': p.nomeOutro,
+            'quantidade': p.quantidade == null
+                ? null
+                : arredondar(p.quantidade!, 2),
+          });
         }
         for (final item in lancamento.itens) {
           await inserirLinha(t, 'lancamento_campo_item', {
@@ -300,6 +311,28 @@ class CampoRepositoryMysql implements CampoRepository {
           .add(inteiro(linha.colByName('id_usuario_campo')));
     }
 
+    final pessoasEquipePorLanc = <int, List<PessoaLancamento>>{};
+    final pessoasEquipeRes = await conexao.execute(
+      'SELECT id_lancamento_campo, id_pessoa_equipe, pessoa_outro, quantidade '
+      'FROM lancamento_campo_pessoa '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_lancamento_campo_pessoa',
+      parametros,
+    );
+    for (final linha in pessoasEquipeRes.rows) {
+      final mapa = linha.assoc();
+      final lid = inteiro(mapa['id_lancamento_campo']);
+      pessoasEquipePorLanc
+          .putIfAbsent(lid, () => <PessoaLancamento>[])
+          .add(
+            PessoaLancamento(
+              pessoaId: _inteiroOuNulo(mapa['id_pessoa_equipe']),
+              nomeOutro: textoOuNulo(mapa['pessoa_outro']),
+              quantidade: decimalOuNulo(mapa['quantidade']),
+            ),
+          );
+    }
+
     final itensPorLanc = <int, List<ItemLancamento>>{};
     final itensRes = await conexao.execute(
       'SELECT * FROM lancamento_campo_item '
@@ -326,6 +359,9 @@ class CampoRepositoryMysql implements CampoRepository {
           trabalhadorIds:
               trabalhadoresPorLanc[inteiro(l['id_lancamento_campo'])] ??
               const [],
+          pessoas:
+              pessoasEquipePorLanc[inteiro(l['id_lancamento_campo'])] ??
+              const [],
           itens: itensPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
         ),
     ];
@@ -336,6 +372,7 @@ class CampoRepositoryMysql implements CampoRepository {
     required List<int> talhaoIds,
     required List<int> aplicadoresExtras,
     required List<int> trabalhadorIds,
+    required List<PessoaLancamento> pessoas,
     required List<ItemLancamento> itens,
   }) {
     final id = inteiro(l['id_lancamento_campo']);
@@ -360,6 +397,8 @@ class CampoRepositoryMysql implements CampoRepository {
       talhaoOutro: textoOuNulo(l['talhao_outro']),
       trabalhadorIds: trabalhadorIds,
       trabalhadorOutro: textoOuNulo(l['trabalhador_outro']),
+      pessoas: pessoas,
+      unidadeProducaoOutro: textoOuNulo(l['unidade_producao']),
       itens: itens,
       tanques: decimalOuNulo(l['tanques']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),

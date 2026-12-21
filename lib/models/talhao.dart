@@ -6,27 +6,31 @@ import 'package:caderno_fazenda/models/validacoes.dart';
 /// Pedaço de terra de uma [Area], medido em hectares.
 ///
 /// O nome só precisa ser único dentro da própria área (essa regra fica no
-/// serviço e no banco). A área do talhão não muda depois de criado; nome e
-/// hectares podem ser corrigidos, sempre passando pela validação.
+/// serviço e no banco). A área do talhão não muda depois de criado; nome,
+/// hectares e plantas podem ser corrigidos, sempre passando pela validação.
 class Talhao extends Entidade {
   /// Área da propriedade a que o talhão pertence.
   final Area area;
 
   late String _nome;
   late double _hectares;
+  int? _plantas;
 
   /// Cria o talhão.
   ///
-  /// Lança [TalhaoInvalidoException] se [hectares] não for maior que zero e
-  /// `DadoInvalidoException` se [nome] estiver vazio.
+  /// Lança [TalhaoInvalidoException] se [hectares] ou [plantas] (quando
+  /// informado) não forem maiores que zero e `DadoInvalidoException` se [nome]
+  /// estiver vazio.
   Talhao({
     required String nome,
     required double hectares,
     required this.area,
+    int? plantas,
     super.id,
   }) {
     this.nome = nome;
     this.hectares = hectares;
+    this.plantas = plantas;
   }
 
   /// Nome do talhão, sem espaços nas pontas.
@@ -49,6 +53,19 @@ class Talhao extends Entidade {
       throw TalhaoInvalidoException('$valor ha', motivo: motivo);
     }
     _hectares = valor;
+  }
+
+  /// Quantidade estimada de plantas (pés) no talhão; opcional.
+  int? get plantas => _plantas;
+
+  set plantas(int? valor) {
+    if (valor != null && valor <= 0) {
+      throw TalhaoInvalidoException(
+        '$valor plantas',
+        motivo: 'quantidade de plantas deve ser maior que zero',
+      );
+    }
+    _plantas = valor;
   }
 
   // renomeado: o metodo devolve os dados do talhao, nao a area

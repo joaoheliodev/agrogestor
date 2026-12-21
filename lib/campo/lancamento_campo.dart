@@ -1,6 +1,9 @@
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
+import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/servicos/servico.dart'
+    show quantidadeProducaoMaxima;
 
 /// Situação de um lançamento que veio do celular.
 enum SituacaoLancamento {
@@ -123,12 +126,56 @@ class ItemLancamento {
       (unidade == 'mL' || unidade == 'g') ? quantidade / 1000 : quantidade;
 }
 
-/// Uma aplicação anotada no celular, esperando aprovação (tabela
+/// Maior quantidade de pessoas aceita num lançamento de campo.
+const maximoPessoasLancamento = 60;
+
+/// Uma pessoa que trabalhou no serviço e, opcionalmente, quanto ela fez.
+class PessoaLancamento {
+  /// Id em `pessoa_equipe`. Nulo quando veio como "Outra pessoa" ([nomeOutro]).
+  final int? pessoaId;
+
+  /// Nome escrito pelo trabalhador quando a pessoa não está na equipe.
+  final String? nomeOutro;
+
+  /// Produção individual (opcional). Quando preenchida: > 0 e <= 1.000.000.
+  final double? quantidade;
+
+  PessoaLancamento({this.pessoaId, String? nomeOutro, this.quantidade})
+    : nomeOutro = textoOpcional(nomeOutro) {
+    final temId = pessoaId != null;
+    final temOutro = this.nomeOutro != null;
+    if (temId == temOutro) {
+      throw DadoInvalidoException(
+        'pessoas',
+        'informe a pessoa da equipe ou o nome de outra pessoa',
+      );
+    }
+    if (pessoaId != null && pessoaId! <= 0) {
+      throw DadoInvalidoException('pessoas', 'pessoa inválida');
+    }
+    if ((this.nomeOutro?.length ?? 0) > 80) {
+      throw DadoInvalidoException('nome da pessoa', 'use até 80 letras');
+    }
+    if (quantidade != null) {
+      if (!quantidade!.isFinite || quantidade! <= 0) {
+        throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
+      }
+      if (quantidade! > quantidadeProducaoMaxima) {
+        throw DadoInvalidoException(
+          'quantidade',
+          'número grande demais (máximo 1.000.000)',
+        );
+      }
+    }
+  }
+}
+
+/// Uma aplicação ou serviço anotado no celular, esperando aprovação (tabela
 /// `lancamento_campo`).
 ///
-/// Fica separada da tabela `aplicacao` de propósito: estoque, desperdício e
-/// BI só leem `aplicacao`, então nada do que está aqui conta antes de o
-/// administrador aprovar. Ao aprovar, [aplicacaoId] guarda a aplicação criada.
+/// Fica separada das tabelas `aplicacao` e `servico` de propósito: estoque,
+/// desperdício e consultas só leem registros aprovados. Ao aprovar,
+/// [aplicacaoId] guarda a aplicação criada (quando usa produto).
 class LancamentoCampo extends Entidade {
   /// Código gerado no celular. Se o envio cair e for repetido, o servidor
   /// reconhece o código e não grava duas vezes.
@@ -175,10 +222,16 @@ class LancamentoCampo extends Entidade {
   /// enviou ([usuarioId]).
   final List<int> trabalhadorIds;
 
-  /// Nome de quem aplicou junto e não tem cadastro no celular.
+  /// Nome de quem aplicou junto e não tem cadastro no celular (formato antigo).
   final String? trabalhadorOutro;
 
-  /// Produtos e quanto foi gasto (ao menos um).
+  /// Quem trabalhou e quanto fez (formato novo). Vazio no formato antigo.
+  final List<PessoaLancamento> pessoas;
+
+  /// Medida de produção quando o trabalho veio como "Outro" ([operacaoOutro]).
+  final String? unidadeProducaoOutro;
+
+  /// Produtos e quanto foi gasto (exigido em serviço com produto e no formato antigo).
   final List<ItemLancamento> itens;
 
   /// Quantas bombas ou tanques foram usados, se o trabalhador informou.
@@ -225,6 +278,8 @@ class LancamentoCampo extends Entidade {
     String? areaOutro,
     List<int> trabalhadorIds = const [],
     String? trabalhadorOutro,
+    List<PessoaLancamento> pessoas = const [],
+    String? unidadeProducaoOutro,
     required List<ItemLancamento> itens,
     required this.enviadoEm,
     this.tanques,
@@ -243,7 +298,13 @@ class LancamentoCampo extends Entidade {
              .toSet(),
        ),
        talhaoIds = List.unmodifiable(talhaoIds.toSet()),
-       trabalhadorIds = List.unmodifiable({usuarioId, ...trabalhadorIds}),
+       trabalhadorIds = List.unmodifiable(
+         pessoas.isNotEmpty
+             ? trabalhadorIds.toSet()
+             : {usuarioId, ...trabalhadorIds},
+       ),
+       pessoas = List.unmodifiable(pessoas),
+       unidadeProducaoOutro = textoOpcional(unidadeProducaoOutro),
        operacaoOutro = _outroValido(operacaoOutro, 'trabalho (outro)'),
        aplicadorOutro = _outroValido(aplicadorOutro, 'equipamento (outro)'),
        talhaoOutro = _outroValido(talhaoOutro, 'talhão (outro)'),
@@ -254,10 +315,11 @@ class LancamentoCampo extends Entidade {
     if (operacaoId == null && this.operacaoOutro == null) {
       throw DadoInvalidoException('trabalho', 'escolha o trabalho feito');
     }
-    if (this.aplicadorIds.isEmpty && this.aplicadorOutro == null) {
+    if (this.unidadeProducaoOutro != null &&
+        !unidadesDeProducao.contains(this.unidadeProducaoOutro)) {
       throw DadoInvalidoException(
-        'equipamentos',
-        'escolha ao menos um equipamento',
+        'unidade de produção',
+        'use uma das medidas: ${unidadesDeProducao.join(', ')}',
       );
     }
     if (this.talhaoIds.isEmpty && this.talhaoOutro == null) {
@@ -272,8 +334,51 @@ class LancamentoCampo extends Entidade {
         'a área não está na lista: escreva o nome do talhão',
       );
     }
-    if (this.itens.isEmpty) {
-      throw DadoInvalidoException('produtos', 'informe ao menos um produto');
+
+    if (formatoNovo) {
+      if (this.pessoas.length > maximoPessoasLancamento) {
+        throw DadoInvalidoException(
+          'pessoas',
+          'marque no máximo $maximoPessoasLancamento pessoas por lançamento',
+        );
+      }
+      final vistos = <int>{};
+      for (final p in this.pessoas) {
+        if (p.pessoaId != null && !vistos.add(p.pessoaId!)) {
+          throw DadoInvalidoException(
+            'pessoas',
+            'a mesma pessoa não pode ser marcada duas vezes',
+          );
+        }
+      }
+      if (temQuantidadeProducao) {
+        final maisDeUmTalhao =
+            this.talhaoIds.length > 1 ||
+            (this.talhaoIds.isNotEmpty && this.talhaoOutro != null);
+        if (maisDeUmTalhao) {
+          throw DadoInvalidoException(
+            'talhões',
+            'para anotar quanto cada um fez, marque um talhão só',
+          );
+        }
+        if (operacaoId == null && this.unidadeProducaoOutro == null) {
+          throw DadoInvalidoException(
+            'quantidade',
+            'escolha a medida da produção antes de anotar quantidades',
+          );
+        }
+      }
+    } else {
+      // Formato antigo: exige equipamento e ao menos um produto.
+      if (this.aplicadorIds.isEmpty && this.aplicadorOutro == null) {
+        throw DadoInvalidoException(
+          'equipamentos',
+          'escolha ao menos um equipamento',
+        );
+      }
+      if (this.itens.isEmpty) {
+        throw DadoInvalidoException('produtos', 'informe ao menos um produto');
+      }
     }
     if (tanques != null && (!tanques!.isFinite || tanques! <= 0)) {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
@@ -310,14 +415,77 @@ class LancamentoCampo extends Entidade {
   /// `true` enquanto espera o administrador.
   bool get pendente => situacao == SituacaoLancamento.pendente;
 
+  /// `true` quando veio no formato novo (lista `pessoas`).
+  bool get formatoNovo => pessoas.isNotEmpty;
+
+  /// `true` quando alguma pessoa tem quantidade informada.
+  bool get temQuantidadeProducao => pessoas.any((p) => p.quantidade != null);
+
+  /// Soma da produção de quem tem quantidade; `null` se ninguém informou.
+  double? get totalProducao {
+    var soma = 0.0;
+    var temAlguma = false;
+    for (final p in pessoas) {
+      final q = p.quantidade;
+      if (q != null) {
+        soma += q;
+        temAlguma = true;
+      }
+    }
+    return temAlguma ? soma : null;
+  }
+
+  /// Confere o lançamento contra o perfil do serviço [operacao].
+  /// No formato antigo não altera as regras legadas.
+  void validarComOperacao(Operacao operacao) {
+    if (!formatoNovo) {
+      return;
+    }
+    if (operacao.usaInsumo && itens.isEmpty) {
+      throw DadoInvalidoException('produtos', 'informe ao menos um produto');
+    }
+    if (!operacao.usaInsumo && itens.isNotEmpty) {
+      throw DadoInvalidoException(
+        'produtos',
+        '${operacao.descricao} não usa produto',
+      );
+    }
+    switch (operacao.equipamento) {
+      case UsoEquipamento.obrigatorio:
+        if (aplicadorIds.isEmpty && aplicadorOutro == null) {
+          throw DadoInvalidoException(
+            'equipamentos',
+            'escolha ao menos um equipamento',
+          );
+        }
+      case UsoEquipamento.nao:
+        if (aplicadorIds.isNotEmpty || aplicadorOutro != null) {
+          throw DadoInvalidoException(
+            'equipamentos',
+            '${operacao.descricao} não usa equipamento',
+          );
+        }
+      case UsoEquipamento.opcional:
+        break;
+    }
+    if (!operacao.contaProducao && temQuantidadeProducao) {
+      throw DadoInvalidoException(
+        'quantidade',
+        '${operacao.descricao} não conta produção; deixe as quantidades em branco',
+      );
+    }
+  }
+
   /// O que veio escrito à mão ("Outro") e o administrador precisa ligar a um
-  /// cadastro antes de aprovar. Quem aplicou junto não entra: o nome vai
-  /// para a observação da aplicação.
+  /// cadastro antes de aprovar. No formato antigo, quem aplicou junto não
+  /// entra (vai na observação). No formato novo, "Outra pessoa" entra.
   List<String> get foraDoCadastro => [
     if (areaOutro != null) 'área "$areaOutro"',
     if (talhaoOutro != null) 'talhão "$talhaoOutro"',
     if (operacaoOutro != null) 'trabalho "$operacaoOutro"',
     if (aplicadorOutro != null) 'equipamento "$aplicadorOutro"',
+    for (final p in pessoas)
+      if (p.pessoaId == null) 'pessoa "${p.nomeOutro}"',
     for (final i in itens)
       if (i.insumoId == null) 'produto "${i.produtoOutro}"',
   ];

@@ -17,6 +17,7 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -1224,20 +1225,39 @@ class ServidorPainel {
       return;
     }
     final existentes = await _campoRepo.listarUsuarios();
-    if (existentes.any((u) => u.papel == PapelUsuario.trabalhador && u.ativo)) {
-      return;
+    if (!existentes.any(
+      (u) => u.papel == PapelUsuario.trabalhador && u.ativo,
+    )) {
+      await _autenticacaoCampo.criarUsuario(
+        nome: 'Trabalhador de teste',
+        papel: PapelUsuario.trabalhador,
+        segredo: '123456',
+      );
     }
-    await _autenticacaoCampo.criarUsuario(
-      nome: 'Trabalhador de teste',
-      papel: PapelUsuario.trabalhador,
-      segredo: '123456',
-    );
     if (!existentes.any((u) => u.administrador && u.ativo)) {
       await _autenticacaoCampo.criarUsuario(
         nome: 'Administrador de teste',
         papel: PapelUsuario.administrador,
         segredo: 'admin1234',
       );
+    }
+    // Garante que trabalhadores de exemplo tenham pessoa da equipe vinculada.
+    for (final u in await _campoRepo.listarUsuarios()) {
+      if (u.papel == PapelUsuario.trabalhador && u.ativo && u.id != null) {
+        final vinculada = await repositorios.pessoas.buscarPorUsuarioCampo(
+          u.id!,
+        );
+        if (vinculada == null &&
+            await repositorios.pessoas.buscarPorNome(u.nome) == null) {
+          await repositorios.pessoas.salvar(
+            PessoaEquipe(
+              nome: u.nome,
+              vinculo: VinculoPessoa.fixo,
+              usuarioCampoId: u.id,
+            ),
+          );
+        }
+      }
     }
   }
 
