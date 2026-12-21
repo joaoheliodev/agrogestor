@@ -25,6 +25,14 @@ class AcessoNegadoException extends SystemAgroException {
 /// reinício, enquanto a chave for a mesma. Desativar o usuário ou trocar o
 /// PIN derruba a sessão na hora: cada pedido confere se ele ainda está ativo
 /// e se a versão da sessão ainda é a atual.
+///
+/// **Aparelho conhecido** (cookie de aparelho, como recomenda a OWASP): o
+/// celular ou computador em que a pessoa já entrou guarda um sinal assinado
+/// ([aparelhoDepoisDeEntrar]). Com ele, o login não olha o bloqueio da conta,
+/// só os erros daquele aparelho. Assim quem chuta PIN pela internet bloqueia
+/// (ou trava) a conta só para aparelhos desconhecidos, e o dono da conta
+/// continua entrando no aparelho de sempre. O limite por endereço
+/// ([errosPorEndereco]) vale para todos.
 class Autenticacao {
   final CampoRepository _repo;
   final List<int> _chave;
@@ -42,9 +50,25 @@ class Autenticacao {
   /// Bloqueios seguidos a partir dos quais o administrador é avisado.
   static const bloqueiosParaAvisar = 3;
 
-  /// Bloqueios seguidos que travam o usuário até o administrador trocar o
-  /// PIN (são no máximo 25 chutes, de um milhão de PINs possíveis).
+  /// Bloqueios seguidos que travam o trabalhador até o administrador trocar
+  /// o PIN (são no máximo 25 chutes, de um milhão de PINs possíveis). Trava
+  /// só para aparelhos desconhecidos: no celular em que ele já entrou, ele
+  /// continua entrando. Administrador nunca trava (ver
+  /// [bloqueioMaximoAdministrador]).
   static const bloqueiosParaTravar = 5;
+
+  /// Bloqueio mais longo de um administrador. Ele não trava de vez: se
+  /// travasse, qualquer pessoa na internet deixaria o dono fora do painel
+  /// em todo aparelho novo, e só daria para destravar pelo servidor.
+  static const bloqueioMaximoAdministrador = Duration(hours: 1);
+
+  /// Por quanto tempo um aparelho em que a pessoa entrou continua conhecido
+  /// (o cookie de aparelho vence junto).
+  static const duracaoDoAparelho = Duration(days: 365);
+
+  /// Quantas pessoas um aparelho lembra (o celular da turma, o computador do
+  /// escritório).
+  static const pessoasPorAparelho = 8;
 
   /// Quanto tempo o celular fica conectado sem pedir o PIN de novo.
   static const duracaoDaSessao = Duration(days: 30);
@@ -79,6 +103,11 @@ class Autenticacao {
   static const errosPorEndereco = 20;
 
   final _errosPorOrigem = <String, List<_Tentativa>>{};
+
+  /// Erros de PIN de cada aparelho conhecido (pela marca do cookie). Fica
+  /// só na memória: um reinício zera, o que só devolve 5 tentativas a quem
+  /// tem o próprio aparelho na mão.
+  final _aparelhos = <String, _ErrosDoAparelho>{};
   static final _aleatorio = Random.secure();
 
   Autenticacao(
@@ -263,8 +292,19 @@ class Autenticacao {
     ];
   }
 
-  /// `true` se o usuário está travado até o administrador trocar o PIN.
-  static bool travado(UsuarioCampo u) => u.bloqueios >= bloqueiosParaTravar;
+  /// `true` se o trabalhador está travado (para aparelhos desconhecidos) até
+  /// o administrador trocar o PIN. Administrador nunca trava.
+  static bool travado(UsuarioCampo u) =>
+      !u.administrador && u.bloqueios >= bloqueiosParaTravar;
+
+  /// Quanto dura o próximo bloqueio de [u]: 15 min, 30 min, 1 h, 2 h...
+  /// (o administrador para em [bloqueioMaximoAdministrador]).
+  static Duration duracaoDoProximoBloqueio(UsuarioCampo u) {
+    final duracao = tempoDeBloqueio * (1 << min(u.bloqueios, 16));
+    return u.administrador && duracao > bloqueioMaximoAdministrador
+        ? bloqueioMaximoAdministrador
+        : duracao;
+  }
 
   /// Lança [DadoInvalidoException] se [segredo] não serve para o [papel].
   static void validarSegredo(PapelUsuario papel, String segredo) {
@@ -280,14 +320,25 @@ class Autenticacao {
   /// Confere o [segredo] do usuário [usuarioId] e devolve a chave da sessão.
   ///
   /// [origem] é o endereço de quem tenta (IP), para limitar as tentativas
-  /// por aparelho. Lança [AcessoNegadoException] com mensagem para a tela.
+  /// por endereço. [aparelho] é o cookie de aparelho (ou null): se ele
+  /// mostrar que a pessoa já entrou neste aparelho, o bloqueio da conta não
+  /// vale aqui (ver [Autenticacao]). Depois de entrar, grave o cookie de
+  /// [aparelhoDepoisDeEntrar]. Lança [AcessoNegadoException] com mensagem
+  /// para a tela.
   Future<String> entrar(
     int usuarioId,
     String segredo, {
     String origem = '',
+    String? aparelho,
   }) async {
     final agora = _agora();
-    final usuario = await _conferirSegredo(usuarioId, segredo, origem, agora);
+    final usuario = await _conferirSegredo(
+      usuarioId,
+      segredo,
+      origem,
+      agora,
+      aparelho,
+    );
     RegistroSeguranca.registrar(
       'login_ok',
       quando: agora,
@@ -311,16 +362,24 @@ class Autenticacao {
   /// administrador). Conta erro e bloqueia como no login: não serve para
   /// chutar a senha de quem esqueceu o painel aberto.
   ///
-  /// [motivo] vai para o log de segurança (ex.: `abrir_folha`). Lança
-  /// [AcessoNegadoException] se a senha não conferir.
+  /// [motivo] vai para o log de segurança (ex.: `abrir_folha`). [aparelho] é
+  /// o cookie de aparelho, como em [entrar]. Lança [AcessoNegadoException]
+  /// se a senha não conferir.
   Future<UsuarioCampo> confirmarSenha(
     int usuarioId,
     String segredo, {
     required String motivo,
     String origem = '',
+    String? aparelho,
   }) async {
     final agora = _agora();
-    final usuario = await _conferirSegredo(usuarioId, segredo, origem, agora);
+    final usuario = await _conferirSegredo(
+      usuarioId,
+      segredo,
+      origem,
+      agora,
+      aparelho,
+    );
     RegistroSeguranca.registrar(
       'senha_confirmada',
       quando: agora,
@@ -333,12 +392,14 @@ class Autenticacao {
     return usuario;
   }
 
-  /// Confere o segredo com os limites de erro do usuário e do aparelho.
+  /// Confere o segredo com os limites de erro do endereço e, conforme o
+  /// [aparelho], os do aparelho conhecido ou os da conta.
   Future<UsuarioCampo> _conferirSegredo(
     int usuarioId,
     String segredo,
     String origem,
     DateTime agora,
+    String? aparelho,
   ) async {
     _limparErrosAntigos(origem, agora);
     if ((_errosPorOrigem[origem]?.length ?? 0) >= errosPorEndereco) {
@@ -372,6 +433,17 @@ class Autenticacao {
             ip: origem,
           );
           throw const AcessoNegadoException('Usuário ou PIN errado.');
+        }
+        final conhecido = _aparelhoConhecido(aparelho, usuario, agora);
+        if (conhecido != null) {
+          return _conferirNoAparelhoConhecido(
+            usuario,
+            segredo,
+            conhecido,
+            origem,
+            marca,
+            agora,
+          );
         }
         if (travado(usuario)) {
           // Já travado não conta como erro do aparelho (não conferiu PIN).
@@ -413,7 +485,7 @@ class Autenticacao {
           final bloqueou = usuario.tentativasErradas >= errosParaBloquear;
           if (bloqueou) {
             // Cada bloqueio seguido dura o dobro: 15 min, 30 min, 1 h, 2 h...
-            final duracao = tempoDeBloqueio * (1 << usuario.bloqueios);
+            final duracao = duracaoDoProximoBloqueio(usuario);
             usuario
               ..tentativasErradas = 0
               ..bloqueios += 1
@@ -497,6 +569,190 @@ class Autenticacao {
     return usuario;
   }
 
+  /// Valor novo do cookie de aparelho depois de [sessao] (um [entrar] que
+  /// deu certo): passa a lembrar este aparelho para o dono da sessão, sem
+  /// esquecer as outras pessoas que já entraram nele (até
+  /// [pessoasPorAparelho]; a mais antiga sai primeiro).
+  ///
+  /// O sinal de cada pessoa é assinado e preso à versão da sessão: trocar o
+  /// PIN, desativar ou derrubar as sessões faz o aparelho ser desconhecido
+  /// de novo. Devolve `null` se [sessao] não for uma sessão válida (aí o
+  /// cookie fica como está).
+  String? aparelhoDepoisDeEntrar(String sessao, String? aparelhoAtual) {
+    final partes = sessao.split('.');
+    if (partes.length != 5) {
+      return null;
+    }
+    final corpo = '${partes[0]}.${partes[1]}.${partes[2]}.${partes[3]}';
+    if (!iguaisEmTempoConstante(
+      utf8.encode(_assinar(corpo)),
+      utf8.encode(partes[4]),
+    )) {
+      return null;
+    }
+    final id = int.tryParse(partes[0]);
+    final versao = int.tryParse(partes[1]);
+    if (id == null || versao == null) {
+      return null;
+    }
+    final agora = _agora();
+    final outros = [
+      for (final texto in _tokensDoCookie(aparelhoAtual))
+        if (_lerTokenDeAparelho(texto, agora) case final t?
+            when t.usuarioId != id)
+          t.texto,
+    ];
+    return [
+      _novoTokenDeAparelho(id, versao, agora),
+      ...outros.take(pessoasPorAparelho - 1),
+    ].join('~');
+  }
+
+  /// A marca do aparelho se [aparelho] mostra que [usuario] já entrou nele
+  /// (sinal com assinatura certa, da versão atual da sessão e dentro de
+  /// [duracaoDoAparelho]); senão null.
+  String? _aparelhoConhecido(
+    String? aparelho,
+    UsuarioCampo usuario,
+    DateTime agora,
+  ) {
+    for (final texto in _tokensDoCookie(aparelho)) {
+      final token = _lerTokenDeAparelho(texto, agora);
+      if (token != null &&
+          token.usuarioId == usuario.id &&
+          token.versao == usuario.versaoSessao) {
+        return token.marca;
+      }
+    }
+    return null;
+  }
+
+  /// Confere o segredo num aparelho conhecido: o bloqueio da conta não vale
+  /// aqui, só os erros deste aparelho (5 erros bloqueiam o aparelho 15 min,
+  /// depois 30 min, 1 h...). Acertar zera os erros do aparelho; o bloqueio
+  /// da conta continua valendo para os aparelhos desconhecidos e só sai com
+  /// um acesso certo num deles ou com PIN novo.
+  Future<UsuarioCampo> _conferirNoAparelhoConhecido(
+    UsuarioCampo usuario,
+    String segredo,
+    String marcaDoAparelho,
+    String origem,
+    _Tentativa marca,
+    DateTime agora,
+  ) async {
+    _limparAparelhosAntigos(agora);
+    final bloqueio = _aparelhos[marcaDoAparelho]?.bloqueadoAte;
+    if (bloqueio != null && bloqueio.isAfter(agora)) {
+      // Não conferiu o PIN: não conta como erro do endereço.
+      _tirarErro(origem, marca);
+      RegistroSeguranca.registrar(
+        'login_falhou',
+        quando: agora,
+        motivo: 'bloqueado',
+        usuarioId: usuario.id,
+        usuario: usuario.nome,
+        papel: usuario.papel.codigo,
+        ip: origem,
+      );
+      throw AcessoNegadoException(
+        'Acesso bloqueado neste aparelho por errar o PIN '
+        '$errosParaBloquear vezes. Tente de novo depois das ${_hora(bloqueio)}.',
+      );
+    }
+    if (!await conferirSegredoSemTravar(segredo, usuario.segredoHash)) {
+      final erros = _aparelhos[marcaDoAparelho] ??= _ErrosDoAparelho();
+      erros
+        ..ultimoErro = agora
+        ..erros += 1;
+      if (erros.erros >= errosParaBloquear) {
+        erros
+          ..bloqueadoAte = agora.add(
+            tempoDeBloqueio * (1 << min(erros.bloqueios, 6)),
+          )
+          ..bloqueios += 1
+          ..erros = 0;
+      }
+      RegistroSeguranca.registrar(
+        'login_falhou',
+        quando: agora,
+        motivo: 'pin_errado',
+        usuarioId: usuario.id,
+        usuario: usuario.nome,
+        papel: usuario.papel.codigo,
+        ip: origem,
+      );
+      throw const AcessoNegadoException('Usuário ou PIN errado.');
+    }
+    _aparelhos.remove(marcaDoAparelho);
+    return usuario;
+  }
+
+  /// Esquece os erros de aparelhos parados há mais de um dia e sem
+  /// bloqueio valendo.
+  void _limparAparelhosAntigos(DateTime agora) {
+    _aparelhos.removeWhere((_, e) {
+      final bloqueio = e.bloqueadoAte;
+      return (bloqueio == null || !bloqueio.isAfter(agora)) &&
+          agora.difference(e.ultimoErro) > const Duration(days: 1);
+    });
+  }
+
+  /// Sinal de aparelho, em 6 partes separadas por ponto: `a1`, o usuário, a
+  /// versão da sessão, quando foi emitido, uma marca ao acaso e a
+  /// assinatura. A assinatura usa a mesma chave da sessão, com outro começo
+  /// (`aparelho|`), para um não servir pelo outro.
+  String _novoTokenDeAparelho(int usuarioId, int versao, DateTime agora) {
+    final marca = base64UrlEncode(
+      List<int>.generate(12, (_) => _aleatorio.nextInt(256)),
+    );
+    final emitido = agora.millisecondsSinceEpoch ~/ 1000;
+    final corpo = 'a1.$usuarioId.$versao.$emitido.$marca';
+    return '$corpo.${_assinar('aparelho|$corpo')}';
+  }
+
+  _TokenAparelho? _lerTokenDeAparelho(String texto, DateTime agora) {
+    final partes = texto.split('.');
+    if (partes.length != 6 || partes[0] != 'a1') {
+      return null;
+    }
+    final corpo = partes.take(5).join('.');
+    if (!iguaisEmTempoConstante(
+      utf8.encode(_assinar('aparelho|$corpo')),
+      utf8.encode(partes[5]),
+    )) {
+      return null;
+    }
+    final id = int.tryParse(partes[1]);
+    final versao = int.tryParse(partes[2]);
+    final emitido = int.tryParse(partes[3]);
+    if (id == null || versao == null || emitido == null) {
+      return null;
+    }
+    final idade = agora.millisecondsSinceEpoch ~/ 1000 - emitido;
+    if (idade < -300 || idade > duracaoDoAparelho.inSeconds) {
+      return null;
+    }
+    return _TokenAparelho(id, versao, partes[4], texto);
+  }
+
+  /// Os sinais guardados no cookie de aparelho (separados por `~`). Cookie
+  /// grande demais ou com sinais demais é lido só até um limite.
+  static Iterable<String> _tokensDoCookie(String? aparelho) sync* {
+    if (aparelho == null || aparelho.isEmpty || aparelho.length > 4096) {
+      return;
+    }
+    var lidos = 0;
+    for (final texto in aparelho.split('~')) {
+      if (texto.isEmpty) {
+        continue;
+      }
+      if (++lidos > pessoasPorAparelho * 2) {
+        return;
+      }
+      yield texto;
+    }
+  }
+
   String _assinar(String corpo) {
     final mac = Hmac(sha256, _chave).convert(utf8.encode(corpo));
     return base64UrlEncode(mac.bytes).replaceAll('=', '');
@@ -532,8 +788,30 @@ class Autenticacao {
       '${t.minute.toString().padLeft(2, '0')}';
 }
 
-/// Uma tentativa de entrar, contada no limite do aparelho.
+/// Uma tentativa de entrar, contada no limite do endereço.
 class _Tentativa {
   final DateTime quando;
   _Tentativa(this.quando);
+}
+
+/// Erros de PIN num aparelho conhecido.
+class _ErrosDoAparelho {
+  int erros = 0;
+  int bloqueios = 0;
+  DateTime? bloqueadoAte;
+  DateTime ultimoErro = DateTime.fromMillisecondsSinceEpoch(0);
+}
+
+/// Um sinal do cookie de aparelho já conferido.
+class _TokenAparelho {
+  final int usuarioId;
+  final int versao;
+
+  /// Parte ao acaso do sinal: identifica o aparelho nos erros.
+  final String marca;
+
+  /// O sinal inteiro, como veio no cookie.
+  final String texto;
+
+  _TokenAparelho(this.usuarioId, this.versao, this.marca, this.texto);
 }

@@ -490,10 +490,12 @@ class ServidorPainel {
               'No computador, sem login, a senha se troca pelo terminal.',
             );
           }
+          final aparelho = _cookieAparelho(req);
           final resultado = await _acoesEquipe.trocarMinhaSenha(
             form,
             admin: admin,
             origem: _origemDoPedido(req),
+            aparelho: aparelho,
           );
           // A folha aberta era da sessão antiga: fecha junto.
           _acoesFolha.fechar(_cookieSessao(req));
@@ -501,6 +503,17 @@ class ServidorPainel {
             HttpHeaders.setCookieHeader,
             textoDoCookieDeSessao(resultado.sessaoNova!, seguro: online),
           );
+          // Senha nova deixa o aparelho desconhecido: lembra de novo.
+          final aparelhoNovo = _autenticacaoCampo.aparelhoDepoisDeEntrar(
+            resultado.sessaoNova!,
+            aparelho,
+          );
+          if (aparelhoNovo != null) {
+            req.response.headers.add(
+              HttpHeaders.setCookieHeader,
+              textoDoCookieDeAparelho(aparelhoNovo, seguro: online),
+            );
+          }
           await _redirecionar(req, aba: 'equipe', ok: resultado.mensagem);
 
         case '/acao/equipe/novo-administrador':
@@ -508,22 +521,26 @@ class ServidorPainel {
         case '/acao/equipe/alternar-administrador':
           abaDestino = 'equipe';
           final origem = _origemDoPedido(req);
+          final aparelho = _cookieAparelho(req);
           final ok = await switch (caminho) {
             '/acao/equipe/novo-administrador' => _acoesEquipe.novoAdministrador(
               form,
               logado: online ? admin : null,
               origem: origem,
+              aparelho: aparelho,
             ),
             '/acao/equipe/senha-administrador' =>
               _acoesEquipe.trocarSenhaAdministrador(
                 form,
                 logado: online ? admin : null,
                 origem: origem,
+                aparelho: aparelho,
               ),
             _ => _acoesEquipe.alternarAdministrador(
               form,
               logado: online ? admin : null,
               origem: origem,
+              aparelho: aparelho,
             ),
           };
           await _redirecionar(
@@ -1119,12 +1136,14 @@ class ServidorPainel {
       await recusar('Nome ou senha errados.');
       return;
     }
+    final aparelho = _cookieAparelho(req);
     final String sessao;
     try {
       sessao = await _autenticacaoCampo.entrar(
         id,
         senha,
         origem: _origemDoPedido(req),
+        aparelho: aparelho,
       );
     } on AcessoNegadoException catch (erro) {
       await recusar(mensagemDeLoginDoPainel(erro.mensagem));
@@ -1137,6 +1156,16 @@ class ServidorPainel {
         textoDoCookieDeSessao(sessao, seguro: online),
       )
       ..set(HttpHeaders.locationHeader, '/');
+    final aparelhoNovo = _autenticacaoCampo.aparelhoDepoisDeEntrar(
+      sessao,
+      aparelho,
+    );
+    if (aparelhoNovo != null) {
+      req.response.headers.add(
+        HttpHeaders.setCookieHeader,
+        textoDoCookieDeAparelho(aparelhoNovo, seguro: online),
+      );
+    }
     await req.response.close();
   }
 
@@ -1144,6 +1173,10 @@ class ServidorPainel {
     for (final u in await _campoRepo.listarUsuarios())
       if (u.administrador && u.ativo) u,
   ];
+
+  /// Cookie de aparelho (em quem já entrou neste navegador), ou null.
+  static String? _cookieAparelho(HttpRequest req) =>
+      lerCookieDoPedido(req, cookieAparelho);
 
   static String? _cookieSessao(HttpRequest req) {
     try {
@@ -1413,6 +1446,7 @@ class ServidorPainel {
         form['senha']?.firstOrNull ?? '',
         motivo: 'abrir_folha',
         origem: _origemDoPedido(req),
+        aparelho: _cookieAparelho(req),
       );
     } on AcessoNegadoException catch (erro) {
       final texto = mensagemDeLoginDoPainel(erro.mensagem);

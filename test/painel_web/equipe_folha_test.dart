@@ -478,7 +478,15 @@ void main() {
       );
       expect(_mensagem(r, 'ok'), contains('Senha trocada'));
       final nova = _sessaoDe(r)!;
-      expect(r.cookies.single, contains('Secure'));
+      expect(
+        r.cookies.singleWhere((c) => c.startsWith('$cookieSessao=')),
+        contains('Secure'),
+      );
+      // Senha nova: o navegador é lembrado de novo (cookie de aparelho).
+      expect(
+        r.cookies.where((c) => c.startsWith('$cookieAparelho=')),
+        hasLength(1),
+      );
       expect(await tela('equipe', nova), contains('Ajudante Teste'));
       for (final velha in [sessao, outroAparelho]) {
         final antiga = await _pedir(
