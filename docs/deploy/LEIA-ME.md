@@ -362,8 +362,14 @@ systemctl status systemagro                      # está rodando?
 journalctl -u systemagro -n 100                  # o que ele escreveu
 sudo cat /opt/systemagro/logs/erros.log          # erros com detalhe
 sudo tail /opt/systemagro/logs/seguranca.log     # logins e bloqueios
+sudo tail /var/log/caddy/acesso.log              # acessos HTTPS em JSON (rotação 10 MiB, até 5 arquivos)
 journalctl -u caddy -n 50                        # HTTPS e certificado
 ```
+
+O `deploy/amazon-cloudwatch-agent.json` envia também o log JSON do Caddy
+(`/var/log/caddy/acesso.log`) para o grupo `/systemagro/caddy/acesso` no
+CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
+`/.env` e `/wp-admin`) e erros 401/403.
 
 ## Quando algo dá errado
 

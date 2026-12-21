@@ -11,6 +11,12 @@
             "log_group_name": "/systemagro/campo/seguranca",
             "log_stream_name": "{instance_id}",
             "retention_in_days": 30
+          },
+          {
+            "file_path": "/var/log/caddy/acesso.log",
+            "log_group_name": "/systemagro/caddy/acesso",
+            "log_stream_name": "{instance_id}",
+            "retention_in_days": 30
           }
         ]
       }

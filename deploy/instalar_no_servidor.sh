@@ -110,6 +110,11 @@ systemctl enable systemagro >/dev/null 2>&1
 systemctl restart systemagro
 
 passo "Caddy com o endereço $DOMINIO"
+if id caddy >/dev/null 2>&1; then
+  install -d -o caddy -g caddy -m 755 /var/log/caddy
+else
+  install -d -m 755 /var/log/caddy
+fi
 sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 
