@@ -207,46 +207,57 @@ void main() {
     expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
   });
 
-  test(
-    'pelo HTTP de verdade: cookie seguro e cabeçalhos de proteção',
-    () async {
-      await a.servidor.iniciar(porta: 0);
-      addTearDown(a.servidor.fechar);
-      final cliente = HttpClient();
-      addTearDown(cliente.close);
-      final base = 'http://127.0.0.1:${a.servidor.porta}';
+  test('pelo HTTP de verdade: cookie seguro e cabeçalhos de proteção', () async {
+    await a.servidor.iniciar(porta: 0);
+    addTearDown(a.servidor.fechar);
+    final cliente = HttpClient();
+    addTearDown(cliente.close);
+    final base = 'http://127.0.0.1:${a.servidor.porta}';
 
-      final pagina = await (await cliente.getUrl(Uri.parse('$base/'))).close();
-      await pagina.drain<void>();
-      expect(
-        pagina.headers.value('content-security-policy'),
-        contains("'self'"),
-      );
-      expect(pagina.headers.value('x-frame-options'), 'DENY');
+    final pagina = await (await cliente.getUrl(Uri.parse('$base/'))).close();
+    await pagina.drain<void>();
+    expect(pagina.headers.value('content-security-policy'), contains("'self'"));
+    expect(pagina.headers.value('x-frame-options'), 'DENY');
 
-      final req = await cliente.postUrl(Uri.parse('$base/api/entrar'));
-      req.headers.contentType = ContentType.json;
-      req.write(
-        jsonEncode({'usuarioId': a.trabalhador.id, 'segredo': '123456'}),
-      );
-      final res = await req.close();
-      await res.drain<void>();
-      final cookie = res.headers[HttpHeaders.setCookieHeader]!.singleWhere(
-        (c) => c.startsWith('$cookieSessao='),
-      );
-      expect(cookie, contains('HttpOnly'));
-      expect(cookie, contains('SameSite=Strict'));
+    // O servidor do celular sozinho também entrega as fontes das telas.
+    final fonte = await (await cliente.getUrl(
+      Uri.parse(
+        '$base/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+      ),
+    )).close();
+    final bytesFonte = <int>[
+      for (final pedaco in await fonte.toList()) ...pedaco,
+    ];
+    expect(fonte.statusCode, 200);
+    expect(fonte.headers.contentType?.mimeType, 'font/woff2');
+    expect(String.fromCharCodes(bytesFonte.take(4)), 'wOF2');
+    // Só as fontes: o resto dos arquivos do painel não vem por aqui.
+    final css = await (await cliente.getUrl(
+      Uri.parse('$base/assets/carbon.min.css'),
+    )).close();
+    await css.drain<void>();
+    expect(css.statusCode, 404);
 
-      final outroSite = await cliente.postUrl(Uri.parse('$base/api/sair'));
-      outroSite.headers
-        ..contentType = ContentType.json
-        ..set('origin', 'https://site-mau.example');
-      outroSite.write('{}');
-      final bloqueado = await outroSite.close();
-      await bloqueado.drain<void>();
-      expect(bloqueado.statusCode, 403);
-    },
-  );
+    final req = await cliente.postUrl(Uri.parse('$base/api/entrar'));
+    req.headers.contentType = ContentType.json;
+    req.write(jsonEncode({'usuarioId': a.trabalhador.id, 'segredo': '123456'}));
+    final res = await req.close();
+    await res.drain<void>();
+    final cookie = res.headers[HttpHeaders.setCookieHeader]!.singleWhere(
+      (c) => c.startsWith('$cookieSessao='),
+    );
+    expect(cookie, contains('HttpOnly'));
+    expect(cookie, contains('SameSite=Strict'));
+
+    final outroSite = await cliente.postUrl(Uri.parse('$base/api/sair'));
+    outroSite.headers
+      ..contentType = ContentType.json
+      ..set('origin', 'https://site-mau.example');
+    outroSite.write('{}');
+    final bloqueado = await outroSite.close();
+    await bloqueado.drain<void>();
+    expect(bloqueado.statusCode, 403);
+  });
 
   test('cadastro retorna áreas com talhões e aceita múltiplos equipamentos no lançamento', () async {
     final admin = await entrar(a.admin.id!, 'senha-forte');

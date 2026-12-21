@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
@@ -168,6 +169,12 @@ class ServidorCampo {
       }
       if (prefixo.isNotEmpty && caminho.startsWith(prefixo)) {
         caminho = caminho.substring(prefixo.length);
+      }
+      // Fontes das telas (Atkinson Hyperlegible Next): o painel já entrega;
+      // aqui é para o servidor do celular sozinho (bin/campo.dart) também.
+      if (caminho.startsWith('/assets/fonts/') &&
+          await tentarServirAtivoCarbon(req, caminho)) {
+        return;
       }
       if (!_mesmaOrigem(req)) {
         await _escrever(
