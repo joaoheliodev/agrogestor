@@ -1,8 +1,9 @@
 # HTTPS na frente do SystemAgro. O Caddy pede e renova o certificado sozinho
 # (precisa das portas 80 e 443 abertas na EC2).
 #
-# O deploy/publicar.sh troca SEU-NOME.duckdns.org pelo seu endereço e copia
-# para /etc/caddy/Caddyfile. À mão: sudo systemctl reload caddy
+# O deploy/instalar_no_servidor.sh troca o endereço de exemplo abaixo pelos seus
+# endereços (vários ficam "a, b"), põe as faixas da Cloudflare e copia para
+# /etc/caddy/Caddyfile. À mão: sudo systemctl reload caddy
 
 SEU-NOME.duckdns.org {
 	encode gzip
@@ -20,5 +21,23 @@ SEU-NOME.duckdns.org {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
-	reverse_proxy 127.0.0.1:8080
+	# Pela Cloudflare (proxy ligado, nuvem laranja), a conexão chega de uma
+	# faixa dela e o IP de quem usa vem no CF-Connecting-IP, que a Cloudflare
+	# sempre preenche por cima. Só nesse caso o SystemAgro recebe esse IP (é
+	# ele que conta no limite de PINs errados e vai para o log de segurança).
+	# Quem fala direto com o servidor fica com o próprio IP: o Caddy troca o
+	# X-Forwarded-For que ele mandar. O instalador põe as faixas no lugar de
+	# FAIXAS_DA_CLOUDFLARE (deploy/cloudflare-faixas.txt).
+	@cloudflare {
+		remote_ip FAIXAS_DA_CLOUDFLARE
+		header CF-Connecting-IP *
+	}
+	handle @cloudflare {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
 }

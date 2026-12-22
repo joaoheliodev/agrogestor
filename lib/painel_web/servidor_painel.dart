@@ -225,8 +225,15 @@ class ServidorPainel {
     final host = endereco ?? InternetAddress.loopbackIPv4.address;
     _soLocal =
         InternetAddress.tryParse(host)?.isLoopback ?? host == 'localhost';
-    _servidor = await HttpServer.bind(host, porta);
-    unawaited(_atender(_servidor!));
+    final servidor = await HttpServer.bind(host, porta);
+    // Toda resposta sai com no-store; só os arquivos fixos (CSS, ícones,
+    // service worker) trocam por outro valor. A Cloudflare, na frente do
+    // site, guarda por conta própria o que termina em .csv, .js, .png etc. e
+    // vem sem esse aviso, e entregaria a planilha das compras a quem não tem
+    // login.
+    servidor.defaultResponseHeaders.set('Cache-Control', 'no-store');
+    _servidor = servidor;
+    unawaited(_atender(servidor));
   }
 
   /// Encerra o servidor HTTP.

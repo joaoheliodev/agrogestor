@@ -18,6 +18,7 @@ typedef _Resposta = ({
   String? location,
   List<String> cookies,
   ContentType? tipo,
+  String? cache,
 });
 
 Future<_Resposta> _pedir(
@@ -60,6 +61,7 @@ Future<_Resposta> _pedir(
     location: res.headers.value(HttpHeaders.locationHeader),
     cookies: res.headers[HttpHeaders.setCookieHeader] ?? const <String>[],
     tipo: res.headers.contentType,
+    cache: res.headers.value(HttpHeaders.cacheControlHeader),
   );
 }
 
@@ -472,6 +474,63 @@ void main() {
       expect(errado.status, HttpStatus.forbidden);
     });
 
+    test('com dois domínios (novo e antigo), os dois abrem o site', () async {
+      final doisEnderecos = ServidorPainel(
+        ResultadoInicializacaoBanco(
+          repositorios: Repositorios.memoria(avisoOffline: 'teste'),
+          modo: ModoConexaoBanco.mysqlOfflineFallback,
+          mensagemStatus: 'teste',
+          instrucaoReconexao: '',
+        ),
+        chaveSessaoCampo: 'chave-de-teste-com-16-letras',
+        dominios: {'fazenda.example.com', 'antigo.duckdns.org'},
+        apk: const ConfiguracaoApk(
+          pacote: 'br.com.systemagro.app',
+          impressoes: [_impressao],
+        ),
+      );
+      await doisEnderecos.iniciar(porta: 0);
+      final outro = Uri.parse(doisEnderecos.url!);
+      try {
+        for (final host in ['fazenda.example.com', 'antigo.duckdns.org']) {
+          for (final caminho in [
+            '/entrar',
+            '/campo/',
+            '/.well-known/assetlinks.json',
+          ]) {
+            final r = await _pedir(
+              cliente,
+              'GET',
+              outro.resolve(caminho),
+              cabecalhos: {'host': host},
+            );
+            expect(r.status, HttpStatus.ok, reason: '$host$caminho');
+          }
+        }
+        final golpe = await _pedir(
+          cliente,
+          'GET',
+          outro.resolve('/entrar'),
+          cabecalhos: {'host': 'golpe.example.net'},
+        );
+        expect(golpe.status, HttpStatus.forbidden);
+        // Um endereço do site não manda formulário para o outro.
+        final cruzado = await _pedir(
+          cliente,
+          'POST',
+          outro.resolve('/entrar'),
+          form: 'usuario_id=1&senha=qualquer',
+          cabecalhos: {
+            'host': 'fazenda.example.com',
+            'origin': 'https://antigo.duckdns.org',
+          },
+        );
+        expect(cruzado.status, HttpStatus.forbidden);
+      } finally {
+        await doisEnderecos.fechar();
+      }
+    });
+
     test('formulário de senha vindo de outro site é recusado', () async {
       final r = await _pedir(
         cliente,
@@ -500,6 +559,55 @@ void main() {
         },
       );
       expect(r.status, HttpStatus.seeOther);
+    });
+  });
+
+  // A Cloudflare guarda sozinha o que termina em .csv, .css, .js etc. e vem
+  // sem Cache-Control, e entrega a quem pedir, com ou sem login.
+  group('o que fica guardado no caminho (Cloudflare)', () {
+    test('nada com dados da fazenda pode ser guardado', () async {
+      final sessao = await entrarComoAdmin();
+      for (final caminho in [
+        '/',
+        '/entrar',
+        '/compras',
+        '/compras/',
+        '/compras/api/exportar.csv',
+        '/compras/api/resumo',
+        '/compras/nao-existe.css',
+        '/exportar/servicos.csv',
+        '/exportar/despesas/nao-existe.csv',
+        '/nao-existe.js',
+        '/campo/',
+        '/campo/nao-existe.png',
+      ]) {
+        final r = await _pedir(
+          cliente,
+          'GET',
+          base.resolve(caminho),
+          sessao: sessao,
+        );
+        expect(r.cache, 'no-store', reason: '$caminho (${r.status})');
+      }
+      final csv = await _pedir(
+        cliente,
+        'GET',
+        base.resolve('/compras/api/exportar.csv'),
+        sessao: sessao,
+      );
+      expect(csv.status, HttpStatus.ok);
+      expect(csv.tipo?.mimeType, 'text/csv');
+    });
+
+    test('arquivo fixo vem com aviso para conferir se mudou', () async {
+      final css = await _pedir(
+        cliente,
+        'GET',
+        base.resolve('/assets/caderno-carbon.css'),
+      );
+      expect(css.cache, 'public, max-age=0, must-revalidate');
+      final sw = await _pedir(cliente, 'GET', base.resolve('/sw.js'));
+      expect(sw.cache, 'no-cache');
     });
   });
 

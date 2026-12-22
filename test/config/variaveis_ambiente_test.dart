@@ -85,4 +85,27 @@ void main() {
       expect(avaliarPasta({}), '/home/teste/systemagro-apk');
     });
   });
+
+  group('separarDominios', () {
+    test('um endereço só', () {
+      expect(separarDominios('systemagro.duckdns.org'), [
+        'systemagro.duckdns.org',
+      ]);
+    });
+
+    test('vários, na ordem, sem espaço, minúsculas e sem repetir', () {
+      expect(
+        separarDominios(
+          ' AgroGestorOG.com.br , systemagro.duckdns.org,agrogestorog.com.br,',
+        ),
+        ['agrogestorog.com.br', 'systemagro.duckdns.org'],
+      );
+    });
+
+    test('vazio ou nulo vira lista vazia (painel fora da internet)', () {
+      expect(separarDominios(null), isEmpty);
+      expect(separarDominios(''), isEmpty);
+      expect(separarDominios(' , '), isEmpty);
+    });
+  });
 }

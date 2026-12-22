@@ -65,12 +65,19 @@ Future<void> main(List<String> argumentos) async {
   }
 
   final ambiente = _valoresDoAmbiente();
-  dominio ??= lerVariavelSystemAgro(ambiente, 'DOMINIO');
-  final online = dominio != null;
+  final dominios = separarDominios(
+    dominio ?? lerVariavelSystemAgro(ambiente, 'DOMINIO'),
+  );
+  if (dominio != null && dominios.isEmpty) {
+    stderr.writeln('Não dá para abrir online: --dominio= está vazio.');
+    exitCode = 64;
+    return;
+  }
+  final online = dominios.isNotEmpty;
   final chaveSessao = _chaveCampoDoAmbiente();
   if (online) {
     final problema = _problemaParaFicarOnline(
-      dominio,
+      dominios,
       exemplo: argumentos.contains('--exemplo'),
       chaveSessao: chaveSessao,
     );
@@ -147,7 +154,7 @@ Future<void> main(List<String> argumentos) async {
       campo: campo,
       chaveSessaoCampo: chaveSessao,
       agenteAjuda: AgenteAjuda.doAmbiente(),
-      dominios: {?dominio},
+      dominios: dominios.toSet(),
       apk: apk,
       dono: dono,
       folha: folha?.conexao == null ? null : folha!.repositorio,
@@ -181,7 +188,12 @@ Future<void> main(List<String> argumentos) async {
 
     await servidor.iniciar(porta: porta);
     if (online) {
-      stdout.writeln('\nSystemAgro online em: https://$dominio/');
+      stdout.writeln('\nSystemAgro online em: https://${dominios.first}/');
+      if (dominios.length > 1) {
+        stdout.writeln(
+          '  (também abre em: ${dominios.skip(1).map((d) => 'https://$d/').join(', ')})',
+        );
+      }
       stdout.writeln(
         '  (escutando em ${servidor.url}, atrás do Caddy; '
         'administradores: dart run bin/campo.dart --mysql --usuarios)',
@@ -229,15 +241,18 @@ Map<String, String> _valoresDoAmbiente() {
 
 /// Por que o painel não pode abrir online, ou `null` se pode.
 String? _problemaParaFicarOnline(
-  String dominio, {
+  List<String> dominios, {
   required bool exemplo,
   required String? chaveSessao,
 }) {
-  if (!RegExp(
-    r'^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
-  ).hasMatch(dominio.toLowerCase())) {
-    return 'o domínio "$dominio" não parece um endereço de site '
-        '(ex.: fazenda.duckdns.org, sem https:// e sem barra).';
+  for (final dominio in dominios) {
+    if (!RegExp(
+      r'^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+    ).hasMatch(dominio)) {
+      return 'o domínio "$dominio" não parece um endereço de site '
+          '(ex.: fazenda.duckdns.org, sem https:// e sem barra; vários '
+          'separados por vírgula).';
+    }
   }
   if (exemplo) {
     return '--exemplo cria usuários de teste com senha conhecida e não pode '
@@ -279,5 +294,7 @@ Uso:
                                         (padrão: dados/notas_fiscais.csv)
   painel --dominio=fazenda.duckdns.org  online, atrás do Caddy: pede senha
                                         de administrador, só MySQL
-                                        (ou SYSTEMAGRO_DOMINIO no .env)
+                                        (ou SYSTEMAGRO_DOMINIO no .env; vários
+                                        endereços separados por vírgula, o
+                                        primeiro é o principal)
   dart run bin/painel.dart --ajuda      mostra esta mensagem''';

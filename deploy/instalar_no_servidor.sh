@@ -4,10 +4,22 @@
 #
 #   sudo bash /tmp/systemagro/instalar_no_servidor.sh fazenda.duckdns.org
 #
+# Vários endereços vão separados por vírgula; o primeiro é o principal e
+# todos abrem o site (por exemplo o domínio novo e o antigo, enquanto os
+# celulares mudam). Os que começam com www. não abrem o site: mandam para o
+# mesmo endereço sem o www.
+#
+#   ... instalar_no_servidor.sh agrogestorog.com.br,www.agrogestorog.com.br,systemagro.duckdns.org
+#
+# Depois dos endereços, o publicar.sh manda o destino do SSH dele
+# (ubuntu@...), só para os comandos que aparecem no fim: com o proxy da
+# Cloudflare ligado, o SSH não passa pelo endereço do site.
+#
 # Pode rodar de novo quantas vezes precisar: não apaga o .env nem os logs.
 set -euo pipefail
 
-DOMINIO="${1:-}"
+PEDIDOS="${1:-}"
+DESTINO_SSH="${2:-ubuntu@IP-ELASTICO}"
 ORIGEM="$(cd "$(dirname "$0")" && pwd)"
 PASTA=/opt/systemagro
 ENV="$PASTA/.env"
@@ -16,8 +28,26 @@ parar() { echo "ERRO: $*" >&2; exit 1; }
 passo() { echo; echo "==> $*"; }
 
 [[ "$(id -u)" == 0 ]] || parar "rode com sudo."
-[[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
-  parar "endereço inválido: $DOMINIO"
+SITES=()
+WWW=()
+IFS=',' read -r -a _pedidos <<<"$PEDIDOS"
+for d in "${_pedidos[@]}"; do
+  d="${d//[[:space:]]/}"
+  d="${d,,}"
+  if [[ -z "$d" ]]; then
+    continue
+  fi
+  [[ "$d" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
+    parar "endereço inválido: $d"
+  if [[ "$d" == www.* ]]; then
+    WWW+=("$d")
+  elif [[ " ${SITES[*]} " != *" $d "* ]]; then
+    SITES+=("$d")
+  fi
+done
+((${#SITES[@]} > 0)) || parar "informe pelo menos um endereço do site (sem www.)."
+DOMINIO="${SITES[0]}"
+LISTA_SITES="$(IFS=,; echo "${SITES[*]}")"
 
 # Antes de mexer em qualquer coisa: o programa abre neste Linux? Um Dart
 # compilado para um glibc mais novo (o do pacman, no Arch) gera programas
@@ -81,7 +111,7 @@ definir() {
     printf '%s=%s\n' "$chave" "$valor" >>"$ENV"
   fi
 }
-definir SYSTEMAGRO_DOMINIO "$DOMINIO"
+definir SYSTEMAGRO_DOMINIO "$LISTA_SITES"
 definir DB_SSL_ENABLED true
 definir DB_SSL_CA "$PASTA/global-bundle.pem"
 definir APP_ENV producao
@@ -89,8 +119,8 @@ grep -Eq '^CAMPO_CHAVE_SESSAO=.{16,}' "$ENV" ||
   definir CAMPO_CHAVE_SESSAO "$(openssl rand -hex 32)"
 # A senha de administrador do banco não fica no servidor.
 sed -i '/^DB_ADMIN_/d' "$ENV"
-grep -q "^SYSTEMAGRO_DOMINIO=$DOMINIO\$" "$ENV" ||
-  parar "não consegui gravar SYSTEMAGRO_DOMINIO=$DOMINIO no $ENV."
+grep -qxF "SYSTEMAGRO_DOMINIO=$LISTA_SITES" "$ENV" ||
+  parar "não consegui gravar SYSTEMAGRO_DOMINIO=$LISTA_SITES no $ENV."
 chown systemagro:systemagro "$ENV"
 chmod 600 "$ENV"
 
@@ -109,7 +139,7 @@ systemctl daemon-reload
 systemctl enable systemagro >/dev/null 2>&1
 systemctl restart systemagro
 
-passo "Caddy com o endereço $DOMINIO"
+passo "Caddy com: ${SITES[*]}${WWW[*]:+ (e ${WWW[*]} mandando para o endereço sem www)}"
 if id caddy >/dev/null 2>&1; then
   install -d -o caddy -g caddy -m 755 /var/log/caddy
 else
@@ -117,7 +147,30 @@ else
 fi
 # Confere o Caddyfile novo antes de trocar: com um erro nele, o Caddy não
 # volta e o site inteiro sai do ar. O Caddy do Ubuntu 24.04 é o 2.6.2.
-sed "s/SEU-NOME.duckdns.org/$DOMINIO/" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile.novo
+# Faixas da Cloudflare: a lista atual do site dela; sem internet ou com
+# resposta estranha, a que veio no pacote. Só entra linha com cara de faixa
+# de IP, para nada estranho ir parar no Caddyfile.
+faixas_validas() { grep -E '^[0-9a-fA-F:.]+/[0-9]{1,3}$' || true; }
+FAIXAS="$( {
+  curl -fsS --max-time 10 https://www.cloudflare.com/ips-v4 && echo
+  curl -fsS --max-time 10 https://www.cloudflare.com/ips-v6 && echo
+} 2>/dev/null | tr -d '\r' | faixas_validas || true)"
+if (($(wc -l <<<"$FAIXAS") < 10)); then
+  echo "Aviso: não consegui baixar as faixas da Cloudflare; usando as do pacote."
+  FAIXAS="$(faixas_validas <"$ORIGEM/cloudflare-faixas.txt")"
+fi
+FAIXAS="$(tr '\n' ' ' <<<"$FAIXAS" | sed 's/ *$//')"
+[[ -n "$FAIXAS" ]] || parar "sem as faixas de IP da Cloudflare (cloudflare-faixas.txt)."
+ENDERECOS_CADDY="$(printf '%s, ' "${SITES[@]}")"
+sed -e "s/SEU-NOME.duckdns.org/${ENDERECOS_CADDY%, }/" \
+  -e "s|FAIXAS_DA_CLOUDFLARE|$FAIXAS|" "$ORIGEM/Caddyfile" >/etc/caddy/Caddyfile.novo
+for w in "${WWW[@]}"; do
+  alvo="${w#www.}"
+  if [[ " ${SITES[*]} " != *" $alvo "* ]]; then
+    alvo="$DOMINIO"
+  fi
+  printf '\n%s {\n\tredir https://%s{uri} permanent\n}\n' "$w" "$alvo" >>/etc/caddy/Caddyfile.novo
+done
 if ! caddy validate --config /etc/caddy/Caddyfile.novo --adapter caddyfile >/tmp/caddy-validate.log 2>&1; then
   tail -n 5 /tmp/caddy-validate.log >&2
   rm -f /etc/caddy/Caddyfile.novo /tmp/caddy-validate.log
@@ -127,22 +180,63 @@ rm -f /tmp/caddy-validate.log
 mv /etc/caddy/Caddyfile.novo /etc/caddy/Caddyfile
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
 
+# O cadeado de cada endereço. Um endereço novo só ganha certificado depois
+# que o DNS dele aponta para cá; o Caddy continua tentando sozinho, e os
+# outros endereços não param por causa dele.
+https_abre() {
+  curl -fsS --max-time 5 --resolve "$1:443:127.0.0.1" "https://$1/offline" \
+    >/dev/null 2>&1
+}
+conferir_https() {
+  local d ip falta=("$@") resta
+  for _ in $(seq 1 "${TENTATIVAS_HTTPS:-10}"); do
+    resta=()
+    for d in "${falta[@]}"; do
+      if ! https_abre "$d"; then
+        resta+=("$d")
+      fi
+    done
+    falta=("${resta[@]}")
+    if ((${#falta[@]} == 0)); then
+      break
+    fi
+    sleep 3
+  done
+  for d in "$@"; do
+    if [[ " ${falta[*]} " != *" $d "* ]]; then
+      echo "    https://$d/ com cadeado: OK"
+      continue
+    fi
+    ip="$(getent ahostsv4 "$d" | awk 'NR == 1 { print $1 }' || true)"
+    if [[ -z "$ip" ]]; then
+      echo "    https://$d/ ainda não: o DNS dele não chegou aqui (a troca pode levar horas)."
+    else
+      echo "    https://$d/ ainda não: o DNS responde com $ip, falta o certificado."
+    fi
+  done
+  if ((${#falta[@]} > 0)); then
+    echo "    O Caddy continua tentando sozinho; não precisa publicar de novo."
+    echo "    Para ver o motivo: journalctl -u caddy -n 50"
+  fi
+}
+
 passo "Esperando o SystemAgro responder"
 for _ in $(seq 1 30); do
   if curl -fsS -H "Host: $DOMINIO" http://127.0.0.1:8080/offline >/dev/null 2>&1; then
-    echo "OK: o SystemAgro está no ar em https://$DOMINIO/"
+    echo "OK: o SystemAgro está no ar. Conferindo o cadeado de cada endereço..."
+    conferir_https "${SITES[@]}" "${WWW[@]}"
     # </dev/null: a lista pergunta um número e não pode ficar esperando.
     if ! (cd "$PASTA" && sudo -u systemagro ./campo --mysql --usuarios </dev/null 2>/dev/null |
       grep -qi administrador); then
       echo
       echo "Falta o primeiro administrador. Rode, do PC:"
-      echo "  ssh -t -i ~/systemagro.pem ubuntu@$DOMINIO 'cd $PASTA && sudo -u systemagro ./campo --mysql --novo-usuario'"
+      echo "  ssh -t -i ~/systemagro.pem $DESTINO_SSH 'cd $PASTA && sudo -u systemagro ./campo --mysql --novo-usuario'"
     fi
     if ! grep -Eq '^SYSTEMAGRO_DONO=.+' "$ENV"; then
       echo
       echo "Aviso: falta SYSTEMAGRO_DONO no .env (o nome do seu administrador)."
       echo "Sem ele, ninguém cria administradores pelo site e a folha fica fechada."
-      echo "  ssh -t -i ~/systemagro.pem ubuntu@$DOMINIO \\"
+      echo "  ssh -t -i ~/systemagro.pem $DESTINO_SSH \\"
       echo "    \"echo 'SYSTEMAGRO_DONO=Seu Nome' | sudo tee -a $ENV >/dev/null && sudo systemctl restart systemagro\""
     fi
     exit 0

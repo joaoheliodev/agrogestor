@@ -60,6 +60,60 @@ void main() {
     );
   });
 
+  test('no IPv6, trocar de IP na mesma rede não foge do limite', () async {
+    for (var i = 0; i < Autenticacao.errosPorEndereco; i++) {
+      await expectLater(
+        a.auth.entrar(
+          999,
+          '0000',
+          origem: '2001:db8:1:2::${(i + 1).toRadixString(16)}',
+        ),
+        throwsA(isA<AcessoNegadoException>()),
+      );
+    }
+    await expectLater(
+      a.auth.entrar(
+        a.trabalhador.id!,
+        '123456',
+        origem: '2001:db8:1:2:aaaa:bbbb:cccc:dddd',
+      ),
+      throwsA(
+        isA<AcessoNegadoException>().having(
+          (e) => e.mensagem,
+          'mensagem',
+          contains('Muitas tentativas'),
+        ),
+      ),
+    );
+    // Outra casa (outra rede) continua entrando.
+    expect(
+      await a.auth.entrar(
+        a.trabalhador.id!,
+        '123456',
+        origem: '2001:db8:1:3::1',
+      ),
+      isNotEmpty,
+    );
+  });
+
+  test('enderecoParaContar junta só a rede do IPv6 da internet', () {
+    for (final (origem, esperado) in [
+      ('177.10.20.30', '177.10.20.30'),
+      ('2804:14c:87b1:8e2f:1:2:3:4', '2804:14c:87b1:8e2f::/64'),
+      ('2804:14C:87B1:8E2F::9', '2804:14c:87b1:8e2f::/64'),
+      ('2606:4700::1', '2606:4700:0:0::/64'),
+      // Rede local: todos os aparelhos têm a mesma rede, conta um por um.
+      ('fe80::1', 'fe80::1'),
+      ('fd00::12', 'fd00::12'),
+      ('::1', '::1'),
+      ('::ffff:177.10.20.30', '::ffff:177.10.20.30'),
+      ('', ''),
+      ('não é IP', 'não é IP'),
+    ]) {
+      expect(Autenticacao.enderecoParaContar(origem), esperado);
+    }
+  });
+
   test('sessão alterada, vencida ou de usuário desativado não vale', () async {
     final sessao = await a.auth.entrar(a.trabalhador.id!, '123456');
     final partes = sessao.split('.');

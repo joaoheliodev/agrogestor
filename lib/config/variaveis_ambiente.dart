@@ -13,3 +13,12 @@ String? lerVariavelSystemAgro(Map<String, String> ambiente, String sufixo) {
   }
   return null;
 }
+
+/// Domínios do site em `SYSTEMAGRO_DOMINIO` (ou `--dominio`), separados por
+/// vírgula, sem espaços, em minúsculas e sem repetir. O primeiro é o
+/// principal; os outros também abrem o site (por exemplo o endereço antigo,
+/// enquanto os celulares mudam para o novo).
+List<String> separarDominios(String? texto) => {
+  for (final parte in (texto ?? '').split(','))
+    if (parte.trim().isNotEmpty) parte.trim().toLowerCase(),
+}.toList();

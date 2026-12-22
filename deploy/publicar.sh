@@ -7,6 +7,14 @@
 #
 #   bash deploy/publicar.sh ubuntu@IP-ELASTICO systemagro.duckdns.org [~/.ssh/systemagro.pem]
 #
+# Vários endereços, separados por vírgula (o primeiro é o principal, todos
+# abrem o site, os www. mandam para o endereço sem www):
+#
+#   bash deploy/publicar.sh ubuntu@IP agrogestorog.com.br,www.agrogestorog.com.br,systemagro.duckdns.org ~/.ssh/systemagro.pem
+#
+# O primeiro argumento (SSH) é sempre o IP elástico ou o endereço do DuckDNS:
+# um domínio com o proxy da Cloudflare ligado não aceita SSH.
+#
 # Precisa do Dart oficial do Google (o do pacman não serve: veja "Dart
 # oficial" em docs/deploy/LEIA-ME.md).
 #
@@ -29,8 +37,23 @@ passo() { echo; echo "==> $*"; }
 
 [[ -n "$DESTINO" && -n "$DOMINIO" ]] ||
   parar "uso: bash deploy/publicar.sh ubuntu@IP-ELASTICO fazenda.duckdns.org [chave.pem]"
-[[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
-  parar "endereço inválido: $DOMINIO (sem https:// e sem barra)."
+# Um endereço ou vários separados por vírgula (o primeiro é o principal; os
+# www. mandam para o endereço sem www). Quem separa e confere é o instalador.
+IFS=',' read -r -a _enderecos <<<"$DOMINIO"
+PRINCIPAL=""
+for d in "${_enderecos[@]}"; do
+  d="${d//[[:space:]]/}"
+  d="${d,,}"
+  if [[ -z "$d" ]]; then
+    continue
+  fi
+  [[ "$d" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
+    parar "endereço inválido: $d (sem https:// e sem barra)."
+  if [[ -z "$PRINCIPAL" && "$d" != www.* ]]; then
+    PRINCIPAL="$d"
+  fi
+done
+[[ -n "$PRINCIPAL" ]] || parar "informe pelo menos um endereço do site (sem www.)."
 [[ -f "$CHAVE_SSH" ]] || parar "não achei a chave SSH $CHAVE_SSH."
 command -v dart >/dev/null ||
   parar "falta o Dart oficial do Google (veja \"Dart oficial\" em docs/deploy/LEIA-ME.md)."
@@ -53,7 +76,8 @@ dart compile exe bin/painel.dart -o "$PACOTE/painel" >/dev/null
 dart compile exe bin/campo.dart -o "$PACOTE/campo" >/dev/null
 dart compile exe bin/testar_conexao.dart -o "$PACOTE/testar_conexao" >/dev/null
 cp -r lib/painel_web/assets "$PACOTE/assets"
-cp deploy/systemagro.service deploy/Caddyfile deploy/instalar_no_servidor.sh \
+cp deploy/systemagro.service deploy/Caddyfile deploy/cloudflare-faixas.txt \
+  deploy/instalar_no_servidor.sh \
   deploy/amazon-cloudwatch-agent.json "$PACOTE/"
 tar -C "$REPO/build/publicar" -czf "$REPO/build/systemagro.tar.gz" systemagro
 
@@ -68,8 +92,8 @@ fi
 passo "Instalando no servidor"
 ssh "${SSH_OPCOES[@]}" "$DESTINO" \
   "set -e; rm -rf /tmp/systemagro; tar -C /tmp -xzf /tmp/systemagro.tar.gz; \
-   sudo bash /tmp/systemagro/instalar_no_servidor.sh '$DOMINIO'; \
+   sudo bash /tmp/systemagro/instalar_no_servidor.sh '$DOMINIO' '$DESTINO'; \
    rm -rf /tmp/systemagro /tmp/systemagro.tar.gz /tmp/systemagro.env"
 
 echo
-echo "Pronto. Abra https://$DOMINIO/ no PC e no celular."
+echo "Pronto. Endereço principal: https://$PRINCIPAL/"

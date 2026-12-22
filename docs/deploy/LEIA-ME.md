@@ -199,6 +199,71 @@ Depois:
 
 Como o IP é fixo, não precisa de mais nada no DuckDNS.
 
+### Domínio próprio pela Cloudflare (opcional)
+
+Um domínio comprado (por exemplo no Registro.br) pode ficar atrás do proxy da
+Cloudflare, que esconde o IP do servidor e segura ataques. O SystemAgro aceita
+vários endereços ao mesmo tempo, então o do DuckDNS continua funcionando
+enquanto os celulares mudam.
+
+1. **Cloudflare:** crie a conta grátis, adicione o domínio e crie dois
+   registros **A**, `@` e `www`, com o **IP elástico**, por enquanto com a
+   nuvem **cinza** (só DNS).
+2. **Registro.br:** troque os servidores DNS do domínio pelos dois que a
+   Cloudflare mostrar. Espere a Cloudflare dizer que o domínio está ativo.
+3. **Publicar com os endereços**, separados por vírgula. O primeiro é o
+   principal; o `www.` manda para o endereço sem www. O SSH continua pelo IP
+   (ou pelo DuckDNS): pelo proxy da Cloudflare só passa o site.
+
+   ```bash
+   PATH=~/dart-oficial/dart-sdk/bin:$PATH bash deploy/publicar.sh ubuntu@IP-ELASTICO \
+     meudominio.com.br,www.meudominio.com.br,fazenda-cafe.duckdns.org ~/systemagro.pem
+   ```
+
+   Com a nuvem cinza, o Caddy tira o certificado do domínio novo direto com o
+   Let's Encrypt. No fim, o instalador diz se cada endereço já abre com
+   cadeado. Só passe para o próximo passo com o "OK" do domínio novo.
+4. **Na Cloudflare, antes de ligar o proxy:**
+   - **SSL/TLS > Overview:** modo **Full (strict)**. No modo Flexible o site
+     fica dando voltas entre http e https e não abre.
+   - **SSL/TLS > Edge Certificates:** **Always Use HTTPS** desligado. O Caddy
+     já manda para o HTTPS, e a renovação do certificado passa pela porta 80.
+   - **Caching > Configuration > Browser Cache TTL:** **Respect Existing
+     Headers**. Sem isso, a Cloudflare pode mandar o celular guardar o CSS e
+     o JavaScript por horas, e a tela fica antiga depois de publicar.
+   - Não ligue **Bot Fight Mode**, **Under Attack Mode** nem **Rocket
+     Loader** (atrapalham o envio do celular em segundo plano e as telas),
+     nem crie regra de "Cache Everything".
+5. Ligue a nuvem **laranja** (proxy) nos dois registros.
+
+O que a Cloudflare guarda: ela decide pela extensão do endereço (`.csv`,
+`.css`, `.js`, `.png`...), sem olhar se a pessoa tem login. Por isso toda
+resposta do SystemAgro sai com `Cache-Control: no-store`, menos os arquivos
+fixos (CSS, ícones, service worker), que não têm dado da fazenda.
+
+O IP de quem usa: pela Cloudflare, a conexão chega de uma faixa dela e o IP
+verdadeiro vem no `CF-Connecting-IP`. O Caddy só passa esse IP para o
+SystemAgro quando a conexão vem mesmo de uma faixa da Cloudflare
+(`deploy/cloudflare-faixas.txt`, atualizada pelo instalador a cada
+publicação). Assim o limite de PINs errados e o log de segurança continuam
+vendo cada pessoa, e ninguém inventa um IP mandando o cabeçalho direto. Pela
+Cloudflare o site também atende IPv6: lá o limite de 20 erros conta a rede da
+pessoa (`/64`), porque trocar de IP dentro dela é de graça. No log do Caddy
+(`/var/log/caddy/acesso.log`), o `remote_ip` passa a ser o da Cloudflare e o IP
+verdadeiro fica em `request.headers.Cf-Connecting-Ip`.
+
+**APK e celulares:** o APK abre um endereço só. Gere outro para o domínio novo
+com a mesma chave e um número maior (`APK_CODIGO=2 bash deploy/apk/gerar_apk.sh
+meudominio.com.br`); ele instala por cima do antigo. O `APK_SHA256` não muda.
+**Antes** de instalar, abra o app antigo em cada celular e confira que não
+ficou nada esperando sinal: o que fica guardado sem sinal pertence ao endereço
+antigo. Depois do novo, cada pessoa entra de novo.
+
+**Depois que todos mudarem:** dá para fechar as portas 80 e 443 da EC2 para
+tudo que não for da Cloudflare (grupo de segurança `systemagro-ec2`, uma
+regra por faixa), para ninguém contornar o proxy pelo IP. Aí o endereço do
+DuckDNS para de abrir direto; tire-o da lista na próxima publicação.
+
 ## 4. Publicar (um comando, do seu computador)
 
 Da raiz do repositório, no seu computador:
@@ -380,6 +445,10 @@ CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
 | `GLIBC_2.xx not found` ou "não abre neste servidor" | O programa foi compilado com o Dart do pacman. Publique com o Dart oficial (veja "Dart oficial" no passo 4). |
 | `O banco está atrasado em relação ao programa` | Rode os scripts que ele listar (passo 1.3). |
 | O site não abre ou dá erro de certificado | Portas 80 e 443 fechadas no grupo de segurança da EC2, ou o DuckDNS com outro IP. Veja `journalctl -u caddy`. |
+| Pela Cloudflare: "muitos redirecionamentos" (`ERR_TOO_MANY_REDIRECTS`) | O modo de SSL/TLS da Cloudflare está em Flexible. Troque para **Full (strict)**. |
+| Pela Cloudflare: erro 525 ou 526 | O Caddy ainda não tem o certificado do domínio. Volte a nuvem para cinza, espere `https://` abrir com cadeado e ligue de novo. |
+| Pela Cloudflare: erro 521 ou 522 | O servidor não respondeu: EC2 parada, Caddy parado ou grupo de segurança sem uma faixa da Cloudflare. |
+| Depois de publicar, a tela continua antiga | Cloudflare > Caching > Configuration: **Browser Cache TTL** em **Respect Existing Headers** e **Purge Everything** uma vez. |
 | Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/systemagro/.env`. |
 | Trabalhador travado depois de errar o PIN | Troque o PIN dele na aba Cadastros do painel. |
 | Administrador travado depois de errar a senha | Outro administrador troca a senha, ou no servidor: `cd /opt/systemagro && sudo -u systemagro ./campo --mysql --usuarios`. |

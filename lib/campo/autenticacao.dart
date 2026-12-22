@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -99,8 +100,33 @@ class Autenticacao {
   }
 
   /// Erros vindos do mesmo endereço (IP) dentro de [tempoDeBloqueio] que
-  /// fazem o servidor parar de aceitar tentativas dele.
+  /// fazem o servidor parar de aceitar tentativas dele. No IPv6, a rede
+  /// inteira da pessoa conta como um endereço (ver [enderecoParaContar]).
   static const errosPorEndereco = 20;
+
+  /// O endereço usado na conta de [errosPorEndereco].
+  ///
+  /// No IPv4 é o próprio IP. No IPv6 da internet, cada casa ou celular recebe
+  /// uma rede (/64) com IPs de sobra para trocar a cada chute, então vale a
+  /// rede: os quatro primeiros grupos. O log de segurança continua com o IP
+  /// completo.
+  static String enderecoParaContar(String origem) {
+    final ip = InternetAddress.tryParse(origem);
+    if (ip == null || ip.type != InternetAddressType.IPv6) {
+      return origem;
+    }
+    final bytes = ip.rawAddress;
+    // Só os IPs da internet (2000::/3). Na rede local, todos os aparelhos
+    // têm a mesma rede (fe80::, fd00::) e cada um conta sozinho.
+    if (bytes[0] & 0xe0 != 0x20) {
+      return origem;
+    }
+    final grupos = [
+      for (var i = 0; i < 8; i += 2)
+        (bytes[i] << 8 | bytes[i + 1]).toRadixString(16),
+    ];
+    return '${grupos.join(':')}::/64';
+  }
 
   final _errosPorOrigem = <String, List<_Tentativa>>{};
 
@@ -425,7 +451,8 @@ class Autenticacao {
     String? aparelho,
   ) async {
     _limparErrosAntigos(origem, agora);
-    if ((_errosPorOrigem[origem]?.length ?? 0) >= errosPorEndereco) {
+    final erros = _errosPorOrigem[enderecoParaContar(origem)]?.length ?? 0;
+    if (erros >= errosPorEndereco) {
       RegistroSeguranca.registrar(
         'login_falhou',
         quando: agora,
@@ -797,26 +824,28 @@ class Autenticacao {
 
   _Tentativa _anotarErro(String origem, DateTime agora) {
     final marca = _Tentativa(agora);
-    (_errosPorOrigem[origem] ??= []).add(marca);
+    (_errosPorOrigem[enderecoParaContar(origem)] ??= []).add(marca);
     return marca;
   }
 
   void _tirarErro(String origem, _Tentativa marca) {
-    final lista = _errosPorOrigem[origem];
+    final endereco = enderecoParaContar(origem);
+    final lista = _errosPorOrigem[endereco];
     lista?.removeWhere((t) => identical(t, marca));
     if (lista != null && lista.isEmpty) {
-      _errosPorOrigem.remove(origem);
+      _errosPorOrigem.remove(endereco);
     }
   }
 
   static const _limiteIpsEmMemoria = 1000;
 
   void _limparErrosAntigos(String origem, DateTime agora) {
-    final lista = _errosPorOrigem[origem];
+    final endereco = enderecoParaContar(origem);
+    final lista = _errosPorOrigem[endereco];
     if (lista != null) {
       lista.removeWhere((t) => agora.difference(t.quando) > tempoDeBloqueio);
       if (lista.isEmpty) {
-        _errosPorOrigem.remove(origem);
+        _errosPorOrigem.remove(endereco);
       }
     }
     if (_errosPorOrigem.length > _limiteIpsEmMemoria) {
