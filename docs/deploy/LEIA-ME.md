@@ -226,15 +226,28 @@ enquanto os celulares mudam.
 4. **Na Cloudflare, antes de ligar o proxy:**
    - **SSL/TLS > Overview:** modo **Full (strict)**. No modo Flexible o site
      fica dando voltas entre http e https e não abre.
-   - **SSL/TLS > Edge Certificates:** **Always Use HTTPS** desligado. O Caddy
-     já manda para o HTTPS, e a renovação do certificado passa pela porta 80.
+   - **SSL/TLS > Edge Certificates:** o certificado do domínio precisa estar
+     **Active** (a Cloudflare leva de 15 minutos a 24 horas depois de ativar o
+     domínio). Com a nuvem laranja antes disso, o site pode sair do ar.
+   - Na mesma tela, **Always Use HTTPS** desligado. O Caddy já manda para o
+     HTTPS, e a renovação do certificado passa pela porta 80.
    - **Caching > Configuration > Browser Cache TTL:** **Respect Existing
      Headers**. Sem isso, a Cloudflare pode mandar o celular guardar o CSS e
      o JavaScript por horas, e a tela fica antiga depois de publicar.
    - Não ligue **Bot Fight Mode**, **Under Attack Mode** nem **Rocket
      Loader** (atrapalham o envio do celular em segundo plano e as telas),
      nem crie regra de "Cache Everything".
-5. Ligue a nuvem **laranja** (proxy) nos dois registros.
+5. Ligue a nuvem **laranja** (proxy) nos dois registros, espere uns 5 minutos,
+   entre no site e confira se passa pela Cloudflare e se o IP do login é o da
+   sua internet:
+
+   ```bash
+   curl -s -o /dev/null -D - https://meudominio.com.br/entrar | grep -iE '^(server|cache-control)'
+   ssh -i ~/systemagro.pem ubuntu@IP-ELASTICO 'sudo grep login_ok /opt/systemagro/logs/seguranca.log | tail -n 1'
+   ```
+
+   O primeiro mostra `server: cloudflare` e `no-store`. Se algo der errado,
+   voltar a nuvem para cinza põe tudo como antes.
 
 O que a Cloudflare guarda: ela decide pela extensão do endereço (`.csv`,
 `.css`, `.js`, `.png`...), sem olhar se a pessoa tem login. Por isso toda
