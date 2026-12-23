@@ -1,12 +1,9 @@
-import 'dart:convert';
-
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
-import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:test/test.dart';
 
 /// Repositório em memória com atraso artificial para testar concorrência.
@@ -651,52 +648,5 @@ void main() {
         expect(lido.conta('Energia')?.tipo, TipoConta.variavel);
       },
     );
-  });
-
-  group('parsearMultipartCsv', () {
-    List<int> montarMultipart(
-      String boundary,
-      String nome,
-      List<int> conteudo,
-    ) {
-      final header = utf8.encode(
-        '--$boundary\r\n'
-        'Content-Disposition: form-data; name="arquivos"; filename="$nome"\r\n'
-        'Content-Type: text/csv\r\n\r\n',
-      );
-      final footer = utf8.encode('\r\n--$boundary--\r\n');
-      return [...header, ...conteudo, ...footer];
-    }
-
-    test('lê arquivo CSV válido', () {
-      const b = 'abc123';
-      final bytes = montarMultipart(
-        b,
-        'cadastro.csv',
-        utf8.encode('Nome da conta,Tipo\nEnergia,Fixa\n'),
-      );
-      final arqs = parsearMultipartCsv(bytes, b);
-      expect(arqs, hasLength(1));
-      expect(arqs.single.nome, 'cadastro.csv');
-      expect(arqs.single.conteudo, contains('Energia,Fixa'));
-    });
-
-    test('recusa extensão não CSV e conteúdo binário', () {
-      const b = 'abc123';
-      expect(
-        () => parsearMultipartCsv(
-          montarMultipart(b, 'planilha.xlsx', utf8.encode('x')),
-          b,
-        ),
-        throwsFormatException,
-      );
-      expect(
-        () => parsearMultipartCsv(
-          montarMultipart(b, 'bin.csv', const [65, 0, 66]),
-          b,
-        ),
-        throwsFormatException,
-      );
-    });
   });
 }

@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
 import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/gravador_despesas.dart';
 import 'package:caderno_fazenda/despesas/juntar_planilha.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
@@ -150,26 +151,13 @@ class DespesasService {
     String observacao = '',
     String por = '',
   }) async {
-    final nova = _contaNova(nome, tipo, observacao);
+    late ContaDespesa nova;
     final salvo = await gravador.mudar(por, (dados) {
-      final existente = dados.conta(nova.nome);
-      if (existente != null) {
-        throw DadoInvalidoException(
-          'nome da conta',
-          'já existe a conta "${existente.nome}"',
-        );
-      }
+      nova = tipoNovo(dados, nome, tipo: tipo, observacao: observacao);
       dados.contas.add(nova);
     });
     return salvo.conta(nova.nome)!;
   }
-
-  static ContaDespesa _contaNova(String nome, TipoConta tipo, String obs) =>
-      ContaDespesa(
-        nome: textoCheioAte(nome, 'nome da conta', 80),
-        tipo: tipo,
-        observacao: textoAte(obs, 'observação', 255),
-      );
 
   /// Marca um tipo de gasto como em uso ou fora de uso.
   Future<ContaDespesa> alternarEmUsoConta({
@@ -248,7 +236,7 @@ class DespesasService {
     return _resultado(salvo, conta, mes, numero);
   }
 
-  static ResultadoGasto _resultado(
+  ResultadoGasto _resultado(
     DadosDespesas dados,
     String conta,
     Competencia mes,
@@ -257,7 +245,14 @@ class DespesasService {
     final gasto = dados
         .gastosDe(conta, mes)
         .firstWhere((g) => g.numero == numero);
-    return ResultadoGasto(gasto, dados.pagamentosDe(gasto).lastOrNull);
+    return ResultadoGasto(
+      gasto,
+      dados.pagamentosDe(gasto).lastOrNull,
+      fixoDiferente: GastosFixos(dados, _hoje)
+          .doMes(mes)
+          .where((f) => f.alerta && normalizar(f.conta) == normalizar(conta))
+          .firstOrNull,
+    );
   }
 
   /// O tipo do gasto no cadastro. Cria quando foi pedido, ou quando o gasto
@@ -270,7 +265,7 @@ class DespesasService {
     if (!gasto.contaNova && gasto.origem == null) {
       return _contaDoCadastro(dados, gasto.conta);
     }
-    final nova = _contaNova(gasto.conta, TipoConta.variavel, '');
+    final nova = tipoNovo(dados, gasto.conta);
     dados.contas.add(nova);
     return nova;
   }
@@ -633,6 +628,7 @@ class DespesasService {
     final salvo = await gravador.mudar(por, (dados) {
       final antigo = _pagamentoSolto(dados, id);
       final gasto = _gastoDoPagamento(dados, antigo);
+      _gastoQuePodeMudar(dados, gasto.id!);
       final (montado, avisos) = _montarPagamento(
         dados,
         gasto,

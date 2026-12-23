@@ -47,6 +47,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/campos_do_formulario.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';

@@ -6,10 +6,10 @@ import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/colheita/pagamento_colheita.dart';
-import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart' show quantidadeBr, reais;
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso, lerDataIsoOpcional, protegerCelulaCsv;
+import 'package:caderno_fazenda/painel_web/acoes/campos_do_formulario.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
 
@@ -20,12 +20,6 @@ typedef DepoisDaColheita = ({
   Map<String, String> lugar,
   int? recibo,
 });
-
-/// O erro com as palavras da tela: "Chave Pix: o CPF não confere".
-String fraseDoErro(DadoInvalidoException erro) {
-  final campo = erro.campo;
-  return '${campo[0].toUpperCase()}${campo.substring(1)}: ${erro.motivo}';
-}
 
 /// O que a tela **Colheita** grava: lançamentos, peso e valor do alqueire,
 /// acertos, adiantamentos e recibos desfeitos.
@@ -43,12 +37,12 @@ class AcoesColheita {
   ) => switch (acao) {
     'lancar' || 'excluir' => {
       'ver': 'lancar',
-      'id': ?_opcional(form, 'servico_id'),
-      'dia': ?_opcional(form, 'data'),
-      'em': ?_opcional(form, 'em'),
+      'id': ?form.texto('servico_id'),
+      'dia': ?form.texto('data'),
+      'em': ?form.texto('em'),
     },
     'acerto' ||
-    'adiantar' => {'ver': 'acerto', 'pessoa_id': ?_opcional(form, 'pessoa_id')},
+    'adiantar' => {'ver': 'acerto', 'pessoa_id': ?form.texto('pessoa_id')},
     'medidas' || 'tirar-medida' => const {'ver': 'medidas'},
     _ => const {'ver': 'recibos'},
   };
@@ -78,8 +72,8 @@ class AcoesColheita {
     required String por,
     int? criadoPor,
   }) async {
-    final servicoId = int.tryParse(_opcional(form, 'servico_id') ?? '');
-    final emQuilos = _opcional(form, 'em') == 'quilos';
+    final servicoId = int.tryParse(form.texto('servico_id') ?? '');
+    final emQuilos = form.texto('em') == 'quilos';
     final nomes = {
       for (final p in await _repos.pessoas.listar()) '${p.id}': p.nome,
     };
@@ -93,8 +87,7 @@ class AcoesColheita {
       if (campo.startsWith('pago_')) {
         jaPagas.add(id);
       } else if (campo.startsWith('q_')) {
-        final quanto = _numero(
-          form,
+        final quanto = form.numero(
           campo,
           'para ${nomes['$id'] ?? 'uma pessoa'}',
         );
@@ -104,19 +97,19 @@ class AcoesColheita {
         }
       }
     }
-    final data = _data(form, 'data', 'o dia da colheita');
+    final data = form.data('data', 'o dia da colheita');
     final salvo = await _colheita.lancar(
       NovaColheita(
         servicoId: servicoId,
         data: data,
-        talhaoId: _id(form, 'talhao_id', 'o talhão'),
-        operacaoId: _id(form, 'operacao_id', 'o serviço'),
+        talhaoId: form.id('talhao_id', 'o talhão'),
+        operacaoId: form.id('operacao_id', 'o serviço'),
         emQuilos: emQuilos,
         porPessoa: porPessoa,
         jaPagas: jaPagas,
       ),
       criadoPor: criadoPor,
-      confirmado: _confirmado(form),
+      confirmado: form.confirmado,
     );
     final talhao = await _nomeDoTalhao(salvo.talhaoIds.single);
     _auditar(
@@ -170,7 +163,7 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final id = _id(form, 'servico_id', 'o lançamento');
+    final id = form.id('servico_id', 'o lançamento');
     final servico = await _repos.servicos.buscarPorId(id);
     final doCelular = servico?.lancamentoCampoId;
     if (doCelular != null && !servico!.pessoas.any((p) => p.pago)) {
@@ -208,7 +201,7 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final desde = _data(form, 'desde', 'a partir de quando vale');
+    final desde = form.data('desde', 'a partir de quando vale');
     final anotadas = await _repos.colheita.listarMedidas();
     final lidos =
         <({int talhaoId, bool peso, double numero, bool mexeu, bool ja})>[];
@@ -216,13 +209,12 @@ class AcoesColheita {
       final emVigor = MedidaDoDia.em(anotadas, t.id!, desde);
       for (final peso in [true, false]) {
         final campo = '${peso ? 'peso' : 'valor'}_${t.id}';
-        final numero = _numero(
-          form,
+        final numero = form.numero(
           campo,
           'para o ${peso ? 'peso' : 'valor'} do talhão ${t.nome}',
         );
         if (numero != null) {
-          final mostrado = lerNumero(_opcional(form, 'era_$campo') ?? '');
+          final mostrado = lerNumero(form.texto('era_$campo') ?? '');
           lidos.add((
             talhaoId: t.id!,
             peso: peso,
@@ -247,7 +239,7 @@ class AcoesColheita {
           pesoKg: _do(novos, id, peso: true),
           valor: _do(novos, id, peso: false),
         ),
-    ], confirmado: _confirmado(form));
+    ], confirmado: form.confirmado);
     final onde =
         '${talhoes.length} ${plural(talhoes.length, 'talhão', 'talhões')}, a '
         'partir de ${formatarData(desde)}';
@@ -287,7 +279,7 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final id = _id(form, 'medida_id', 'o que tirar');
+    final id = form.id('medida_id', 'o que tirar');
     final refeitas = await _repos.colheita.removerMedida(id);
     _auditar(
       tabela: 'talhao_alqueire',
@@ -309,20 +301,20 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final visto = int.tryParse(_opcional(form, 'total_visto') ?? '');
+    final visto = int.tryParse(form.texto('total_visto') ?? '');
     final pago = await _colheita.fecharAcerto(
-      pessoaId: _id(form, 'pessoa_id', 'a pessoa'),
+      pessoaId: form.id('pessoa_id', 'a pessoa'),
       dias: {
         for (final dia in form['dias'] ?? const <String>[])
           lerDataIsoOpcional(dia) ??
               (throw const FormatException('Marque os dias de novo.')),
       },
-      data: _data(form, 'data', 'o dia do pagamento'),
-      desconto: _numero(form, 'desconto', 'para o desconto') ?? 0,
+      data: form.data('data', 'o dia do pagamento'),
+      desconto: form.numero('desconto', 'para o desconto') ?? 0,
       totalVisto: visto == null ? null : visto / 100,
       como: _comoPagou(form),
       por: por,
-      confirmado: _confirmado(form),
+      confirmado: form.confirmado,
     );
     return (ok: null, lugar: const <String, String>{}, recibo: pago.id);
   }
@@ -331,33 +323,33 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final valor = _numero(form, 'valor', 'para o adiantamento');
+    final valor = form.numero('valor', 'para o adiantamento');
     if (valor == null) {
       throw const FormatException('Escreva o valor do adiantamento.');
     }
     final pago = await _colheita.adiantar(
-      pessoaId: _id(form, 'pessoa_id', 'a pessoa'),
-      data: _data(form, 'data', 'o dia do pagamento'),
+      pessoaId: form.id('pessoa_id', 'a pessoa'),
+      data: form.data('data', 'o dia do pagamento'),
       valor: valor,
       como: _comoPagou(form),
       por: por,
-      confirmado: _confirmado(form),
+      confirmado: form.confirmado,
     );
     return (ok: null, lugar: const <String, String>{}, recibo: pago.id);
   }
 
   static ComoPagou _comoPagou(Map<String, List<String>> form) {
-    final texto = _opcional(form, 'forma');
+    final texto = form.texto('forma');
     final forma = texto == null ? null : FormaPagamentoColheita.deTexto(texto);
     return ComoPagou(
       forma: forma,
-      chavePix: _opcional(form, 'chave_pix'),
+      chavePix: form.texto('chave_pix'),
       cheque: forma != FormaPagamentoColheita.cheque
           ? null
           : ChequeColheita(
-              numero: _opcional(form, 'cheque_numero') ?? '',
-              banco: _opcional(form, 'cheque_banco') ?? '',
-              bomPara: lerDataIsoOpcional(_opcional(form, 'cheque_bom_para')),
+              numero: form.texto('cheque_numero') ?? '',
+              banco: form.texto('cheque_banco') ?? '',
+              bomPara: lerDataIsoOpcional(form.texto('cheque_bom_para')),
             ),
     );
   }
@@ -369,7 +361,7 @@ class AcoesColheita {
     required String por,
   }) async {
     final p = await _colheita.desfazer(
-      _id(form, 'pagamento_id', 'o recibo'),
+      form.id('pagamento_id', 'o recibo'),
       por: por,
     );
     final nome = (await _repos.pessoas.buscarPorId(p.pessoaId))?.nome ?? '';
@@ -388,11 +380,11 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final id = _id(form, 'pagamento_id', 'o recibo');
+    final id = form.id('pagamento_id', 'o recibo');
     await _colheita.relancarNosGastos(
       id,
       por: por,
-      confirmado: _confirmado(form),
+      confirmado: form.confirmado,
     );
     return (
       ok: 'Recibo nº $id lançado nos gastos.',
@@ -414,43 +406,6 @@ class AcoesColheita {
     resumo: resumo,
     origem: por,
   );
-
-  // ----------------------------------------------------------- formulário
-
-  static String? _opcional(Map<String, List<String>> form, String campo) {
-    final valor = form[campo]?.firstOrNull?.trim();
-    return valor == null || valor.isEmpty ? null : valor;
-  }
-
-  static bool _confirmado(Map<String, List<String>> form) =>
-      _opcional(form, 'confirmado') == 'sim';
-
-  static int _id(Map<String, List<String>> form, String campo, String oQue) =>
-      int.tryParse(_opcional(form, campo) ?? '') ??
-      (throw FormatException('Escolha $oQue.'));
-
-  static DateTime _data(
-    Map<String, List<String>> form,
-    String campo,
-    String oQue,
-  ) =>
-      lerDataIsoOpcional(_opcional(form, campo)) ??
-      (throw FormatException('Preencha $oQue.'));
-
-  static double? _numero(
-    Map<String, List<String>> form,
-    String campo,
-    String para,
-  ) {
-    final texto = _opcional(form, campo);
-    if (texto == null) {
-      return null;
-    }
-    return lerNumero(texto) ??
-        (throw FormatException(
-          'Número inválido $para: "$texto". Escreva como 3,5.',
-        ));
-  }
 }
 
 /// Lê o recorte da colheita do endereço. Sem período, usa o ano [anoPadrao]

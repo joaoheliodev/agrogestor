@@ -14,8 +14,12 @@ class FixosService {
 
   /// [conta] passa a vir todo mês com [valor], a partir de [aPartirDe]. Os
   /// meses antes disso continuam comparados com o valor da época.
+  ///
+  /// Com [contaNova], o tipo de gasto é criado agora.
   Future<void> definir({
     required String conta,
+    bool contaNova = false,
+    String observacao = '',
     required double valor,
     required Competencia aPartirDe,
     int? diaVencimento,
@@ -39,9 +43,16 @@ class FixosService {
       );
     }
     await gravador.mudar(por, (dados) {
+      final ContaDespesa cadastro;
+      if (contaNova) {
+        cadastro = tipoNovo(dados, conta, observacao: observacao);
+        dados.contas.add(cadastro);
+      } else {
+        cadastro = _contaDoCadastro(dados, conta);
+      }
       _trocarValor(
         dados,
-        _contaDoCadastro(dados, conta),
+        cadastro,
         TipoConta.fixa,
         aPartirDe: aPartirDe,
         valor: valor,
