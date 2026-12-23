@@ -5,6 +5,19 @@
 # endereços (vários ficam "a, b"), põe as faixas da Cloudflare e copia para
 # /etc/caddy/Caddyfile. À mão: sudo systemctl reload caddy
 
+{
+	servers {
+		# Quem abre a conexão e fica calado não prende o servidor. Sem isto, o
+		# Caddy 2.6.2 (o do Ubuntu 24.04) espera para sempre. O read_body dá
+		# folga para mandar uma planilha com sinal fraco.
+		timeouts {
+			read_header 20s
+			read_body 5m
+			idle 2m
+		}
+	}
+}
+
 SEU-NOME.duckdns.org {
 	encode gzip
 	log {

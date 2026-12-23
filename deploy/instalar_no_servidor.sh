@@ -60,12 +60,34 @@ for programa in painel campo testar_conexao; do
   fi
 done
 
+# Certificado do RDS: com os anos a AWS acrescenta autoridades novas ao
+# arquivo, então ele é baixado de novo a cada publicação. Só vai para o lugar
+# do antigo depois de abrir o banco; sem internet, fica o que já está lá.
+CERTIFICADO="$PASTA/global-bundle.pem"
+CERTIFICADO_NOVO="$ORIGEM/global-bundle.pem"
+baixar_certificado() {
+  if curl -fsSL --max-time 60 -o "$CERTIFICADO_NOVO" \
+    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem &&
+    openssl x509 -in "$CERTIFICADO_NOVO" -noout 2>/dev/null; then
+    chmod 644 "$CERTIFICADO_NOVO"
+    return 0
+  fi
+  rm -f "$CERTIFICADO_NOVO"
+  return 1
+}
+
 # Atualização: confere o banco com o programa NOVO antes de parar o que está
 # no ar. Se o banco estiver atrasado (falta rodar um script do banco/, como o
-# servicos_campo.sql), para aqui e o site continua na versão antiga.
+# anos_de_uso.sql), para aqui e o site continua na versão antiga.
 if [[ -f "$ENV" ]] && id systemagro >/dev/null 2>&1; then
   passo "Conferindo o banco com a versão nova (o site continua no ar)"
-  (cd "$PASTA" && sudo -u systemagro "$ORIGEM/testar_conexao") ||
+  com_certificado=()
+  if baixar_certificado; then
+    com_certificado=(env "DB_SSL_CA=$CERTIFICADO_NOVO")
+  else
+    echo "Aviso: não consegui baixar o certificado do RDS; continua o que já está no servidor."
+  fi
+  (cd "$PASTA" && sudo -u systemagro "${com_certificado[@]}" "$ORIGEM/testar_conexao") ||
     parar "o banco ainda não está pronto para esta versão (veja a mensagem acima). Nada foi trocado: o site continua na versão antiga."
 fi
 
@@ -85,10 +107,12 @@ rm -rf "$PASTA/assets"
 cp -r "$ORIGEM/assets" "$PASTA/assets"
 chmod -R a+rX "$PASTA/assets"
 install -m 644 "$ORIGEM/amazon-cloudwatch-agent.json" "$PASTA/"
-if [[ ! -f "$PASTA/global-bundle.pem" ]]; then
-  curl -fsSL -o "$PASTA/global-bundle.pem" \
-    https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
-  chmod 644 "$PASTA/global-bundle.pem"
+if [[ ! -s "$CERTIFICADO_NOVO" && ! -s "$CERTIFICADO" ]]; then
+  baixar_certificado ||
+    parar "não consegui baixar o certificado do RDS. Confira a internet do servidor e publique de novo."
+fi
+if [[ -s "$CERTIFICADO_NOVO" ]]; then
+  install -m 644 "$CERTIFICADO_NOVO" "$CERTIFICADO"
 fi
 
 passo "Configuração (.env)"
@@ -113,7 +137,7 @@ definir() {
 }
 definir SYSTEMAGRO_DOMINIO "$LISTA_SITES"
 definir DB_SSL_ENABLED true
-definir DB_SSL_CA "$PASTA/global-bundle.pem"
+definir DB_SSL_CA "$CERTIFICADO"
 definir APP_ENV producao
 grep -Eq '^CAMPO_CHAVE_SESSAO=.{16,}' "$ENV" ||
   definir CAMPO_CHAVE_SESSAO "$(openssl rand -hex 32)"
@@ -219,6 +243,22 @@ conferir_https() {
     echo "    Para ver o motivo: journalctl -u caddy -n 50"
   fi
 }
+
+# O Ubuntu já instala sozinho as atualizações de segurança, mas a do kernel
+# só vale depois de reiniciar. Ligado aqui: às 3h30 de Brasília, e só no dia
+# em que precisar. O site volta sozinho em cerca de um minuto.
+passo "Atualizações de segurança sozinhas (reinício às 3h30, só quando precisa)"
+dpkg -s unattended-upgrades >/dev/null 2>&1 ||
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq unattended-upgrades >/dev/null ||
+  echo "Aviso: não consegui instalar o unattended-upgrades; tente de novo na próxima publicação."
+cat >/etc/apt/apt.conf.d/52systemagro <<FIM
+// Feito pelo deploy/instalar_no_servidor.sh do SystemAgro.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "$(date -d 'TZ="America/Sao_Paulo" 03:30' +%H:%M)";
+FIM
 
 passo "Esperando o SystemAgro responder"
 for _ in $(seq 1 30); do
