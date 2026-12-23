@@ -1,3 +1,5 @@
+<img src="lib/painel_web/assets/icones/icone-192.png" width="88" alt="Logo do SystemAgro: a letra A desenhada em listras verdes">
+
 # SystemAgro · Caderno de Campo da fazenda
 
 Sistema da fazenda de café para controlar o que se gasta em insumos: aplicações
@@ -16,7 +18,7 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | Abas Nova Aplicação, Aprovações, Estoque, Talhão e Safra, Desperdício, Histórico, Cadastros, Correções, Despesas, Compras e Notas, Parâmetros, Equipe e Ajuda; online, a Folha (só o dono). Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
+| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Despesas e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
 | **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
@@ -28,10 +30,12 @@ testar.
 Com `--dominio=fazenda.duckdns.org` (ou `SYSTEMAGRO_DOMINIO` no `.env`), o
 painel vira o sistema online:
 
-- a página inicial pergunta **"Quem vai usar?"**: o trabalhador vai para o
-  celular (PIN) e o administrador entra com a senha dele;
+- a página inicial diz **"Bem-vindo ao sistema AgroGestor"** e tem um botão,
+  **Iniciar**, que abre o login. No alto do login dá para trocar entre
+  **Funcionário** (nome e PIN) e **Administrador** (nome e senha). O nome
+  AgroGestor só aparece ali; no resto o sistema se chama SystemAgro;
 - sem login, nada do painel abre; a sessão do administrador dura 12 horas;
-- o dono (`SYSTEMAGRO_DONO`) cuida dos administradores na aba **Equipe** e é
+- o dono (`SYSTEMAGRO_DONO`) cuida dos administradores em **Equipe** e é
   o único que vê a **Folha**, com a senha pedida de novo;
 - o celular e o painel podem ser **instalados** como app (Android, iPhone e
   PC), e a tela do celular abre sem sinal depois da primeira vez;
@@ -136,12 +140,12 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   exportadas. Alguns testes trocam a tabela inteira de despesas e folha: só
   rodam com `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda.
   Use um MySQL de teste no seu computador.
-- **No navegador:** 65 cenários de um trabalhador perdido no celular e do
-  administrador aprovando, 20 do painel do escritório (calculadora, rascunho,
-  estoque, impressão, troca de PIN, despesas, correções, parâmetros, tela de
-  360 px, página de outro site) e 21 do sistema online (entrada, login,
-  sessão, equipe, folha, menu "Mais", app instalável, sem sinal). Precisa de Node e Playwright, e cada
-  servidor recém-aberto:
+- **No navegador:** 81 cenários de um trabalhador perdido no celular e do
+  administrador aprovando, 28 do painel do escritório (menu, calculadora,
+  rascunho, estoque, impressão, troca de PIN, despesas, compras, correções,
+  parâmetros, tela de 360 px, página de outro site) e 22 do sistema online
+  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal).
+  Precisa de Node e Playwright, e cada servidor recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -166,16 +170,18 @@ lib/
   services/     casos de uso: registrar aplicação, cadastros, consultas do painel
   repositories/ memória e MySQL (conexão que se reconecta sozinha)
   campo/        registro pelo celular: login por PIN, lançamentos, aprovação, telas
-  painel_web/   painel (visual IBM Carbon, sem nada de fora), login online, app instalável
+  painel_web/   painel, tela inicial, login e app instalável; assets/ tem a logo, a letra e o CSS (nada vem de fora)
   notas/        NF-e XML, planilha de notas, compras
   despesas/     contas do mês e cheques
   folha/        folha de pagamento (banco separado)
+  copia/        cópia dos dados em .zip e a volta dela para um banco novo
   cli/          menus do terminal
 banco/          scripts SQL (veja banco/README.md)
 deploy/         publicar.sh, instalação na EC2, systemd, Caddyfile e apk/ (gerar o APK)
 docs/           guias de cada parte; docs/historico/ guarda o material da faculdade
 test/           espelha lib/; test/navegador/ tem a bateria no navegador
-tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart e gerar_icones.mjs
+tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart, voltar_copia.dart,
+                limpar_dados.dart, exportar_ajuda.dart (manuais da Ajuda) e gerar_icones.mjs (ícones, da logo.svg)
 ```
 
 ## Documentação
@@ -188,7 +194,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart 
 | Despesas e cheques | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
 | Folha de pagamento | [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md) |
 | Banco de dados | [`banco/README.md`](banco/README.md), [`docs/banco/porque_de_cada_script.md`](docs/banco/porque_de_cada_script.md) |
-| Durabilidade e testes de abuso | [`docs/durabilidade/LEIA-ME.md`](docs/durabilidade/LEIA-ME.md) |
+| Anos de uso: o que foi medido e o que fazer todo mês e todo ano | [`docs/durabilidade/LEIA-ME.md`](docs/durabilidade/LEIA-ME.md) |
 | Como o dado anda (fluxograma) | [`docs/fluxograma/`](docs/fluxograma/) |
 | Classes, POO e apresentação do PI | [`docs/historico/README-projeto-integrador.md`](docs/historico/README-projeto-integrador.md) |
 
@@ -202,9 +208,9 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart 
 - **Celular:** foto opcional.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
   outros e as pessoas vão na observação.
-- **Despesas e folha** regravam a tabela inteira ao salvar. No painel, as
-  despesas já gravam uma de cada vez, mas painel e terminal ao mesmo tempo
-  ainda podem se atropelar.
+- **Despesas e folha** gravam só o que mudou, e o painel salva uma coisa de
+  cada vez. Painel e terminal salvando no mesmo instante ainda podem se
+  atropelar.
 - **CSV de reserva:** o que foi gravado no CSV com o banco fora do ar não sobe
   sozinho para o MySQL.
 - **Estoque:** não tem ajuste de inventário (contagem física).

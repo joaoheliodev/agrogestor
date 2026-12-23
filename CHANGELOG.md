@@ -2,6 +2,16 @@
 
 ### Adicionado
 
+- **Menu do lado esquerdo, tela inicial, logo e anos de uso (23/12/2026):**
+  - O menu saiu do alto e foi para o lado esquerdo, separado por assunto; no celular e na tela estreita ele abre pelo botão **Menu**.
+  - Tela inicial em `/` com "Bem-vindo ao sistema AgroGestor" e o botão **Iniciar**, que abre o login. Os dois logins (`/campo/` e `/entrar`) têm a troca **Funcionário / Administrador**. O nome AgroGestor aparece só ali.
+  - A logo da fazenda (o "A" em listras) no menu, nos logins, na aba do navegador, no papel impresso, no app instalado e no APK. O desenho está em `assets/logo.svg`; os ícones saem dele com `tool/gerar_icones.mjs`.
+  - Visual próprio nas telas do computador e do celular (`painel.css`, `entrada.css`, `estilo_campo.dart`): saíram o Carbon e a IBM Plex, os cartões iguais com faixa colorida, os rótulos em caixa-alta, os números de enfeite, os textos que repetiam o título e as palavras de informática. Vermelho só para erro, atraso e falta; amarelo só para o que está esperando.
+  - **Cópia dos dados** (`/?aba=copia`): baixa um `.zip` com um CSV por tabela, sem senha, PIN nem folha. `tool/voltar_copia.dart` põe a cópia num banco novo e vazio, e `tool/copia_de_seguranca.dart` passou a gerar o mesmo arquivo. Precisa de `banco/anos_de_uso.sql` (tabela `copia_dados`).
+  - Listas em páginas (Aprovações, Histórico, Serviços, Correções, Compras), somas feitas pelo banco e tudo medido com dez anos de dados: `docs/durabilidade/LEIA-ME.md`.
+  - "Estoque baixo" compara com os últimos 12 meses, e produto parado há mais de dois anos vira "Sem uso".
+  - Servidor: limite de tempo para conexão parada no Caddy, certificado do RDS atualizado a cada publicação e reinício às 3h30 quando uma atualização de segurança precisar.
+
 - **Rodada 4 (21/12/2026):**
   - Rastro no log de segurança dos ataques que escapavam: `login_ok` com `aparelho_conhecido` (cookie `campo_aparelho`) no celular e no `/entrar`, e `login_falhou` com `motivo: formato_invalido` quando o usuário não é número ou o PIN do trabalhador tem algo além de dígitos (o texto digitado nunca vai para o log). No Iosephus viram as regras 32 e 33.
   - Log de acesso do Caddy em JSON (`/var/log/caddy/acesso.log`, rotação de 10 MiB) e coleta no CloudWatch (`/systemagro/caddy/acesso`). O instalador confere o Caddyfile novo com `caddy validate` antes de trocar: com erro, o Caddy fica com o anterior e o site continua no ar.

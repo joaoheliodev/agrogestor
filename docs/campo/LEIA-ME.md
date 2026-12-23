@@ -99,16 +99,16 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - Lançamento recusado pelo administrador tem **Corrigir e enviar de novo**:
   copia tudo (até tanques, chuva e observação) para o formulário. Se já tinha
   uma anotação começada, o primeiro toque só avisa e o segundo troca.
-- O selo no topo diz "Com sinal" ou "Sem sinal". Fica "Sem sinal" também
-  quando o celular tem rede mas o envio não chega ao servidor.
+- O sinal só aparece na tela quando falta: uma faixa diz "Sem sinal" e quantas
+  anotações estão guardadas. Vale também quando o celular tem rede mas o envio
+  não chega ao servidor.
 - Duas pessoas no mesmo celular: cada uma só envia o que ela anotou.
 - Valor fora do comum na aprovação (calda alta, dose dez vezes maior,
   aplicação igual no mesmo dia) não é proibido: a tela mostra o aviso e o
   botão vira **Aprovar mesmo assim**.
-- Na tela `/aprovacoes`, a aba **Cadastros do trabalhador** cadastra áreas,
-  talhões (dentro de uma área), equipamentos, trabalhos, produtos e
-  trabalhadores (PIN de 6 números), e troca o PIN de quem esqueceu ou ficou
-  travado.
+- Na tela `/aprovacoes`, **Cadastros** cadastra áreas, talhões (dentro de uma
+  área), equipamentos, trabalhos, produtos e trabalhadores (PIN de 6 números),
+  e troca o PIN de quem esqueceu ou ficou travado.
 
 ### Contas da aprovação
 
@@ -133,7 +133,7 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   mesmo assim", troca de PIN, dados com formato errado) e os abusos.
 - `dart test -t mysql test/campo` grava e aprova num MySQL de verdade (só
   num banco de teste, com `CADERNO_TESTE_PODE_APAGAR=sim`).
-- `test/navegador/usuario_perdido.mjs`: 65 cenários num navegador de verdade
+- `test/navegador/usuario_perdido.mjs`: 81 cenários num navegador de verdade
   simulando um trabalhador perdido (campos em branco, ordem errada, Voltar,
   área e talhão trocados, "Outro" em tudo, toque duplo, sinal caindo no meio
   do envio, servidor fora do ar, lista velha, sessão vencida, duas pessoas no
@@ -141,7 +141,7 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   chuva, filtros de Meus, "Corrigir e enviar de novo") e o administrador
   (resolver "Outros", aprovar mesmo assim, duplo clique, recusar, busca na
   fila, motivos rápidos). Como rodar está no começo do arquivo.
-- `test/navegador/painel_no_navegador.mjs`: 16 cenários do painel do
+- `test/navegador/painel_no_navegador.mjs`: 28 cenários do painel do
   escritório (aprovações vindas do celular, calculadora, rascunho, estoque,
   impressão, troca de PIN e página de outro site tentando mexer no painel).
 
@@ -185,13 +185,12 @@ serviço do systemd (`deploy/systemagro.service`) já vem com
 
 ## No painel do escritório
 
-O painel (`bin/painel.dart`) também mostra os lançamentos na aba
-**Aprovações** e a tela do celular em `/campo/` (para testar no computador).
-Para aprovar valor fora do comum pelo painel, marque **Conferi** antes de
-aprovar. O painel não tem login: fica só no computador (`127.0.0.1`).
+O painel (`bin/painel.dart`) também mostra os lançamentos em **Aprovações** e
+a tela do celular em `/campo/` (para testar no computador). Quando um valor
+sai do comum, a tela volta com o que foi digitado e uma caixa **Conferi**, que
+só aparece nessa hora. No computador, sem `--dominio`, o painel não tem login:
+fica só em `127.0.0.1`.
 
-## Próximas etapas
+## O que falta
 
-6. Página que abre sem sinal mesmo na primeira vez (service worker; agora que
-   tem HTTPS, dá para fazer).
-7. Foto opcional.
+- Foto opcional.

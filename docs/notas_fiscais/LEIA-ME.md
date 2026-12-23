@@ -8,7 +8,7 @@ de gastos simples de usar.
 
 | Comando | O que abre |
 |---|---|
-| `dart run bin/painel.dart` | **Painel no navegador** (recomendado). Abra `http://127.0.0.1:8080/`; as compras ficam na aba **7. Compras e Notas** (`http://127.0.0.1:8080/compras/`). |
+| `dart run bin/painel.dart` | **Painel no navegador** (recomendado). Abra `http://127.0.0.1:8080/`; as compras ficam no menu, em **Galpão > Compras e notas** (`http://127.0.0.1:8080/compras/`). |
 | `dart run bin/caderno.dart` | Menu completo do Caderno. A opção **12** é "Notas fiscais e compras". |
 | `dart run bin/caderno.dart --web` | O mesmo painel do navegador, aberto pelo Caderno. |
 | `dart run bin/notas.dart` | Só o menu de notas, direto no terminal. |
@@ -20,26 +20,27 @@ planilha; abre no Excel). A pasta `dados/` não vai para o git.
 ### Primeira vez
 
 1. Na planilha "Nf 2026": Arquivo > Fazer download > Valores separados por vírgula (.csv).
-2. `dart run bin/painel.dart`, aba **Importar** > "Planilha do Google (CSV)".
+2. `dart run bin/painel.dart`, **Compras e notas > Trazer e levar**, e escolha o CSV.
    (No terminal: menu de notas, opção 4.)
 3. As linhas vazias são puladas e as repetidas ficam de fora (ele mostra quantas).
 
-## O painel (abas)
+## A tela Compras e notas
 
-- **Resumo**: gasto total do período em destaque, média por mês, maior compra, gráfico
-  dos meses, onde mais se gastou e últimas compras.
-- **Mês a mês**, **Por tipo** (espécie e espécie › descrição), **Por loja**, **Produtos**.
-- **Preço de um produto**: histórico de preço com menor, maior, médio e quanto subiu.
-- **Notas fiscais**: uma linha por nota; clique para ver os produtos e o link da nota.
-- **Procurar**: produto, loja, tipo ou número da nota, várias palavras juntas.
-- **Importar**: XML de NF-e (vários de uma vez, com prévia editável), CSV da planilha
-  e o botão para baixar o CSV de volta para o Google Sheets.
-- **Conferir erros**: compras lançadas duas vezes, mesma nota com datas diferentes,
-  sem valor, sem data, conta que não fecha, sem loja, sem tipo. Apaga as cópias
-  repetidas com dois cliques.
+- **Resumo**: quanto foi gasto no período, a média por mês, a maior compra, onde
+  mais se gastou e as últimas compras.
+- **Notas**: uma linha por nota, 50 por página, com busca por produto, loja, tipo
+  ou número; clique para ver os produtos.
+- **Gastos**: por mês, por tipo, por loja ou por produto.
+- **Preços**: quanto um produto já custou, com menor, maior e médio.
+- **Trazer e levar**: XML de NF-e (vários de uma vez, com prévia editável), CSV da
+  planilha e o botão para baixar o CSV de volta para o Google Planilhas.
+- **Conferir**: compras lançadas duas vezes, mesma nota com datas diferentes, sem
+  valor, sem data, conta que não fecha, sem loja, sem tipo. Apaga as cópias
+  repetidas depois de mostrar quais são.
 
-Todas as abas obedecem ao **Período** lá em cima (tudo, este ano, ano passado, últimos
-12 meses, este mês, ou duas datas). O servidor só escuta no próprio computador.
+Tudo obedece ao **Período** do alto da tela: um ano ou um mês que tenha compra, os
+últimos 12 meses, desde o começo ou duas datas. No computador, o servidor só escuta
+em `127.0.0.1`; online, só abre com o login do administrador.
 
 ## Por que CSV e não a API do Google Sheets
 
@@ -87,8 +88,8 @@ dart run tool/aplicar_sql.dart banco/notas_fiscais.sql
 dart run bin/painel.dart --mysql
 ```
 
-Para levar ao banco o que já está no arquivo: abra o painel com `--mysql`, aba
-Importar > CSV, e escolha `dados/notas_fiscais.csv`.
+Para levar ao banco o que já está no arquivo: abra o painel com `--mysql`,
+**Trazer e levar**, e escolha `dados/notas_fiscais.csv`.
 
 ## Onde está o código
 

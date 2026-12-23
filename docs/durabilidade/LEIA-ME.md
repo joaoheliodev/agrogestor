@@ -1,10 +1,73 @@
 # Durabilidade: o sistema aguenta anos de uso?
 
-Revisão feita em 12/12/2026 no branch `nao-mexer` (e no PR 34, registro pelo
-celular). Todos os scripts de `banco/` foram rodados num MySQL 8.0.46 de
-verdade, e o programa gravou e leu de volta em cada tabela nova.
+## O que fazer todo mês e todo ano
 
-## O que foi corrigido
+| Quando | O quê |
+|---|---|
+| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. |
+| Todo ano, em janeiro | Domínio: ver o vencimento no Registro.br e pagar. Dá para pagar vários anos de uma vez. Vencido, ele para depois de duas semanas. |
+| Todo ano, em janeiro | Publicar de novo, mesmo sem novidade: o instalador atualiza o certificado do RDS, as faixas da Cloudflare e o Caddyfile. |
+| Todo ano, em janeiro | No console do RDS, ver se há manutenção pendente e conferir o backup automático (7 dias ou mais) e a proteção contra exclusão. |
+| Todo ano, em janeiro | Testar uma cópia: `banco/systemagro.sql` num banco vazio e `dart run tool/voltar_copia.dart arquivo.zip`. Cópia que ninguém testou não é cópia. |
+| Todo ano, em janeiro | Em **Equipe**, desativar quem saiu da fazenda. |
+
+Datas que já se sabe:
+
+| Data | O que acontece | O que fazer |
+|---|---|---|
+| Fim do plano gratuito da AWS (6 meses da criação da conta, ou quando os créditos acabarem) | A conta fecha sozinha, e em 90 dias a AWS apaga tudo ([AWS](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html)) | **Upgrade plan** no console, antes |
+| 10/02/2027 | O certificado do site passa a durar 64 dias, e 45 dias em 2028 ([Let's Encrypt](https://letsencrypt.org/2026/10/07/64-day-certs.html)) | Nada: o Caddy renova quando falta um terço do prazo |
+| 2027 | O Google deve passar a exigir desenvolvedor registrado também para APK mandado como arquivo ([Android](https://android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html)) | Registrar o app na conta gratuita de distribuição limitada (até 20 aparelhos), ou usar o app instalado pelo Chrome (**Instalar neste celular**), que não é APK de fora |
+| 31/05/2029 | Acabam as atualizações gratuitas do Ubuntu 24.04 ([Ubuntu](https://documentation.ubuntu.com/release-notes/24.04/)) | Criar uma EC2 com o Ubuntu novo e publicar nela, ou ligar o [Ubuntu Pro](https://ubuntu.com/pro) |
+| 31/07/2029 | O RDS começa a cobrar suporte estendido do MySQL 8.4 ([AWS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/MySQL.Concepts.VersionMgmt.html)) | Atualizar para o MySQL 9.7, com snapshot antes |
+
+## Dez anos de dados (revisão de 22 e 23/12/2026)
+
+Um MySQL 8.4 de teste foi cheio com dez anos de fazenda inventada: 299.518
+linhas em 28 tabelas, 20.000 linhas de compras. Cada tela foi medida antes e
+depois das mudanças, no mesmo computador:
+
+| Tela | Antes | Depois |
+|---|---|---|
+| Início | 0,78 s | 0,12 s |
+| Aprovações, todas | 0,26 s, 723 KB | 0,03 s, 16 KB |
+| Estoque | 0,49 s, 128 KB | 0,07 s, 66 KB |
+| Talhão e safra | 0,58 s, 801 KB | 0,11 s, 50 KB |
+| Histórico | 0,62 s, 5.927 KB | 0,10 s, 50 KB |
+| Correções | 0,53 s, 2.707 KB | 0,09 s, 31 KB |
+| Despesas | 4,48 s, 869 KB | 0,45 s, 116 KB |
+| Compras, notas | 0,70 s, 7.105 KB | 0,29 s, 19 KB |
+| Salvar uma conta | 8,23 s | 0,91 s |
+
+O que mudou para isso:
+
+- As listas que crescem vêm em páginas, e as somas são feitas pelo banco.
+  Aprovações mostrava só 25 pendentes mesmo com 40; agora mostra todos, do mais
+  antigo para o mais novo.
+- Despesas, folha e compras gravam só a diferença entre a tela e o banco
+  (`lib/repositories/mysql/gravar_diferenca.dart`).
+- "Estoque baixo" compara com o que entrou e saiu nos últimos 12 meses. Antes
+  comparava com tudo o que já entrou: em dez anos, até um galpão cheio parecia
+  vazio. Produto parado há mais de dois anos aparece como "Sem uso", e não como
+  falta.
+- O que confere e depois grava passa por uma fila (`lib/util/um_por_vez.dart`):
+  duas abas abertas não cadastram o mesmo talhão duas vezes.
+- CSS e JavaScript têm a versão no endereço: o navegador guarda por um ano e
+  troca na hora quando o sistema é atualizado.
+- **Cópia dos dados**: um `.zip` com todas as tabelas (5,8 s para os dez anos) e
+  `tool/voltar_copia.dart`, que põe tudo num banco vazio (8,2 s). A ida e a volta
+  foram conferidas tabela por tabela. Senha, PIN e folha ficam de fora.
+- No servidor: o Caddy corta conexão parada (o 2.6.2 do Ubuntu esperava para
+  sempre), o certificado do RDS é baixado de novo a cada publicação e o servidor
+  reinicia às 3h30 quando uma atualização de segurança precisar.
+
+Memória do painel com os dez anos: 58 MB parado e 120 MB no pico, durante a
+cópia. Cabe com folga na `t3.micro`.
+
+## O que foi corrigido na revisão de 12/12/2026
+
+Todos os scripts de `banco/` foram rodados num MySQL 8.0.46 de verdade, e o
+programa gravou e leu de volta em cada tabela nova.
 
 | Problema | O que acontecia | O que mudou |
 |---|---|---|
@@ -15,7 +78,7 @@ verdade, e o programa gravou e leu de volta em cada tabela nova.
 | Acentos nos scripts SQL | Rodando um script por um cliente em latin1 (o `mysql` no terminal de um Linux sem UTF-8), "Variável" e "galão" ficavam corrompidos nos ENUM, e gravar uma conta "Variável" falhava. | `SET NAMES utf8mb4;` no começo dos scripts. |
 | Erro sem rastro | O erro técnico do MySQL era escondido e não ia para lugar nenhum. | Vai para `logs/erros.log`, com data e hora. O arquivo troca sozinho em 1 MB, então nunca cresce. |
 | Banco atrasado | Se faltava rodar um script (ex.: `despesas.sql`), o menu só dizia "Erro de persistência". | `dart run bin/testar_conexao.dart` diz qual tabela falta e qual script rodar. |
-| Sem cópia fora da AWS | Não havia. | `dart run tool/copia_de_seguranca.dart` grava todas as tabelas em CSV (abre no Excel). A folha não entra, de propósito. |
+| Sem cópia fora da AWS | Não havia. | **Cópia dos dados** no painel, ou `dart run tool/copia_de_seguranca.dart` no computador: um `.zip` com um CSV por tabela (abre no Excel). A folha não entra, de propósito. |
 | CI não rodava no `nao-mexer` | O CI só rodava em PR para a `main`. | Roda também no `nao-mexer`. |
 
 ## Conferido e está bem
@@ -31,8 +94,6 @@ verdade, e o programa gravou e leu de volta em cada tabela nova.
   folha e despesas trocam só os meses que vieram no arquivo.
 - Arquivos CSV locais são gravados por um arquivo temporário (uma queda de luz
   no meio não estraga o arquivo).
-- Volume: mesmo com 10 anos de notas, aplicações e despesas, são dezenas de
-  milhares de linhas. Ler tudo na memória continua rápido.
 - `pubspec.lock` está no Git, então as versões das bibliotecas não mudam
   sozinhas.
 
@@ -46,23 +107,20 @@ verdade, e o programa gravou e leu de volta em cada tabela nova.
 2. **Notas, despesas e folha gravadas no CSV com o banco fora do ar não sobem
    sozinhas** para o MySQL quando ele volta. Hoje é preciso "Salvar uma cópia"
    e "Trazer a planilha" de novo.
-3. **Despesas e folha regravam a tabela inteira a cada salvamento.** Com uma
-   pessoa usando por vez, tudo bem. Se duas pessoas editarem ao mesmo tempo
-   em computadores diferentes, a última apaga o que a outra gravou.
+3. **Painel e terminal salvando despesas no mesmo instante** ainda podem se
+   atropelar. Pelo painel, que faz uma coisa de cada vez, não acontece.
 4. **Estoque sem "ajuste de inventário".** O saldo é tudo o que entrou menos
    tudo o que foi aplicado, desde sempre. Com os anos, vazamento e perda fazem
    o número do sistema se afastar do galpão. Sugestão: uma contagem por safra
    que acerta o saldo.
-5. **Nome de produto repetido.** A tabela `insumo` não impede dois cadastros
-   com o mesmo nome; com os anos aparecem duplicados e o estoque se divide.
+5. **Área corrigida muda o passado.** A quantidade gasta é dose × hectares do
+   talhão: corrigir os hectares muda também as aplicações antigas dele.
 6. **Sem número de versão do banco.** O `testar_conexao` já diz o que falta;
    ao criar tabela ou coluna nova, acrescente em
    `lib/repositories/mysql/conferencia_esquema.dart`.
 7. **Fuso horário.** O RDS e a EC2 vêm em UTC: o `data_hora` do histórico fica
    3 horas à frente, e um servidor na EC2 sem `TZ=America/Sao_Paulo` troca o
    dia depois das 21h.
-8. **Registro pelo celular (PR 34):** duas aprovações do mesmo lançamento ao
-   mesmo tempo criam duas aplicações. Já foi passado para quem cuida do PR 34.
 
 ## O que o joao precisa fazer
 
@@ -72,7 +130,6 @@ verdade, e o programa gravou e leu de volta em cada tabela nova.
 - Tirar um **snapshot manual** antes de rodar qualquer script no RDS.
 - Depois de atualizar o programa: `dart run bin/testar_conexao.dart` e rodar
   os scripts que ele mandar (`dart run tool/aplicar_sql.dart banco/<arquivo>`).
-- Uma vez por mês: `dart run tool/copia_de_seguranca.dart /caminho/do/pendrive`.
 - Se algo parar de funcionar, olhar `logs/erros.log`.
 
 ## Testes contra o MySQL

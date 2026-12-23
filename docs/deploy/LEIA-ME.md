@@ -154,6 +154,8 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/despesas.sql
    dart run tool/aplicar_sql.dart banco/lancamentos_campo.sql
    dart run tool/aplicar_sql.dart banco/parametros.sql
+   dart run tool/aplicar_sql.dart banco/servicos_campo.sql
+   dart run tool/aplicar_sql.dart banco/anos_de_uso.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -324,7 +326,7 @@ programa, **nunca** o `admin`. Coloque também:
   site e vê a folha.
 - Para a folha online (opcional): `DB_FOLHA_USER` e `DB_FOLHA_PASSWORD`, o
   usuário só da folha ([`docs/folha/LEIA-ME.md`](../folha/LEIA-ME.md)), com
-  permissão para entrar a partir da EC2. Sem eles, a aba Folha explica o que
+  permissão para entrar a partir da EC2. Sem eles, a tela Folha explica o que
   falta e o resto funciona normal. A folha nunca é guardada em arquivo no
   servidor.
 
@@ -347,35 +349,38 @@ ssh -t -i ~/systemagro.pem ubuntu@IP-ELASTICO 'cd /opt/systemagro && sudo -u sys
 Escolha **administrador**, o mesmo nome que está em `SYSTEMAGRO_DONO` e uma
 senha com pelo menos 8 letras. Depois disso, tudo é pelo site:
 
-- outros administradores: aba **Equipe** (só você cria, troca a senha deles e
+- outros administradores: em **Equipe** (só você cria, troca a senha deles e
   desativa; cada ação pede a sua senha de novo);
-- trabalhadores: aba **Cadastros** (nome e PIN de 6 números); quem sair da
-  fazenda você desativa na aba **Equipe**.
+- trabalhadores: em **Cadastros** (nome e PIN de 6 números); quem sair da
+  fazenda você desativa em **Equipe**.
 
 Se esqueceu o `SYSTEMAGRO_DONO`, o instalador avisa e mostra o comando para
 acrescentar.
 
 ## 6. Usar
 
-- **Todo mundo** abre `https://fazenda-cafe.duckdns.org/` e escolhe:
-  - **Sou do campo:** toca no nome e digita o PIN. Funciona sem sinal: o que
+- **Todo mundo** abre `https://fazenda-cafe.duckdns.org/`, vê "Bem-vindo ao
+  sistema AgroGestor" e toca em **Iniciar**. No celular abre o login do
+  funcionário; no computador, o do administrador. No alto do login dá para
+  trocar:
+  - **Funcionário:** toca no nome e digita o PIN. Funciona sem sinal: o que
     for anotado fica no celular e vai sozinho quando o sinal voltar.
-  - **Sou administrador:** escolhe o nome e digita a senha. Abre o painel
-    completo (aprovações, estoque, histórico, cadastros, despesas, compras,
-    equipe). A sessão dura 12 horas; o botão **Sair** fica no alto. No
-    notebook, as abas que não cabem no alto ficam em **Mais**.
+  - **Administrador:** escolhe o nome e digita a senha. Abre o painel, com o
+    menu do lado esquerdo (no celular, no botão **Menu**). A sessão dura 12
+    horas; **Sair** fica no fim do menu.
 - **Folha** (só você): aparece no menu só para o dono. Pede a sua senha de
   novo, fecha sozinha depois de 10 minutos parada e ao sair. Mostra quanto
   pagar e quando, os resumos do ano, o histórico de cada funcionário e traz
-  a aba "Folha 2026" da planilha (CSV), com conferência antes de gravar.
-- **Minha senha:** cada administrador troca a própria na aba **Equipe**.
-- O trabalhador logado que abre o endereço vai direto para o caderno dele.
+  a aba da folha do ano (CSV), com conferência antes de gravar.
+- **Minha senha:** cada administrador troca a própria em **Equipe**.
+- Quem já entrou e abre o endereço vai direto para a tela dele.
 
 ## App instalável e APK
 
-- **Android (Chrome) e PC (Chrome ou Edge):** na porta de entrada aparece o
-  botão **Instalar o app neste aparelho** (ou o ícone de instalar na barra
-  de endereço). O app fica com ícone próprio e abre em tela cheia.
+- **Android (Chrome) e PC (Chrome ou Edge):** no login aparece o botão
+  **Instalar neste celular** ou **Instalar neste aparelho** (ou o ícone de
+  instalar na barra de endereço). O app fica com ícone próprio e abre em tela
+  cheia.
 - **iPhone (Safari):** **Compartilhar** > **Adicionar à Tela de Início**.
 - O app se atualiza sozinho quando o servidor é atualizado.
 - **APK (opcional):** com o site no ar, rode no seu computador
@@ -405,6 +410,30 @@ Se a versão nova trouxer script SQL, rode antes (com snapshot). Se esquecer,
 o publicar para sem trocar nada: o servidor confere o banco com a versão nova
 antes de desligar a antiga, e o site continua no ar na versão anterior.
 Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
+
+### Menu do lado esquerdo, tela inicial e cópia dos dados (23/12/2026)
+
+Esta versão precisa do `banco/anos_de_uso.sql` no banco que já está no ar. Ele
+só cria a tabela `copia_dados`, que guarda quando foi baixada a última cópia
+(o painel lembra de baixar outra depois de 35 dias). Não mexe em nenhum dado e
+pode rodar de novo.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/anos_de_uso.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                       # tem que terminar com "OK"
+   ```
+
+3. Publique com o Dart oficial, como no passo 4.
+
+Quem já está com o sistema aberto continua dentro; o celular troca de tela
+sozinho na próxima vez que abrir com sinal. O instalador também passa a baixar
+de novo o certificado do RDS, a cortar conexão parada no Caddy e a reiniciar o
+servidor às 3h30 quando uma atualização de segurança do Ubuntu precisar (veja
+[`docs/durabilidade/LEIA-ME.md`](../durabilidade/LEIA-ME.md)).
 
 ### Serviços do café (dezembro de 2026)
 
@@ -463,7 +492,7 @@ CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
 | Pela Cloudflare: erro 521 ou 522 | O servidor não respondeu: EC2 parada, Caddy parado ou grupo de segurança sem uma faixa da Cloudflare. |
 | Depois de publicar, a tela continua antiga | Cloudflare > Caching > Configuration: **Browser Cache TTL** em **Respect Existing Headers** e **Purge Everything** uma vez. |
 | Todo mundo precisa entrar de novo depois de reiniciar | Falta `CAMPO_CHAVE_SESSAO` no `/opt/systemagro/.env`. |
-| Trabalhador travado depois de errar o PIN | Troque o PIN dele na aba Cadastros do painel. |
+| Trabalhador travado depois de errar o PIN | Troque o PIN dele em Cadastros. |
 | Administrador travado depois de errar a senha | Outro administrador troca a senha, ou no servidor: `cd /opt/systemagro && sudo -u systemagro ./campo --mysql --usuarios`. |
 | `Pedido recusado` ao abrir o site | O `SYSTEMAGRO_DOMINIO` do `.env` não é o endereço que o navegador usou. Rode o `publicar.sh` com o endereço certo. |
 | O APK abre com a barra de endereço em cima | Faltam `APK_PACOTE` e `APK_SHA256` no `.env` do servidor (veja App instalável e APK). |
@@ -490,9 +519,10 @@ CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
   guarda a tela do caderno do campo (sem dados) para abrir sem sinal.
 - `--exemplo` (usuários de teste com PIN conhecido) é recusado com o banco e
   no modo online.
-- Backup: o automático do RDS (passo 1) e, de vez em quando, uma cópia em
-  CSV no seu computador com `dart run tool/copia_de_seguranca.dart` (sai sem
-  o hash dos PINs e sem a folha).
+- Backup: o automático do RDS (passo 1) e, uma vez por mês, **Ajustes > Cópia
+  dos dados** no painel (ou `dart run tool/copia_de_seguranca.dart` no
+  computador): um `.zip` com todas as tabelas, sem senha, PIN nem folha. Para
+  voltar num banco novo e vazio, `dart run tool/voltar_copia.dart arquivo.zip`.
 
 ---
 
