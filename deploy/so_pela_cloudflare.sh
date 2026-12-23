@@ -38,15 +38,24 @@ na_aws sts get-caller-identity >/dev/null 2>&1 || parar "faça primeiro: aws log
 
 # --- O que existe hoje ------------------------------------------------------
 
-achadas="$(na_aws ec2 describe-instances \
-  --filters "Name=tag:Name,Values=$EC2_NOME" Name=instance-state-name,Values=running \
-  --query "Reservations[].Instances[].[InstanceId,PublicIpAddress,join(',',SecurityGroups[].GroupId)]" \
+ligadas="$(na_aws ec2 describe-instances \
+  --filters Name=instance-state-name,Values=running \
+  --query "Reservations[].Instances[].[InstanceId,PublicIpAddress,join(',',SecurityGroups[].GroupId),Tags[?Key=='Name']|[0].Value]" \
   --output text)"
+achadas="$(awk -F'\t' -v nome="$EC2_NOME" 'tolower($4) == tolower(nome)' <<<"$ligadas")"
 (($(grep -c . <<<"$achadas" || true) == 1)) ||
-  parar "esperava uma EC2 ligada com o nome $EC2_NOME em $REGIAO e achei: ${achadas:-nenhuma}"
-read -r INSTANCIA IP GRUPO <<<"$achadas"
-[[ "$GRUPO" == sg-* && "$GRUPO" != *,* ]] ||
-  parar "a EC2 $INSTANCIA tem mais de um grupo de segurança ($GRUPO). Deixe só um com as portas 80 e 443. Nada foi mudado."
+  parar "esperava uma EC2 ligada com o nome $EC2_NOME em $REGIAO. As ligadas são:
+${ligadas:-nenhuma}"
+read -r INSTANCIA IP GRUPO _ <<<"$achadas"
+# Com mais de um grupo de segurança, vale o que cuida das portas do site.
+if [[ "$GRUPO" == *,* ]]; then
+  grupos="$GRUPO"
+  GRUPO="$(na_aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$grupos" \
+    --query "SecurityGroupRules[?!IsEgress && (FromPort==\`80\` || FromPort==\`443\`)].[GroupId]" \
+    --output text | sort -u)"
+  [[ "$GRUPO" =~ ^sg-[0-9a-z]+$ ]] ||
+    parar "a EC2 $INSTANCIA tem os grupos de segurança $grupos, e as portas 80 e 443 precisam estar em um só. Nada foi mudado."
+fi
 
 # As faixas atuais do site da Cloudflare; sem internet ou com resposta
 # estranha, as do repositório (as mesmas que o instalador usa no Caddy).
