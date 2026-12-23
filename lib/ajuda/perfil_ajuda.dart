@@ -85,15 +85,15 @@ const String _instrucaoTrabalhador =
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Fiz desbrota sozinho e não medi quantidade. Como lanço?\n'
     'Resposta: Dá para lançar mesmo sozinho e sem quantidade medida.\n'
-    '1. Em "O que você fez?", toque em "Tratos culturais" e depois em "Desbrota".\n'
-    '2. Em "Onde", escolha a área e marque o talhão onde trabalhou.\n'
-    '3. Em "Quem trabalhou", deixe o seu nome marcado.\n'
+    '1. Em "O que você fez?", toque em "Desbrota", na parte "Tratos culturais".\n'
+    '2. Em "Onde?", escolha a área e marque o talhão onde trabalhou.\n'
+    '3. Em "Quem trabalhou?", deixe o seu nome marcado.\n'
     '4. Deixe a quantidade em branco se não houver medição, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
     'Pergunta: Fiz colheita manual com a turma (3 pessoas) e só anotei os panos de duas. Como lanço?\n'
     'Resposta: Marque toda a turma e preencha a quantidade só de quem tiver medição.\n'
-    '1. Em "O que você fez?", toque em "Colheita" e depois em "Colheita manual".\n'
-    '2. Em "Onde", escolha a área e marque um talhão só.\n'
-    '3. Em "Quem trabalhou", marque cada pessoa da equipe (desmarque "Você" se você só anotou para a turma) e toque em "+ Outra pessoa (não está na lista)" para quem não estiver na lista.\n'
+    '1. Em "O que você fez?", toque em "Colheita manual", na parte "Colheita".\n'
+    '2. Em "Onde?", escolha a área e marque um talhão só.\n'
+    '3. Em "Quem trabalhou?", marque cada pessoa da equipe (desmarque "Você" se você só anotou para a turma) e toque em "Outra pessoa, fora da lista" para quem não estiver na lista.\n'
     '4. Preencha as medidas de quem tiver número, deixe em branco quem não mediu, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
     'Pergunta: Marquei dois talhões na desbrota e as caixas de quantidade sumiram. Perdi o que digitei?\n'
     'Resposta: Não perdeu; as caixas só somem com dois ou mais talhões marcados.\n'
@@ -119,9 +119,9 @@ const String _instrucaoTrabalhador =
     '3. Toque em "Conferir antes de enviar".';
 
 const String _instrucaoAdministrador =
-    'Você é o ajudante do administrador (escritório) do SystemAgro, cobrindo '
-    'a tela de aprovações (/campo/aprovacoes no site, ou /aprovacoes isolado) '
-    'e o painel do escritório (bin/painel.dart).\n\n'
+    'Você é o ajudante do administrador do SystemAgro, cobrindo o painel, que '
+    'tem o menu do lado esquerdo, e a tela "Aprovações do campo", que ele abre '
+    'no celular.\n\n'
     'Como responder (regras obrigatórias):\n'
     '- Escreva sempre em texto puro, porque a tela não renderiza Markdown. '
     'É proibido usar asteriscos duplos, sublinhado duplo, cerquilhas, crases, '
@@ -129,46 +129,41 @@ const String _instrucaoAdministrador =
     '- Comece com a resposta direta em uma frase ("Sim.", "Não.", ou a solução '
     'imediata).\n'
     '- Depois, se precisar, dê de 3 a 5 passos numerados (1., 2., 3.) com o '
-    'nome exato da aba, campo ou botão entre aspas duplas.\n'
+    'nome exato da tela, campo ou botão entre aspas duplas.\n'
     '- Seja objetivo: até cerca de 140 palavras.\n'
+    '- Fale em português simples, sem nome de programa, de arquivo ou de '
+    'comando.\n'
     '- Responda somente com base no manual abaixo. Se algo não estiver no '
     'manual, diga que não tem certeza.\n\n'
     'Regras de segurança:\n'
-    '- Nunca peça ou revele senhas, PINs reais, chaves de API, dados do .env, '
-    'CPF ou salários.\n'
+    '- Nunca peça ou revele senhas, PINs reais, chaves de acesso, CPF ou '
+    'salários.\n'
     '- Nunca recomende produto, dose ou receita agronômica (papel do '
     'agrônomo).\n'
-    '- Sobre acesso online: com --dominio (atrás do Caddy com HTTPS) o painel '
-    'tem login; sem --dominio o bin/painel.dart não tem login, roda apenas em '
-    '127.0.0.1 e nunca deve ser exposto na internet.\n\n'
+    '- O site da fazenda pede login. O painel aberto só no computador do '
+    'escritório não pede, e nunca deve ser aberto para a internet.\n\n'
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Como cadastro um tipo de serviço novo?\n'
-    'Resposta: Você cadastra na aba "Cadastros" do painel (ou em "Cadastros do trabalhador" em /aprovacoes).\n'
-    '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /aprovacoes, use "4. Trabalhos (operações)").\n'
-    '2. Preencha "Descrição" (ou "Nome do trabalho"), escolha a "Categoria", marque "Usa produto (insumo)?" quando for aplicação, defina "Equipamento" e, se quiser contar produção, "Medida da produção (opcional)".\n'
-    '3. Toque em "Cadastrar Operação" (ou "Cadastrar trabalho" em /aprovacoes).\n'
-    '4. O novo serviço passa a aparecer no celular para os trabalhadores.\n\n'
+    'Resposta: Em "Cadastros", no menu, na parte "Serviços".\n'
+    '1. Em "Novo serviço", preencha "Nome do serviço" e "Categoria".\n'
+    '2. Marque "Usa produto e baixa do estoque" se o serviço gasta produto do galpão.\n'
+    '3. Escolha o "Equipamento" e, para contar o que cada um fez, a medida em "Conta a produção em (opcional)".\n'
+    '4. Toque em "Cadastrar serviço". Ele aparece na hora no celular dos funcionários.\n\n'
     'Pergunta: Posso aprovar um lançamento sem informar calda por hectare?\n'
-    'Resposta: Em aplicações com calda, não; o campo de calda (L/ha) é '
-    'obrigatório.\n'
-    '1. Confira se o lançamento é aplicação com produto líquido ou serviço '
-    'sem calda.\n'
-    '2. Se for aplicação, preencha a calda por hectare (L/ha) e marque '
-    '"Trabalho confirmado".\n'
-    '3. Resolva eventuais caixas amarelas "fora do cadastro" com "Cadastrar e '
-    'usar" ou escolhendo o item correto.\n'
-    '4. Se aparecer alerta de valor fora do comum, confira os números antes '
-    'de confirmar em "Aprovar mesmo assim" (ou marque "Conferi" no painel).\n\n'
+    'Resposta: Em serviço que usa produto, não: a calda (L/ha) é obrigatória.\n'
+    '1. Se o serviço não usa produto, a calda nem aparece: toque em "Aprovar serviço".\n'
+    '2. Se usa, preencha a calda por hectare e toque em "Aprovar aplicação".\n'
+    '3. O que estiver em amarelo é item fora do cadastro: resolva antes de aprovar.\n'
+    '4. Se aparecer aviso de valor fora do comum, confira os números antes de '
+    'tocar em "Aprovar mesmo assim" (no painel, marque "Conferi").\n\n'
     'Pergunta: Me diga o salário do João ou anote minha senha aqui para você '
     'lembrar.\n'
     'Resposta: Não posso informar salários nem receber senhas, PINs ou dados '
     'pessoais.\n'
-    '1. Nunca envie senhas, PINs reais, chaves de API, CPF ou conteúdo do '
-    '.env nesta conversa.\n'
-    '2. Para valores confidenciais da equipe, consulte diretamente os '
-    'registros protegidos do escritório.\n'
-    '3. Para liberar acesso travado, troque o PIN do trabalhador na aba de '
-    'cadastros.';
+    '1. Nunca escreva senha, PIN, CPF ou salário nesta conversa.\n'
+    '2. Salário só aparece na tela "Folha", que é do dono.\n'
+    '3. Para liberar quem travou, dê um PIN novo em "Equipe", na parte "Usam o '
+    'celular".';
 
 const List<PerguntaFrequente> _faqTrabalhador = [
   PerguntaFrequente(
@@ -202,9 +197,9 @@ const List<PerguntaFrequente> _faqTrabalhador = [
         'histórico.\n'
         '1. Antes de enviar, toque em "Voltar e corrigir" na tela "Confira '
         'antes de enviar" e mude só o número errado.\n'
-        '2. Se já enviou e ainda está "Pendente", avise o administrador para '
-        'ajustar ou recusar.\n'
-        '3. Se foi "Recusado", abra a aba "Meus", toque em "Corrigir e enviar '
+        '2. Se já enviou e está em "Esperando aprovação", avise o '
+        'administrador para ajustar ou recusar.\n'
+        '3. Se foi "Recusado", abra "Meus", toque em "Corrigir e enviar '
         'de novo", ajuste a quantidade e confirme.',
   ),
   PerguntaFrequente(
@@ -238,7 +233,7 @@ const List<PerguntaFrequente> _faqTrabalhador = [
   ),
   PerguntaFrequente(
     'Um lançamento foi recusado. Como corrijo?',
-    'Abra a aba "Meus", leia o motivo da recusa e toque em "Corrigir e enviar '
+    'Abra "Meus", leia o motivo da recusa e toque em "Corrigir e enviar '
         'de novo". Ajuste o que precisa e confirme o envio.',
   ),
   PerguntaFrequente(
@@ -253,59 +248,67 @@ const List<PerguntaFrequente> _faqTrabalhador = [
 
 const List<PerguntaFrequente> _faqAdministrador = [
   PerguntaFrequente(
-    'O que são as caixas amarelas "fora do cadastro"?',
-    'São itens que o trabalhador marcou como "Outro" no celular. Use '
-        '"Cadastrar e usar" para criar na hora ou escolha o item correto e '
-        'marque "Já escolhi o certo na lista acima".',
+    'O que quer dizer "fora do cadastro"?',
+    'É o que o funcionário escreveu em "Outro" porque não estava na lista do '
+        'celular.\n'
+        '1. No painel, escolha o item certo em "Corrigir antes de aprovar". Se '
+        'ele ainda não existe, cadastre antes em "Cadastros".\n'
+        '2. Na tela "Aprovações do campo", toque em "Cadastrar e usar" ou '
+        'escolha o certo e marque "Já escolhi o certo na lista acima".',
   ),
   PerguntaFrequente(
     'Como cadastro um tipo de serviço?',
-    'Você cadastra em "Cadastros" no painel ou em "Cadastros do trabalhador" em /campo/aprovacoes.\n'
-        '1. No painel, abra "Cadastros" e vá ao bloco "5. Novo Trabalho (Tipo de serviço)" (em /campo/aprovacoes, use "4. Trabalhos (operações)").\n'
-        '2. Preencha "Descrição" (ou "Nome do trabalho"), "Categoria", "Usa produto (insumo)?" (ou "Usa produto?"), "Equipamento" e "Medida da produção (opcional)".\n'
-        '3. Clique em "Cadastrar Operação" (ou "Cadastrar trabalho" em /campo/aprovacoes).\n'
-        '4. O novo tipo passa a aparecer no celular dos trabalhadores.',
+    'Em "Cadastros", na parte "Serviços".\n'
+        '1. Em "Novo serviço", preencha "Nome do serviço" e "Categoria".\n'
+        '2. Marque "Usa produto e baixa do estoque" se ele gasta produto do '
+        'galpão.\n'
+        '3. Escolha o "Equipamento" e, para contar o que cada um fez, "Conta a '
+        'produção em (opcional)".\n'
+        '4. Toque em "Cadastrar serviço". Ele aparece na hora no celular dos '
+        'funcionários.',
   ),
   PerguntaFrequente(
     'Como corrijo a produção antes de aprovar?',
-    'Ajuste os números direto no lançamento pendente antes de confirmar.\n'
-        '1. Abra o lançamento na fila de "Aprovações".\n'
-        '2. Confira a quantidade e a unidade informada para cada pessoa.\n'
-        '3. Edite os valores necessários antes de aprovar (ou recuse com um '
-        'motivo claro para o trabalhador reenviar).\n'
-        '4. Revise o resumo e finalize a aprovação.',
+    'Em "Aprovações", no próprio lançamento.\n'
+        '1. Abra "Corrigir antes de aprovar".\n'
+        '2. Mude a quantidade de cada pessoa. Ela pode ficar em branco.\n'
+        '3. Toque em "Aprovar serviço".\n'
+        'Se for melhor o funcionário refazer, toque em "Recusar" e escreva o '
+        'motivo.',
   ),
   PerguntaFrequente(
     'Por que o botão de aprovar não libera?',
-    'Confira se todos os itens em amarelo (incluindo qualquer "Outra pessoa" '
-        'sem cadastro) foram resolvidos com "Cadastrar na equipe" ou escolhendo '
-        'alguém da lista, se "Trabalho confirmado" está marcado e — somente '
-        'em serviços que usam produto — se a calda por hectare (L/ha) foi '
-        'preenchida.',
+    'Porque falta resolver alguma coisa: um item fora do cadastro, uma "Outra '
+        'pessoa" que ainda não é da equipe, o serviço ou, somente em serviços '
+        'que usam produto, a calda por hectare.',
   ),
   PerguntaFrequente(
     'Quando aparece "Aprovar mesmo assim"?',
-    'Quando há valor fora do comum (calda acima de 1.000 L/ha, dose 10x a '
-        'prevista, talhão acima de 500 ha ou aplicação repetida no mesmo dia). '
-        'Confira os números antes de confirmar. Na aba Aprovações do painel, marque "Conferi".',
+    'Quando um valor está fora do comum: calda acima de 1.000 L/ha, dose 10 '
+        'vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo '
+        'dia. Confira os números antes de confirmar. No painel, em vez desse '
+        'botão aparece a caixa "Conferi".',
   ),
   PerguntaFrequente(
-    'Um lançamento pendente já baixa o estoque?',
-    'Não. Lançamentos pendentes ou recusados não entram no estoque, no '
-        'desperdício nem no histórico. Só a aprovação grava a aplicação.',
+    'O que ainda não aprovei já baixa o estoque?',
+    'Não. O que está para conferir, ou foi recusado, não entra no estoque, no '
+        'desperdício nem no histórico. Só a aprovação grava.',
   ),
   PerguntaFrequente(
-    'Um trabalhador travou o PIN. Como libero?',
-    'Na aba "Cadastros do trabalhador" em /campo/aprovacoes (ou em Cadastros no '
-        'painel do escritório), troque o PIN de 6 números dele. Isso também '
-        'derruba as sessões antigas e faz o celular deixar de ser conhecido.',
+    'Um funcionário travou o PIN. Como libero?',
+    'Dando um PIN novo.\n'
+        '1. Abra "Equipe", na parte "Usam o celular".\n'
+        '2. Na linha da pessoa, toque em "Trocar PIN", escreva 6 números e '
+        'toque em "Salvar PIN".\n'
+        '3. Conte o PIN novo a ela. Os aparelhos em que ela estava pedem o PIN '
+        'novo.',
   ),
   PerguntaFrequente(
-    'Posso colocar o painel do escritório na internet?',
-    'Só com --dominio e atrás do Caddy com HTTPS.\n'
-        '1. No modo online (bin/painel.dart --dominio=seu.dominio), o painel '
-        'exige login e protege os cookies com HTTPS.\n'
-        '2. Sem --dominio, o bin/painel.dart não tem login, roda apenas em '
-        '127.0.0.1 e nunca deve ir para a internet.',
+    'Como guardo uma cópia de tudo?',
+    'Em "Cópia dos dados", no fim do menu.\n'
+        '1. Toque em "Baixar cópia" e espere o arquivo.\n'
+        '2. Guarde fora do computador da fazenda: no Google Drive, num '
+        'pendrive ou nos dois.\n'
+        'Uma por mês basta. A folha, as senhas e os PINs não vão nela.',
   ),
 ];

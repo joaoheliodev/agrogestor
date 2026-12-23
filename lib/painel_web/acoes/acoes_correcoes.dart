@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
@@ -6,14 +8,16 @@ import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
-import 'package:caderno_fazenda/models/aplicacao.dart';
-import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
+    show formatarNumeroBr;
+import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -23,18 +27,34 @@ import 'package:caderno_fazenda/services/talhao_service.dart';
 
 /// Tipos de registro que podem ser corrigidos ou excluídos na aba **Correções**.
 enum TipoRegistroCorrecao {
-  area('area', 'Área', 'area'),
-  talhao('talhao', 'Talhão', 'talhao'),
-  insumo('insumo', 'Produto', 'insumo'),
-  aplicador('aplicador', 'Equipamento', 'aplicador'),
-  operacao('operacao', 'Operação', 'operacao'),
-  aplicacao('aplicacao', 'Aplicação', 'aplicacao');
+  area('area', 'Área', 'Áreas', 'area'),
+  talhao('talhao', 'Talhão', 'Talhões', 'talhao'),
+  insumo('insumo', 'Produto', 'Produtos', 'insumo'),
+  aplicador('aplicador', 'Equipamento', 'Equipamentos', 'aplicador'),
+  operacao('operacao', 'Serviço', 'Serviços', 'operacao'),
+  aplicacao('aplicacao', 'Aplicação', 'Aplicações', 'aplicacao');
 
   final String codigo;
   final String rotulo;
+  final String plural;
   final String tabelaAuditoria;
 
-  const TipoRegistroCorrecao(this.codigo, this.rotulo, this.tabelaAuditoria);
+  const TipoRegistroCorrecao(
+    this.codigo,
+    this.rotulo,
+    this.plural,
+    this.tabelaAuditoria,
+  );
+
+  /// A ordem das abas: primeiro o que mais se corrige.
+  static const naOrdemDaTela = [
+    aplicacao,
+    talhao,
+    insumo,
+    aplicador,
+    operacao,
+    area,
+  ];
 
   static TipoRegistroCorrecao? deCodigo(String? codigo) {
     if (codigo == null) return null;
@@ -43,6 +63,22 @@ enum TipoRegistroCorrecao {
     }
     return null;
   }
+}
+
+/// Uma página da lista de registros que dá para corrigir.
+class PaginaCorrecoes {
+  /// O nome e, embaixo, o que ajuda a reconhecer o registro.
+  final List<({int id, String nome, String apoio})> linhas;
+  final int pagina;
+  final int totalPaginas;
+
+  const PaginaCorrecoes({
+    required this.linhas,
+    this.pagina = 1,
+    this.totalPaginas = 1,
+  });
+
+  const PaginaCorrecoes.vazia() : this(linhas: const []);
 }
 
 /// Uma diferença campo a campo para exibir antes de confirmar a correção.
@@ -137,7 +173,86 @@ class AcoesCorrecoes {
        ),
        _talhaoService = TalhaoService(_repos.areas, _repos.talhoes);
 
+  /// Quantas aplicações cabem em cada página da lista. Os cadastros são poucos
+  /// e vêm todos de uma vez; as aplicações passam de milhares com os anos.
+  static const aplicacoesPorPagina = 50;
+
   String _origem(String? por) => por ?? 'painel do escritório';
+
+  /// Os registros de um [tipo], para escolher qual corrigir.
+  Future<PaginaCorrecoes> listar(
+    TipoRegistroCorrecao tipo, {
+    int pagina = 1,
+  }) async {
+    if (tipo == TipoRegistroCorrecao.aplicacao) {
+      return _listarAplicacoes(pagina);
+    }
+    final linhas = switch (tipo) {
+      TipoRegistroCorrecao.area => [
+        for (final a in await _repos.areas.listarTodos())
+          (id: a.id!, nome: a.nome, apoio: ''),
+      ],
+      TipoRegistroCorrecao.talhao => [
+        for (final t in await _repos.talhoes.listarTodos())
+          (
+            id: t.id!,
+            nome: t.nome,
+            apoio: '${t.area.nome}, ${formatarNumero(t.hectares)} ha',
+          ),
+      ],
+      TipoRegistroCorrecao.insumo => [
+        for (final i in await _repos.insumos.listarTodos())
+          (id: i.id!, nome: i.nome, apoio: [i.tipo, ?i.marca].join(', ')),
+      ],
+      TipoRegistroCorrecao.aplicador => [
+        for (final a in await _repos.aplicadores.listarTodos())
+          (id: a.id!, nome: a.descreverCapacidade(), apoio: ''),
+      ],
+      TipoRegistroCorrecao.operacao => [
+        for (final o in await _repos.operacoes.listarTodos())
+          (id: o.id!, nome: o.descricao, apoio: o.categoria),
+      ],
+      TipoRegistroCorrecao.aplicacao => throw StateError('já tratado acima'),
+    };
+    linhas.sort((a, b) => a.nome.toLowerCase().compareTo(b.nome.toLowerCase()));
+    return PaginaCorrecoes(linhas: linhas);
+  }
+
+  Future<PaginaCorrecoes> _listarAplicacoes(int pagina) async {
+    final total = await _repos.aplicacoes.contar();
+    final paginas = max(1, (total / aplicacoesPorPagina).ceil());
+    final atual = pagina.clamp(1, paginas);
+    final aplicacoes = await _repos.aplicacoes.listarRecentes(
+      limite: aplicacoesPorPagina,
+      pular: (atual - 1) * aplicacoesPorPagina,
+    );
+    return PaginaCorrecoes(
+      linhas: [
+        for (final a in aplicacoes)
+          (
+            id: a.id!,
+            nome: '${formatarData(a.data)}, ${a.operacao.descricao}',
+            apoio:
+                '${nomesResumidos(a.talhoes.map((t) => t.nome))} '
+                '(${nomesResumidos(a.insumos.map((i) => i.insumo.nome))})',
+          ),
+      ],
+      pagina: atual,
+      totalPaginas: paginas,
+    );
+  }
+
+  /// O registro [id] do [tipo], ou null se ele não existe (mais).
+  Future<Entidade?> buscarRegistro(TipoRegistroCorrecao tipo, int id) {
+    return switch (tipo) {
+      TipoRegistroCorrecao.area => _repos.areas.buscarPorId(id),
+      TipoRegistroCorrecao.talhao => _repos.talhoes.buscarPorId(id),
+      TipoRegistroCorrecao.insumo => _repos.insumos.buscarPorId(id),
+      TipoRegistroCorrecao.aplicador => _repos.aplicadores.buscarPorId(id),
+      TipoRegistroCorrecao.operacao => _repos.operacoes.buscarPorId(id),
+      TipoRegistroCorrecao.aplicacao => _repos.aplicacoes.buscarPorId(id),
+    };
+  }
 
   PreviaCorrecao? buscarPrevia(String? token) {
     _limparPrevias();
@@ -222,7 +337,7 @@ class AcoesCorrecoes {
       origem: _origem(por),
       dataHora: _agora(),
     );
-    return '${previa.tipo.rotulo} corrigido(a): ${previa.titulo}.';
+    return 'Correção salva: ${previa.titulo}.';
   }
 
   /// Confere se um registro pode ser excluído (sem apagar nada).
@@ -232,8 +347,8 @@ class AcoesCorrecoes {
   ) async {
     final desc = await _descrever(tipo, id);
     final efeito = tipo == TipoRegistroCorrecao.aplicacao
-        ? 'A aplicação e as doses dela serão apagadas. Talhões, insumos, '
-              'equipamento e operação continuam cadastrados.'
+        ? 'A aplicação e as doses dela serão apagadas. Talhões, produtos, '
+              'equipamento e serviço continuam cadastrados.'
         : null;
     try {
       await _chamarExcluir(tipo, id, apenasConferir: true);
@@ -349,7 +464,8 @@ class AcoesCorrecoes {
         );
       }
     }
-    String fmtPlantas(int? v) => v == null ? '(vazio)' : '$v';
+    String fmtPlantas(int? v) =>
+        v == null ? '(vazio)' : formatarNumeroBr(v, maximoCasas: 0);
     return PreviaCorrecao(
       tipo: TipoRegistroCorrecao.talhao,
       id: id,
@@ -505,12 +621,12 @@ class AcoesCorrecoes {
       conferida.descricao,
     );
     if (outra != null && !outra.mesmoRegistro(op)) {
-      throw FormatException('Já existe a operação "${outra.descricao}".');
+      throw FormatException('Já existe o serviço "${outra.descricao}".');
     }
     return PreviaCorrecao(
       tipo: TipoRegistroCorrecao.operacao,
       id: id,
-      titulo: 'operação ${op.descricao}',
+      titulo: 'serviço ${op.descricao}',
       mudancas: [
         MudancaRegistro('descrição', op.descricao, conferida.descricao),
         MudancaRegistro('categoria', op.categoria, conferida.categoria),
@@ -676,7 +792,7 @@ class AcoesCorrecoes {
       TipoRegistroCorrecao.aplicador =>
         'equipamento ${(await _repos.aplicadores.exigirPorId(id, 'aplicador')).descreverCapacidade()}',
       TipoRegistroCorrecao.operacao =>
-        'operação ${(await _repos.operacoes.exigirPorId(id, 'operação')).descricao}',
+        'serviço ${(await _repos.operacoes.exigirPorId(id, 'operação')).descricao}',
       TipoRegistroCorrecao.aplicacao =>
         'aplicação ${descreverAplicacao(await _repos.aplicacoes.exigirPorId(id, 'aplicação'))}',
     };
@@ -778,23 +894,4 @@ class AcoesCorrecoes {
     }
     return v;
   }
-}
-
-/// Resumo das listas usadas para montar a tela de Correções.
-class ListasCorrecoes {
-  final List<Area> areas;
-  final List<Talhao> talhoes;
-  final List<Insumo> insumos;
-  final List<Aplicador> aplicadores;
-  final List<Operacao> operacoes;
-  final List<Aplicacao> aplicacoes;
-
-  const ListasCorrecoes({
-    required this.areas,
-    required this.talhoes,
-    required this.insumos,
-    required this.aplicadores,
-    required this.operacoes,
-    required this.aplicacoes,
-  });
 }

@@ -28,12 +28,12 @@ void main() {
       expect(pTrab, contains('Ajuda - Entrar e PIN'));
       expect(pTrab, contains('Corrigir e enviar de novo'));
       expect(pTrab, isNot(contains('Cadastrar e usar')));
-      expect(pTrab, isNot(contains('bin/painel.dart')));
+      expect(pTrab, isNot(contains('Aprovações do campo')));
       expect(pTrab, isNot(contains('Aprovar mesmo assim')));
 
       expect(pAdmin, contains('MANUAL OFICIAL (ADMINISTRADOR)'));
       expect(pAdmin, contains('Cadastrar e usar'));
-      expect(pAdmin, contains('bin/painel.dart'));
+      expect(pAdmin, contains('Aprovações do campo'));
       expect(pAdmin, contains('Aprovar mesmo assim'));
       expect(pAdmin, isNot(contains('MANUAL OFICIAL (TRABALHADOR)')));
     });
@@ -56,7 +56,7 @@ void main() {
       // Isolamento rigoroso no texto do trabalhador.
       for (final proibido in [
         'Cadastrar e usar',
-        'bin/painel.dart',
+        'Aprovações do campo',
         'Aprovar mesmo assim',
         'Folha',
         'Despesas',
@@ -95,20 +95,20 @@ void main() {
       expect(instTrab, contains('desbrota'));
       expect(
         instTrab,
-        contains('Em "O que você fez?", toque em "Tratos culturais"'),
+        contains(
+          'Em "O que você fez?", toque em "Desbrota", na parte "Tratos '
+          'culturais"',
+        ),
       );
       expect(instTrab, contains('dois talhões'));
       expect(instTrab, contains('Lançar o mesmo serviço em outro talhão'));
       expect(instTrab, contains('Não posso recomendar produto'));
 
-      expect(instAdmin, contains('5. Novo Trabalho (Tipo de serviço)'));
-      expect(instAdmin, contains('Cadastrar Operação'));
-      expect(instAdmin, contains('4. Trabalhos (operações)'));
-      expect(instAdmin, contains('Cadastrar trabalho'));
-      expect(instAdmin, contains('Medida da produção (opcional)'));
+      expect(instAdmin, contains('Novo serviço'));
+      expect(instAdmin, contains('Cadastrar serviço'));
+      expect(instAdmin, contains('Conta a produção em (opcional)'));
       expect(instAdmin, contains('calda'));
-      expect(instAdmin, contains('--dominio'));
-      expect(instAdmin, contains('127.0.0.1'));
+      expect(instAdmin, contains('nunca deve ser aberto para a internet'));
       expect(instAdmin, contains('Não posso informar salários'));
 
       // Novas FAQs pedidas no B5.
@@ -128,12 +128,30 @@ void main() {
         contains('Como corrijo a produção antes de aprovar?'),
       );
 
-      final faqPainelOnline = PerfilAjuda.administrador.faqOffline.firstWhere(
-        (f) => f.pergunta.contains('internet'),
+      final faqCopia = PerfilAjuda.administrador.faqOffline.firstWhere(
+        (f) => f.pergunta.contains('cópia'),
       );
-      expect(faqPainelOnline.resposta, contains('--dominio'));
-      expect(faqPainelOnline.resposta, contains('127.0.0.1'));
-      expect(faqPainelOnline.resposta, contains('HTTPS'));
+      expect(faqCopia.resposta, contains('Baixar cópia'));
+      expect(faqCopia.resposta, contains('Uma por mês'));
+
+      // As perguntas aparecem na tela: nada de nome de programa, de arquivo
+      // nem de comando.
+      for (final faq in [
+        ...PerfilAjuda.trabalhador.faqOffline,
+        ...PerfilAjuda.administrador.faqOffline,
+      ]) {
+        expect(
+          '${faq.pergunta} ${faq.resposta}',
+          isNot(
+            matches(
+              RegExp(
+                r'--dominio|127\.0|bin/|\.dart|\.env|/campo|Caddy|HTTPS|API',
+              ),
+            ),
+          ),
+          reason: faq.pergunta,
+        );
+      }
 
       final faqDoisTalhoes = PerfilAjuda.trabalhador.faqOffline.firstWhere(
         (f) => f.pergunta == 'Fiz o mesmo serviço em dois talhões',
@@ -158,19 +176,14 @@ void main() {
           .firstWhere((f) => f.pergunta == 'Como cadastro um tipo de serviço?');
       expect(
         faqCadastroServico.resposta,
-        contains('5. Novo Trabalho (Tipo de serviço)'),
+        contains('Conta a produção em (opcional)'),
       );
-      expect(faqCadastroServico.resposta, contains('Cadastrar Operação'));
-      expect(
-        faqCadastroServico.resposta,
-        contains('Medida da produção (opcional)'),
-      );
+      expect(faqCadastroServico.resposta, contains('Cadastrar serviço'));
 
       final faqMesmoAssim = PerfilAjuda.administrador.faqOffline.firstWhere(
         (f) => f.pergunta == 'Quando aparece "Aprovar mesmo assim"?',
       );
-      expect(faqMesmoAssim.resposta, contains('Na aba Aprovações do painel'));
-      expect(faqMesmoAssim.resposta, isNot(contains('No painel local')));
+      expect(faqMesmoAssim.resposta, contains('"Conferi"'));
     });
 
     test('manuais exportados não têm prompts duplicados, termos obsoletos nem vazamento', () {
@@ -201,6 +214,11 @@ void main() {
           'Resposta pronta:',
           'Esta pasta guarda',
           'Esta nota também serve',
+          'Quem vai usar?',
+          'placa verde',
+          'Menu "Mais"',
+          'Salvar cópia (CSV)',
+          'Com sinal:',
         ]) {
           expect(
             manual,
@@ -226,17 +244,16 @@ void main() {
         );
       }
 
-      expect(mAdmin, contains('**três abas**'));
-      expect(mAdmin, contains('--dominio'));
-      expect(mAdmin, contains('127.0.0.1'));
+      expect(mAdmin, contains('Bem-vindo ao sistema AgroGestor'));
+      expect(mAdmin, contains('lado esquerdo'));
+      expect(mAdmin, contains('Cópia dos dados'));
+      expect(mAdmin, contains('nunca** deve ser aberto para a internet'));
       expect(mAdmin, contains('somente em serviços que usam produto'));
       expect(mAdmin, contains('Cadastrar na equipe'));
       expect(mAdmin, contains('Cadastrar "<nome>" na equipe'));
-      expect(mAdmin, contains('Sem AWS'));
-      expect(mAdmin, isNot(contains('AWS online')));
-      expect(mAdmin, isNot(contains('menu com duas abas')));
-      expect(mAdmin, isNot(contains('desativar/reativar/trocar PIN')));
-      expect(mAdmin, isNot(contains('**não** possui placa verde')));
+      expect(mAdmin, isNot(contains('AWS')));
+      expect(mAdmin, isNot(contains('bin/painel.dart')));
+      expect(mAdmin, isNot(contains('--dominio')));
     });
   });
 
@@ -597,11 +614,11 @@ Agora o trabalhador pode lançar desbrota sem quantidade.
         );
         expect(
           recebidas[1],
-          '[Tela atual: aba Cadastros do trabalhador em /aprovacoes]\nComo cadastro?',
+          '[Tela atual: parte Cadastros da tela Aprovações do campo]\nComo cadastro?',
         );
         expect(
           recebidas[2],
-          '[Tela atual: aba Fila de aprovações em /aprovacoes]\nComo aprovo?',
+          '[Tela atual: parte Aprovações da tela Aprovações do campo]\nComo aprovo?',
         );
       },
     );
@@ -1014,9 +1031,13 @@ Agora o trabalhador pode lançar desbrota sem quantidade.
         final htmlRes = await htmlReq.close();
         final html = await utf8.decoder.bind(htmlRes).join();
         expect(htmlRes.statusCode, 200);
-        expect(html, contains('Ajuda do Administrador'));
+        expect(html, contains('<h1>Ajuda</h1>'));
         expect(html, contains('id="form-painel-ajuda"'));
-        expect(html, contains('IA DeepSeek ativa'));
+        expect(
+          html,
+          contains('Ele responde pelo manual do administrador.'),
+          reason: 'com a chave, quem responde é o assistente',
+        );
 
         final infoReq = await cliente.getUrl(base.resolve('/api/ajuda/info'));
         final infoRes = await infoReq.close();

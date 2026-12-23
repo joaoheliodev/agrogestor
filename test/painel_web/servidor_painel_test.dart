@@ -57,18 +57,17 @@ void main() {
     await servidor.fechar();
   });
 
-  test('exibe aviso AWS offline, carrega exemplos, registra aplicacao/estoque e renderiza abas', () async {
+  test('sem banco avisa, carrega exemplos, registra aplicacao/estoque e renderiza abas', () async {
     final base = Uri.parse(servidor.url!);
 
-    // Pagina inicial com banner offline e UI Shell Carbon sem CDN
+    // Página inicial avisa que nada fica gravado, com o menu e sem CDN
     final home = await _requisitar(cliente, 'GET', base);
     expect(home.status, HttpStatus.ok);
-    expect(home.corpo, contains('AVISO SOBRE O BANCO NA AWS'));
-    expect(home.corpo, contains('cds--g10'));
-    expect(home.corpo, contains('cds--header'));
-    expect(home.corpo, contains('Nova Aplicação'));
+    expect(home.corpo, contains('Sem ligação com o banco de dados'));
+    expect(home.corpo, contains('id="menu-painel"'));
+    expect(home.corpo, contains('Nova aplicação'));
     expect(home.corpo, contains('Estoque'));
-    expect(home.corpo, contains('Compras e Notas'));
+    expect(home.corpo, contains('Compras e notas'));
     expect(home.corpo, isNot(contains('fonts.googleapis.com')));
     expect(home.corpo, isNot(contains('1.www.s81c.com')));
     expect(home.corpo, isNot(contains('https://')));
@@ -81,7 +80,7 @@ void main() {
       corpoForm: '',
     );
     expect(loadEx.status, HttpStatus.seeOther);
-    expect(loadEx.location, contains('aba=aplicar'));
+    expect(loadEx.location, contains('aba=inicio'));
 
     // Área contém talhões: o formulário agrupa os talhões por área.
     final telaAplicar = await _requisitar(
@@ -166,7 +165,7 @@ void main() {
       base.replace(queryParameters: {'aba': 'estoque'}),
     );
     expect(estoqueHtml.corpo, contains('Orkestra SC'));
-    expect(estoqueHtml.corpo, contains('Disponível'));
+    expect(estoqueHtml.corpo, contains('<th class="cc-num">Saldo</th>'));
 
     final consumoHtml = await _requisitar(
       cliente,
@@ -189,70 +188,70 @@ void main() {
       'GET',
       base.replace(queryParameters: {'aba': 'historico'}),
     );
-    expect(
-      histHtml.corpo,
-      contains('Choveu em menos de 3 h: REAPLICAR a aplicação.'),
-    );
-    expect(histHtml.corpo, contains('Últimas Alterações Registradas'));
+    expect(histHtml.corpo, contains('Choveu em menos de 3 h'));
+    expect(histHtml.corpo, contains('Últimas alterações registradas'));
     expect(histHtml.corpo, contains('Novo registro'));
   });
 
-  test('serve ativos locais do Carbon e fontes IBM Plex 100% offline e unifica /compras/', () async {
-    final base = Uri.parse(servidor.url!);
+  test(
+    'serve os próprios arquivos do visual, sem CDN, e unifica /compras/',
+    () async {
+      final base = Uri.parse(servidor.url!);
 
-    final compras = await _requisitar(
-      cliente,
-      'GET',
-      base.resolve('/compras/'),
-    );
-    expect(compras.status, HttpStatus.ok);
-    expect(compras.corpo, contains('Compras da fazenda'));
-    expect(compras.corpo, contains('NF por tipo'));
-    expect(compras.corpo, contains('href="#nf-tipo"'));
-    expect(compras.corpo, contains('Mês passado'));
-    expect(compras.corpo, contains('value="mes-1">Janeiro'));
-    expect(compras.corpo, contains('value="mes-12">Dezembro'));
-    expect(compras.corpo, contains('cds--g10'));
-    expect(compras.corpo, contains('cds--header'));
-    expect(compras.corpo, contains('Nova Aplicação'));
-    expect(compras.corpo, isNot(contains('fonts.googleapis.com')));
-    expect(compras.corpo, isNot(contains('1.www.s81c.com')));
-
-    final ativos = [
-      (caminho: '/assets/carbon.min.css', tipo: 'text/css'),
-      (caminho: '/assets/caderno-carbon.css', tipo: 'text/css'),
-      (caminho: '/assets/ui-shell.js', tipo: 'application/javascript'),
-      (caminho: '/assets/favicon.svg', tipo: 'image/svg+xml'),
-      (
-        caminho: '/assets/fonts/ibm-plex-sans-latin-400-normal.woff2',
-        tipo: 'font/woff2',
-      ),
-      (
-        caminho: '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2',
-        tipo: 'font/woff2',
-      ),
-      (caminho: '/compras/assets/caderno-carbon.css', tipo: 'text/css'),
-    ];
-
-    for (final ativo in ativos) {
-      final req = await cliente.getUrl(base.resolve(ativo.caminho));
-      final res = await req.close();
-      final bytes = await res.fold<List<int>>([], (acc, c) => acc..addAll(c));
-      expect(res.statusCode, HttpStatus.ok, reason: 'Falhou ${ativo.caminho}');
-      expect(
-        res.headers.contentType?.mimeType,
-        ativo.tipo,
-        reason: 'Content-Type inesperado para ${ativo.caminho}',
+      final compras = await _requisitar(
+        cliente,
+        'GET',
+        base.resolve('/compras/'),
       );
-      expect(bytes, isNotEmpty, reason: 'Ativo vazio: ${ativo.caminho}');
-      if (ativo.caminho == '/assets/carbon.min.css') {
-        final css = utf8.decode(bytes);
-        expect(css, contains('.cds--g10'));
-        expect(css, isNot(contains('http://')));
-        expect(css, isNot(contains('https://')));
+      expect(compras.status, HttpStatus.ok);
+      expect(compras.corpo, contains('Compras e notas'));
+      expect(compras.corpo, contains('Mês passado'));
+      expect(compras.corpo, contains('Escolher as datas'));
+      expect(compras.corpo, contains('id="menu-painel"'));
+      expect(compras.corpo, contains('Nova aplicação'));
+      expect(compras.corpo, isNot(contains('fonts.googleapis.com')));
+      expect(compras.corpo, isNot(contains('1.www.s81c.com')));
+
+      final ativos = [
+        (caminho: '/assets/painel.css', tipo: 'text/css'),
+        (caminho: '/assets/entrada.css', tipo: 'text/css'),
+        (caminho: '/assets/compras.js', tipo: 'application/javascript'),
+        (caminho: '/assets/ui-shell.js', tipo: 'application/javascript'),
+        (caminho: '/assets/favicon.svg', tipo: 'image/svg+xml'),
+        (caminho: '/assets/cafezal.svg', tipo: 'image/svg+xml'),
+        (caminho: '/assets/logo.svg', tipo: 'image/svg+xml'),
+        (
+          caminho:
+              '/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+          tipo: 'font/woff2',
+        ),
+      ];
+
+      for (final ativo in ativos) {
+        final req = await cliente.getUrl(base.resolve(ativo.caminho));
+        final res = await req.close();
+        final bytes = await res.fold<List<int>>([], (acc, c) => acc..addAll(c));
+        expect(
+          res.statusCode,
+          HttpStatus.ok,
+          reason: 'Falhou ${ativo.caminho}',
+        );
+        expect(
+          res.headers.contentType?.mimeType,
+          ativo.tipo,
+          reason: 'Content-Type inesperado para ${ativo.caminho}',
+        );
+        expect(bytes, isNotEmpty, reason: 'Ativo vazio: ${ativo.caminho}');
+        if (ativo.tipo == 'text/css') {
+          // Nada de fora: nem letra, nem imagem, nem outra folha de estilo.
+          final css = utf8.decode(bytes);
+          expect(css, isNot(contains('url(http')));
+          expect(css, isNot(contains('url("http')));
+          expect(css, isNot(contains('@import')));
+        }
       }
-    }
-  });
+    },
+  );
 
   test('integra cadastros, /campo/ do trabalhador, múltiplos equipamentos e aprovações no mesmo painel', () async {
     final base = Uri.parse(servidor.url!);
@@ -279,7 +278,7 @@ void main() {
       corpoForm: 'nome=Joao+da+Roca&pin=258013',
     );
     expect(cadTrab.status, HttpStatus.seeOther);
-    expect(cadTrab.location, contains('aba=cadastros'));
+    expect(cadTrab.location, contains('aba=equipe'));
 
     // Tela /campo/ servida no mesmo servidor enxerga o trabalhador cadastrado
     final campoHtml = await _requisitar(
@@ -383,25 +382,20 @@ void main() {
     );
     expect(aprovHtml.status, HttpStatus.ok);
     expect(aprovHtml.corpo, contains('Joao da Roca'));
-    expect(aprovHtml.corpo, contains('cc-placa-talhao--compacta'));
     expect(
       aprovHtml.corpo,
-      contains('Enviado por <strong>Joao da Roca</strong>'),
+      contains('enviado por <strong>Joao da Roca</strong>'),
     );
     expect(aprovHtml.corpo, contains('Drone DJI'));
     expect(aprovHtml.corpo, contains('Bomba costal Jacto PJH'));
-    expect(aprovHtml.corpo, contains('cc-nav-badge'));
-    expect(aprovHtml.corpo, contains('class="cds--tag__label">3</span>'));
 
-    final homeComPendentes = await _requisitar(
+    // De qualquer tela, o menu mostra quantas anotações esperam.
+    final outraTela = await _requisitar(
       cliente,
       'GET',
       base.resolve('/?aba=aplicar'),
     );
-    expect(
-      homeComPendentes.corpo,
-      contains('Conferir lançamentos do celular (3)'),
-    );
+    expect(outraTela.corpo, contains('title="3 para conferir">3</span>'));
 
     // Calda fora do comum (5000 L/ha) sem marcar "Conferi": não grava e
     // explica o que fazer.
@@ -420,12 +414,22 @@ void main() {
       contains('marque "Conferi"'),
     );
     expect(await repos.aplicacoes.listarTodos(), isEmpty);
-    final telaComAviso = await _requisitar(
+    // A caixa "Conferi" só aparece depois do aviso, no lançamento dele.
+    final semAviso = await _requisitar(
       cliente,
       'GET',
       base.replace(queryParameters: {'aba': 'aprovacoes'}),
     );
-    expect(telaComAviso.corpo, contains('name="confirmado" value="sim"'));
+    expect(semAviso.corpo, isNot(contains('name="confirmado"')));
+    final telaComAviso = await _requisitar(
+      cliente,
+      'GET',
+      base.resolve(foraDoComum.location!),
+    );
+    expect(
+      'name="confirmado" value="sim"'.allMatches(telaComAviso.corpo),
+      hasLength(1),
+    );
 
     // Aprova #1 pelo painel e recusa #2
     final aprovar = await _requisitar(
@@ -628,17 +632,25 @@ void main() {
       corpoForm: '',
     );
 
-    final cadHtml = await _requisitar(
-      cliente,
-      'GET',
-      base.resolve('/?aba=cadastros'),
+    Future<String> parte(String aba, String ver) async {
+      final r = await _requisitar(
+        cliente,
+        'GET',
+        base.replace(queryParameters: {'aba': aba, 'ver': ver}),
+      );
+      expect(r.status, HttpStatus.ok);
+      return r.corpo;
+    }
+
+    final produtos = await parte('cadastros', 'produtos');
+    expect(produtos, contains('Orkestra SC'));
+    expect(produtos, contains('tipos_insumo_painel'));
+    expect(await parte('cadastros', 'equipamentos'), contains('Drone DJI'));
+    expect(await parte('cadastros', 'servicos'), contains('Pulverização'));
+    expect(
+      await parte('equipe', 'celular'),
+      contains('/acao/trocar-pin-trabalhador'),
     );
-    expect(cadHtml.status, HttpStatus.ok);
-    expect(cadHtml.corpo, contains('Orkestra SC'));
-    expect(cadHtml.corpo, contains('Drone DJI'));
-    expect(cadHtml.corpo, contains('Pulverização'));
-    expect(cadHtml.corpo, contains('/acao/trocar-pin-trabalhador'));
-    expect(cadHtml.corpo, contains('tipos_insumo_painel'));
 
     final pessoas = await _requisitar(
       cliente,
@@ -656,7 +668,7 @@ void main() {
       corpoForm: 'usuario_id=${trab['id']}&pin=987654',
     );
     expect(troca.status, HttpStatus.seeOther);
-    expect(troca.location, contains('aba=cadastros'));
+    expect(troca.location, contains('aba=equipe'));
     expect(troca.location, isNot(contains('erro')));
 
     final loginVelho = await cliente.postUrl(base.resolve('/campo/api/entrar'));
@@ -751,27 +763,22 @@ void main() {
     },
   );
 
-  test('raiz abre Hoje na Fazenda com SystemAgro, selo curto e fontes Atkinson locais', () async {
+  test('raiz abre Hoje na fazenda na ordem do que pede atenção, com as letras locais', () async {
     final base = Uri.parse(servidor.url!);
     final inicio = await _requisitar(cliente, 'GET', base);
     expect(inicio.status, HttpStatus.ok);
     expect(
       inicio.corpo,
-      contains('<title>Hoje na Fazenda — SystemAgro</title>'),
+      contains('<title>Hoje na fazenda | SystemAgro</title>'),
     );
-    expect(inicio.corpo, contains('SystemAgro · Fazenda de Café'));
-    expect(inicio.corpo, contains('>Sem AWS<'));
-    final iPend = inicio.corpo.indexOf('1. Pendentes para aprovar');
-    final iEst = inicio.corpo.indexOf('2. Estoque baixo');
-    final iUlt = inicio.corpo.indexOf('3. Últimas aplicações');
-    final iServ = inicio.corpo.indexOf('4. Serviços da semana por talhão');
-    final iAta = inicio.corpo.indexOf('5. Atalhos');
-    expect(iPend, greaterThan(0));
-    expect(iEst, greaterThan(iPend));
-    expect(iUlt, greaterThan(iEst));
-    expect(iServ, greaterThan(iUlt));
-    expect(iAta, greaterThan(iServ));
-    expect(inicio.corpo, contains('Conferir pendentes'));
+    final partes = [
+      'Anotações do celular',
+      'Serviços desta semana',
+      'Para repor no galpão',
+      'Últimas aplicações',
+    ].map((t) => inicio.corpo.indexOf(t)).toList();
+    expect(partes.first, greaterThan(0));
+    expect(partes, [...partes]..sort(), reason: 'ordem das partes');
     expect(inicio.corpo, contains('href="/?aba=aplicar"'));
     expect(inicio.corpo, contains('href="/?aba=servicos"'));
     expect(inicio.corpo, contains('href="/?aba=despesas"'));

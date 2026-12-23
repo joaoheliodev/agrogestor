@@ -1,0 +1,1957 @@
+/* Estilo do painel do SystemAgro.
+ *
+ * Ideia: a fazenda vista de cima. As cores saem do cafezal: a folha escura e
+ * lustrosa (ação e menu), a cereja madura (só erro, atraso e falta) e o
+ * catuaí amarelo (só o que está pendente). O resto é papel e tinta.
+ *
+ * Regras da casa, para a tela não voltar a ficar com cara de modelo pronto:
+ *  - seção se separa com espaço e uma linha, não com caixa; caixa branca é só
+ *    para o que se preenche (.cc-ficha);
+ *  - estado só aparece quando foge do normal;
+ *  - uma ação principal (.cc-btn--principal) por tela;
+ *  - nada de faixa colorida na lateral, rótulo em caixa-alta ou número
+ *    enfeitando título.
+ */
+
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/atkinson-hyperlegible-next-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/atkinson-hyperlegible-next-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/assets/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --folha: #175533;
+  --folha-forte: #0b4025;
+  --folha-clara: #e6f2e9;
+  --menu: #1a3a2b;
+  --menu-alto: #28503b;
+  --menu-texto: #e2ebe3;
+  --menu-fraco: #aebbb1;
+  --fundo: #f9fbf9;
+  --papel: #fefffe;
+  --faixa: #eff3f0;
+  --linha: #d6dbd6;
+  --linha-forte: #808981;
+  --tinta: #18221b;
+  --tinta-2: #4a564e;
+  --cereja: #a92227;
+  --cereja-clara: #feebe9;
+  --amarelo: #eebc4a;
+  --amarelo-claro: #fef3d2;
+  --amarelo-tinta: #623f0a;
+  --raio: 6px;
+  --menu-largura: 15rem;
+  --letra: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+html.cc-sem-rolagem {
+  overflow: hidden;
+}
+
+.cc-corpo {
+  margin: 0;
+  background: var(--fundo);
+  color: var(--tinta);
+  font-family: var(--letra);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+@media (min-width: 64rem) {
+  .cc-corpo {
+    display: grid;
+    grid-template-columns: var(--menu-largura) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+a {
+  color: var(--folha);
+  text-underline-offset: 0.18em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--folha);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.cc-pular {
+  position: absolute;
+  left: 0.5rem;
+  top: -5rem;
+  z-index: 60;
+  padding: 0.75rem 1rem;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: var(--raio);
+}
+
+.cc-pular:focus {
+  top: 0.5rem;
+}
+
+/* ------------------------------------------------------------ menu */
+
+.cc-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: inherit;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cc-marca__sinal {
+  flex: none;
+  width: auto;
+  height: 2.375rem;
+  color: #f5f4ef;
+}
+
+.cc-topo .cc-marca__sinal {
+  height: 1.875rem;
+}
+
+.cc-topo {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0 0.75rem 0 0.25rem;
+  background: var(--menu);
+  color: var(--menu-texto);
+}
+
+.cc-topo__botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--raio);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-menu {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: min(19rem, 86vw);
+  height: 100dvh;
+  background: var(--menu);
+  color: var(--menu-texto);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), visibility 0s 180ms;
+}
+
+.cc-menu--aberto {
+  transform: none;
+  visibility: visible;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.cc-menu-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgb(10 24 16 / 0.55);
+}
+
+.cc-menu :focus-visible,
+.cc-topo :focus-visible {
+  outline-color: var(--amarelo);
+  outline-offset: -3px;
+}
+
+.cc-menu__cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.875rem 0.75rem 0.5rem 1rem;
+}
+
+.cc-menu__fechar,
+.cc-menu__pe button {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--menu-fraco);
+  border-radius: var(--raio);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.cc-menu__rolagem {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  padding: 0.25rem 0.5rem 1rem;
+  /* A sombra na beirada só aparece quando ainda tem menu para rolar. */
+  background:
+    linear-gradient(var(--menu) 40%, transparent) top / 100% 2.5rem local,
+    linear-gradient(transparent, var(--menu) 60%) bottom / 100% 2.5rem local,
+    linear-gradient(rgb(6 18 11 / 0.55), transparent) top / 100% 0.875rem scroll,
+    linear-gradient(transparent, rgb(6 18 11 / 0.55)) bottom / 100% 0.875rem scroll;
+  background-color: var(--menu);
+  background-repeat: no-repeat;
+  scrollbar-width: thin;
+  scrollbar-color: var(--menu-fraco) transparent;
+}
+
+.cc-menu__grupo {
+  padding: 1rem 0.625rem 0.25rem;
+  color: var(--menu-fraco);
+  font-size: 0.9375rem;
+}
+
+.cc-menu__lista {
+  padding: 0;
+  list-style: none;
+}
+
+.cc-menu__lista + .cc-menu__lista {
+  margin-top: 0.75rem;
+}
+
+.cc-menu__lista a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--raio);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cc-menu__lista a[aria-current='page'] {
+  background: var(--fundo);
+  color: var(--tinta);
+  font-weight: 700;
+}
+
+.cc-menu__conta {
+  min-width: 1.625rem;
+  padding: 0 0.4375rem;
+  border-radius: 1rem;
+  background: var(--amarelo);
+  color: var(--tinta);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.625rem;
+  text-align: center;
+}
+
+.cc-menu__pe {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1.125rem;
+  border-top: 1px solid var(--menu-alto);
+}
+
+.cc-menu__nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cc-menu__lista a:not([aria-current='page']):hover,
+  .cc-menu__pe button:hover,
+  .cc-menu__fechar:hover {
+    background: var(--menu-alto);
+  }
+}
+
+@media (min-width: 64rem) {
+  .cc-topo,
+  .cc-menu__fechar,
+  .cc-menu-fundo {
+    display: none;
+  }
+
+  .cc-menu {
+    position: sticky;
+    top: 0;
+    width: auto;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+
+  .cc-menu__cabeca {
+    padding: 1.125rem 1rem 0.625rem 1.125rem;
+  }
+
+  .cc-menu__lista a {
+    min-height: 2.25rem;
+  }
+
+  .cc-menu__grupo {
+    padding-top: 0.75rem;
+  }
+}
+
+/* Notebook: a tela é baixa, e o menu encolhe para caber quase todo. */
+@media (min-width: 64rem) and (max-height: 56rem) and (pointer: fine) {
+  .cc-menu__cabeca {
+    padding-block: 0.75rem 0.375rem;
+  }
+
+  .cc-menu__rolagem {
+    padding-bottom: 0.5rem;
+  }
+
+  .cc-menu__lista a {
+    min-height: 1.875rem;
+    padding-block: 0;
+  }
+
+  .cc-menu__grupo {
+    padding-block: 0.5rem 0;
+  }
+
+  .cc-menu__lista + .cc-menu__lista {
+    margin-top: 0.375rem;
+  }
+
+  .cc-menu__pe {
+    padding-block: 0.5rem;
+  }
+
+  .cc-menu__pe button {
+    min-height: 2.25rem;
+  }
+}
+
+/* ------------------------------------------------------------ página */
+
+.cc-main {
+  min-width: 0;
+  max-width: 82rem;
+  padding: 1.25rem 1rem 4rem;
+}
+
+.cc-main:focus {
+  outline: none;
+}
+
+@media (min-width: 64rem) {
+  .cc-main {
+    padding: 1.75rem 2.5rem 5rem;
+  }
+}
+
+.cc-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.cc-cabeca h1 {
+  font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.125rem);
+  letter-spacing: -0.01em;
+}
+
+.cc-cabeca p {
+  max-width: 62ch;
+  margin-top: 0.25rem;
+  color: var(--tinta-2);
+}
+
+.cc-cabeca__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.cc-avisos {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.cc-aviso {
+  display: flex;
+  gap: 0.75rem;
+  max-width: none;
+  padding: 0.875rem 1rem;
+  border-radius: var(--raio);
+  background: var(--faixa);
+}
+
+.cc-aviso__icone {
+  flex: none;
+  margin-top: 0.1875rem;
+}
+
+.cc-aviso + .cc-aviso,
+.cc-table-scroll + .cc-aviso {
+  margin-top: 0.75rem;
+}
+
+.cc-avisos > .cc-aviso,
+.cc-stack > .cc-aviso {
+  margin-top: 0;
+}
+
+.cc-aviso > div {
+  max-width: 46rem;
+}
+
+.cc-aviso__titulo {
+  font-weight: 700;
+}
+
+.cc-aviso__detalhe {
+  overflow-wrap: anywhere;
+}
+
+.cc-aviso--success {
+  background: var(--folha-clara);
+}
+
+.cc-aviso--success .cc-aviso__icone {
+  color: var(--folha);
+}
+
+.cc-aviso--warning {
+  background: var(--amarelo-claro);
+}
+
+.cc-aviso--warning .cc-aviso__icone {
+  color: var(--amarelo-tinta);
+}
+
+.cc-aviso--error {
+  background: var(--cereja-clara);
+}
+
+.cc-aviso--error .cc-aviso__icone {
+  color: var(--cereja);
+}
+
+.cc-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+.cc-antes {
+  margin-bottom: 1rem;
+}
+
+.cc-abaixo {
+  margin-top: 1rem;
+}
+
+/* Lido em voz alta, mas fora da vista. */
+.cc-so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cc-frase {
+  max-width: 68ch;
+  text-wrap: pretty;
+}
+
+.cc-grid-2,
+.cc-help-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  align-items: start;
+}
+
+@media (min-width: 80rem) {
+  .cc-grid-2,
+  .cc-help-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 3rem;
+  }
+
+  /* Lista larga ao lado de um formulário estreito. */
+  .cc-grid-lista {
+    grid-template-columns: minmax(0, 1fr) clamp(18.5rem, 26vw - 2rem, 22rem);
+    column-gap: clamp(2rem, 3.4vw, 3rem);
+  }
+
+  .cc-grid-inicio {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+  }
+
+  /* O formulário ao lado de uma lista comprida acompanha a rolagem. */
+  .cc-grudado {
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+.cc-section-title,
+.cc-table-header h2,
+.cc-table-header h3 {
+  font-size: 1.3125rem;
+}
+
+h3.cc-section-title,
+.cc-table-header h3 {
+  font-size: 1.125rem;
+}
+
+.cc-section-subtitle,
+.cc-table-header p {
+  max-width: 68ch;
+  margin-top: 0.25rem;
+  color: var(--tinta-2);
+}
+
+.cc-table-header {
+  margin-bottom: 0.75rem;
+}
+
+.cc-table-header--linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.5rem 1.25rem;
+}
+
+.cc-subtext {
+  color: var(--tinta-2);
+  font-size: 1rem;
+}
+
+.cc-empty-state {
+  max-width: 62ch;
+}
+
+.cc-empty-state__title {
+  font-size: 1.125rem;
+}
+
+.cc-empty-state__desc {
+  margin-top: 0.25rem;
+  color: var(--tinta-2);
+}
+
+.cc-empty-state .cc-btn {
+  margin-top: 1rem;
+}
+
+/* O que se preenche é papel branco com borda. É a única caixa da tela. */
+.cc-ficha {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: calc(var(--raio) + 4px);
+  background: var(--papel);
+}
+
+.cc-ficha > .cc-section-title {
+  margin-bottom: 0.875rem;
+}
+
+.cc-ficha > .cc-section-subtitle {
+  margin: -0.625rem 0 1rem;
+}
+
+.cc-ficha--estreita {
+  max-width: 34rem;
+}
+
+.cc-ficha--media {
+  max-width: 48rem;
+}
+
+.cc-parte + .cc-parte {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--linha);
+}
+
+.cc-parte > h2,
+.cc-parte > h3,
+.cc-parte > legend {
+  margin-bottom: 0.875rem;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+fieldset.cc-parte {
+  min-width: 0;
+  margin-inline: 0;
+  padding-inline: 0;
+  border-width: 1px 0 0;
+}
+
+/* Nova aplicação: a conta acompanha o formulário. */
+.cc-aplicar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.cc-aplicar__conta .cc-btn {
+  width: 100%;
+  margin-top: 1rem;
+}
+
+@media (min-width: 72rem) {
+  .cc-aplicar {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 2.5rem;
+    align-items: start;
+  }
+
+  .cc-aplicar__conta {
+    position: sticky;
+    top: 1.75rem;
+  }
+}
+
+.cc-conta {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--linha);
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-conta > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linha);
+}
+
+.cc-conta dt {
+  color: var(--tinta-2);
+}
+
+.cc-conta dd {
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.cc-aplicar__conta .cc-section-title + p {
+  margin-top: 0.5rem;
+  color: var(--tinta-2);
+}
+
+/* ------------------------------------------------------------ números */
+
+.cc-num,
+.cc-tabular,
+.cc-tabela {
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.75rem;
+  padding: 0.875rem 0;
+  border-block: 1px solid var(--linha);
+}
+
+.cc-resumo dt {
+  color: var(--tinta-2);
+  font-size: 1rem;
+}
+
+.cc-resumo dd {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.cc-resumo small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.cc-resumo .cc-ruim {
+  color: var(--cereja);
+}
+
+.cc-ruim {
+  color: var(--cereja);
+}
+
+.cc-delta-up {
+  color: var(--cereja);
+  font-weight: 700;
+}
+
+.cc-delta-down {
+  color: var(--folha);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ tabela */
+
+.cc-table-scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  /* Sombra na borda só enquanto há coluna escondida daquele lado. */
+  background:
+    linear-gradient(to right, var(--fundo) 40%, transparent) left / 2.5rem 100% no-repeat local,
+    linear-gradient(to left, var(--fundo) 40%, transparent) right / 2.5rem 100% no-repeat local,
+    linear-gradient(to right, rgb(17 45 30 / 0.2), transparent) left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(17 45 30 / 0.2), transparent) right / 0.75rem 100% no-repeat scroll;
+}
+
+.cc-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.cc-tabela th {
+  padding: 0.5rem 1.25rem 0.5rem 0;
+  border-bottom: 2px solid var(--tinta);
+  font-weight: 700;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.cc-tabela td {
+  padding: 0.625rem 1.25rem 0.625rem 0;
+  border-bottom: 1px solid var(--linha);
+  vertical-align: top;
+}
+
+.cc-tabela th:last-child,
+.cc-tabela td:last-child {
+  padding-right: 0.25rem;
+}
+
+.cc-tabela tbody th {
+  border-bottom: 1px solid var(--linha);
+  font-weight: 700;
+  vertical-align: top;
+}
+
+.cc-tabela .cc-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* A explicação do número quebra; o número não. */
+.cc-tabela .cc-num small {
+  max-width: 9rem;
+  margin-left: auto;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.cc-tabela tfoot td,
+.cc-tabela tfoot th {
+  border-top: 2px solid var(--tinta);
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.cc-tabela .cc-row-clickable {
+  cursor: pointer;
+}
+
+.cc-tabela .cc-row-open td,
+.cc-tabela .cc-row-detail td {
+  background: var(--faixa);
+}
+
+.cc-tabela .cc-row-detail td {
+  padding: 1rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cc-tabela tbody tr:hover > td,
+  .cc-tabela tbody tr:hover > th {
+    background: var(--faixa);
+  }
+}
+
+.cc-tabela small,
+.cc-linha-2 {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.cc-table-bar-cell {
+  width: 24%;
+  min-width: 7rem;
+}
+
+.cc-tabela--estreita {
+  width: auto;
+  min-width: min(100%, 26rem);
+}
+
+/* As partes de um tipo de gasto, embaixo dele. */
+.cc-tabela .cc-linha-de-dentro td {
+  padding-block: 0.3125rem;
+  border-bottom-color: var(--faixa);
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+}
+
+.cc-tabela .cc-linha-de-dentro td:first-child {
+  padding-left: 1.25rem;
+}
+
+.cc-tabela .cc-table-bar-track {
+  margin-top: 0.3125rem;
+}
+
+.cc-alertas {
+  margin-top: 0.375rem;
+  padding: 0;
+  color: var(--cereja);
+  list-style: none;
+}
+
+.cc-row-actions,
+.cc-actions-row,
+.cc-help-actions,
+.cc-pessoa-outro-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.cc-actions-row {
+  margin-top: 0.5rem;
+}
+
+.cc-lista + .cc-actions-row {
+  margin-top: 1rem;
+}
+
+.cc-paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.25rem;
+}
+
+/* ------------------------------------------------------------ botões */
+
+.cc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: var(--raio);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.cc-btn:active {
+  transform: scale(0.98);
+}
+
+.cc-btn--principal {
+  background: var(--folha);
+  color: var(--papel);
+}
+
+.cc-btn--secundario {
+  border-color: var(--linha-forte);
+  background: var(--papel);
+  color: var(--tinta);
+}
+
+.cc-btn--texto {
+  min-height: 2.5rem;
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--folha);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.cc-btn--perigo {
+  border-color: var(--cereja);
+  background: var(--papel);
+  color: var(--cereja);
+}
+
+.cc-btn-sm {
+  min-height: 2.5rem;
+  padding: 0.25rem 0.875rem;
+  font-size: 1rem;
+}
+
+.cc-btn--texto.cc-btn-sm {
+  padding-inline: 0;
+}
+
+.cc-tabela .cc-btn--texto {
+  min-height: 0;
+  padding-block: 0;
+}
+
+.cc-btn[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cc-btn-nowrap {
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cc-btn--principal:hover {
+    background: var(--folha-forte);
+  }
+
+  .cc-btn--secundario:hover {
+    background: var(--faixa);
+  }
+
+  .cc-btn--perigo:hover {
+    background: var(--cereja-clara);
+  }
+}
+
+/* Etiqueta: só para o que foge do normal. */
+.cc-tag {
+  display: inline-block;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 4px;
+  background: var(--faixa);
+  color: var(--tinta);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.cc-tag--pendente {
+  background: var(--amarelo-claro);
+  color: var(--amarelo-tinta);
+}
+
+.cc-tag--erro {
+  background: var(--cereja-clara);
+  color: var(--cereja);
+}
+
+/* ------------------------------------------------------------ formulário */
+
+.cc-field {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin-bottom: 1rem;
+}
+
+.cc-label {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.cc-ajuda-campo {
+  color: var(--tinta-2);
+  font-size: 1rem;
+}
+
+.cc-input,
+.cc-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio);
+  background: var(--papel);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+
+.cc-input--curto {
+  max-width: 9rem;
+}
+
+textarea.cc-input {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.cc-select {
+  appearance: none;
+  padding-right: 2.25rem;
+  background: var(--papel)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%2318221b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E")
+    right 0.75rem center no-repeat;
+}
+
+.cc-input::placeholder {
+  color: #68746c;
+  opacity: 1;
+}
+
+.cc-input:focus,
+.cc-select:focus {
+  outline: 3px solid var(--folha);
+  outline-offset: -1px;
+}
+
+.cc-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 1rem;
+  align-items: end;
+}
+
+.cc-form-grid--curto {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+}
+
+.cc-campo-curto {
+  max-width: 14rem;
+}
+
+.cc-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0 1.25rem;
+}
+
+.cc-check-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.3125rem 0.375rem;
+  border-radius: var(--raio);
+  cursor: pointer;
+}
+
+.cc-check-card input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--folha);
+}
+
+.cc-check-card:has(input:checked) {
+  background: var(--folha-clara);
+  font-weight: 700;
+}
+
+/* Aparece quando o valor digitado foge do comum. */
+.cc-check-card.cc-conferi {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--amarelo-claro);
+}
+
+.cc-area-group {
+  min-width: 0;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.cc-area-group__legend {
+  padding: 0.25rem 0;
+  font-weight: 700;
+}
+
+.cc-selection-summary {
+  margin: 0.25rem 0 0;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--linha);
+  font-weight: 700;
+}
+
+.cc-file-drop {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.625rem 1rem;
+  border: 1px dashed var(--linha-forte);
+  border-radius: var(--raio);
+  background: var(--papel);
+  cursor: pointer;
+}
+
+.cc-file-drop input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.cc-file-drop:focus-within {
+  outline: 3px solid var(--folha);
+  outline-offset: 2px;
+}
+
+.cc-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+
+.cc-filtros .cc-field {
+  flex: 0 1 13rem;
+  margin: 0;
+}
+
+.cc-filtros .cc-busca {
+  flex: 1 1 18rem;
+  max-width: 26rem;
+}
+
+.cc-busca {
+  max-width: 26rem;
+}
+
+.cc-periodo {
+  margin-bottom: 1.75rem;
+}
+
+.cc-stock-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.cc-stock-toolbar .cc-field {
+  margin: 0;
+}
+
+.cc-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--raio);
+  background: var(--papel);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 1rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.cc-chip-btn[aria-pressed='true'],
+.cc-chip-btn[aria-current='true'],
+.cc-chip-btn[aria-current='page'] {
+  border-color: var(--tinta);
+  background: var(--tinta);
+  color: var(--papel);
+}
+
+.cc-motivos-rapidos {
+  margin-bottom: 0.875rem;
+}
+
+.cc-inline-baixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.cc-tabela .cc-inline-baixa {
+  margin-bottom: 0.75rem;
+}
+
+.cc-inline-baixa .cc-input {
+  width: 8.25rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 1rem;
+}
+
+/* ------------------------------------------------------------ gráficos */
+
+/* Rua de café: um ponto por pé. Cheio é pé feito; vazado, pé que falta. */
+.cc-rua {
+  --pe: 0.875rem;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 7rem;
+  height: var(--pe);
+  background: radial-gradient(circle, transparent 0 24%, var(--linha-forte) 26% 34%, transparent 36%) left / var(--pe) 100% repeat-x;
+}
+
+.cc-rua::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--feito, 0%);
+  background: radial-gradient(circle, var(--folha) 0 38%, transparent 40%) left / var(--pe) 100% repeat-x;
+}
+
+.cc-progress-cell {
+  min-width: 13rem;
+}
+
+.cc-table-bar-track {
+  display: flex;
+  width: 100%;
+  height: 0.625rem;
+  background: var(--faixa);
+}
+
+.cc-table-bar-fill {
+  height: 100%;
+  min-width: 2px;
+  background: var(--folha);
+}
+
+.cc-fill-3 {
+  background: var(--cereja);
+}
+
+.cc-column-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 11rem;
+  padding-top: 1.75rem;
+  border-bottom: 1px solid var(--linha-forte);
+}
+
+/* Com o nome de cada mês embaixo da coluna dele. */
+.cc-column-chart--nomes {
+  gap: 0.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.cc-column-nome {
+  position: absolute;
+  top: 100%;
+  margin-top: 0.25rem;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+}
+
+.cc-column-valor {
+  position: absolute;
+  bottom: var(--alto);
+  left: 50%;
+  margin-bottom: 0.125rem;
+  transform: translateX(-50%);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cc-column-valor--inicio {
+  left: 0;
+  transform: none;
+}
+
+.cc-column-valor--fim {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.cc-column-bar-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 6px;
+  height: 100%;
+}
+
+.cc-column-bar {
+  flex: none;
+  width: 100%;
+  height: var(--alto);
+  min-height: 2px;
+  background: #8fb79c;
+}
+
+.cc-column-bar--pico {
+  background: var(--folha);
+}
+
+.cc-axis-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.375rem;
+  color: var(--tinta-2);
+  font-size: 1rem;
+}
+
+.cc-linha-de-preco {
+  margin-top: 1rem;
+}
+
+.cc-linha-de-preco svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cc-linha-de-preco polyline {
+  fill: none;
+  stroke: var(--folha);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.cc-linha-de-preco circle {
+  fill: var(--folha);
+}
+
+.cc-linha-de-preco__guias line {
+  stroke: var(--linha);
+  stroke-width: 1;
+}
+
+/* ------------------------------------------------------------ lançamentos */
+
+.cc-lancamentos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.cc-campo-card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--linha);
+  border-radius: calc(var(--raio) + 4px);
+  background: var(--papel);
+  scroll-margin-top: 4.5rem;
+}
+
+.cc-campo-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.875rem;
+}
+
+.cc-campo-card__titulo {
+  font-size: 1.3125rem;
+}
+
+.cc-campo-card__quem {
+  color: var(--tinta-2);
+}
+
+.cc-dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: 0.375rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.cc-dl dt {
+  color: var(--tinta-2);
+}
+
+.cc-dl dd {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .cc-dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .cc-dl dd {
+    margin-bottom: 0.625rem;
+  }
+}
+
+/* O que fica fechado até alguém precisar: corrigir, recusar, trocar o PIN. */
+.cc-corrigir > summary,
+.cc-recusar > summary,
+.cc-na-linha > summary {
+  display: inline-block;
+  padding: 0.375rem 0;
+  color: var(--folha);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  list-style: none;
+  cursor: pointer;
+}
+
+.cc-tabela .cc-na-linha > summary {
+  padding-block: 0;
+}
+
+.cc-corrigir > summary::-webkit-details-marker,
+.cc-recusar > summary::-webkit-details-marker,
+.cc-na-linha > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cc-corrigir {
+  margin-bottom: 0.75rem;
+}
+
+.cc-corrigir > div {
+  padding: 0.75rem 0 0.25rem;
+}
+
+.cc-recusar {
+  margin-top: 0.75rem;
+}
+
+.cc-recusar > summary {
+  color: var(--cereja);
+}
+
+.cc-recusar > form {
+  max-width: 40rem;
+  padding-top: 0.75rem;
+}
+
+.cc-na-linha > form {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+  min-width: 15rem;
+  padding: 0.5rem 0 0.75rem;
+}
+
+.cc-na-linha .cc-field {
+  width: 100%;
+  margin-bottom: 0.375rem;
+}
+
+.cc-pessoas {
+  padding: 0;
+  list-style: none;
+}
+
+.cc-pessoas > li {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--linha);
+}
+
+.cc-pessoas > li:last-child {
+  border-bottom: 1px solid var(--linha);
+}
+
+.cc-pessoas small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+}
+
+.cc-pessoas__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0 1.5rem;
+}
+
+.cc-linha-de-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.25rem;
+  color: var(--tinta-2);
+}
+
+.cc-passos {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  padding-left: 1.375rem;
+}
+
+.cc-alert-explain {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem 0.75rem 2rem;
+  border-radius: var(--raio);
+  background: var(--cereja-clara);
+}
+
+p.cc-alert-explain {
+  padding-left: 1rem;
+}
+
+.cc-alert-explain li + li {
+  margin-top: 0.25rem;
+}
+
+.cc-lista {
+  padding: 0;
+  list-style: none;
+}
+
+.cc-lista > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.125rem 1rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--linha);
+}
+
+.cc-lista > li:last-child {
+  border-bottom: 1px solid var(--linha);
+}
+
+/* ------------------------------------------------------------ abas, ajuda */
+
+.cc-tabs-bar {
+  margin-bottom: 1.75rem;
+  border-bottom: 1px solid var(--linha-forte);
+}
+
+.cc-tabs-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-tabs-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-bottom: 3px solid transparent;
+  color: var(--tinta-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cc-tabs-link[aria-current='page'] {
+  border-bottom-color: var(--folha);
+  color: var(--tinta);
+  font-weight: 700;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cc-tabs-link:hover {
+    color: var(--tinta);
+    text-decoration: underline;
+  }
+}
+
+.cc-help-faq__item,
+.cc-abrir {
+  border-bottom: 1px solid var(--linha);
+}
+
+.cc-help-faq__q,
+.cc-abrir > summary {
+  min-height: 2.75rem;
+  /* A segunda linha da pergunta alinha com o texto, não com a seta. */
+  padding: 0.625rem 0 0.625rem 1.125rem;
+  text-indent: -1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-abrir > summary + * {
+  margin: 0.5rem 0 1.25rem;
+}
+
+.cc-mais-filtros {
+  margin-top: 0.5rem;
+  border-bottom: 0;
+}
+
+.cc-mais-filtros > summary {
+  padding-bottom: 0.25rem;
+  font-weight: 400;
+}
+
+.cc-help-faq__a {
+  max-width: 68ch;
+  padding-bottom: 0.875rem;
+}
+
+.cc-help-chat {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.cc-help-chat:empty {
+  display: none;
+}
+
+.cc-help-msg {
+  padding: 0.75rem 1rem;
+  border-radius: var(--raio);
+  background: var(--faixa);
+}
+
+.cc-help-msg--user {
+  margin-left: 2rem;
+  background: var(--folha-clara);
+}
+
+.cc-help-msg__role {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 1rem;
+}
+
+.cc-help-msg__text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+code {
+  overflow-wrap: anywhere;
+  font-size: 0.9375em;
+}
+
+/* ------------------------------------------------------------ tela pequena */
+
+@media (max-width: 42rem) {
+  .cc-hide-mobile,
+  .cc-table-bar-cell {
+    display: none;
+  }
+
+  .cc-ficha,
+  .cc-campo-card {
+    padding: 1rem;
+  }
+
+  form .cc-btn--principal,
+  .cc-cabeca__acoes,
+  .cc-cabeca__acoes .cc-btn {
+    width: 100%;
+  }
+
+  .cc-cabeca__acoes [data-imprimir-pagina] {
+    display: none;
+  }
+
+  .cc-tabela th,
+  .cc-tabela td {
+    padding-right: 0.75rem;
+  }
+
+  /* Tabela larga vira uma ficha por linha, para não rolar de lado. */
+  .cc-tabela--fichas,
+  .cc-tabela--fichas tbody,
+  .cc-tabela--fichas tr,
+  .cc-tabela--fichas td {
+    display: block;
+  }
+
+  .cc-tabela--fichas thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cc-tabela--fichas tbody {
+    border-top: 2px solid var(--tinta);
+  }
+
+  .cc-tabela--fichas tr {
+    padding: 0.75rem 0 0.625rem;
+    border-bottom: 1px solid var(--linha);
+  }
+
+  .cc-tabela--fichas td,
+  .cc-tabela--fichas td:last-child {
+    padding: 0 0 0.25rem;
+    border: 0;
+  }
+
+  .cc-tabela--fichas td:empty {
+    display: none;
+  }
+
+  .cc-tabela--fichas .cc-num {
+    text-align: left;
+    white-space: normal;
+  }
+
+  .cc-tabela--fichas .cc-num small {
+    display: inline;
+    max-width: none;
+    margin-left: 0.375rem;
+  }
+
+  .cc-tabela--fichas td[data-rotulo]::before {
+    content: attr(data-rotulo) ': ';
+    color: var(--tinta-2);
+  }
+
+  .cc-btn-sm,
+  .cc-btn--texto {
+    min-height: 2.75rem;
+  }
+
+  .cc-filtros .cc-field,
+  .cc-filtros .cc-busca {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .cc-column-chart--nomes {
+    gap: 0.25rem;
+  }
+
+  .cc-column-nome {
+    font-size: 0.875rem;
+  }
+
+  .cc-inline-baixa .cc-input {
+    min-height: 2.75rem;
+  }
+
+  .cc-resumo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.875rem 1.25rem;
+  }
+
+  .cc-resumo dd {
+    font-size: 1.3125rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* No dedo, o que se toca numa linha tem a altura do dedo. No mouse a linha
+   continua baixa, para caberem mais linhas na tela. */
+@media (max-width: 42rem), (pointer: coarse) {
+  .cc-main summary,
+  .cc-main .cc-tabela .cc-btn--texto,
+  .cc-main .cc-row-actions a {
+    min-height: 2.75rem;
+  }
+
+  .cc-main .cc-row-actions a {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ------------------------------------------------------------ impressão */
+
+/* A cabeça da folha impressa: a logo, o nome e o dia. */
+.cc-impresso {
+  display: none;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid #000000;
+  font-weight: 700;
+}
+
+.cc-impresso__sinal {
+  width: auto;
+  height: 2.25rem;
+  color: var(--menu);
+}
+
+.cc-impresso span {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+@media print {
+  .cc-topo,
+  .cc-menu,
+  .cc-menu-fundo,
+  .cc-avisos,
+  .cc-no-print,
+  .cc-tabs-bar,
+  .cc-stock-toolbar,
+  .cc-paginas,
+  form,
+  button,
+  [data-preencher-estoque-id] {
+    display: none !important;
+  }
+
+  .cc-corpo {
+    display: block;
+    background: #ffffff;
+    color: #000000;
+    font-size: 11pt;
+  }
+
+  .cc-main {
+    max-width: none;
+    padding: 0;
+  }
+
+  .cc-table-scroll {
+    overflow: visible;
+    background: none;
+  }
+
+  .cc-impresso {
+    display: flex;
+  }
+
+  .cc-main tr,
+  .cc-resumo,
+  .cc-column-chart {
+    break-inside: avoid;
+  }
+
+  .cc-table-bar-fill,
+  .cc-column-bar,
+  .cc-rua,
+  .cc-rua::after {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

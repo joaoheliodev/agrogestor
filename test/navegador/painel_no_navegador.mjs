@@ -1,6 +1,6 @@
-// Bateria do painel do computador num navegador de verdade: calculadora da
-// Nova Aplicação, rascunho que volta depois de erro, estoque, impressão,
-// cadastros, troca de PIN e a proteção contra página de outro site.
+// Bateria do painel do computador num navegador de verdade: menu lateral,
+// calculadora da Nova aplicação, rascunho que volta depois de erro, estoque,
+// impressão, cadastros, troca de PIN e a proteção contra página de outro site.
 //
 // Como rodar (precisa de Node 18+ e Playwright):
 //   1. num terminal:  dart run bin/painel.dart --exemplo
@@ -17,6 +17,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const PAINEL = process.env.PAINEL || 'http://127.0.0.1:8080';
 const TELAS = process.env.TELAS || '';
 if (TELAS) mkdirSync(TELAS, { recursive: true });
+
+// O dia no fuso da fazenda, como o sistema conta. Pelo relógio UTC, das 21h à
+// meia-noite de Brasília já seria amanhã.
+const HOJE = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
 let passou = 0;
 const falhas = [];
@@ -52,7 +56,7 @@ pa.on('dialog', (d) => { errosJs.push('abriu janela ' + d.message()); d.dismiss(
 // [enviar], manda um lançamento antes de sair e devolve o status do envio;
 // sem, devolve 'entrou'. Se o PIN não serve, devolve 'entrar:<status>'.
 async function comoTrabalhador(pin, enviar = false) {
-  return pa.evaluate(async ([segredo, mandar]) => {
+  return pa.evaluate(async ([segredo, mandar, hoje]) => {
     const json = { 'Content-Type': 'application/json' };
     const pessoas = await (await fetch('/campo/api/pessoas')).json();
     const t = pessoas.find((p) => p.papel === 'trabalhador');
@@ -64,7 +68,7 @@ async function comoTrabalhador(pin, enviar = false) {
       const tal = cad.talhoes[0];
       const r = await fetch('/campo/api/lancamentos', {
         method: 'POST', headers: json, body: JSON.stringify({
-          codigo: 'painel-navegador-0001', data: new Date().toISOString().slice(0, 10),
+          codigo: 'painel-navegador-0001', data: hoje,
           areaId: tal.areaId, talhaoIds: [tal.id], operacaoId: cad.operacoes[0].id,
           aplicadorIds: [cad.aplicadores[0].id], itens: [{ insumoId: cad.insumos[0].id, quantidade: 2, unidade: 'L' }],
         }),
@@ -73,30 +77,55 @@ async function comoTrabalhador(pin, enviar = false) {
     } finally {
       await fetch('/campo/api/sair', { method: 'POST', headers: json, body: '{}' });
     }
-  }, [pin, enviar]);
+  }, [pin, enviar, HOJE]);
 }
 
-console.log('\nPAINEL: Nova Aplicação');
+console.log('\nPAINEL: menu lateral');
 
-await caso('sem lançamento do celular: nada de selo no menu', async () => {
-  await pa.goto(PAINEL + '/?aba=aplicar');
-  igual(await pa.locator('.cc-nav-badge').count(), 0);
+await caso('o menu fica à esquerda, de alto a baixo, com todas as telas', async () => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  const m = await pa.evaluate(() => {
+    const r = document.querySelector('#menu-painel').getBoundingClientRect();
+    const c = document.querySelector('#main-content').getBoundingClientRect();
+    return {
+      esquerda: r.left === 0 && r.top === 0,
+      altura: Math.round(r.height) === innerHeight,
+      aoLado: c.left >= r.right - 1,
+      telas: [...document.querySelectorAll('#menu-painel li a')].map((a) => a.firstChild.textContent.trim()),
+      atual: document.querySelector('#menu-painel [aria-current=page]').textContent.trim(),
+      botao: getComputedStyle(document.querySelector('#btn-menu')).display !== 'none'
+        && document.querySelector('.cc-topo').getClientRects().length > 0,
+    };
+  });
+  igual([m.esquerda, m.altura, m.aoLado, m.botao], [true, true, true, false], 'posição');
+  igual(m.telas, ['Início', 'Aprovações', 'Nova aplicação', 'Serviços', 'Histórico', 'Estoque',
+    'Compras e notas', 'Talhão e safra', 'Desperdício', 'Despesas', 'Cadastros', 'Equipe',
+    'Correções', 'Parâmetros', 'Cópia dos dados', 'Ajuda'], 'telas');
+  igual(m.atual, 'Estoque', 'tela atual');
 });
 
-await caso('lançamento do celular esperando: selo no menu e aviso com link', async () => {
+await caso('sem lançamento do celular: nada de número no menu', async () => {
+  igual(await pa.locator('.cc-menu__conta').count(), 0);
+});
+
+await caso('lançamento do celular esperando: número no menu e aviso no Início', async () => {
   igual(await comoTrabalhador('123456', true), 200, 'envio pelo celular');
   await pa.goto(PAINEL + '/?aba=aplicar');
-  igual(await pa.locator('header .cc-nav-badge').first().innerText(), '1', 'selo');
-  await pa.click('text=Conferir lançamentos do celular (1)');
+  igual(await pa.locator('#menu-painel .cc-menu__conta').innerText(), '1', 'número');
+  await pa.goto(PAINEL + '/');
+  await pa.click('text=Conferir anotações');
   verdade(/aba=aprovacoes/.test(pa.url()), pa.url());
 });
+
+console.log('\nPAINEL: Nova aplicação');
 
 async function prepararAplicar() {
   await pa.goto(PAINEL + '/?aba=aplicar');
   await pa.selectOption('#filtro_area_aplicar', { label: 'Sede' });
   await pa.locator('input[name=talhao_ids][data-talhao-ha="2.8"]').check(); // Chico1
 }
-const previa = () => pa.innerText('#previa_calculo_aplicar');
+// A conta em uma linha: "Área 2,8 ha Calda 28 L ...".
+const previa = async () => (await pa.innerText('#previa_calculo_aplicar')).replace(/\s+/g, ' ').trim();
 
 await caso('calculadora: líquido em L/ha mostra calda, viagens e o que sai do galpão', async () => {
   await prepararAplicar();
@@ -104,15 +133,16 @@ await caso('calculadora: líquido em L/ha mostra calda, viagens e o que sai do g
   await pa.selectOption('#unidade', 'L/ha');
   await pa.fill('#dose_prevista', '0,5');
   const t = await previa();
-  verdade(/2,8 ha/.test(t) && /Calda total: 28 L/.test(t) && /1 viagem/.test(t) && /1,4 L/.test(t), t);
+  igual(t, 'Área 2,8 ha Calda 28 L Viagens 1 de 70 L Vai sair do galpão 1,4 L');
   await foto(pa, 'painel-calculadora');
 });
 
 await caso('calculadora: "1.000" é mil, como o servidor lê', async () => {
   await pa.fill('#taxa', '1.000');
-  verdade(/Calda total: 2\.800 L/.test(await previa()), await previa());
+  verdade(/Calda 2\.800 L/.test(await previa()), await previa());
   await pa.fill('#taxa', 'dez');
   verdade(await pa.locator('#previa_calculo_aplicar').isHidden(), 'mostrou conta com calda inválida');
+  verdade(await pa.locator('#previa_vazia').isVisible(), 'não disse o que falta preencher');
   await pa.fill('#taxa', '10');
 });
 
@@ -121,7 +151,7 @@ await caso('calculadora: sólido não tem calda e conta viagens por kg', async (
   await pa.fill('#dose_prevista', '100');
   let t = await previa();
   verdade(!/Calda/.test(t), 'mostrou calda para sólido: ' + t);
-  verdade(/280 kg/.test(t) && /4 viagens/.test(t), t);
+  verdade(/280 kg/.test(t) && /Viagens 4 de 70 kg/.test(t), t);
   await pa.fill('#taxa', '');
   t = await previa();
   verdade(/280 kg/.test(t), 'sólido sem calda por ha sumiu: ' + t);
@@ -129,8 +159,8 @@ await caso('calculadora: sólido não tem calda e conta viagens por kg', async (
 
 await caso('"Marcar todos desta área" marca e desmarca', async () => {
   await prepararAplicar();
-  const grupo = pa.locator('.cc-area-group:not([hidden])');
-  const botao = grupo.locator('.cc-marcar-area-btn');
+  const grupo = pa.locator('[data-area-group]:not([hidden])');
+  const botao = grupo.locator('button');
   await botao.click();
   const n = await grupo.locator('input[name=talhao_ids]').count();
   igual(await grupo.locator('input[name=talhao_ids]:checked').count(), n, 'todos marcados');
@@ -147,6 +177,7 @@ await caso('erro ao salvar (calda absurda sem "Conferi") devolve o que foi digit
   await pa.fill('#observacao', 'aplicado de manhã');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/aplicar"] button[type=submit]')]);
   verdade(/erro=/.test(pa.url()), 'não voltou com erro: ' + pa.url());
+  igual(await pa.locator('form[action="/acao/aplicar"] input[name=confirmado]').isChecked(), false, '"Conferi" já veio marcado');
   igual(await pa.inputValue('#taxa'), '5000', 'calda');
   igual(await pa.inputValue('#observacao'), 'aplicado de manhã', 'observação');
   igual(await pa.locator('input[name=talhao_ids]:checked').count(), 1, 'talhão');
@@ -159,11 +190,12 @@ await caso('marcando "Conferi" a mesma aplicação grava e o rascunho some', asy
   verdade(/ok=/.test(pa.url()), 'não gravou: ' + decodeURIComponent(pa.url()));
   await pa.goto(PAINEL + '/?aba=aplicar');
   igual(await pa.inputValue('#observacao'), '', 'rascunho voltou depois de gravar');
+  igual(await pa.locator('input[name=confirmado]').count(), 0, '"Conferi" apareceu sem motivo');
 });
 
 console.log('\nPAINEL: estoque, histórico e impressão');
 
-await caso('estoque: busca sem acento e "+ Entrada" preenche o formulário', async () => {
+await caso('estoque: busca sem acento e "Anotar entrada" preenche o formulário', async () => {
   await pa.goto(PAINEL + '/?aba=estoque');
   const linhas = await pa.locator('#tabela_estoque tbody tr').count();
   verdade(linhas >= 1, 'estoque vazio');
@@ -174,33 +206,40 @@ await caso('estoque: busca sem acento e "+ Entrada" preenche o formulário', asy
   await botao.click();
   igual(await pa.inputValue('#est_insumo'), await botao.getAttribute('data-preencher-estoque-id'), 'produto');
   await pa.fill('#filtro_texto_estoque', 'nada disso');
-  verdade(await pa.locator('#estoque_sem_resultado').isVisible(), 'sem frase de nada encontrado');
+  verdade(await pa.locator('[data-sem-resultado=tabela_estoque]').isVisible(), 'sem frase de nada encontrado');
 });
 
-await caso('impressão esconde menu, formulários, botões e a coluna Ação', async () => {
+await caso('impressão esconde menu, formulários, botões e a coluna de ação', async () => {
   await pa.goto(PAINEL + '/?aba=estoque');
   await pa.emulateMedia({ media: 'print' });
   try {
-    const escondidos = await pa.evaluate(() => ['header.cds--header', 'form', '[data-imprimir-pagina]', '#tabela_estoque th.cc-no-print']
-      .map((s) => { const el = document.querySelector(s); return !el || getComputedStyle(el).display === 'none'; }));
-    igual(escondidos, [true, true, true, true]);
+    const escondidos = await pa.evaluate(() => ['#menu-painel', '.cc-topo', '#secao_entrada_galpao', '[data-imprimir-pagina]', '#tabela_estoque th.cc-no-print']
+      .map((s) => document.querySelector(s).getClientRects().length === 0));
+    igual(escondidos, [true, true, true, true, true]);
+    verdade(await pa.locator('.cc-impresso').isVisible(), 'a folha impressa saiu sem o nome do sistema');
   } finally {
     await pa.emulateMedia({ media: 'screen' });
   }
 });
 
-await caso('histórico com títulos em palavras simples', async () => {
+await caso('histórico mostra a aplicação e a última alteração no sistema', async () => {
   await pa.goto(PAINEL + '/?aba=historico');
-  verdade(await pa.locator('text=Últimas Alterações Registradas').count() === 1, 'título novo da auditoria');
+  verdade(await pa.locator('text=Últimas alterações registradas no sistema').count() === 1, 'título da auditoria');
+  const hoje = HOJE.split('-').reverse().join('/');
+  const linha = pa.locator('tr[id^="app-"]', { hasText: hoje });
+  verdade(await linha.count() === 1, 'a aplicação de hoje não está no histórico');
+  verdade((await linha.innerText()).includes('Chico1'), await linha.innerText());
 });
 
 console.log('\nPAINEL: cadastros e aprovações');
 
-await caso('cadastros: listas do que já existe e troca de PIN', async () => {
-  await pa.goto(PAINEL + '/?aba=cadastros');
-  verdade(await pa.locator('.cc-cad-item', { hasText: 'Boro Super' }).count() >= 1, 'lista de produtos');
-  await pa.fill('#trocar_pin_novo_painel', '135790');
-  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/trocar-pin-trabalhador"] button[type=submit]')]);
+await caso('cadastros: lista do que já existe; troca de PIN em Equipe', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=produtos');
+  verdade(await pa.locator('#tabela_cadastro tr', { hasText: 'Boro Super' }).count() === 1, 'lista de produtos');
+  await pa.goto(PAINEL + '/?aba=equipe');
+  await pa.click('text=Trocar PIN');
+  await pa.fill('form[action="/acao/trocar-pin-trabalhador"] input[name=pin]', '135790');
+  await Promise.all([pa.waitForNavigation(), pa.click('text=Salvar PIN')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
   igual(await comoTrabalhador('135790'), 'entrou', 'PIN novo');
   igual(await comoTrabalhador('123456'), 'entrar:401', 'PIN velho');
@@ -218,33 +257,40 @@ await caso('página de outro site não troca PIN nem grava pelo painel', async (
   igual(await comoTrabalhador('135790'), 'entrou', 'PIN de antes');
 });
 
-await caso('aprovação no painel: "Trabalho confirmado" e motivo rápido', async () => {
+await caso('aprovação no painel: corrigir fica fechado e o motivo pronto preenche', async () => {
   await pa.goto(PAINEL + '/?aba=aprovacoes');
-  verdade(await pa.locator('select[name=operacao_id]').count() >= 1, 'sem escolha do trabalho');
+  const servico = pa.locator('select[name=operacao_id]').first();
+  igual(await servico.isVisible(), false, 'o formulário de corrigir já veio aberto');
+  await pa.click('text=Corrigir antes de aprovar');
+  igual(await servico.isVisible(), true, 'sem escolha do serviço');
+  await pa.locator('.cc-recusar summary').first().click();
   const chip = pa.locator('[data-motivo-rapido][data-alvo-motivo]').first();
   await chip.click();
   igual(await pa.inputValue('#' + await chip.getAttribute('data-alvo-motivo')), await chip.getAttribute('data-motivo-rapido'));
   await foto(pa, 'painel-aprovacoes');
 });
 
-await caso('compras abre com botão de imprimir', async () => {
+await caso('compras abre no mesmo menu, com o período e o botão de imprimir', async () => {
   await pa.goto(PAINEL + '/compras/');
   await pa.waitForSelector('[data-imprimir-pagina]');
+  igual((await pa.innerText('#menu-painel [aria-current=page]')).trim(), 'Compras e notas');
+  verdade(await pa.locator('#periodo').isVisible(), 'sem a escolha do período');
 });
 
 console.log('\nPAINEL: Despesas, Correções e Parâmetros (desktop)');
 
 await caso('despesas: cadastra conta, lança conta do mês, cheque e dá baixa', async () => {
-  await pa.goto(PAINEL + '/?aba=despesas');
+  await pa.goto(PAINEL + '/?aba=despesas&ver=contas');
   await pa.fill('#desp_cad_nome', 'Energia Teste');
   await pa.selectOption('#desp_cad_tipo', 'Fixa');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/cadastrar-conta"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
+  await pa.goto(PAINEL + '/?aba=despesas&ver=mes&mes=2026-12');
   await pa.selectOption('#lc_conta', 'Energia Teste');
   await pa.fill('#lc_mes', '2026-12');
   await pa.fill('#lc_valor', '1.200,00');
-  await pa.fill('#lc_venc', '15/12/2026');
+  await pa.fill('#lc_venc', '2026-12-15');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-conta"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
@@ -254,42 +300,48 @@ await caso('despesas: cadastra conta, lança conta do mês, cheque e dá baixa',
   await pa.fill('#lp_num_cheque', '000999');
   await pa.fill('#lp_quem', 'Fulano');
   await pa.fill('#lp_valor', '1.200,00');
-  await pa.fill('#lp_data', '10/12/2026');
+  await pa.fill('#lp_data', '2026-12-10');
   await pa.fill('#lp_mes', '2026-12');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-pagamento"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
   await pa.goto(PAINEL + '/?aba=despesas');
+  igual((await pa.innerText('.cc-tabs-bar [aria-current=page]')).trim(), 'A pagar', 'Despesas não abriu no que falta pagar');
   verdade(await pa.locator('text=000999').count() >= 1, 'cheque não apareceu');
+  await pa.click('summary:has-text("Dar baixa")');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/dar-baixa"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
   await foto(pa, 'painel-despesas');
+  for (const parte of ['mes', 'ano', 'planilha']) {
+    await pa.goto(PAINEL + `/?aba=despesas&ver=${parte}&mes=2026-12&ano=2026`);
+    igual(await pa.locator('.cc-tabs-bar [aria-current=page]').count(), 1, `parte ${parte}`);
+  }
 });
 
 await caso('correções: corrige área com prévia, bloqueia exclusão em uso e exclui livre', async () => {
-  await pa.goto(PAINEL + '/?aba=correcoes');
-  await pa.locator('a[href*="acao=corrigir&tipo=area"]').first().click();
+  await pa.goto(PAINEL + '/?aba=correcoes&tipo=area');
+  await pa.locator('#tabela_correcoes a', { hasText: 'Corrigir' }).first().click();
   await pa.fill('#cor_nome', 'Sede Atualizada');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/previa"] button[type=submit]')]);
-  verdade(await pa.locator('text=O que vai mudar').count() === 1, 'sem tela de prévia');
+  verdade(await pa.locator('h2:has-text("O que vai mudar")').isVisible(), 'sem tela de prévia');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/confirmar"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
   verdade(await pa.locator('text=Sede Atualizada').count() >= 1, 'nome não atualizou');
 
-  await pa.locator('a[href*="acao=excluir&tipo=area"]').first().click();
+  await pa.goto(PAINEL + '/?aba=correcoes&tipo=area');
+  await pa.locator('#tabela_correcoes tr', { hasText: 'Sede Atualizada' }).locator('a', { hasText: 'Excluir' }).click();
   verdade(await pa.locator('text=Não dá para excluir agora').count() === 1, 'área em uso liberou exclusão');
   igual(await pa.locator('form[action="/acao/correcoes/excluir"]').count(), 0, 'mostrou botão excluir para item em uso');
 
   // Excluir talhão livre (Chico2 não tem aplicação).
-  await pa.goto(PAINEL + '/?aba=correcoes');
-  const excTalhao = pa.locator('tr', { hasText: 'Chico2' }).locator('a[href*="acao=excluir&tipo=talhao"]');
-  if (await excTalhao.count() > 0) {
-    await excTalhao.first().click();
-    verdade(await pa.locator('text=Confirmar exclusão').count() === 1, 'sem tela confirmar');
-    await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/excluir"] button[type=submit]')]);
-    verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-  }
+  await pa.goto(PAINEL + '/?aba=correcoes&tipo=talhao');
   await foto(pa, 'painel-correcoes');
+  await pa.locator('#tabela_correcoes tr', { hasText: 'Chico2' }).locator('a', { hasText: 'Excluir' }).click();
+  verdade(await pa.locator('text=Excluir de vez?').count() === 1, 'excluiu sem perguntar');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/correcoes/excluir"] button[type=submit]')]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  await pa.goto(PAINEL + '/?aba=correcoes&tipo=talhao');
+  igual(await pa.locator('#tabela_correcoes tr', { hasText: 'Chico2' }).count(), 0, 'o talhão excluído continua na lista');
 });
 
 await caso('parâmetros: salva novos valores e persiste ao recarregar', async () => {
@@ -305,11 +357,11 @@ await caso('parâmetros: salva novos valores e persiste ao recarregar', async ()
   await foto(pa, 'painel-parametros');
 });
 
-console.log('\nPAINEL: serviços, cadastros B4 e equipe');
+console.log('\nPAINEL: serviços, cadastros e equipe');
 
 await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece em Serviços e no CSV', async () => {
   // Envia uma Desbrota (3.400 plantas em Chico1, que tem 8.400 = 40%) pelo celular.
-  const statusEnvio = await pa.evaluate(async () => {
+  const statusEnvio = await pa.evaluate(async (hoje) => {
     const json = { 'Content-Type': 'application/json' };
     const usuarios = await (await fetch('/campo/api/pessoas')).json();
     const t = usuarios.find((p) => p.papel === 'trabalhador');
@@ -322,16 +374,10 @@ await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece 
       const desbrota = cad.operacoes.find((o) => o.nome === 'Desbrota');
       const chico1 = cad.talhoes.find((x) => x.nome === 'Chico1');
       const fulano = cad.pessoas[0];
-      const agora = new Date();
-      const dataLocal = [
-        agora.getFullYear(),
-        String(agora.getMonth() + 1).padStart(2, '0'),
-        String(agora.getDate()).padStart(2, '0'),
-      ].join('-');
       const r = await fetch('/campo/api/lancamentos', {
         method: 'POST', headers: json, body: JSON.stringify({
           codigo: 'painel-navegador-servico-0001',
-          data: dataLocal,
+          data: hoje,
           areaId: chico1.areaId,
           talhaoIds: [chico1.id],
           operacaoId: desbrota.id,
@@ -344,26 +390,26 @@ await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece 
     } finally {
       await fetch('/campo/api/sair', { method: 'POST', headers: json, body: '{}' });
     }
-  });
+  }, HOJE);
   igual(statusEnvio, 200, 'envio da desbrota pelo celular');
 
   // Aprova no painel sem calda (botão "Aprovar serviço").
   await pa.goto(PAINEL + '/?aba=aprovacoes');
-  const cartaoDesbrota = pa.locator('article.cc-campo-card', { hasText: 'Desbrota' }).first();
-  verdade(await cartaoDesbrota.locator('text=Sem produto').count() >= 1, 'sem selo Sem produto');
+  const cartaoDesbrota = pa.locator('article.cc-campo-card', { has: pa.locator('h2', { hasText: 'Desbrota' }) });
   igual(await cartaoDesbrota.locator('input[name=taxa]').count(), 0, 'mostrou campo de calda para serviço sem produto');
   await Promise.all([pa.waitForNavigation(), cartaoDesbrota.locator('button:has-text("Aprovar serviço")').click()]);
   verdade(/Servi%C3%A7o|Serviço/.test(pa.url()) || /ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
   // Aba Serviços mostra filtros, andamento por talhão (40%) e CSV com ";".
   await pa.goto(PAINEL + '/?aba=servicos');
-  await pa.waitForSelector('h1:has-text("Serviços da Fazenda")');
+  igual(await pa.innerText('h1'), 'Serviços');
+  await pa.click('summary:has-text("Outro período, serviço, talhão ou pessoa")');
   await pa.selectOption('#srv_categoria', 'Tratos culturais');
   await Promise.all([pa.waitForNavigation(), pa.click('#form-filtro-servicos button[type=submit]')]);
   const corpoServ = await pa.innerText('.cc-main');
-  verdade(corpoServ.includes('3.400 de 8.400 plantas, 40%'), 'sem barra de 40%: ' + corpoServ.slice(0, 400));
+  verdade(corpoServ.includes('3.400 de 8.400 plantas, 40%'), 'sem o andamento de 40%: ' + corpoServ.slice(0, 400));
 
-  const hrefCsv = await pa.locator('a:has-text("Salvar cópia (CSV)")').getAttribute('href');
+  const hrefCsv = await pa.locator('a:has-text("Baixar planilha")').getAttribute('href');
   verdade(hrefCsv && hrefCsv.startsWith('/exportar/servicos.csv'), 'link CSV inválido: ' + hrefCsv);
   const csvTexto = await pa.evaluate(async (url) => (await fetch(url)).text(), hrefCsv);
   verdade(csvTexto.includes('Dia;Serviço;Categoria;'), 'CSV sem separador ;');
@@ -371,8 +417,8 @@ await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece 
   await foto(pa, 'painel-servicos');
 });
 
-await caso('cadastros B4: cadastra tipo de serviço sem produto e desativa/reativa', async () => {
-  await pa.goto(PAINEL + '/?aba=cadastros');
+await caso('cadastros: cadastra tipo de serviço sem produto, desativa e reativa', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=servicos');
   await pa.fill('#c_op_desc', 'Desbrota Teste');
   await pa.selectOption('#c_op_categoria', 'Tratos culturais');
   await pa.uncheck('#c_op_usa_insumo');
@@ -383,13 +429,18 @@ await caso('cadastros B4: cadastra tipo de serviço sem produto e desativa/reati
 
   const linha = pa.locator('#sec-cad-operacoes tr', { hasText: 'Desbrota Teste' });
   verdade(await linha.count() === 1, 'Desbrota Teste não apareceu na lista');
-  verdade((await linha.innerText()).includes('Sem produto'), 'perfil sem produto ausente');
+  verdade((await linha.innerText()).includes('Não'), 'a lista não diz que o serviço não usa produto');
   await Promise.all([pa.waitForNavigation(), linha.locator('button:has-text("Desativar")').click()]);
-  verdade((await pa.locator('#sec-cad-operacoes tr', { hasText: 'Desbrota Teste' }).innerText()).includes('Desativado'), 'não desativou');
+  igual(await linha.count(), 0, 'o desativado continua na lista principal');
+
+  await pa.click('#sec-cad-operacoes details.cc-abrir summary');
+  const guardado = pa.locator('#sec-cad-operacoes details.cc-abrir li', { hasText: 'Desbrota Teste' });
+  await Promise.all([pa.waitForNavigation(), guardado.locator('button:has-text("Reativar")').click()]);
+  igual(await linha.count(), 1, 'não reativou');
 });
 
-await caso('cadastros B4: cadastra pessoa da equipe sem celular e desativa', async () => {
-  await pa.goto(PAINEL + '/?aba=equipe');
+await caso('equipe: cadastra pessoa sem celular e desativa', async () => {
+  await pa.goto(PAINEL + '/?aba=equipe&ver=pessoas');
   await pa.fill('#pe_nome', 'Beltrano Teste');
   await pa.selectOption('#pe_vinculo', 'diarista');
   await Promise.all([pa.waitForNavigation(), pa.click('#form-nova-pessoa button[type=submit]')]);
@@ -398,35 +449,40 @@ await caso('cadastros B4: cadastra pessoa da equipe sem celular e desativa', asy
   const linha = pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' });
   verdade(await linha.count() === 1, 'Beltrano Teste não apareceu na lista');
   const texto = await linha.innerText();
-  verdade(texto.includes('Diarista') && texto.includes('Sem celular'), 'dados errados: ' + texto);
+  verdade(texto.includes('Diarista'), 'dados errados: ' + texto);
   await Promise.all([pa.waitForNavigation(), linha.locator('button:has-text("Desativar")').click()]);
-  verdade((await pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' }).innerText()).includes('Desativado'), 'não desativou');
+  await pa.click('#sec-pessoas-equipe summary:has-text("desativad")');
+  verdade((await linha.innerText()).includes('Reativar'), 'não desativou');
 });
 
-await caso('cadastros B4: cadastra talhão com quantidade de plantas (pés)', async () => {
-  await pa.goto(PAINEL + '/?aba=cadastros');
+await caso('cadastros: cadastra talhão com quantidade de plantas (pés)', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=talhoes');
   await pa.fill('#c_tal_nome', 'Talhão Plantas Teste');
   await pa.fill('#c_tal_ha', '2,5');
   await pa.fill('#c_tal_plantas', '7.500');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/cadastro-talhao"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-  verdade(await pa.locator('.cc-cad-item', { hasText: 'Talhão Plantas Teste' }).count() === 1, 'talhão não apareceu');
-  verdade((await pa.locator('.cc-cad-item', { hasText: 'Talhão Plantas Teste' }).innerText()).includes('7.500 plantas'), 'plantas não exibidas');
+  const linha = pa.locator('#tabela_cadastro tr', { hasText: 'Talhão Plantas Teste' });
+  igual(await linha.count(), 1, 'talhão não apareceu');
+  verdade((await linha.innerText()).includes('7.500'), 'plantas não exibidas');
 });
 
 console.log('\nPAINEL: celular 360x740 (todas as abas)');
 
-await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () => {
+await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o lado', async () => {
   const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: TELAS ? 2 : 1 });
   const mob = await ctxMob.newPage();
   mob.setDefaultTimeout(8000);
   mob.on('pageerror', (e) => errosJs.push('mobile: ' + e.message));
   mob.on('dialog', (d) => { errosJs.push('mobile dialog: ' + d.message()); d.dismiss(); });
 
+  const menuAberto = () => mob.locator('#menu-painel a').first().isVisible();
   await mob.goto(PAINEL + '/?aba=aplicar');
-  await mob.click('#btn-menu-mobile');
-  verdade(await mob.locator('#menu-mobile-painel').isVisible(), 'menu mobile não abriu');
+  igual(await menuAberto(), false, 'o menu já veio aberto por cima da tela');
+  await mob.click('#btn-menu');
+  igual(await menuAberto(), true, 'o menu não abriu');
   await mob.keyboard.press('Escape');
+  await mob.locator('#menu-painel').waitFor({ state: 'hidden' });
 
   const abas = [
     '/?aba=inicio',
@@ -437,11 +493,12 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     '/?aba=consumo',
     '/?aba=desperdicio',
     '/?aba=historico',
-    '/?aba=cadastros',
+    ...['areas', 'talhoes', 'produtos', 'equipamentos', 'servicos'].map((v) => '/?aba=cadastros&ver=' + v),
     '/?aba=correcoes',
-    '/?aba=despesas',
+    ...['pagar', 'mes', 'ano', 'contas', 'planilha'].map((v) => '/?aba=despesas&ver=' + v),
     '/?aba=parametros',
-    '/?aba=equipe',
+    ...['celular', 'pessoas'].map((v) => '/?aba=equipe&ver=' + v),
+    '/?aba=copia',
     '/?aba=ajuda',
     '/compras/',
   ];
@@ -452,7 +509,7 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     const med = await mob.evaluate(() => ({
       scroll: document.documentElement.scrollWidth,
       inner: window.innerWidth,
-      btnBaixos: Array.from(document.querySelectorAll('.cc-main button, .cc-main a.cds--btn'))
+      btnBaixos: Array.from(document.querySelectorAll('.cc-main button, .cc-main a.cc-btn, .cc-main summary, .cc-main .cc-row-actions a'))
         .filter((el) => {
           const r = el.getBoundingClientRect();
           return r.width > 0 && r.height > 0 && r.height < 43.5;
@@ -465,90 +522,53 @@ await caso('mobile 360x740: menu abre e nenhuma aba rola para o lado', async () 
     if (med.btnBaixos.length) {
       problemas.push(`${rota}: botões baixos (${med.btnBaixos.join(', ')})`);
     }
-    if (TELAS && (rota === '/?aba=inicio' || rota === '/?aba=despesas' || rota === '/?aba=correcoes' || rota === '/?aba=parametros')) {
-      await foto(mob, 'mobile-' + rota.split('=')[1]);
+    if (TELAS && ['/?aba=inicio', '/?aba=despesas&ver=pagar', '/?aba=correcoes', '/?aba=parametros'].includes(rota)) {
+      await foto(mob, 'mobile-' + new URLSearchParams(rota.slice(2)).get('aba'));
     }
   }
   await ctxMob.close();
   igual(problemas, [], 'problemas mobile');
 });
 
-await caso('página inicial "Hoje na Fazenda" mostra as 5 seções, serviços da semana e atalho Serviços', async () => {
+await caso('Início: o que espera por você primeiro, depois a semana, o galpão e as aplicações', async () => {
   await pa.goto(PAINEL + '/');
-  await pa.waitForSelector('h1:has-text("Hoje na Fazenda")');
+  igual(await pa.innerText('h1'), 'Hoje na fazenda');
   const html = await pa.innerText('.cc-main');
-  const iPend = html.indexOf('1. Pendentes para aprovar');
-  const iEst = html.indexOf('2. Estoque baixo');
-  const iUlt = html.indexOf('3. Últimas aplicações');
-  const iServ = html.indexOf('4. Serviços da semana por talhão');
-  const iAta = html.indexOf('5. Atalhos');
-  verdade(iPend >= 0 && iPend < iEst && iEst < iUlt && iUlt < iServ && iServ < iAta, 'ordem das 5 seções: ' + [iPend, iEst, iUlt, iServ, iAta].join(','));
-  verdade(await pa.locator('a:has-text("Conferir pendentes")').isVisible(), 'sem Conferir pendentes');
-  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Nova aplicação")').isVisible(), 'sem atalho Nova aplicação');
-  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Serviços")').isVisible(), 'sem atalho Serviços');
-  verdade(await pa.locator('.cc-atalhos-grid a:has-text("Despesas")').isVisible(), 'sem atalho Despesas');
-  verdade(html.includes('3.400 de 8.400 plantas, 40%'), 'sem andamento da semana no Início');
+  const ordem = ['do celular para conferir', 'Serviços desta semana', 'Para repor no galpão', 'Últimas aplicações']
+    .map((titulo) => html.indexOf(titulo));
+  verdade(ordem.every((p, i) => p >= 0 && (i === 0 || p > ordem[i - 1])), 'ordem: ' + ordem.join(','));
+  verdade(html.includes('3.400 de 8.400 plantas, 40%'), 'sem o andamento da semana no Início');
   await foto(pa, 'painel-inicio');
 });
 
-await caso('nome SystemAgro nas 3 telas e selo do cabeçalho em uma linha (1366 e 1280 px)', async () => {
-  await pa.setViewportSize({ width: 1366, height: 900 });
-  await pa.goto(PAINEL + '/');
-  const marcaPainel = (await pa.innerText('header .cds--header__name')).trim();
-  igual(marcaPainel, 'SystemAgro', 'marca painel');
-  const tituloPainel = await pa.title();
-  verdade(tituloPainel.includes('SystemAgro') && !tituloPainel.includes('Caderno de Campo'), tituloPainel);
-  const selo1366 = await pa.evaluate(() => {
-    const label = document.querySelector('.cc-header-global-status .cds--tag__label');
-    if (!label) return { ok: false, motivo: 'selo ausente' };
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const rects = range.getClientRects();
-    const r = label.getBoundingClientRect();
-    return {
-      ok: rects.length === 1 && r.height <= 32,
-      linhas: rects.length,
-      altura: r.height,
-      texto: label.textContent.trim(),
-    };
-  });
-  verdade(selo1366.ok, 'selo 1366px: ' + JSON.stringify(selo1366));
-
-  await pa.setViewportSize({ width: 1280, height: 800 });
-  await pa.waitForTimeout(100);
-  const selo1280 = await pa.evaluate(() => {
-    const label = document.querySelector('.cc-header-global-status .cds--tag__label');
-    if (!label) return { ok: false, motivo: 'selo ausente' };
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const rects = range.getClientRects();
-    const r = label.getBoundingClientRect();
-    return {
-      ok: rects.length === 1 && r.height <= 32,
-      linhas: rects.length,
-      altura: r.height,
-      texto: label.textContent.trim(),
-    };
-  });
-  verdade(selo1280.ok, 'selo 1280px: ' + JSON.stringify(selo1280));
+await caso('logo e nome SystemAgro no painel, no celular e nas aprovações do celular', async () => {
+  const soSystemAgro = async (onde) => {
+    const titulo = await pa.title();
+    verdade(titulo.includes('SystemAgro') && !/Caderno de Campo|AgroGestor/.test(titulo), `${onde}: ${titulo}`);
+  };
+  for (const largura of [1366, 1280]) {
+    await pa.setViewportSize({ width: largura, height: 800 });
+    await pa.goto(PAINEL + '/');
+    igual((await pa.innerText('#menu-painel .cc-marca')).trim(), 'SystemAgro', 'marca do menu');
+    verdade(await pa.locator('#menu-painel .cc-marca svg').isVisible(), 'menu sem a logo');
+    await soSystemAgro('painel');
+  }
   await pa.setViewportSize({ width: 1366, height: 900 });
 
   await pa.goto(PAINEL + '/campo/');
-  igual((await pa.innerText('.topo__sistema')).trim(), 'SystemAgro', 'marca celular');
-  igual((await pa.innerText('.topo__titulo')).trim(), 'Anotar serviço', 'título celular');
-  verdade((await pa.title()).includes('SystemAgro') && !(await pa.title()).includes('Caderno de Campo'), await pa.title());
+  verdade((await pa.textContent('.topo__marca')).includes('SystemAgro'), 'marca celular');
+  igual(await pa.locator('.topo .topo__logo').count(), 1, 'celular sem a logo');
+  await soSystemAgro('celular');
 
   await pa.goto(PAINEL + '/campo/aprovacoes');
-  verdade((await pa.innerText('.topo__sistema')).includes('SystemAgro'), 'marca aprovações');
-  verdade((await pa.title()).includes('SystemAgro') && !(await pa.title()).includes('Caderno de Campo'), await pa.title());
+  verdade((await pa.textContent('.topo__marca')).includes('SystemAgro'), 'marca aprovações');
+  await soSystemAgro('aprovações');
 });
 
 await caso('aba Ajuda abre perguntas rápidas e formulário do ajudante', async () => {
   await pa.goto(PAINEL + '/?aba=ajuda');
   await pa.waitForSelector('#form-painel-ajuda');
-  await pa.waitForSelector('.cc-help-faq details');
-  const temFaq = await pa.locator('.cc-help-faq details').count();
-  verdade(temFaq > 0, 'sem perguntas rápidas na aba Ajuda');
+  verdade(await pa.locator('details.cc-help-faq__item').count() > 0, 'sem perguntas comuns na Ajuda');
   verdade(await pa.locator('#painel-ajuda-pergunta').isVisible(), 'campo de pergunta ausente');
   verdade(await pa.locator('#painel-ajuda-enviar').isVisible(), 'botão enviar ausente');
   verdade(await pa.locator('#painel-ajuda-limpar').isVisible(), 'botão limpar ausente');

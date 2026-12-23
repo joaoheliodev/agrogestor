@@ -1,63 +1,51 @@
-/// Páginas da porta de entrada do SystemAgro online: escolher entre o
-/// caderno do campo (PIN) e o painel (senha de administrador), e o
-/// formulário de senha do administrador.
+/// As páginas da porta de entrada do SystemAgro online: a tela inicial, com o
+/// botão Iniciar, e o login do administrador. O login do funcionário (nome e
+/// PIN) é a tela do celular, em `/campo/`, com a mesma cara desta.
 ///
-/// São leves de propósito (sem o CSS grande do Carbon): abrem rápido no
-/// celular com sinal fraco.
+/// São leves de propósito: abrem rápido no celular com sinal fraco.
 library;
-
-import 'dart:convert';
 
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
+import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
+import 'package:caderno_fazenda/painel_web/logo.dart';
+import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 
-const _html = HtmlEscape();
-
-String _esc(Object? valor) => _html.convert(valor?.toString() ?? '');
-
-String _pagina(String titulo, String corpo) =>
+String _pagina({required String titulo, required String corpo}) =>
     '''<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${_esc(titulo)} - SystemAgro</title>
-<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-<link rel="stylesheet" href="/assets/entrada.css">
+<title>${esc(titulo)}</title>
+<link rel="icon" type="image/svg+xml" href="${enderecoDoAtivo('favicon.svg')}">
+<link rel="stylesheet" href="${enderecoDoAtivo('entrada.css')}">
 $tagsDoAppInstalavel
 </head>
-<body>
-<header class="entrada-topo"><span class="entrada-marca">SystemAgro</span><span class="entrada-sub">Caderno de Campo</span></header>
-<main class="entrada" id="conteudo">
+<body class="porta">
+<main class="porta__quadro" id="conteudo">
 $corpo
 </main>
 </body>
 </html>
 ''';
 
-const _dicasDeInstalar = '''
-<div class="entrada-instalar">
-  <button type="button" class="entrada-botao entrada-botao--secundario" data-instalar hidden>Instalar o app neste aparelho</button>
-  <p class="entrada-dica" data-dica-iphone hidden>No iPhone: toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong> para instalar o app.</p>
-</div>''';
+/// A tela inicial. O texto é o que o dono pediu, com o nome AgroGestor, que só
+/// aparece aqui: no resto do sistema o nome é SystemAgro.
+///
+/// No celular quem entra quase sempre é o funcionário, então Iniciar abre o
+/// login dele; no computador, o do administrador. Nos dois dá para trocar.
+String renderizarPaginaEntrada({bool noCelular = false}) => _pagina(
+  titulo: 'Bem-vindo ao sistema AgroGestor',
+  corpo:
+      '''
+${logoSystemAgro(classe: 'porta__logo')}
+<h1 class="porta__boas-vindas">Bem-vindo ao sistema AgroGestor</h1>
+<a class="porta__botao porta__botao--iniciar" href="${noCelular ? '/campo/' : '/entrar'}">Iniciar</a>''',
+);
 
-/// A porta de entrada: quem é do campo vai para o PIN, quem administra vai
-/// para a senha.
-String renderizarPaginaEntrada() => _pagina('Entrar', '''
-<h1>Quem vai usar?</h1>
-<a class="entrada-escolha" href="/campo/">
-  <span class="entrada-escolha__titulo">Sou do campo</span>
-  <span class="entrada-escolha__texto">Anotar aplicação com o meu nome e PIN. Funciona sem sinal.</span>
-</a>
-<a class="entrada-escolha" href="/entrar">
-  <span class="entrada-escolha__titulo">Sou administrador</span>
-  <span class="entrada-escolha__texto">Painel, aprovações, estoque, cadastros e compras, com senha.</span>
-</a>
-$_dicasDeInstalar
-''');
-
-/// Formulário de senha do administrador. Mostra [erro] quando a última
-/// tentativa não deu certo e deixa marcado quem tentou ([escolhido]).
+/// O login do administrador. Mostra [erro] quando a última tentativa não deu
+/// certo e deixa marcado quem tentou ([escolhido]).
 String renderizarPaginaLogin({
   required List<UsuarioCampo> administradores,
   String? erro,
@@ -67,35 +55,63 @@ String renderizarPaginaLogin({
   if (administradores.length != 1) {
     opcoes.writeln('<option value="">Escolha o seu nome</option>');
   }
-  for (final a in administradores) {
-    final marcado = a.id == escolhido || administradores.length == 1
-        ? ' selected'
-        : '';
-    opcoes.writeln('<option value="${a.id}"$marcado>${_esc(a.nome)}</option>');
-  }
-  final aviso = erro == null
-      ? ''
-      : '<p class="entrada-erro" role="alert">${_esc(erro)}</p>';
-  final semAdministrador = administradores.isEmpty
-      ? '<p class="entrada-erro" role="alert">Ainda não há administrador '
-            'cadastrado. Quem instalou o servidor cria o primeiro.</p>'
-      : '';
-  return _pagina('Entrar no painel', '''
-<h1>Entrar no painel</h1>
-$aviso$semAdministrador
-<form method="post" action="/entrar" class="entrada-formulario">
+  escreverOpcoes(
+    opcoes,
+    administradores,
+    valor: (a) => a.id,
+    texto: (a) => a.nome,
+    escolhida: administradores.length == 1
+        ? administradores.first.id
+        : escolhido,
+  );
+  final aviso =
+      erro ??
+      (administradores.isEmpty
+          ? 'Ainda não há administrador cadastrado. '
+                'Quem instalou o sistema cria o primeiro.'
+          : null);
+  return _pagina(
+    titulo: 'Entrar | SystemAgro',
+    corpo:
+        '''
+<p class="porta__marca">${logoSystemAgro(classe: 'porta__sinal')} SystemAgro</p>
+<nav class="porta__quem" aria-label="Quem vai entrar">
+  <a href="/campo/">Funcionário</a>
+  <a href="/entrar" aria-current="page">Administrador</a>
+</nav>
+<h1 class="porta__titulo">Entrar como administrador</h1>
+${aviso == null ? '' : '<p class="porta__erro" role="alert">${esc(aviso)}</p>'}
+<form method="post" action="/entrar" class="porta__formulario">
   <label for="usuario_id">Seu nome</label>
   <select id="usuario_id" name="usuario_id" required>
 $opcoes  </select>
   <label for="senha">Senha</label>
   <input id="senha" name="senha" type="password" autocomplete="current-password" required minlength="8">
-  <button type="submit" class="entrada-botao">Entrar</button>
+  <button type="submit" class="porta__botao">Entrar</button>
 </form>
-<p class="entrada-rodape">Esqueceu a senha? Peça a outro administrador para trocar.</p>
-<p class="entrada-rodape"><a href="/campo/">Sou do campo: entrar com PIN</a></p>
-$_dicasDeInstalar
-''');
+<p class="porta__nota">Esqueceu a senha? Peça a outro administrador para trocar.</p>
+<div class="porta__instalar">
+  <button type="button" class="porta__botao porta__botao--secundario" data-instalar hidden>Instalar neste aparelho</button>
+  <p class="porta__nota" data-dica-iphone hidden>Para instalar no iPhone, toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+</div>''',
+  );
 }
+
+/// Uma página só com um recado: a sessão acabou, a página não existe, o banco
+/// caiu. O [link] é o próximo passo, quando há um.
+String renderizarPaginaAviso({
+  required String titulo,
+  required String texto,
+  ({String href, String texto})? link,
+}) => _pagina(
+  titulo: '$titulo | SystemAgro',
+  corpo:
+      '''
+<p class="porta__marca">${logoSystemAgro(classe: 'porta__sinal')} SystemAgro</p>
+<h1 class="porta__titulo">${esc(titulo)}</h1>
+<p>${esc(texto)}</p>
+${link == null ? '' : '<a class="porta__botao" href="${esc(link.href)}">${esc(link.texto)}</a>'}''',
+);
 
 /// Mensagem do login do painel a partir da mensagem da autenticação (que
 /// fala em PIN, porque nasceu no celular).

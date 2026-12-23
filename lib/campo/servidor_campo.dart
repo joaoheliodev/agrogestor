@@ -24,10 +24,11 @@ import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
-import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
+import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
+import 'package:caderno_fazenda/util/um_por_vez.dart';
 
 /// Nome do cookie que guarda a sessão.
 const cookieSessao = 'campo_sessao';
@@ -87,6 +88,9 @@ class RespostaCampo {
   /// Valor novo do cookie de aparelho (depois de entrar), ou null.
   final String? novoAparelho;
 
+  /// Arquivo com a versão no nome: o aparelho pode guardar para sempre.
+  final bool paraSempre;
+
   const RespostaCampo(
     this.status, {
     this.json,
@@ -94,6 +98,7 @@ class RespostaCampo {
     this.tipo,
     this.novaSessao,
     this.novoAparelho,
+    this.paraSempre = false,
   });
 
   /// Resposta JSON com status 200.
@@ -132,6 +137,10 @@ class ServidorCampo {
   /// telas ao app instalável). Sem ele, as páginas vão como estão.
   final String Function(String html)? ajustarPagina;
 
+  /// Para onde "Administrador" leva na tela de entrar do funcionário: a fila
+  /// de aprovações deste servidor ou o login do painel.
+  final String loginDoAdministrador;
+
   HttpServer? _servidor;
   bool _soLocal = false;
 
@@ -143,6 +152,7 @@ class ServidorCampo {
     this.cookieSeguro = false,
     this.dominiosAceitos = const {},
     this.ajustarPagina,
+    this.loginDoAdministrador = 'aprovacoes',
     AgenteAjuda? agenteAjuda,
   }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
 
@@ -189,8 +199,7 @@ class ServidorCampo {
         );
         return;
       }
-      if (caminho.startsWith('/assets/fonts/') &&
-          await tentarServirAtivoCarbon(req, caminho)) {
+      if (await tentarServirAtivo(req, caminho)) {
         return;
       }
       final corpo = await _lerCorpo(req);
@@ -221,7 +230,10 @@ class ServidorCampo {
   /// Responde a um pedido. Separado do HTTP para dar para testar.
   Future<RespostaCampo> responder(PedidoCampo p) async {
     if (p.metodo == 'GET') {
-      final arquivo = arquivoWeb(p.caminho);
+      final arquivo = arquivoWeb(
+        p.caminho,
+        administrador: loginDoAdministrador,
+      );
       if (arquivo != null) {
         final ajuste = ajustarPagina;
         final pagina = arquivo.tipo == ContentType.html && ajuste != null;
@@ -229,6 +241,7 @@ class ServidorCampo {
           200,
           texto: pagina ? ajuste(arquivo.conteudo) : arquivo.conteudo,
           tipo: arquivo.tipo,
+          paraSempre: arquivo.paraSempre,
         );
       }
     }
@@ -428,7 +441,12 @@ class ServidorCampo {
       final situacao = codigo == 'todos'
           ? null
           : SituacaoLancamento.deCodigo(codigo);
-      final lista = await campo.listarLancamentos(situacao: situacao);
+      // Pendentes: os mais antigos primeiro, para nenhum ficar esquecido
+      // atrás dos novos quando a fila passa do limite.
+      final lista = await campo.listarLancamentos(
+        situacao: situacao,
+        maisAntigosPrimeiro: situacao == SituacaoLancamento.pendente,
+      );
       final nomes = {
         for (final u in await campo.listarUsuarios()) u.id: u.nome,
       };
@@ -472,7 +490,7 @@ class ServidorCampo {
       ]);
     }
     if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
-      return _umCadastroPorVez(() => _cadastrarAdmin(p, admin));
+      return _cadastros.fazer(() => _cadastrarAdmin(p, admin));
     }
     final acao = RegExp(
       r'^/api/admin/lancamentos/(\d+)/(aprovar|recusar|conferir)$',
@@ -529,21 +547,7 @@ class ServidorCampo {
   /// grava; com duas abas do administrador mandando o mesmo nome juntas, as
   /// duas passavam pela conferência e a área ficava duplicada (a tabela area
   /// não tem nome único no banco).
-  Future<void> _filaCadastros = Future<void>.value();
-
-  Future<RespostaCampo> _umCadastroPorVez(
-    Future<RespostaCampo> Function() acao,
-  ) async {
-    final anterior = _filaCadastros;
-    final minhaVez = Completer<void>();
-    _filaCadastros = minhaVez.future;
-    try {
-      await anterior;
-      return await acao();
-    } finally {
-      minhaVez.complete();
-    }
-  }
+  final _cadastros = UmPorVez();
 
   Future<RespostaCampo> _cadastrarAdmin(
     PedidoCampo p,
@@ -1254,6 +1258,12 @@ class ServidorCampo {
       resposta.headers.add(
         HttpHeaders.setCookieHeader,
         textoDoCookieDeAparelho(aparelho, seguro: cookieSeguro),
+      );
+    }
+    if (r.paraSempre) {
+      resposta.headers.set(
+        HttpHeaders.cacheControlHeader,
+        'public, max-age=31536000, immutable',
       );
     }
     if (r.texto != null) {

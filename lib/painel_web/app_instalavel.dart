@@ -19,10 +19,9 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:caderno_fazenda/campo/web/estilo_campo.dart';
-import 'package:caderno_fazenda/campo/web/pagina_celular.dart';
-import 'package:caderno_fazenda/campo/web/script_celular.dart';
-import 'package:crypto/crypto.dart';
+import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
+import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
+import 'package:caderno_fazenda/painel_web/logo.dart';
 
 /// Dados do APK assinado, para o `assetlinks.json`.
 ///
@@ -66,8 +65,11 @@ class ConfiguracaoApk {
   ]);
 }
 
-/// Cor de fundo e da barra do app instalado (o cinza-escuro do cabeçalho).
-const corDoApp = '#161616';
+/// Cor das barras do app instalado: o verde da logo, que é também o do menu.
+const corDoApp = '#1a3a2b';
+
+/// Fundo da tela de abertura do app, igual ao fundo do ícone.
+const corDaAbertura = '#f5f4ef';
 
 /// Tags do `<head>` que ligam uma página ao app instalável.
 const tagsDoAppInstalavel =
@@ -93,7 +95,7 @@ const manifestoDoApp =
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "$corDoApp",
+  "background_color": "$corDaAbertura",
   "theme_color": "$corDoApp",
   "icons": [
     {"src": "/icones/icone-192.png", "sizes": "192x192", "type": "image/png"},
@@ -103,12 +105,18 @@ const manifestoDoApp =
 }
 ''';
 
-/// O que o service worker guarda no aparelho ao ser instalado.
-const arquivosGuardadosNoAparelho = [
+/// O que o service worker guarda no aparelho ao ser instalado: tudo o que a
+/// tela do funcionário e a página "sem conexão" precisam para abrir sem sinal.
+final arquivosGuardadosNoAparelho = [
   '/offline',
   '/campo/',
-  '/campo/campo.css',
-  '/campo/celular.js',
+  for (final arquivo in const ['campo.css', 'celular.js'])
+    '/campo/${enderecoNoCelular(arquivo)}',
+  for (final arquivo in const ['entrada.css', 'favicon.svg'])
+    enderecoDoAtivo(arquivo),
+  '/assets/cafezal.svg',
+  for (final peso in const ['400', '700'])
+    '/assets/fonts/atkinson-hyperlegible-next-latin-$peso-normal.woff2',
   '/registrar-sw.js',
   '/manifest.webmanifest',
   '/icones/icone-192.png',
@@ -230,24 +238,21 @@ async function guardadoOuServidor(pedido, url) {
 }
 ''';
 
-/// Versão do app: muda quando muda a tela do trabalhador ou o service
-/// worker, e aí o aparelho baixa a cópia nova sozinho.
-final versaoDoApp = sha256
-    .convert(
-      utf8.encode(
-        [
-          _modeloServiceWorker,
-          paginaCelular,
-          scriptCelular,
-          estiloCampo,
-          paginaSemConexao,
-          scriptRegistrarApp,
-          manifestoDoApp,
-        ].join('\u0000'),
-      ),
-    )
-    .toString()
-    .substring(0, 12);
+/// Versão do app: muda quando muda uma tela, um arquivo fixo ou o service
+/// worker, e aí o aparelho baixa a cópia nova sozinho e apaga a velha.
+final versaoDoApp = versaoDoConteudo(
+  utf8.encode(
+    [
+      _modeloServiceWorker,
+      arquivoWeb('/')!.conteudo,
+      ...arquivosGuardadosNoAparelho,
+      versaoDosAtivos(),
+      paginaSemConexao,
+      scriptRegistrarApp,
+      manifestoDoApp,
+    ].join('\u0000'),
+  ),
+);
 
 /// O service worker pronto, com a [versaoDoApp].
 final serviceWorker = _modeloServiceWorker
@@ -298,32 +303,28 @@ const scriptRegistrarApp = r'''
 })();
 ''';
 
-/// Página "sem conexão" (guardada no aparelho pelo service worker).
-const paginaSemConexao =
+/// Página "sem conexão" (guardada no aparelho pelo service worker), com a cara
+/// da tela inicial.
+final paginaSemConexao =
     '''<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="$corDoApp">
-<title>Sem conexão - SystemAgro</title>
-<style>
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f4f4;color:#161616}
-header{background:$corDoApp;color:#fff;padding:16px 20px;font-weight:600}
-main{max-width:520px;margin:0 auto;padding:24px 20px}
-h1{font-size:1.5rem;margin:0 0 12px}
-p{font-size:1.05rem;line-height:1.5}
-a.botao{display:block;text-align:center;background:#0f62fe;color:#fff;text-decoration:none;padding:16px;font-size:1.1rem;margin:16px 0;border-radius:4px}
-a.botao.secundario{background:#fff;color:#0f62fe;border:2px solid #0f62fe}
-</style>
+<title>Sem conexão | SystemAgro</title>
+<link rel="icon" type="image/svg+xml" href="${enderecoDoAtivo('favicon.svg')}">
+<link rel="stylesheet" href="${enderecoDoAtivo('entrada.css')}">
 </head>
-<body>
-<header>SystemAgro</header>
-<main>
-<h1>Sem conexão com o servidor</h1>
-<p>Esta tela precisa de internet. O caderno do campo funciona sem sinal: o que você anotar fica guardado no aparelho e vai sozinho quando o sinal voltar.</p>
-<a class="botao" href="/campo/">Abrir o caderno do campo</a>
-<a class="botao secundario" href="/">Tentar de novo</a>
+<body class="porta">
+<main class="porta__quadro">
+<p class="porta__marca">${logoSystemAgro(classe: 'porta__sinal')} SystemAgro</p>
+<h1 class="porta__titulo">Sem conexão</h1>
+<p>Esta tela precisa de internet. Para anotar serviço, não: o que você anotar fica guardado no aparelho e vai sozinho quando o sinal voltar.</p>
+<p class="porta__acoes">
+<a class="porta__botao" href="/campo/">Anotar serviço</a>
+<a class="porta__botao porta__botao--secundario" href="/">Tentar de novo</a>
+</p>
 </main>
 </body>
 </html>

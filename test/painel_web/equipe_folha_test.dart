@@ -180,6 +180,7 @@ void main() {
       dominios: online ? {'fazenda.example.com'} : const {},
       dono: nomeDono,
       folha: comFolha ? folha : null,
+      motivoFolhaDesligada: comFolha ? null : 'Falta DB_FOLHA_USER no servidor',
     );
     dono = await servidor.autenticacaoCampo.criarUsuario(
       nome: 'Administradora Teste',
@@ -234,14 +235,26 @@ void main() {
     test(
       'lista trabalhadores e administradores; o dono vê os formulários',
       () async {
-        final corpo = await tela('equipe', await entrar(dono, 'senha-forte-1'));
-        expect(corpo, contains('Fulano Teste'));
-        expect(corpo, contains('Ajudante Teste'));
-        expect(corpo, contains('>Dono<'));
-        expect(corpo, contains('>Você<'));
-        expect(corpo, contains('action="/acao/equipe/novo-administrador"'));
-        expect(corpo, contains('action="/acao/equipe/minha-senha"'));
-        expect(corpo, contains('href="/?aba=equipe"'));
+        final sessao = await entrar(dono, 'senha-forte-1');
+        final celular = await tela('equipe', sessao);
+        expect(celular, contains('Fulano Teste'));
+        expect(celular, contains('action="/acao/cadastro-trabalhador"'));
+        expect(celular, contains('href="/?aba=equipe"'));
+        final administradores = await tela(
+          'equipe',
+          sessao,
+          '&ver=administradores',
+        );
+        expect(administradores, contains('Ajudante Teste'));
+        expect(administradores, contains('Dono, Você'));
+        expect(
+          administradores,
+          contains('action="/acao/equipe/novo-administrador"'),
+        );
+        expect(
+          await tela('equipe', sessao, '&ver=senha'),
+          contains('action="/acao/equipe/minha-senha"'),
+        );
       },
     );
 
@@ -269,7 +282,7 @@ void main() {
           servidor.autenticacaoCampo.entrar(trabalhador.id!, '123456'),
           throwsA(isA<AcessoNegadoException>()),
         );
-        expect(await tela('equipe', admin), contains('Desativado'));
+        expect(await tela('equipe', admin), contains('1 desativado'));
 
         r = await _pedir(
           cliente,
@@ -306,7 +319,7 @@ void main() {
 
     test('quem não é o dono não cria administrador', () async {
       final admin = await entrar(outroAdmin, 'senha-do-ajudante');
-      final corpo = await tela('equipe', admin);
+      final corpo = await tela('equipe', admin, '&ver=administradores');
       expect(corpo, contains('Só o dono'));
       expect(
         corpo,
@@ -487,7 +500,10 @@ void main() {
         r.cookies.where((c) => c.startsWith('$cookieAparelho=')),
         hasLength(1),
       );
-      expect(await tela('equipe', nova), contains('Ajudante Teste'));
+      expect(
+        await tela('equipe', nova, '&ver=administradores'),
+        contains('Ajudante Teste'),
+      );
       for (final velha in [sessao, outroAparelho]) {
         final antiga = await _pedir(
           cliente,
@@ -505,7 +521,7 @@ void main() {
 
     test('avisa e não deixa criar administrador', () async {
       final sessao = await entrar(dono, 'senha-forte-1');
-      final corpo = await tela('equipe', sessao);
+      final corpo = await tela('equipe', sessao, '&ver=administradores');
       expect(corpo, contains('SYSTEMAGRO_DONO'));
       expect(corpo, isNot(contains('href="/?aba=folha"')));
       final r = await _pedir(
@@ -531,10 +547,23 @@ void main() {
     test(
       'equipe aponta o terminal para administradores e desativa trabalhador',
       () async {
-        final r0 = await _pedir(cliente, 'GET', base.resolve('/?aba=equipe'));
+        final r0 = await _pedir(
+          cliente,
+          'GET',
+          base.resolve('/?aba=equipe&ver=administradores'),
+        );
         expect(r0.corpo, contains('--usuarios'));
-        expect(r0.corpo, isNot(contains('action="/acao/equipe/minha-senha"')));
         expect(r0.corpo, isNot(contains('href="/?aba=folha"')));
+        // Sem login não existe "minha senha", nem pedindo pelo endereço.
+        final senha = await _pedir(
+          cliente,
+          'GET',
+          base.resolve('/?aba=equipe&ver=senha'),
+        );
+        expect(
+          senha.corpo,
+          isNot(contains('action="/acao/equipe/minha-senha"')),
+        );
         final r = await _pedir(
           cliente,
           'POST',
@@ -572,7 +601,7 @@ void main() {
 
     test('dados de exemplo continuam no computador', () async {
       final r = await _pedir(cliente, 'GET', base.resolve('/?aba=aplicar'));
-      expect(r.corpo, contains('Carregar Dados de Exemplo'));
+      expect(r.corpo, contains('Carregar dados de exemplo'));
     });
   });
 
@@ -639,8 +668,8 @@ void main() {
       expect(corpo, contains(_func2));
       expect(corpo, contains(reais(_liquido1)));
       expect(corpo, contains('Novembro de 2026'));
-      expect(corpo, contains('Férias'));
       expect(corpo, contains('Fechar a folha'));
+      expect(await tela('folha', sessao, '&ver=ano'), contains('Férias'));
 
       // Outra sessão do mesmo dono (outro aparelho) continua fechada.
       final outroAparelho = await entrar(dono, 'senha-forte-1');
@@ -650,9 +679,12 @@ void main() {
     test('escolhe mês, ano e funcionário sem pôr o nome no endereço', () async {
       final sessao = await entrar(dono, 'senha-forte-1');
       await abrirFolha(sessao);
-      final corpo = await tela('folha', sessao, '&mes=2026-10&ano=2026&func=0');
-      expect(corpo, contains('Outubro de 2026'));
-      expect(corpo, contains('Histórico de um funcionário em 2026'));
+      expect(
+        await tela('folha', sessao, '&mes=2026-10'),
+        contains('Outubro de 2026'),
+      );
+      final corpo = await tela('folha', sessao, '&ver=pessoa&ano=2026&func=0');
+      expect(corpo, contains('$_func1 em 2026'));
       // A lista vem em ordem alfabética (sem acento): 0 = Um, 1 = Dois.
       expect(corpo, contains('<option value="0" selected>$_func1</option>'));
       expect(corpo, isNot(contains('func=Funcion')));
@@ -790,7 +822,7 @@ void main() {
       final sessao = await entrar(dono, 'senha-forte-1');
       expect(
         await tela('aplicar', sessao),
-        isNot(contains('Carregar Dados de Exemplo')),
+        isNot(contains('Carregar dados de exemplo')),
       );
       final r = await _pedir(
         cliente,

@@ -202,8 +202,8 @@ const _rotulosContextoTela = <String, String>{
   'nova_aplicacao': 'tela de anotar aplicação com produto',
   'novo_servico': 'tela de anotar serviço',
   'servico_producao': 'tela de anotar serviço com contagem de produção',
-  'cadastros_campo': 'aba Cadastros do trabalhador em /aprovacoes',
-  'fila_aprovacoes': 'aba Fila de aprovações em /aprovacoes',
+  'cadastros_campo': 'parte Cadastros da tela Aprovações do campo',
+  'fila_aprovacoes': 'parte Aprovações da tela Aprovações do campo',
 };
 
 String _sanitizarContextoTela(String? contextoTela) {

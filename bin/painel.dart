@@ -16,6 +16,7 @@ import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
+import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/util/encerramento.dart';
 
 /// Abre o Painel Web Rural no navegador local com interface simples, botões
@@ -159,6 +160,14 @@ Future<void> main(List<String> argumentos) async {
       dono: dono,
       folha: folha?.conexao == null ? null : folha!.repositorio,
       motivoFolhaDesligada: motivoFolha,
+      // A cópia de segurança lê o banco inteiro: conexão só dela, com prazo
+      // maior, para não segurar quem está usando o painel.
+      abrirConexaoDaCopia: inicio.conexao == null
+          ? null
+          : () => ConexaoMysql.abrir(
+              ConfiguracaoBanco.carregar(),
+              tempoLimiteConsulta: const Duration(minutes: 5),
+            ),
     );
 
     if (argumentos.contains('--exemplo')) {

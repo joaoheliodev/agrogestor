@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:caderno_fazenda/ajuda/manuais_embutidos.dart';
+import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:test/test.dart';
 
 /// Exceções curtas de trechos entre aspas nos manuais que NÃO são rótulos
@@ -28,10 +29,10 @@ String _normalizar(String texto) =>
 
 String _carregarTelas() {
   final partes = <String>[];
-  for (final pasta in ['lib/campo/web', 'lib/painel_web']) {
+  for (final pasta in ['lib/campo/web', 'lib/painel_web', 'lib/notas/painel']) {
     final dir = Directory(pasta);
     for (final arquivo in dir.listSync(recursive: true).whereType<File>()) {
-      if (arquivo.path.endsWith('.dart')) {
+      if (arquivo.path.endsWith('.dart') || arquivo.path.endsWith('.js')) {
         partes.add(arquivo.readAsStringSync());
       }
     }
@@ -85,6 +86,19 @@ void main() {
         );
       },
     );
+
+    test('todo rótulo entre aspas das perguntas comuns existe na tela', () {
+      final faltando = [
+        for (final perfil in PerfilAjuda.values)
+          for (final faq in perfil.faqOffline)
+            for (final rotulo in _extrairRotulosEntreAspas(
+              '${faq.pergunta}\n${faq.resposta}',
+            ))
+              if (!telas.contains(_normalizar(rotulo)))
+                '${faq.pergunta}: $rotulo',
+      ];
+      expect(faltando, isEmpty);
+    });
 
     test('as 14 operações e medidas de banco/servicos_campo.sql constam no manual do trabalhador', () {
       final sql = File('banco/servicos_campo.sql').readAsStringSync();

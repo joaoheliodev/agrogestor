@@ -97,9 +97,13 @@ async function limparForm() {
   await cel.click('[data-tela=tela-nova]');
   if (await cel.locator('#limpar-rascunho').isVisible()) await cel.click('#limpar-rascunho');
 }
+// Depois de escolhido, o serviço fica sozinho na tela com o botão "Trocar".
 async function escolherServicoCartao(nome) {
+  if (await cel.locator('#trocar-servico').isVisible()) await cel.click('#trocar-servico');
   await cel.locator('#lista-servicos .servico-cartao', { hasText: nome }).click();
 }
+// Quantas anotações esperam sinal, como a pessoa vê no botão "Meus".
+const contaMeus = async () => (await visivel('#conta-meus')) ? cel.innerText('#conta-meus') : '';
 async function qtdInputDe(nome) {
   return cel.locator('#lista-pessoas-aplicaram .pessoa-linha', { hasText: nome }).locator('.pessoa-qtd__entrada');
 }
@@ -150,7 +154,7 @@ await caso('"Não sou eu" volta para a lista de nomes', async () => {
   verdade(await cel.locator('#form-pin').isHidden(), 'formulário do PIN continuou');
 });
 
-await caso('PIN certo entra na tela Nova', async () => {
+await caso('PIN certo entra na tela de anotar', async () => {
   await cel.click('#lista-pessoas button:has-text("Trabalhador de teste")');
   await cel.fill('#pin', '123456');
   await cel.click('#botao-entrar');
@@ -337,7 +341,7 @@ await caso('observação com HTML aparece como texto, sem executar', async () =>
   igual(await cel.evaluate(() => window.invadiu || 0), 0, 'código executou');
 });
 
-await caso('botão Voltar em "Meus" volta para "Nova" sem sair do site', async () => {
+await caso('botão Voltar em "Meus" volta para "Anotar" sem sair do site', async () => {
   await cel.goBack();
   await cel.waitForSelector('#tela-nova:not([hidden])');
   verdade(cel.url().startsWith(BASE), cel.url());
@@ -380,7 +384,7 @@ await caso('desbrota com 3 pessoas e o total certo (formato brasileiro)', async 
 
 await caso('"Lançar o mesmo serviço em outro talhão" copia serviço e pessoas e zera talhão e quantidades', async () => {
   await cel.click('#lancar-outro-talhao');
-  igual(await cel.locator('#placa-form-servico').innerText(), 'Desbrota', 'serviço copiado');
+  igual(await cel.locator('#servico-escolhido-nome').innerText(), 'Desbrota', 'serviço copiado');
   igual(await cel.locator('#lista-talhoes input[name=talhao]:checked').count(), 0, 'talhão deve vir zerado');
   igual(await cel.locator('#lista-pessoas-aplicaram input[name=pessoas]:checked').count(), 2, 'pessoas copiadas');
   igual(await (await qtdInputDe('Fulano')).inputValue(), '', 'quantidade deve vir zerada');
@@ -483,7 +487,7 @@ await caso('várias "Outra pessoa" com quantidade, "Você" junto e serviço com 
   igual(r.totalProducao, 25, 'total 25 linhas');
 });
 
-await caso('aviso não bloqueante quando quantidade > talhao.plantas ou > 3x mediana', async () => {
+await caso('aviso não bloqueante quando a quantidade passa das plantas do talhão ou do triplo da turma', async () => {
   await limparForm();
   await escolherServicoCartao('Desbrota');
   await cel.selectOption('#area', { label: 'Sede' });
@@ -505,7 +509,7 @@ await caso('aviso não bloqueante quando quantidade > talhao.plantas ou > 3x med
   // Agora mediana = 100, 1.000 > 3 * 100
   await conferir();
   await cel.waitForSelector('#tela-conferir:not([hidden])');
-  verdade((await cel.innerText('#avisos-conferir')).includes('3x a mediana'), 'falta aviso de mediana');
+  verdade((await cel.innerText('#avisos-conferir')).includes('triplo'), 'falta aviso de quem fez muito mais');
   // Não trava: pode enviar!
   verdade(!(await cel.locator('#confirmar-envio').isDisabled()), 'aviso não pode travar o envio');
   await cel.click('#voltar-corrigir');
@@ -515,7 +519,7 @@ console.log('\nCELULAR: "Outro" em todas as listas');
 
 await caso('área "Outra" esconde os talhões e pede o nome do talhão', async () => {
   await limparForm();
-  await cel.selectOption('#operacao', '__outro__');
+  await escolherServicoCartao('Outro serviço');
   await cel.fill('#operacao-outro', 'Capina química');
   await cel.dispatchEvent('#operacao-outro', 'input');
   await cel.selectOption('#area', '__outro__');
@@ -605,8 +609,10 @@ await caso('sem sinal: serviço sem produto guarda no celular e vai quando o sin
   await conferir();
   await cel.click('#confirmar-envio');
   await cel.waitForSelector('#aviso-fila:not([hidden])');
-  verdade(await visivel('#aviso-offline'), 'sem aviso de sem sinal');
-  igual(await cel.locator('#qtd-fila').innerText(), '1', 'fila');
+  verdade(/Sem sinal/.test(await cel.innerText('#texto-fila')), 'sem aviso de sem sinal: ' + await cel.innerText('#texto-fila'));
+  verdade(await cel.locator('#enviar-agora').isHidden(), 'sem sinal não adianta oferecer "Enviar agora"');
+  verdade(/Guardado no celular/.test(await cel.innerText('#pos-envio-texto')), await cel.innerText('#pos-envio-texto'));
+  igual(await contaMeus(), '1', 'fila');
   await foto(cel, 'cel-4-sem-sinal');
   await ctxCel.setOffline(false);
   await cel.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -765,7 +771,10 @@ await caso('o dono volta, entra e o guardado vai sozinho', async () => {
   await cel.reload();
   await cel.click('#lista-pessoas button:has-text("Trabalhador de teste")');
   await cel.fill('#pin', '123456');
-  await cel.click('#botao-entrar');
+  await Promise.all([
+    cel.waitForResponse((r) => r.url().includes('/api/lancamentos') && r.request().method() === 'POST' && r.status() === 200),
+    cel.click('#botao-entrar'),
+  ]);
   await cel.waitForFunction(() => document.querySelector('#aviso-fila').hidden, null, { timeout: 15000 });
   igual(await contarLancamentos(), antes + 1, 'lançamento guardado não chegou');
 });
@@ -805,7 +814,7 @@ await caso('filtro rápido por categoria separa Tratos culturais e Aplicação',
   await adm.locator('#filtros-categoria button', { hasText: 'Tratos culturais' }).click();
   const tratosVisiveis = await adm.locator('#lista .cartao:not([hidden])').count();
   verdade(tratosVisiveis >= 3, 'esperava serviços de tratos culturais');
-  await adm.locator('#filtros-categoria button', { hasText: 'Todas categorias' }).click();
+  await adm.locator('#filtros-categoria button', { hasText: 'Todas' }).click();
 });
 
 await caso('administrador corrige uma quantidade, cadastra "Outra pessoa" e aprova serviço sem calda', async () => {
@@ -821,11 +830,11 @@ await caso('administrador corrige uma quantidade, cadastra "Outra pessoa" e apro
   // Corrige a quantidade de Fulano (400 -> 410) e cadastra Ciclano
   await c.locator('.cartao__pessoas tr:not(.linha-pessoa-producao--outro)', { hasText: 'Fulano' }).locator('.linha-pessoa__qtd').fill('410');
   await c.locator('.cartao__pessoas .pessoa-outro-cadastrar').click();
-  await adm.waitForFunction(() => /cadastrada na equipe/i.test(document.querySelector('#mensagem').textContent));
+  await adm.waitForFunction(() => /foi para a equipe/i.test(document.querySelector('#mensagem').textContent));
   verdade(!(await c.locator('.cartao__aprovar').isDisabled()), 'aprovar deveria liberar após cadastrar pessoa');
   verdade((await c.locator('.cartao__pessoas-rodape').innerText()).includes('1.210'), 'total ao vivo deveria atualizar para 1.210');
   await c.locator('.cartao__aprovar').click();
-  await adm.waitForFunction(() => /Virou o serviço #/.test(document.querySelector('#mensagem').textContent));
+  await adm.waitForFunction(() => /virou o serviço #/.test(document.querySelector('#mensagem').textContent));
 });
 
 const cartaoOutros = () => adm.locator('#lista .cartao', { hasText: 'Retiro' });
@@ -884,7 +893,7 @@ await caso('serviço sem produto aprova sem calda', async () => {
   await limparMsg();
   verdade(await c.locator('.cartao__bloco-taxa').isHidden(), 'sem campo de calda');
   await c.locator('.cartao__aprovar').click();
-  await adm.waitForFunction(() => /Virou o serviço #/.test(document.querySelector('#mensagem').textContent));
+  await adm.waitForFunction(() => /virou o serviço #/.test(document.querySelector('#mensagem').textContent));
 });
 
 await caso('calda absurda pede "Aprovar mesmo assim" e aprova (aplicação com produto)', async () => {
@@ -920,6 +929,7 @@ await caso('duplo clique em aprovar cria uma aplicação só', async () => {
 await caso('recusar sem motivo é barrado; com motivo o trabalhador vê', async () => {
   const c = adm.locator('#lista .cartao', { hasText: 'desbrota-parcial' });
   await limparMsg();
+  await c.locator('.cartao__recusa summary').click();
   await c.locator('.cartao__recusar').click();
   verdade((await amsg()).includes('motivo'), await amsg());
   await c.locator('.cartao__motivo').fill('Quantidade errada, anote de novo');
@@ -957,6 +967,7 @@ await caso('cadastros: talhão com plantas e trabalho com perfil', async () => {
   await adm.fill('#cad-talhao-plantas', '6000');
   await adm.click('#form-cad-talhao button[type=submit]');
   await adm.waitForFunction(() => /Cafezal Teste/.test(document.querySelector('#mensagem').textContent));
+  await adm.click('#qtd-cad-talhoes');
   verdade((await adm.innerText('#lista-cad-talhoes')).includes('6.000 plantas'), 'plantas na lista');
 
   await adm.fill('#cad-operacao-nome', 'Poda teste');
@@ -966,6 +977,7 @@ await caso('cadastros: talhão com plantas e trabalho com perfil', async () => {
   await adm.selectOption('#cad-operacao-unidade', 'plantas');
   await adm.click('#form-cad-operacao button[type=submit]');
   await adm.waitForFunction(() => /Poda teste/.test(document.querySelector('#mensagem').textContent));
+  await adm.click('#qtd-cad-operacoes');
   verdade((await adm.innerText('#lista-cad-operacoes')).includes('conta plantas'), 'perfil na lista');
 });
 
@@ -995,14 +1007,14 @@ await caso('Hoje e Ontem trocam o dia com um toque', async () => {
   await limparForm();
   await cel.click('#data-ontem');
   igual(await cel.inputValue('#data'), await diaNoCelular(1), 'Ontem');
-  verdade(await cel.locator('#data-ontem.botao--atalho-ativo').count() === 1, 'Ontem não ficou marcado');
+  igual(await cel.getAttribute('#data-ontem', 'aria-pressed'), 'true', 'Ontem não ficou marcado');
   await cel.click('#data-hoje');
   igual(await cel.inputValue('#data'), await diaNoCelular(0), 'Hoje');
 });
 
-await caso('progresso diz quantas partes faltam', async () => {
+await caso('perto do botão está escrito o que falta', async () => {
   const t = await cel.innerText('#progresso-form');
-  verdade(/Faltam \d de \d/.test(t), t);
+  verdade(/^Falta dizer .*onde foi/.test(t), t);
 });
 
 await caso('dica de dose por hectare; laranja só quando foge do comum', async () => {
@@ -1036,16 +1048,16 @@ await caso('aviso de chuva com menos de 3 horas', async () => {
   await cel.fill('#horas-chuva', '2');
 });
 
-await caso('progresso fica verde com tudo preenchido e o lançamento vai', async () => {
+await caso('com tudo preenchido o "Falta dizer" some e o lançamento vai', async () => {
   await checkPessoa('Fulano');
   await cel.check('#lista-aplicadores input[name=aplicadores] >> nth=0');
   await cel.fill('#tanques', '3');
   await cel.fill('#observacao', 'conferir a bomba');
   await cel.dispatchEvent('#observacao', 'input');
-  verdade(/Tudo preenchido/.test(await cel.innerText('#progresso-form')), await cel.innerText('#progresso-form'));
+  verdade(await cel.locator('#progresso-form').isHidden(), await cel.innerText('#progresso-form'));
   await conferir();
   await cel.click('#confirmar-envio');
-  await cel.waitForFunction(() => /enviado/.test(document.querySelector('#mensagem').textContent), null, { timeout: 15000 });
+  await cel.waitForFunction(() => /Enviado/.test(document.querySelector('#pos-envio-texto').textContent), null, { timeout: 15000 });
 });
 
 {
@@ -1095,21 +1107,21 @@ await caso('a cópia do recusado traz tudo, até tanques, chuva e observação',
   verdade((await msg()).includes('Talhão errado'), await msg());
 });
 
-await caso('servidor sem responder (com Wi-Fi): selo "Sem sinal" e "Meus (1)"', async () => {
-  igual(await cel.innerText('#status-sinal'), 'Com sinal', 'antes');
+await caso('servidor sem responder (com Wi-Fi): avisa "Sem sinal" e conta 1 em "Meus"', async () => {
+  igual(await contaMeus(), '', 'antes');
   await cel.route('**/api/**', (r) => r.abort('connectionrefused'));
   await cel.fill('#observacao', 'conferir a bomba (corrigido)');
   await cel.dispatchEvent('#observacao', 'input');
   await conferir();
   await cel.click('#confirmar-envio');
   await cel.waitForSelector('#aviso-fila:not([hidden])');
-  await cel.waitForFunction(() => document.querySelector('#status-sinal').textContent === 'Sem sinal');
-  igual(await cel.innerText('[data-tela=tela-meus]'), 'Meus (1)', 'aba Meus');
+  await cel.waitForFunction(() => /Sem sinal/.test(document.querySelector('#texto-fila').textContent));
+  igual(await contaMeus(), '1', 'número no botão Meus');
   await cel.unroute('**/api/**');
   await cel.evaluate(() => window.dispatchEvent(new Event('online')));
   await cel.waitForFunction(() => document.querySelector('#aviso-fila').hidden, null, { timeout: 15000 });
-  igual(await cel.innerText('#status-sinal'), 'Com sinal', 'depois');
-  igual(await cel.innerText('[data-tela=tela-meus]'), 'Meus', 'aba Meus depois');
+  verdade(await cel.locator('#aviso-offline').isHidden(), 'continuou dizendo que está sem sinal');
+  igual(await contaMeus(), '', 'número no botão Meus depois');
 });
 
 await caso('ajuda contextual envia contextoTela no celular e no administrador', async () => {
@@ -1158,7 +1170,7 @@ await caso('busca da fila olha só os dados do lançamento, sem acento', async (
       await adm.fill('#busca-fila', termo);
       const errados = await adm.evaluate((t) => [...document.querySelectorAll('#lista .cartao')].filter((c) => {
         const dados = (c.querySelector('.cartao__titulo').textContent + ' ' +
-          c.querySelector('.cartao__placa-local').textContent + ' ' +
+          c.querySelector('.cartao__quando').textContent + ' ' +
           c.querySelector('.cartao__dados').textContent)
           .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         return dados.includes(t) === c.hidden;
@@ -1174,6 +1186,7 @@ await caso('busca da fila olha só os dados do lançamento, sem acento', async (
 
 await caso('motivo rápido preenche o campo de recusa', async () => {
   const c = adm.locator('#lista .cartao').first();
+  await c.locator('.cartao__recusa summary').click();
   await c.locator('[data-motivo-rapido="Lançamento repetido"]').click();
   igual(await c.locator('.cartao__motivo').inputValue(), 'Lançamento repetido');
   await c.locator('.cartao__motivo').fill('');
@@ -1190,7 +1203,7 @@ await caso('celular 360px sem rolagem horizontal e alvos de toque >= 56px', asyn
         const raiz = document.getElementById(id);
         const baixos = [];
         if (raiz) {
-          for (const el of raiz.querySelectorAll('button, input:not([type=checkbox]):not([type=hidden]), select, textarea, label.marcar, summary.ajuda-faq__pergunta, summary.equip-opcional__resumo')) {
+          for (const el of raiz.querySelectorAll('button, input:not([type=checkbox]):not([type=hidden]), select, textarea, label.marcar, summary')) {
             if (el.closest('[hidden]')) continue;
             const r = el.getBoundingClientRect();
             if (r.width === 0 || r.height === 0) continue;

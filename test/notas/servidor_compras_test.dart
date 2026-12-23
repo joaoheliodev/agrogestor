@@ -117,16 +117,13 @@ void main() {
 
     final (s1, html) = await pedir('/');
     expect(s1, 200);
-    expect(html, contains('Compras da fazenda'));
-    expect(html, contains('NF por tipo'));
-    expect(html, contains('href="#nf-tipo"'));
+    expect(html, contains('Compras e notas'));
+    expect(html, contains('Trazer nota'));
+    // Os anos e os meses com compra entram na lista pelo compras.js.
+    expect(html, contains('id="periodo"'));
     expect(html, contains('Mês passado'));
-    expect(html, contains('value="mes-1">Janeiro'));
-    expect(html, contains('value="mes-3">Março'));
-    expect(html, contains('value="mes-12">Dezembro'));
-    expect(html, contains('Escolher mês e ano…'));
-    expect(html, contains('cds--g10'));
-    expect(html, contains('cds--header'));
+    expect(html, contains('Desde o começo'));
+    expect(html, contains('Escolher as datas'));
     expect(html, isNot(contains('fonts.googleapis.com')));
     expect(html, isNot(contains('1.www.s81c.com')));
     final (s2, json) = await pedir('/api/resumo');
@@ -136,10 +133,10 @@ void main() {
     expect(s3, 400);
 
     for (final caminho in [
-      '/assets/carbon.min.css',
-      '/assets/caderno-carbon.css',
+      '/assets/painel.css',
+      '/assets/compras.js',
       '/assets/ui-shell.js',
-      '/assets/fonts/ibm-plex-sans-latin-400-normal.woff2',
+      '/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
     ]) {
       final resp = await (await cliente.get(
         '127.0.0.1',

@@ -155,15 +155,14 @@ void main() {
       expect(resp.corpo, contains('href="/?aba=servicos"'));
       expect(resp.corpo, contains('Esta semana'));
       expect(resp.corpo, contains('Este mês'));
-      expect(resp.corpo, contains('Safra'));
-      expect(resp.corpo, contains('Salvar cópia (CSV)'));
+      expect(resp.corpo, contains('Esta safra'));
+      expect(resp.corpo, contains('Baixar planilha'));
       expect(resp.corpo, contains('data-imprimir-pagina'));
       expect(resp.corpo, contains('3.400 de 8.400 plantas, 40%'));
       expect(resp.corpo, contains('2.000 plantas'));
       expect(resp.corpo, contains('1.400 plantas'));
-      expect(resp.corpo, contains('cc-tabular'));
       expect(resp.corpo, contains('Aplicação #42'));
-      expect(resp.corpo, contains('—'));
+      expect(resp.corpo, contains('Sem quantidade'));
       // Zero dinheiro de pessoa
       expect(resp.corpo.toLowerCase(), isNot(contains('salário')));
       expect(resp.corpo.toLowerCase(), isNot(contains('valor por planta')));
@@ -206,21 +205,20 @@ void main() {
       expect(csv.corpo, contains("'=HYPERLINK"));
       expect(csv.corpo, isNot(contains('Colheita manual')));
 
-      // Hoje na Fazenda inclui "Serviços da semana por talhão" e atalho "Serviços"
+      // Hoje na fazenda: primeiro os serviços da semana, por último as
+      // aplicações, e o menu leva a Serviços.
       final inicio = await _req(
         cliente,
         'GET',
         base.replace(queryParameters: {'aba': 'inicio'}),
       );
       expect(inicio.status, 200);
-      final iUlt = inicio.corpo.indexOf('3. Últimas aplicações');
-      final iServ = inicio.corpo.indexOf('4. Serviços da semana por talhão');
-      final iAta = inicio.corpo.indexOf('5. Atalhos');
-      expect(iUlt, greaterThan(-1));
-      expect(iServ, greaterThan(iUlt));
-      expect(iAta, greaterThan(iServ));
+      final iServ = inicio.corpo.indexOf('Serviços desta semana');
+      final iUlt = inicio.corpo.indexOf('Últimas aplicações');
+      expect(iServ, greaterThan(-1));
+      expect(iUlt, greaterThan(iServ));
       expect(inicio.corpo, contains('3.400 de 8.400 plantas, 40%'));
-      expect(inicio.corpo, contains('href="/?aba=servicos">Serviços</a>'));
+      expect(inicio.corpo, contains('href="/?aba=servicos"'));
     });
   });
 
@@ -310,13 +308,11 @@ void main() {
       final telaVazia = await _req(
         cliente,
         'GET',
-        base.replace(queryParameters: {'aba': 'equipe'}),
+        base.replace(queryParameters: {'aba': 'equipe', 'ver': 'pessoas'}),
       );
       expect(telaVazia.status, 200);
-      expect(
-        telaVazia.corpo,
-        contains('Pessoas da equipe (com e sem celular)'),
-      );
+      expect(telaVazia.corpo, contains('Ninguém na equipe ainda.'));
+      expect(telaVazia.corpo, contains('action="/acao/equipe/nova-pessoa"'));
 
       final add = await _req(
         cliente,
@@ -332,15 +328,15 @@ void main() {
       expect(pessoa.usuarioCampoId, isNull);
       expect(pessoa.ativo, isTrue);
 
-      // Tela exibe "Sem celular" e "Diarista"
+      // Aparece com o vínculo e sem "Usa o celular"
       final telaCom = await _req(
         cliente,
         'GET',
-        base.replace(queryParameters: {'aba': 'equipe'}),
+        base.replace(queryParameters: {'aba': 'equipe', 'ver': 'pessoas'}),
       );
       expect(telaCom.corpo, contains('Beltrano Teste'));
       expect(telaCom.corpo, contains('Diarista'));
-      expect(telaCom.corpo, contains('Sem celular'));
+      expect(telaCom.corpo, isNot(contains('<small>Usa o celular')));
       expect(telaCom.corpo.toLowerCase(), isNot(contains('salário')));
 
       // Alternar ativo
@@ -393,8 +389,9 @@ void main() {
       expect(prev.status, 303);
       final uriPrev = base.resolve(prev.location!);
       final htmlPrev = await _req(cliente, 'GET', uriPrev);
-      expect(htmlPrev.corpo, contains('plantas (pés)'));
-      expect(htmlPrev.corpo, contains('8000'));
+      expect(htmlPrev.corpo, contains('Plantas (pés)'));
+      expect(htmlPrev.corpo, contains('7.500'));
+      expect(htmlPrev.corpo, contains('8.000'));
 
       final conf = await _req(
         cliente,
@@ -409,7 +406,7 @@ void main() {
   });
 
   group('Aprovação de serviço sem produto e CSRF', () {
-    test('aprova serviço sem produto sem calda e mostra Serviço #X', () async {
+    test('aprova serviço sem produto sem calda e diz onde ele ficou', () async {
       final ex = await garantirDadosExemplo(repos);
       final desbrota = (await repos.operacoes.buscarPorDescricao('Desbrota'))!;
       final fulano = (await repos.pessoas.buscarPorNome('Fulano'))!;
@@ -455,7 +452,7 @@ void main() {
       );
       expect(aprovar.status, 303);
       final ok = Uri.parse(aprovar.location!).queryParameters['ok'] ?? '';
-      expect(ok, contains('Serviço #1'));
+      expect(ok, contains('já conta em Serviços'));
 
       final srv = await repos.servicos.buscarPorLancamentoCampo(lanc.id!);
       expect(srv, isNotNull);

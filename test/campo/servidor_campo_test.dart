@@ -56,16 +56,31 @@ void main() {
     () async {
       final celular = await a.servidor.responder(const PedidoCampo('GET', '/'));
       expect(celular.texto, contains('id="form-aplicacao"'));
-      expect(celular.texto, contains('href="campo.css"'));
-      expect(celular.texto, contains('Anotar serviço — SystemAgro'));
+      expect(celular.texto, contains('<title>Anotar serviço | SystemAgro<'));
       final admin = await a.servidor.responder(
         const PedidoCampo('GET', '/aprovacoes'),
       );
       expect(admin.texto, contains('id="lista"'));
-      expect(admin.texto, contains('Aprovações do campo — SystemAgro'));
-      for (final caminho in ['/campo.css', '/celular.js', '/aprovacoes.js']) {
+      expect(admin.texto, contains('<title>Aprovações do campo | SystemAgro<'));
+      // A página pede o arquivo com a versão no nome; o nome puro também abre,
+      // para quem ainda tem a página de antes.
+      final pedidos = [
+        for (final pagina in [celular, admin])
+          for (final m in RegExp(
+            r'(?:href|src)="([a-z]+\.[0-9a-f]{8}\.(?:css|js))"',
+          ).allMatches(pagina.texto!))
+            '/${m.group(1)}',
+      ];
+      expect(pedidos, hasLength(4));
+      for (final caminho in [
+        ...pedidos,
+        '/campo.css',
+        '/celular.js',
+        '/aprovacoes.js',
+      ]) {
         final r = await a.servidor.responder(PedidoCampo('GET', caminho));
         expect(r.status, 200, reason: caminho);
+        expect(r.texto, isNotEmpty, reason: caminho);
       }
     },
   );
@@ -231,12 +246,15 @@ void main() {
     expect(fonte.statusCode, 200);
     expect(fonte.headers.contentType?.mimeType, 'font/woff2');
     expect(String.fromCharCodes(bytesFonte.take(4)), 'wOF2');
-    // Só as fontes: o resto dos arquivos do painel não vem por aqui.
-    final css = await (await cliente.getUrl(
-      Uri.parse('$base/assets/carbon.min.css'),
-    )).close();
-    await css.drain<void>();
-    expect(css.statusCode, 404);
+    // Só sai o que está na lista de arquivos fixos: endereço inventado não
+    // chega a outro arquivo do disco.
+    for (final inventado in ['nao-existe.css', '..%2Fservidor_painel.dart']) {
+      final r = await (await cliente.getUrl(
+        Uri.parse('$base/assets/$inventado'),
+      )).close();
+      await r.drain<void>();
+      expect(r.statusCode, 404, reason: inventado);
+    }
 
     final req = await cliente.postUrl(Uri.parse('$base/api/entrar'));
     req.headers.contentType = ContentType.json;
@@ -527,58 +545,57 @@ void main() {
     });
   });
 
-  test(
-    'proteção HTTP: Origin case-insensitive, Sec-Fetch-Site e Host local',
-    () async {
-      await a.servidor.iniciar(porta: 0);
-      addTearDown(a.servidor.fechar);
-      final cliente = HttpClient();
-      addTearDown(cliente.close);
-      final porta = a.servidor.porta!;
-      final base = 'http://127.0.0.1:$porta';
+  test('proteção HTTP: Origin case-insensitive, Sec-Fetch-Site e Host local', () async {
+    await a.servidor.iniciar(porta: 0);
+    addTearDown(a.servidor.fechar);
+    final cliente = HttpClient();
+    addTearDown(cliente.close);
+    final porta = a.servidor.porta!;
+    final base = 'http://127.0.0.1:$porta';
 
-      // Origin com caixa diferente do Host (mesma origem) deve passar.
-      final reqMesma = await cliente.postUrl(Uri.parse('$base/api/sair'));
-      reqMesma.headers
-        ..contentType = ContentType.json
-        ..set(HttpHeaders.hostHeader, 'LOCALHOST:$porta')
-        ..set('origin', 'http://localhost:$porta');
-      reqMesma.write('{}');
-      final resMesma = await reqMesma.close();
-      await resMesma.drain<void>();
-      expect(resMesma.statusCode, 200);
+    // Origin com caixa diferente do Host (mesma origem) deve passar.
+    final reqMesma = await cliente.postUrl(Uri.parse('$base/api/sair'));
+    reqMesma.headers
+      ..contentType = ContentType.json
+      ..set(HttpHeaders.hostHeader, 'LOCALHOST:$porta')
+      ..set('origin', 'http://localhost:$porta');
+    reqMesma.write('{}');
+    final resMesma = await reqMesma.close();
+    await resMesma.drain<void>();
+    expect(resMesma.statusCode, 200);
 
-      // Sec-Fetch-Site cross-site sem Origin deve ser bloqueado.
-      final reqCross = await cliente.postUrl(Uri.parse('$base/api/sair'));
-      reqCross.headers
-        ..contentType = ContentType.json
-        ..set('sec-fetch-site', 'cross-site');
-      reqCross.write('{}');
-      final resCross = await reqCross.close();
-      await resCross.drain<void>();
-      expect(resCross.statusCode, 403);
+    // Sec-Fetch-Site cross-site sem Origin deve ser bloqueado.
+    final reqCross = await cliente.postUrl(Uri.parse('$base/api/sair'));
+    reqCross.headers
+      ..contentType = ContentType.json
+      ..set('sec-fetch-site', 'cross-site');
+    reqCross.write('{}');
+    final resCross = await reqCross.close();
+    await resCross.drain<void>();
+    expect(resCross.statusCode, 403);
 
-      // Host fora da allowlist no modo isolado local deve ser recusado (DNS rebinding).
-      final reqRebind = await cliente.getUrl(Uri.parse('$base/api/pessoas'));
-      reqRebind.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
-      final resRebind = await reqRebind.close();
-      await resRebind.drain<void>();
-      expect(resRebind.statusCode, 403);
+    // Host fora da allowlist no modo isolado local deve ser recusado (DNS rebinding).
+    final reqRebind = await cliente.getUrl(Uri.parse('$base/api/pessoas'));
+    reqRebind.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
+    final resRebind = await reqRebind.close();
+    await resRebind.drain<void>();
+    expect(resRebind.statusCode, 403);
 
-      // Fontes também respeitam validação de Host no modo isolado.
-      final reqFonte = await cliente.getUrl(
-        Uri.parse('$base/assets/fonts/IBMPlexSans-Regular.woff2'),
-      );
-      reqFonte.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
-      final resFonte = await reqFonte.close();
-      await resFonte.drain<void>();
-      expect(resFonte.statusCode, 403);
-      expect(
-        resFonte.headers.value('content-security-policy'),
-        contains("form-action 'self'"),
-      );
-    },
-  );
+    // Fontes também respeitam validação de Host no modo isolado.
+    final reqFonte = await cliente.getUrl(
+      Uri.parse(
+        '$base/assets/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2',
+      ),
+    );
+    reqFonte.headers.set(HttpHeaders.hostHeader, 'evil.example:$porta');
+    final resFonte = await reqFonte.close();
+    await resFonte.drain<void>();
+    expect(resFonte.statusCode, 403);
+    expect(
+      resFonte.headers.value('content-security-policy'),
+      contains("form-action 'self'"),
+    );
+  });
 
   test('cadastro de pessoa recusa nome que não seja texto JSON', () async {
     final adminSessao = await entrar(a.admin.id!, 'senha-forte');

@@ -1,6 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/conferencia_notas.dart';
 import 'package:caderno_fazenda/notas/consultas_compras.dart';
@@ -9,94 +14,179 @@ import 'package:caderno_fazenda/notas/nfe_xml.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/painel/pagina_painel.dart';
 import 'package:caderno_fazenda/notas/planilha_csv.dart';
-import 'package:caderno_fazenda/painel_web/ativos_carbon.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
+import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
+import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
+import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/util/um_por_vez.dart';
 
-/// O painel no navegador: uma página com abas (resumo, mês a mês, tipo, loja,
-/// produtos, preço, notas, importar, conferir) e uma pequena API em JSON.
+/// As compras no navegador: a tela "Compras e notas" (resumo, notas, gastos,
+/// preços, importar, conferir) e a pequena API em JSON que ela usa.
 ///
-/// Só escuta no próprio computador (127.0.0.1): ninguém da rede acessa. Toda
-/// conta é feita aqui, pelas mesmas funções do menu do terminal
+/// Toda conta é feita aqui, pelas mesmas funções do menu do terminal
 /// (`consultas_compras.dart`, `nfe_xml.dart`...): a página só desenha.
 class ServidorCompras {
   final ComprasRepository compras;
   final DateTime Function() agora;
 
-  ServidorCompras(this.compras, {DateTime Function()? agora})
-    : agora = agora ?? DateTime.now;
+  /// Ajuste na página antes de enviar (o painel online usa para ligar a tela
+  /// ao app instalável).
+  final String Function(String html)? ajustarPagina;
 
-  /// Abre o servidor na [porta] e devolve o [HttpServer] já escutando.
+  ServidorCompras(
+    this.compras, {
+    DateTime Function()? agora,
+    this.ajustarPagina,
+  }) : agora = agora ?? DateTime.now;
+
+  /// Quantas notas a tela mostra de cada vez.
+  static const notasPorPagina = 50;
+
+  /// O maior envio aceito: cabem centenas de notas em XML ou a planilha
+  /// inteira de muitos anos.
+  static const tamanhoMaximoEnvio = 24 * 1024 * 1024;
+
+  /// Quem grava espera a vez: duas pessoas importando a mesma planilha ao
+  /// mesmo tempo gravariam tudo em dobro.
+  final _gravacoes = UmPorVez();
+
+  Future<List<ItemNota>>? _lidas;
+  final _desdeALeitura = Stopwatch();
+
+  /// Todas as compras. A tela pede várias contas de uma vez e cada uma leria a
+  /// tabela inteira, então a leitura vale por meio minuto. Quem vai gravar lê
+  /// [deNovo].
+  Future<List<ItemNota>> _todas({bool deNovo = false}) {
+    final lidas = _lidas;
+    if (!deNovo &&
+        lidas != null &&
+        _desdeALeitura.elapsed < const Duration(seconds: 30)) {
+      return lidas;
+    }
+    final leitura = compras.listarTodos();
+    _lidas = leitura;
+    _desdeALeitura
+      ..reset()
+      ..start();
+    // Leitura que falhou não fica guardada.
+    unawaited(
+      leitura.then<void>(
+        (_) {},
+        onError: (Object _) {
+          if (identical(_lidas, leitura)) {
+            _lidas = null;
+          }
+        },
+      ),
+    );
+    return leitura;
+  }
+
+  /// Abre o servidor na [porta] e devolve o [HttpServer] já escutando, só no
+  /// próprio computador.
   Future<HttpServer> iniciar({int porta = 8080}) async {
     final servidor = await HttpServer.bind(InternetAddress.loopbackIPv4, porta);
     servidor.listen(atender);
     return servidor;
   }
 
-  /// Atende um pedido HTTP. Com [prefixo] (ex.: `/compras`), o painel de
-  /// compras funciona dentro de outro servidor, no endereço `/compras/`.
-  Future<void> atender(HttpRequest pedido, {String prefixo = ''}) async {
+  /// Atende um pedido HTTP. Com [prefixo] (ex.: `/compras`), a tela funciona
+  /// dentro de outro servidor, no endereço `/compras/`, com o [menu] dele.
+  Future<void> atender(
+    HttpRequest pedido, {
+    String prefixo = '',
+    Future<ContextoMenu> Function()? menu,
+  }) async {
     var caminho = pedido.uri.path;
-    if (prefixo.isNotEmpty &&
-        caminho.startsWith(prefixo) &&
-        caminho != prefixo) {
-      caminho = caminho.substring(prefixo.length);
-    }
-    if (await tentarServirAtivoCarbon(pedido, caminho)) {
-      return;
-    }
     final resposta = pedido.response;
-    try {
-      caminho = pedido.uri.path;
-      if (prefixo.isNotEmpty && caminho == prefixo) {
+    if (prefixo.isNotEmpty) {
+      if (caminho == prefixo) {
         // Sem a barra no fim, os endereços relativos da página quebrariam.
         resposta.statusCode = HttpStatus.movedPermanently;
         resposta.headers.set(HttpHeaders.locationHeader, '$prefixo/');
+        await resposta.close();
         return;
       }
       if (caminho.startsWith(prefixo)) {
         caminho = caminho.substring(prefixo.length);
       }
-      if (pedido.method == 'GET' &&
-          (caminho == '/' || caminho == '/index.html')) {
-        resposta.headers.contentType = ContentType.html;
-        resposta.write(paginaDoPainel);
-      } else if (caminho.startsWith('/api/')) {
-        final corpo = pedido.method == 'POST'
-            ? await utf8.decoder.bind(pedido).join()
-            : '';
-        if (caminho == '/api/exportar.csv') {
-          final itens = maisRecentes(await compras.listarTodos());
-          resposta.headers
-            ..contentType = ContentType('text', 'csv', charset: 'utf-8')
-            ..set(
-              'Content-Disposition',
-              'attachment; filename="nf_${dataIso(agora())}.csv"',
-            );
-          resposta.write(escreverPlanilha(itens));
-        } else {
-          final dados = await responder(
-            pedido.method,
-            caminho,
-            pedido.uri.queryParameters,
-            corpo,
-          );
-          resposta.headers.contentType = ContentType.json;
-          resposta.write(jsonEncode(dados));
+    }
+    if (await tentarServirAtivo(pedido, caminho)) {
+      return;
+    }
+    try {
+      if (!caminho.startsWith('/api/')) {
+        if (caminho != '/' || pedido.method == 'POST') {
+          resposta.statusCode = HttpStatus.notFound;
+          resposta.headers.contentType = ContentType.text;
+          resposta.write('Esta página não existe.');
+          return;
         }
-      } else {
-        resposta.statusCode = HttpStatus.notFound;
-        resposta.write('Página não encontrada');
+        final html = paginaDeCompras(menu: await menu?.call());
+        porCabecalhosDePagina(resposta.headers);
+        resposta.write(ajustarPagina?.call(html) ?? html);
+        return;
       }
+      if (caminho == '/api/exportar.csv') {
+        final itens = maisRecentes(await _todas(deNovo: true));
+        resposta.headers
+          ..contentType = ContentType('text', 'csv', charset: 'utf-8')
+          ..set(
+            'Content-Disposition',
+            'attachment; filename="nf_${dataIso(agora())}.csv"',
+          );
+        resposta.write(escreverPlanilha(itens));
+        return;
+      }
+      final corpo = pedido.method == 'POST' ? await _lerCorpo(pedido) : '';
+      final dados = await responder(
+        pedido.method,
+        caminho,
+        pedido.uri.queryParameters,
+        corpo,
+      );
+      _escreverJson(resposta, HttpStatus.ok, dados);
     } on _ErroDoPedido catch (erro) {
-      resposta.statusCode = HttpStatus.badRequest;
-      resposta.headers.contentType = ContentType.json;
-      resposta.write(jsonEncode({'erro': erro.mensagem}));
-    } catch (erro) {
-      resposta.statusCode = HttpStatus.internalServerError;
-      resposta.headers.contentType = ContentType.json;
-      resposta.write(jsonEncode({'erro': 'Algo deu errado: $erro'}));
+      _escreverJson(resposta, erro.status, {'erro': erro.mensagem});
+    } on SystemAgroException catch (erro) {
+      _escreverJson(resposta, HttpStatus.badRequest, {'erro': erro.mensagem});
+    } catch (erro, pilha) {
+      // O detalhe fica no registro de erros: pode ter dado digitado.
+      RegistroErros.registrar('compras ${pedido.method} $caminho', erro, pilha);
+      _escreverJson(resposta, HttpStatus.internalServerError, {
+        'erro': 'Não deu certo agora. O problema ficou anotado; tente de novo.',
+      });
     } finally {
       await resposta.close();
     }
+  }
+
+  static void _escreverJson(HttpResponse resposta, int status, Object? dados) {
+    resposta
+      ..statusCode = status
+      ..headers.contentType = ContentType.json
+      ..write(jsonEncode(dados));
+  }
+
+  static Future<String> _lerCorpo(HttpRequest pedido) async {
+    final bytes = BytesBuilder(copy: false);
+    try {
+      await for (final pedaco in pedido.timeout(const Duration(minutes: 1))) {
+        if (bytes.length + pedaco.length > tamanhoMaximoEnvio) {
+          throw const _ErroDoPedido(
+            'É muita coisa de uma vez. Mande menos arquivos.',
+            status: HttpStatus.requestEntityTooLarge,
+          );
+        }
+        bytes.add(pedaco);
+      }
+    } on TimeoutException {
+      throw const _ErroDoPedido(
+        'A internet caiu no meio do envio. Nada foi gravado; tente de novo.',
+        status: HttpStatus.requestTimeout,
+      );
+    }
+    return utf8.decode(bytes.takeBytes(), allowMalformed: true);
   }
 
   /// A API, separada do HTTP para dar para testar sem abrir porta.
@@ -106,7 +196,18 @@ class ServidorCompras {
     Map<String, String> parametros,
     String corpo,
   ) async {
-    final todos = await compras.listarTodos();
+    if (metodo == 'POST') {
+      return _gravacoes.fazer(() async {
+        try {
+          return await _receber(caminho, corpo, await _todas(deNovo: true));
+        } on FormatException {
+          throw const _ErroDoPedido('Não deu para ler o que foi enviado.');
+        } finally {
+          _lidas = null;
+        }
+      });
+    }
+    final todos = await _todas();
     final periodo = _periodo(parametros);
     final itens = periodo.filtrar(todos);
     switch ((metodo, caminho)) {
@@ -124,14 +225,22 @@ class ServidorCompras {
             },
         ];
       case ('GET', '/api/grupos'):
-        final por = parametros['por'] ?? 'especie';
-        final List<Grupo> grupos = switch (por) {
-          'loja' => agrupar(itens, (i) => i.loja),
-          'produto' => agrupar(itens, (i) => i.produto),
-          'tipo' => porTipo(itens),
-          _ => agrupar(itens, (i) => i.especie),
+        return switch (parametros['por']) {
+          'loja' => [for (final g in agrupar(itens, (i) => i.loja)) _grupo(g)],
+          'produto' => [
+            for (final g in agrupar(itens, (i) => i.produto)) _grupo(g),
+          ],
+          _ => [
+            for (final g in agrupar(itens, (i) => i.especie))
+              {
+                ..._grupo(g),
+                'partes': [
+                  for (final parte in agrupar(g.itens, (i) => i.descricao))
+                    _grupo(parte),
+                ],
+              },
+          ],
         };
-        return [for (final g in grupos) _grupo(g)];
       case ('GET', '/api/produtos'):
         return [
           for (final (nome, vezes) in produtosParecidos(
@@ -157,22 +266,8 @@ class ServidorCompras {
               {..._item(p.item), 'preco': p.preco, 'variacao': p.variacao},
           ],
         };
-      case ('GET', '/api/procurar'):
-        return [
-          for (final i in procurar(itens, parametros['q'] ?? '').take(300))
-            _item(i),
-        ];
       case ('GET', '/api/notas'):
-        return [
-          for (final n in notasFiscais(itens))
-            {
-              'loja': n.loja,
-              'numero': n.numero,
-              'data': n.data == null ? null : dataBr(n.data!),
-              'total': n.total,
-              'itens': [for (final i in n.itens) _item(i)],
-            },
-        ];
+        return _notas(itens, parametros);
       case ('GET', '/api/conferencia'):
         return [
           for (final p in conferirCompras(todos))
@@ -180,18 +275,28 @@ class ServidorCompras {
               'tipo': p.tipo.name,
               'titulo': p.tipo.titulo,
               'detalhe': p.detalhe,
-              'ids': [for (final i in p.itens) i.id],
+              'linhas': [for (final i in p.itens.take(5)) _item(i)],
             },
         ];
-      case ('POST', '/api/xml/previa'):
+    }
+    throw _ErroDoPedido('Endereço desconhecido: $metodo $caminho');
+  }
+
+  Future<Object?> _receber(
+    String caminho,
+    String corpo,
+    List<ItemNota> todos,
+  ) async {
+    switch (caminho) {
+      case '/api/xml/previa':
         return _previaXml(corpo, todos);
-      case ('POST', '/api/xml/gravar'):
+      case '/api/xml/gravar':
         return _gravarLinhas(corpo);
-      case ('POST', '/api/planilha/previa'):
+      case '/api/planilha/previa':
         return _previaPlanilha(corpo, todos);
-      case ('POST', '/api/planilha/gravar'):
+      case '/api/planilha/gravar':
         return _gravarPlanilha(corpo, todos);
-      case ('POST', '/api/duplicadas/apagar'):
+      case '/api/duplicadas/apagar':
         var apagadas = 0;
         for (final p in conferirCompras(todos)) {
           if (p.tipo == TipoProblema.duplicada) {
@@ -204,7 +309,69 @@ class ServidorCompras {
         }
         return {'apagadas': apagadas};
     }
-    throw _ErroDoPedido('Endereço desconhecido: $metodo $caminho');
+    throw _ErroDoPedido('Endereço desconhecido: POST $caminho');
+  }
+
+  /// Uma página da lista de notas, com a busca e o tipo escolhido. O que não
+  /// passa no filtro vem marcado, para a tela mostrar a nota inteira mas somar
+  /// só o que foi pedido.
+  Map<String, Object?> _notas(
+    List<ItemNota> itens,
+    Map<String, String> parametros,
+  ) {
+    final busca = (parametros['q'] ?? '').trim();
+    final achados = busca.isEmpty ? itens : procurar(itens, busca);
+    // "-" escolhe o que ainda não tem tipo.
+    final tipo = switch (parametros['tipo']) {
+      '-' => '',
+      final escolhido => escolhido,
+    };
+    final passam = Set<ItemNota>.identity()
+      ..addAll(
+        tipo == null
+            ? achados
+            : achados.where((i) => normalizar(i.especie) == normalizar(tipo)),
+      );
+    final notas = [
+      for (final n in comprasPorNota(itens))
+        if (n.itens.any(passam.contains)) n,
+    ];
+    final paginas = (notas.length / notasPorPagina).ceil();
+    final int pagina = (int.tryParse(parametros['pagina'] ?? '') ?? 1).clamp(
+      1,
+      max(1, paginas),
+    );
+    double soma(Iterable<ItemNota> lista) =>
+        lista.fold(0, (s, i) => s + (i.valorTotal ?? 0));
+    return {
+      'total': notas.length,
+      'valor': soma(passam),
+      'pagina': pagina,
+      'paginas': paginas,
+      'tipos': [
+        for (final g in agrupar(achados, (i) => i.especie, vazio: ''))
+          {
+            'nome': g.nome,
+            'total': g.total,
+            'notas': comprasPorNota(g.itens).length,
+          },
+      ],
+      'notas': [
+        for (final n
+            in notas.skip((pagina - 1) * notasPorPagina).take(notasPorPagina))
+          {
+            'loja': n.loja,
+            'numero': n.numero,
+            'data': n.data == null ? null : dataBr(n.data!),
+            'total': n.total,
+            'doFiltro': soma(n.itens.where(passam.contains)),
+            'itens': [
+              for (final i in n.itens)
+                {..._item(i), if (!passam.contains(i)) 'fora': true},
+            ],
+          },
+      ],
+    };
   }
 
   Periodo _periodo(Map<String, String> p) {
@@ -231,7 +398,6 @@ class ServidorCompras {
     final datas = [for (final i in todos) ?i.data]..sort();
     final maior = r.maiorCompra;
     return {
-      'origem': compras.origem,
       'totalDeCompras': todos.length,
       'primeiraDataGeral': datas.isEmpty ? null : dataIso(datas.first),
       'ultimaDataGeral': datas.isEmpty ? null : dataIso(datas.last),
@@ -247,7 +413,9 @@ class ServidorCompras {
       'especies': [for (final g in r.topEspecies) _grupo(g)],
       'lojas': [for (final g in r.topLojas) _grupo(g)],
       'ultimas': [for (final i in maisRecentes(itens).take(8)) _item(i)],
-      'problemas': conferirCompras(todos).length,
+      'problemas': conferirCompras(todos)
+          .where((p) => p.tipo.mudaOTotal)
+          .length,
     };
   }
 
@@ -383,6 +551,7 @@ class ServidorCompras {
 
 class _ErroDoPedido implements Exception {
   final String mensagem;
+  final int status;
 
-  const _ErroDoPedido(this.mensagem);
+  const _ErroDoPedido(this.mensagem, {this.status = HttpStatus.badRequest});
 }

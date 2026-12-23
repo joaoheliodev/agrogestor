@@ -88,7 +88,7 @@ void main() {
         base.replace(queryParameters: {'aba': 'despesas'}),
       );
       expect(vazia.status, 200);
-      expect(vazia.corpo, contains('Despesas e Cheques'));
+      expect(vazia.corpo, contains('<h1>Despesas</h1>'));
       expect(vazia.corpo, contains('Ainda está vazio'));
 
       // Cadastrar conta.
@@ -292,10 +292,10 @@ void main() {
       final lista = await _req(
         cliente,
         'GET',
-        base.replace(queryParameters: {'aba': 'correcoes'}),
+        base.replace(queryParameters: {'aba': 'correcoes', 'tipo': 'area'}),
       );
       expect(lista.status, 200);
-      expect(lista.corpo, contains('Corrigir e Excluir Registros'));
+      expect(lista.corpo, contains('<h1>Correções</h1>'));
       expect(lista.corpo, contains(ex.sede.nome));
 
       // Prévia de correção da área.
@@ -381,7 +381,7 @@ void main() {
           },
         ),
       );
-      expect(excLivre.corpo, contains('Confirmar exclusão'));
+      expect(excLivre.corpo, contains('Excluir de vez?'));
       expect(excLivre.corpo, contains('Não, voltar'));
       expect(excLivre.corpo, contains('action="/acao/correcoes/excluir"'));
 
@@ -566,9 +566,17 @@ void main() {
           base.replace(queryParameters: {'aba': 'parametros'}),
         );
         expect(tela.status, 200);
-        expect(tela.corpo, contains('Parâmetros da Fazenda'));
-        expect(tela.corpo, contains('10%'));
-        expect(tela.corpo, contains('0,95'));
+        expect(tela.corpo, contains('<h1>Parâmetros</h1>'));
+        for (final MapEntry(key: campo, value: valor) in {
+          'par_tolerancia': '10',
+          'par_chuva': '3',
+          'par_fator': '0,95',
+        }.entries) {
+          expect(
+            tela.corpo,
+            matches(RegExp('<input[^>]*id="$campo"[^>]*value="$valor"')),
+          );
+        }
 
         // Valor inválido (tolerância negativa) recusa.
         final inv = await _req(

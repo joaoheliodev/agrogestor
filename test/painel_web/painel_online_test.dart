@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
+import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -140,21 +141,56 @@ void main() {
   }
 
   group('sem login', () {
-    test(
-      'a raiz mostra a porta de entrada, ligada ao app instalável',
-      () async {
-        final r = await _pedir(cliente, 'GET', base);
-        expect(r.status, HttpStatus.ok);
-        expect(r.corpo, contains('Quem vai usar?'));
-        expect(r.corpo, contains('href="/campo/"'));
-        expect(r.corpo, contains('href="/entrar"'));
-        expect(r.corpo, contains('rel="manifest"'));
-        expect(r.corpo, contains('/registrar-sw.js'));
-        // Uma vez só (a página já vem com as tags).
-        expect('rel="manifest"'.allMatches(r.corpo).length, 1);
-        expect(r.corpo, isNot(contains('Nova Aplicação')));
-      },
-    );
+    test('a raiz dá as boas-vindas, ligada ao app instalável', () async {
+      final r = await _pedir(cliente, 'GET', base);
+      expect(r.status, HttpStatus.ok);
+      expect(
+        r.corpo,
+        contains('>Bem-vindo ao sistema AgroGestor</h1>'),
+        reason: 'o texto que o dono pediu',
+      );
+      expect(r.corpo, contains('>Iniciar</a>'));
+      expect(r.corpo, contains('rel="manifest"'));
+      expect(r.corpo, contains('/registrar-sw.js'));
+      // Uma vez só (a página já vem com as tags).
+      expect('rel="manifest"'.allMatches(r.corpo).length, 1);
+      expect(r.corpo, isNot(contains('Nova aplicação')));
+    });
+
+    test('Iniciar abre o login de quem costuma usar aquele aparelho', () async {
+      final iniciar = RegExp(r'href="([^"]+)">Iniciar</a>');
+      final telas = {
+        'Mozilla/5.0 (X11; Linux x86_64) Firefox/145.0': '/entrar',
+        'Mozilla/5.0 (Linux; Android 15; Pixel 7) Chrome/143.0 Mobile':
+            '/campo/',
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)': '/campo/',
+      };
+      for (final MapEntry(key: aparelho, value: login) in telas.entries) {
+        final r = await _pedir(
+          cliente,
+          'GET',
+          base,
+          cabecalhos: {HttpHeaders.userAgentHeader: aparelho},
+        );
+        expect(iniciar.firstMatch(r.corpo)?.group(1), login, reason: aparelho);
+      }
+
+      // Quem caiu no login errado troca com um toque.
+      final administrador = await _pedir(
+        cliente,
+        'GET',
+        base.resolve('/entrar'),
+      );
+      expect(
+        administrador.corpo,
+        contains('<a href="/campo/">Funcionário</a>'),
+      );
+      final funcionario = await _pedir(cliente, 'GET', base.resolve('/campo/'));
+      expect(
+        funcionario.corpo,
+        contains('<a href="/entrar">Administrador</a>'),
+      );
+    });
 
     test('telas do painel mandam para a senha', () async {
       for (final caminho in [
@@ -315,7 +351,7 @@ void main() {
           form: 'usuario_id=${admin.id}&senha=errada-$i-xx',
         );
       }
-      final aviso = RegExp(r'<p class="entrada-erro"[^>]*>(.*?)</p>')
+      final aviso = RegExp(r'<p class="porta__erro"[^>]*>(.*?)</p>')
           .firstMatch(ultima!.corpo)!
           .group(1)!;
       expect(aviso, contains('errar a senha'));
@@ -328,7 +364,7 @@ void main() {
       final sessao = await entrarComoAdmin();
       final r = await _pedir(cliente, 'GET', base, sessao: sessao);
       expect(r.status, HttpStatus.ok);
-      expect(r.corpo, contains('Nova Aplicação'));
+      expect(r.corpo, contains('Nova aplicação'));
       expect(r.corpo, contains('Administradora Teste'));
       expect(r.corpo, contains('action="/sair"'));
       expect(r.corpo, contains('rel="manifest"'));
@@ -600,14 +636,49 @@ void main() {
     });
 
     test('arquivo fixo vem com aviso para conferir se mudou', () async {
-      final css = await _pedir(
-        cliente,
-        'GET',
-        base.resolve('/assets/caderno-carbon.css'),
-      );
-      expect(css.cache, 'public, max-age=0, must-revalidate');
+      for (final caminho in ['/assets/painel.css', '/campo/campo.css']) {
+        final css = await _pedir(cliente, 'GET', base.resolve(caminho));
+        expect(css.status, HttpStatus.ok, reason: caminho);
+        expect(
+          css.cache,
+          anyOf('public, max-age=0, must-revalidate', 'no-store'),
+          reason: caminho,
+        );
+      }
       final sw = await _pedir(cliente, 'GET', base.resolve('/sw.js'));
       expect(sw.cache, 'no-cache');
+    });
+
+    test('com a versão no nome fica guardado; versão velha não', () async {
+      final celular = await _pedir(cliente, 'GET', base.resolve('/campo/'));
+      final enderecos = [
+        enderecoDoAtivo('painel.css'),
+        enderecoDoAtivo('entrada.css'),
+        for (final m in RegExp(
+          r'(?:href|src)="((?:campo|celular)\.[0-9a-f]{8}\.(?:css|js))"',
+        ).allMatches(celular.corpo))
+          '/campo/${m.group(1)}',
+      ];
+      expect(enderecos, hasLength(4));
+      for (final endereco in enderecos) {
+        final r = await _pedir(cliente, 'GET', base.resolve(endereco));
+        expect(r.status, HttpStatus.ok, reason: endereco);
+        expect(
+          r.cache,
+          'public, max-age=31536000, immutable',
+          reason: endereco,
+        );
+        // Quem ainda tem a página de antes recebe o arquivo de agora, mas ele
+        // não pode ser guardado com o nome antigo.
+        final velho = endereco.replaceFirst(
+          RegExp(r'\.[0-9a-f]{8}\.'),
+          '.00000000.',
+        );
+        final v = await _pedir(cliente, 'GET', base.resolve(velho));
+        expect(v.status, HttpStatus.ok, reason: velho);
+        expect(v.cache, 'no-store', reason: velho);
+        expect(v.corpo, r.corpo, reason: velho);
+      }
     });
   });
 

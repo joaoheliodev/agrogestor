@@ -1,276 +1,202 @@
-import 'dart:convert';
-
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
-const _htmlEsc = HtmlEscape();
-String _esc(Object? valor) => _htmlEsc.convert(valor?.toString() ?? '');
+/// Uma anotação do celular esperando aprovação, em poucas palavras.
+typedef PendenteInicio = ({
+  int id,
+  DateTime data,
+  String trabalho,
+  String talhoes,
+  String autor,
+});
 
-String _dataBr(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/'
-    '${d.month.toString().padLeft(2, '0')}/'
-    '${d.year}';
-
-/// Dados exibidos na página inicial **Hoje na Fazenda** (`/?aba=inicio`).
+/// Dados da tela **Início** (`/?aba=inicio`).
 class DadosTelaInicio {
+  /// Quantas anotações do celular esperam aprovação.
   final int pendentesCampo;
-  final ResumoEstoque estoque;
-  final HistoricoFazenda historico;
+
+  /// As que esperam há mais tempo (poucas; a lista toda fica em Aprovações).
+  final List<PendenteInicio> pendentes;
+
+  /// Produtos em falta ou com estoque baixo.
+  final List<ItemEstoqueInsumo> paraRepor;
+
+  /// As últimas aplicações, da mais nova para a mais antiga.
+  final List<ItemHistoricoAplicacao> ultimas;
+
   final List<ItemAndamentoTalhao> servicosSemana;
+
+  /// Só quando já passou da hora de guardar outra cópia dos dados.
+  final DadosTelaCopia? copiaAtrasada;
 
   const DadosTelaInicio({
     required this.pendentesCampo,
-    required this.estoque,
-    required this.historico,
+    required this.pendentes,
+    required this.paraRepor,
+    required this.ultimas,
     this.servicosSemana = const [],
+    this.copiaAtrasada,
   });
 }
 
-/// Renderiza a página inicial **Hoje na Fazenda** nesta ordem:
-/// 1. Pendentes para aprovar;
-/// 2. Estoque baixo (usando o critério já existente em [SituacaoEstoque]);
-/// 3. Últimas aplicações (5);
-/// 4. Serviços da semana por talhão;
-/// 5. Atalhos.
+/// O que pede atenção hoje: o que veio do celular, o que falta no galpão, o
+/// serviço da semana e as últimas aplicações.
 void renderizarAbaInicio(StringBuffer buffer, DadosTelaInicio tela) {
-  final pendentes = tela.pendentesCampo;
-  final itensBaixos = [
-    for (final item in tela.estoque.itens)
-      if (item.situacao == SituacaoEstoque.faltaRepor ||
-          item.situacao == SituacaoEstoque.estoqueBaixo)
-        item,
-  ];
-  final aplicacoesOrdenadas = [...tela.historico.aplicacoes]
-    ..sort((a, b) {
-      final porData = b.aplicacao.data.compareTo(a.aplicacao.data);
-      if (porData != 0) return porData;
-      return (b.aplicacao.id ?? 0).compareTo(a.aplicacao.id ?? 0);
-    });
-  final ultimas = aplicacoesOrdenadas.take(5).toList();
-
+  buffer.writeln('<div class="cc-grid-2 cc-grid-inicio">');
   buffer.writeln('<div class="cc-stack">');
+  _pendentes(buffer, tela);
+  _servicosDaSemana(buffer, tela);
+  buffer.writeln('</div>');
+  buffer.writeln('<div class="cc-stack">');
+  _paraRepor(buffer, tela);
+  _ultimasAplicacoes(buffer, tela);
+  if (tela.copiaAtrasada != null) {
+    escreverLembreteDaCopia(buffer, tela.copiaAtrasada!);
+  }
+  buffer.writeln('</div>');
+  buffer.writeln('</div>');
+}
 
-  // 1. Pendentes para aprovar (placa de talhão em destaque no topo)
-  final temPendentes = pendentes > 0;
-  final textoPendentes = temPendentes
-      ? (pendentes == 1
-            ? '1 lançamento esperando conferência'
-            : '$pendentes lançamentos esperando conferência')
-      : 'Nenhum lançamento esperando conferência';
-  final seloPendentes = temPendentes
-      ? '<span class="cc-estado cc-estado--pendente">Pendente</span>'
-      : '<span class="cc-estado cc-estado--aprovado">Em dia</span>';
+void _abrirSecao(
+  StringBuffer buffer, {
+  required String id,
+  required String titulo,
+  required String link,
+  required String textoDoLink,
+}) {
   buffer.writeln('''
-  <section class="cc-placa-talhao" aria-labelledby="titulo-pendentes-inicio">
-    <div class="cc-placa-talhao__cabecalho">
-      <div>
-        <p class="cc-placa-talhao__etiqueta">1. Pendentes para aprovar</p>
-        <h2 id="titulo-pendentes-inicio" class="cc-placa-talhao__titulo">${_esc(textoPendentes)}</h2>
-        <p class="cc-placa-talhao__local">Confira o que veio do celular antes de lançar no estoque.</p>
-      </div>
-      $seloPendentes
-    </div>
-    <div class="cc-placa-talhao__acoes">
-      <a class="cds--btn cc-btn cc-btn-placa" href="/?aba=aprovacoes">Conferir pendentes</a>
-    </div>
-  </section>
-''');
+  <section aria-labelledby="$id">
+    <div class="cc-table-header cc-table-header--linha">
+      <h2 id="$id">${esc(titulo)}</h2>
+      <a href="$link">$textoDoLink</a>
+    </div>''');
+}
 
-  // 2. Estoque baixo
-  buffer.writeln(
-    '<section class="cds--data-table-container cc-table-card" aria-labelledby="titulo-estoque-inicio">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header cc-table-header--linha">'
-    '<div>'
-    '<h2 id="titulo-estoque-inicio">2. Estoque baixo</h2>'
-    '<p>Produtos marcados como "Falta repor" ou "Estoque baixo" no galpão.</p>'
-    '</div>'
-    '<a class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" href="/?aba=estoque">Conferir estoque</a>'
-    '</div>',
-  );
-  if (itensBaixos.isEmpty) {
-    buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhum produto com estoque baixo</p>'
-      '<p class="cc-empty-state__desc">Os produtos com entrada registrada estão com saldo suficiente.</p>'
-      '</div>',
-    );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Produto</th>'
-      '<th>Situação</th>'
-      '<th class="cc-num">Saldo atual</th>'
-      '<th class="cc-num">Sugestão repor</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final item in itensBaixos) {
-      final classeEstado = item.situacao == SituacaoEstoque.faltaRepor
-          ? 'cc-estado--erro'
-          : 'cc-estado--pendente';
-      final medida = item.medida.isEmpty ? '' : ' ${_esc(item.medida)}';
-      buffer.writeln(
-        '<tr>'
-        '<td><strong>${_esc(item.insumo.nome)}</strong>'
-        '<div class="cc-subtext">${_esc(item.insumo.tipo)}</div></td>'
-        '<td><span class="cc-estado $classeEstado">${_esc(item.situacao.texto)}</span></td>'
-        '<td class="cc-num">${_esc(formatarCompacto(item.saldoAtual, 2))}$medida</td>'
-        '<td class="cc-num">${_esc(formatarCompacto(item.sugestaoReposicao, 2))}$medida</td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
+void _pendentes(StringBuffer buffer, DadosTelaInicio tela) {
+  final total = tela.pendentesCampo;
+  if (total == 0) {
+    buffer.writeln('''
+  <section aria-labelledby="titulo-pendentes">
+    <div class="cc-table-header"><h2 id="titulo-pendentes">Anotações do celular</h2></div>
+    <p>Nenhuma esperando a sua conferência.</p>
+  </section>''');
+    return;
   }
-  buffer.writeln('</section>');
-
-  // 3. Últimas aplicações (5)
-  buffer.writeln(
-    '<section class="cds--data-table-container cc-table-card" aria-labelledby="titulo-ultimas-inicio">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header cc-table-header--linha">'
-    '<div>'
-    '<h2 id="titulo-ultimas-inicio">3. Últimas aplicações</h2>'
-    '<p>As 5 aplicações mais recentes registradas na fazenda.</p>'
-    '</div>'
-    '<a class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" href="/?aba=historico">Ver histórico</a>'
-    '</div>',
-  );
-  if (ultimas.isEmpty) {
+  buffer.writeln('''
+  <section aria-labelledby="titulo-pendentes">
+    <div class="cc-table-header">
+      <h2 id="titulo-pendentes">$total ${plural(total, 'anotação do celular para conferir', 'anotações do celular para conferir')}</h2>
+      <p>Só entram no histórico e no estoque depois que você aprova.</p>
+    </div>
+    <ul class="cc-lista">''');
+  for (final p in tela.pendentes) {
     buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhuma aplicação registrada ainda</p>'
-      '<p class="cc-empty-state__desc">Aprove um lançamento do celular ou use "Nova aplicação".</p>'
-      '</div>',
+      '<li><a href="${linkDaAba('aprovacoes', ancora: 'lancamento-${p.id}')}">${esc(p.trabalho)}, ${esc(p.talhoes)}</a>'
+      '<span class="cc-subtext">${formatarData(p.data)}, ${esc(p.autor)}</span></li>',
     );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Dia</th>'
-      '<th>Trabalho</th>'
-      '<th>Talhões</th>'
-      '<th class="cc-num">Área (ha)</th>'
-      '<th>Situação</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final item in ultimas) {
-      final app = item.aplicacao;
-      final talhoes = app.talhoes.map((t) => t.nome).join(', ');
-      final (
-        classeEstado,
-        rotuloEstado,
-      ) = (item.precisaReaplicar || item.temSobredose)
-          ? ('cc-estado--erro', 'Atenção')
-          : item.temDosePendente
-          ? ('cc-estado--pendente', 'Falta dose')
-          : ('cc-estado--aprovado', 'OK');
-      buffer.writeln(
-        '<tr>'
-        '<td class="cc-tabular">${_esc(_dataBr(app.data))}</td>'
-        '<td><strong>${_esc(app.operacao.descricao)}</strong></td>'
-        '<td>${_esc(talhoes)}</td>'
-        '<td class="cc-num">${_esc(formatarCompacto(app.areaTotalHa, 2))}</td>'
-        '<td><span class="cc-estado $classeEstado">$rotuloEstado</span></td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
   }
-  buffer.writeln('</section>');
+  buffer.writeln('''
+    </ul>
+    <p class="cc-actions-row"><a class="cc-btn cc-btn--principal" href="/?aba=aprovacoes">Conferir anotações</a></p>
+  </section>''');
+}
 
-  // 4. Serviços da semana por talhão
-  buffer.writeln(
-    '<section id="sec-inicio-servicos" class="cds--data-table-container cc-table-card" '
-    'aria-labelledby="titulo-servicos-inicio">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header cc-table-header--linha">'
-    '<div>'
-    '<h2 id="titulo-servicos-inicio">4. Serviços da semana por talhão</h2>'
-    '<p>O que já foi aprovado nesta semana (segunda a domingo) em cada talhão.</p>'
-    '</div>'
-    '<a class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" href="/?aba=servicos">Ver serviços</a>'
-    '</div>',
+void _servicosDaSemana(StringBuffer buffer, DadosTelaInicio tela) {
+  _abrirSecao(
+    buffer,
+    id: 'titulo-servicos-inicio',
+    titulo: 'Serviços desta semana',
+    link: '/?aba=servicos',
+    textoDoLink: 'Ver serviços',
   );
   if (tela.servicosSemana.isEmpty) {
-    buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhum serviço aprovado nesta semana</p>'
-      '<p class="cc-empty-state__desc">Aprove os lançamentos do celular ou consulte outro período na aba Serviços.</p>'
-      '</div>',
-    );
+    buffer.writeln('<p>Nenhum serviço aprovado de segunda até hoje.</p>');
   } else {
-    buffer.writeln('<div class="cc-table-scroll">');
+    buffer.writeln('<div class="cc-table-scroll"><table class="cc-tabela">');
     buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Talhão</th>'
-      '<th>Serviço</th>'
-      '<th class="cc-num">Total na semana</th>'
-      '<th>Andamento</th>'
-      '</tr></thead><tbody>',
+      '<thead><tr><th>Talhão</th><th>Serviço</th><th>Feito</th></tr></thead><tbody>',
     );
     for (final item in tela.servicosSemana) {
-      final un = item.unidade;
-      final feitoTexto = un == null
-          ? '—'
-          : (item.feito == 0 && !item.mostrarBarra
-                ? '—'
-                : '${formatarNumeroBr(item.feito)} $un');
-      String andamentoHtml = '<span class="cc-subtext">—</span>';
-      if (item.mostrarBarra && item.percentual != null) {
-        final pctInt = item.percentual!.round();
-        final largura = item.percentual!.clamp(0.0, 100.0).toStringAsFixed(1);
-        final rotulo =
-            '${formatarNumeroBr(item.feito)} de ${formatarNumeroBr(item.plantas!, maximoCasas: 0)} $un, $pctInt%';
-        andamentoHtml =
-            '<div class="cc-progress">'
-            '<div class="cc-progress__track" role="progressbar" '
-            'aria-valuenow="$pctInt" aria-valuemin="0" aria-valuemax="100" '
-            'aria-label="${_esc(rotulo)}">'
-            '<div class="cc-progress__fill" style="width:$largura%"></div>'
-            '</div>'
-            '<span class="cc-progress__text cc-tabular">${_esc(rotulo)}</span>'
-            '</div>';
-      }
       buffer.writeln(
-        '<tr>'
-        '<td><strong>${_esc(item.talhao.area.nome)} / ${_esc(item.talhao.nome)}</strong></td>'
-        '<td>${_esc(item.operacao.descricao)}</td>'
-        '<td class="cc-num">${_esc(feitoTexto)}</td>'
-        '<td class="cc-progress-cell">$andamentoHtml</td>'
-        '</tr>',
+        '<tr><td><strong>${esc(item.talhao.nome)}</strong>'
+        '<small>${esc(item.talhao.area.nome)}</small></td>'
+        '<td>${esc(item.operacao.descricao)}</td>'
+        '<td class="cc-progress-cell">${andamentoHtml(item)}</td></tr>',
       );
     }
     buffer.writeln('</tbody></table></div>');
   }
   buffer.writeln('</section>');
+}
 
-  // 5. Atalhos
-  buffer.writeln(
-    '<section class="cc-tile" aria-labelledby="titulo-atalhos-inicio">'
-    '<h2 id="titulo-atalhos-inicio" class="cc-section-title">5. Atalhos</h2>'
-    '<p class="cc-section-subtitle">Ações mais usadas no dia a dia da fazenda.</p>'
-    '<div class="cc-atalhos-grid">'
-    '<a class="cds--btn cds--btn--primary cc-btn" href="/?aba=aplicar">Nova aplicação</a>'
-    '<a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=servicos">Serviços</a>'
-    '<a class="cds--btn cds--btn--secondary cc-btn" href="/?aba=despesas">Despesas</a>'
-    '</div>'
-    '</section>',
+void _paraRepor(StringBuffer buffer, DadosTelaInicio tela) {
+  _abrirSecao(
+    buffer,
+    id: 'titulo-estoque-inicio',
+    titulo: 'Para repor no galpão',
+    link: '/?aba=estoque',
+    textoDoLink: 'Ver estoque',
   );
+  if (tela.paraRepor.isEmpty) {
+    buffer.writeln('<p>Nenhum produto em falta ou acabando.</p>');
+  } else {
+    buffer.writeln('<div class="cc-table-scroll"><table class="cc-tabela">');
+    buffer.writeln(
+      '<thead><tr><th>Produto</th><th class="cc-num">Saldo</th>'
+      '<th class="cc-num">Comprar</th></tr></thead><tbody>',
+    );
+    for (final item in tela.paraRepor.take(8)) {
+      final medida = item.medida.isEmpty ? '' : ' ${esc(item.medida)}';
+      final falta = item.situacao == SituacaoEstoque.faltaRepor;
+      buffer.writeln(
+        '<tr><td><strong>${esc(item.insumo.nome)}</strong>'
+        '<small>${esc(item.insumo.tipo)}</small></td>'
+        '<td class="cc-num${falta ? ' cc-ruim' : ''}">${formatarNumeroBr(item.saldoAtual)}$medida</td>'
+        '<td class="cc-num">${item.sugestaoReposicao > 0 ? '${formatarNumeroBr(item.sugestaoReposicao)}$medida' : ''}</td></tr>',
+      );
+    }
+    buffer.writeln('</tbody></table></div>');
+    if (tela.paraRepor.length > 8) {
+      buffer.writeln(
+        '<p class="cc-subtext cc-abaixo">Mais ${tela.paraRepor.length - 8} na tela Estoque.</p>',
+      );
+    }
+  }
+  buffer.writeln('</section>');
+}
 
-  buffer.writeln('</div>');
+void _ultimasAplicacoes(StringBuffer buffer, DadosTelaInicio tela) {
+  _abrirSecao(
+    buffer,
+    id: 'titulo-ultimas-inicio',
+    titulo: 'Últimas aplicações',
+    link: '/?aba=historico',
+    textoDoLink: 'Ver histórico',
+  );
+  if (tela.ultimas.isEmpty) {
+    buffer.writeln('<p>Nenhuma aplicação lançada ainda.</p>');
+  } else {
+    buffer.writeln('<ul class="cc-lista">');
+    for (final item in tela.ultimas) {
+      final app = item.aplicacao;
+      final aviso = item.precisaReaplicar
+          ? ' ${etiqueta('Reaplicar', Tom.erro)}'
+          : item.temSobredose
+          ? ' ${etiqueta('Dose acima do pedido', Tom.erro)}'
+          : item.temDosePendente
+          ? ' ${etiqueta('Falta a dose aplicada', Tom.pendente)}'
+          : '';
+      buffer.writeln(
+        '<li><span><a href="${linkDaAplicacao(app.id)}">${esc(app.operacao.descricao)}</a>, '
+        '${esc(nomesResumidos(app.talhoes.map((t) => t.nome)))}$aviso</span>'
+        '<span class="cc-subtext">${formatarData(app.data)}</span></li>',
+      );
+    }
+    buffer.writeln('</ul>');
+  }
+  buffer.writeln('</section>');
 }

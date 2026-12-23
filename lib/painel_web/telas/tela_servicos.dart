@@ -1,18 +1,17 @@
-import 'dart:convert';
-
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/servicos/consulta_servicos.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
 
-const _htmlEsc = HtmlEscape();
-String _esc(Object? valor) => _htmlEsc.convert(valor?.toString() ?? '');
+/// Quantos serviços cabem em cada página da lista.
+const servicosPorPagina = 50;
 
-/// Dados já carregados para renderizar a aba **Serviços** (`/?aba=servicos`).
+/// Dados já carregados para desenhar a tela **Serviços** (`/?aba=servicos`).
 class DadosTelaServicos {
   final FiltroServicos filtro;
   final DateTime hoje;
@@ -22,9 +21,12 @@ class DadosTelaServicos {
   final List<ProducaoPorPessoa> porPessoa;
   final List<ItemAndamentoTalhao> andamentoTalhoes;
   final List<TotalSemana> porSemana;
+
+  /// Todos os serviços do filtro, do mais novo para o mais antigo.
   final List<Servico> servicos;
   final Map<int, PessoaEquipe> pessoasPorId;
   final Map<int, Talhao> talhoesPorId;
+  final int pagina;
 
   const DadosTelaServicos({
     required this.filtro,
@@ -38,460 +40,308 @@ class DadosTelaServicos {
     required this.servicos,
     required this.pessoasPorId,
     required this.talhoesPorId,
+    this.pagina = 1,
   });
+
+  /// O mesmo filtro, em planilha.
+  String get linkDaPlanilha => esc(
+    Uri(
+      path: '/exportar/servicos.csv',
+      queryParameters: queryDeFiltroServicos(filtro),
+    ),
+  );
 }
 
-/// Renderiza a aba **Serviços** com filtros, produção por pessoa, andamento
-/// por talhão, total por semana, lista de serviços aprovados, exportação CSV
-/// e botão de imprimir.
+/// O que a equipe fez no período: quanto de cada talhão, quanto cada pessoa
+/// e a lista dos serviços aprovados.
 void renderizarAbaServicos(StringBuffer buffer, DadosTelaServicos tela) {
-  final f = tela.filtro;
-  final paramsBase = queryDeFiltroServicos(f);
-  final csvUri = Uri(
-    path: '/exportar/servicos.csv',
-    queryParameters: paramsBase,
-  );
-  final semana = periodoEstaSemana(tela.hoje);
-  final mes = periodoEsteMes(tela.hoje);
-  final safra = periodoSafraAtual(tela.hoje);
-
-  String hrefAtalho(DateTime de, DateTime ate) {
-    final p = <String, String>{
-      'aba': 'servicos',
-      ...paramsBase,
-      'de': dataIso(de),
-      'ate': dataIso(ate),
-    };
-    return _esc(Uri(path: '/', queryParameters: p).toString());
+  buffer.writeln('<div class="cc-stack">');
+  _periodo(buffer, tela);
+  if (tela.servicos.isEmpty) {
+    escreverVazio(
+      buffer,
+      titulo: 'Nenhum serviço aprovado neste período',
+      textoHtml:
+          'Escolha outro período ou confira o que chegou do celular em '
+          '<a href="/?aba=aprovacoes">Aprovações</a>.',
+    );
+    // Com um serviço escolhido, o andamento é da safra toda: pode ter o que
+    // mostrar mesmo sem nada no período.
+    if (tela.andamentoTalhoes.isNotEmpty) {
+      _porTalhao(buffer, tela);
+    }
+    buffer.writeln('</div>');
+    return;
   }
+  _emUmaFrase(buffer, tela);
+  buffer.writeln('<div class="cc-grid-2">');
+  _porTalhao(buffer, tela);
+  buffer.writeln('<div class="cc-stack">');
+  _porPessoa(buffer, tela);
+  _porSemana(buffer, tela);
+  buffer.writeln('</div></div>');
+  _lista(buffer, tela);
+  buffer.writeln('</div>');
+}
 
-  bool periodoAtivo(DateTime de, DateTime ate) =>
+void _periodo(StringBuffer buffer, DadosTelaServicos tela) {
+  final f = tela.filtro;
+  final base = queryDeFiltroServicos(f);
+  final outros = [f.categoria, f.operacaoId, f.talhaoId, f.pessoaId];
+  final periodos = [
+    (texto: 'Esta semana', periodo: periodoEstaSemana(tela.hoje)),
+    (texto: 'Este mês', periodo: periodoEsteMes(tela.hoje)),
+    (texto: 'Esta safra', periodo: periodoSafraAtual(tela.hoje)),
+  ];
+  bool ehEste(({DateTime de, DateTime ate}) p) =>
       f.de != null &&
       f.ate != null &&
-      dataIso(f.de!) == dataIso(de) &&
-      dataIso(f.ate!) == dataIso(ate);
-
-  final opsPorId = {
-    for (final o in tela.operacoes)
-      if (o.id != null) o.id!: o,
-  };
-  final operacaoFiltrada = f.operacaoId != null
-      ? opsPorId[f.operacaoId!]
-      : null;
-
-  buffer.writeln('<div class="cc-stack">');
-
-  // Filtros e ações rápidas
-  buffer.writeln(
-    '<section class="cc-tile cc-no-print" aria-label="Filtros de serviços">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header--linha" style="margin-bottom:1rem;">'
-    '<div>'
-    '<h2 class="cc-section-title" style="margin:0;">Filtros</h2>'
-    '<p class="cc-section-subtitle" style="margin:0.25rem 0 0;">'
-    'Período selecionado: <span class="cc-tabular">${_esc(f.de != null ? formatarData(f.de!) : 'início')}</span>'
-    ' até <span class="cc-tabular">${_esc(f.ate != null ? formatarData(f.ate!) : 'hoje')}</span>.'
-    '</p>'
-    '</div>'
-    '<div class="cc-help-actions" style="margin:0;">'
-    '<a class="cds--btn cds--btn--secondary cc-btn-sm cc-btn-nowrap" href="${_esc(csvUri.toString())}">Salvar cópia (CSV)</a>'
-    '<button type="button" class="cds--btn cds--btn--tertiary cc-btn-sm cc-btn-nowrap" data-imprimir-pagina>Imprimir</button>'
-    '</div>'
-    '</div>',
-  );
+      dataIso(f.de!) == dataIso(p.de) &&
+      dataIso(f.ate!) == dataIso(p.ate);
+  final escolhido = periodos.any((p) => ehEste(p.periodo));
 
   buffer.writeln(
-    '<div class="cc-chip-list" role="group" aria-label="Atalhos de período">'
-    '<a class="cc-chip-btn cc-chip-link" '
-    'aria-current="${periodoAtivo(semana.de, semana.ate) ? 'true' : 'false'}" '
-    'href="${hrefAtalho(semana.de, semana.ate)}">Esta semana</a>'
-    '<a class="cc-chip-btn cc-chip-link" '
-    'aria-current="${periodoAtivo(mes.de, mes.ate) ? 'true' : 'false'}" '
-    'href="${hrefAtalho(mes.de, mes.ate)}">Este mês</a>'
-    '<a class="cc-chip-btn cc-chip-link" '
-    'aria-current="${periodoAtivo(safra.de, safra.ate) ? 'true' : 'false'}" '
-    'href="${hrefAtalho(safra.de, safra.ate)}">Safra</a>'
-    '</div>',
+    '<section class="cc-no-print" aria-label="Período">'
+    '<div class="cc-chip-list" role="group" aria-label="Período pronto">',
   );
-
-  buffer.writeln('<form method="get" action="/" id="form-filtro-servicos">');
-  buffer.writeln('<input type="hidden" name="aba" value="servicos">');
-  buffer.writeln('<div class="cc-form-grid">');
-
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_de">De</label>'
-    '<input id="srv_de" class="cc-input cc-tabular" type="date" name="de" '
-    'value="${_esc(f.de != null ? dataIso(f.de!) : '')}">'
-    '</div>',
-  );
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_ate">Até</label>'
-    '<input id="srv_ate" class="cc-input cc-tabular" type="date" name="ate" '
-    'value="${_esc(f.ate != null ? dataIso(f.ate!) : '')}">'
-    '</div>',
-  );
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_categoria">Categoria</label>'
-    '<select id="srv_categoria" class="cc-select" name="categoria">'
-    '<option value="">Todas</option>',
-  );
-  for (final cat in categoriasDeServico) {
-    final sel = f.categoria == cat ? ' selected' : '';
-    buffer.writeln('<option value="${_esc(cat)}"$sel>${_esc(cat)}</option>');
-  }
-  buffer.writeln('</select></div>');
-
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_operacao">Serviço</label>'
-    '<select id="srv_operacao" class="cc-select" name="operacao_id">'
-    '<option value="">Todos</option>',
-  );
-  for (final op in tela.operacoes) {
-    final sel = f.operacaoId == op.id ? ' selected' : '';
+  for (final p in periodos) {
+    final link = linkDaAba(
+      'servicos',
+      parametros: {
+        ...base,
+        'de': dataIso(p.periodo.de),
+        'ate': dataIso(p.periodo.ate),
+      },
+    );
     buffer.writeln(
-      '<option value="${op.id}"$sel>${_esc(op.descricao)}</option>',
+      '<a class="cc-chip-btn" href="$link"${ehEste(p.periodo) ? ' aria-current="true"' : ''}>${p.texto}</a>',
     );
   }
-  buffer.writeln('</select></div>');
-
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_talhao">Talhão</label>'
-    '<select id="srv_talhao" class="cc-select" name="talhao_id">'
-    '<option value="">Todos</option>',
-  );
-  for (final t in tela.talhoes) {
-    final sel = f.talhaoId == t.id ? ' selected' : '';
+  buffer.writeln('''
+</div>
+<details class="cc-abrir cc-mais-filtros"${!escolhido || outros.any((v) => v != null) ? ' open' : ''}>
+  <summary>Outro período, serviço, talhão ou pessoa</summary>
+  <form method="get" action="/" id="form-filtro-servicos" class="cc-filtros">
+    <input type="hidden" name="aba" value="servicos">
+    <div class="cc-field">
+      <label class="cc-label" for="srv_de">De</label>
+      <input id="srv_de" class="cc-input" type="date" name="de" value="${f.de == null ? '' : dataIso(f.de!)}">
+    </div>
+    <div class="cc-field">
+      <label class="cc-label" for="srv_ate">Até</label>
+      <input id="srv_ate" class="cc-input" type="date" name="ate" value="${f.ate == null ? '' : dataIso(f.ate!)}">
+    </div>''');
+  void selecao<T>(
+    String id,
+    String nome,
+    String rotulo,
+    String todos,
+    Iterable<T> itens, {
+    required Object? Function(T) valor,
+    required String Function(T) texto,
+    required Object? escolhida,
+  }) {
     buffer.writeln(
-      '<option value="${t.id}"$sel>${_esc(t.area.nome)} / ${_esc(t.nome)}</option>',
+      '<div class="cc-field"><label class="cc-label" for="$id">$rotulo</label>'
+      '<select id="$id" class="cc-select" name="$nome"><option value="">$todos</option>',
     );
+    escreverOpcoes(
+      buffer,
+      itens,
+      valor: valor,
+      texto: texto,
+      escolhida: escolhida,
+    );
+    buffer.writeln('</select></div>');
   }
-  buffer.writeln('</select></div>');
 
-  buffer.writeln(
-    '<div class="cc-field">'
-    '<label class="cds--label" for="srv_pessoa">Pessoa</label>'
-    '<select id="srv_pessoa" class="cc-select" name="pessoa_id">'
-    '<option value="">Todas</option>',
+  selecao(
+    'srv_operacao',
+    'operacao_id',
+    'Serviço',
+    'Todos',
+    tela.operacoes,
+    valor: (o) => o.id,
+    texto: (o) => o.descricao,
+    escolhida: f.operacaoId,
   );
-  for (final p in tela.pessoas) {
-    final sel = f.pessoaId == p.id ? ' selected' : '';
-    buffer.writeln('<option value="${p.id}"$sel>${_esc(p.nome)}</option>');
-  }
-  buffer.writeln('</select></div>');
-
-  buffer.writeln('</div>');
-  buffer.writeln(
-    '<div class="cc-actions-row">'
-    '<button type="submit" class="cds--btn cds--btn--primary cc-btn">Filtrar serviços</button>'
-    '<a class="cds--btn cds--btn--ghost cc-btn" href="/?aba=servicos">Limpar filtros</a>'
-    '</div>',
+  selecao(
+    'srv_categoria',
+    'categoria',
+    'Categoria',
+    'Todas',
+    categoriasDeServico,
+    valor: (c) => c,
+    texto: (c) => c,
+    escolhida: f.categoria,
   );
-  buffer.writeln('</form></section>');
+  selecao(
+    'srv_talhao',
+    'talhao_id',
+    'Talhão',
+    'Todos',
+    tela.talhoes,
+    valor: (t) => t.id,
+    texto: (t) => '${t.nome} (${t.area.nome})',
+    escolhida: f.talhaoId,
+  );
+  selecao(
+    'srv_pessoa',
+    'pessoa_id',
+    'Pessoa',
+    'Todas',
+    tela.pessoas,
+    valor: (p) => p.id,
+    texto: (p) => p.nome,
+    escolhida: f.pessoaId,
+  );
+  buffer.writeln('''
+    <button type="submit" class="cc-btn cc-btn--secundario">Mostrar</button>
+    <a class="cc-btn cc-btn--texto" href="/?aba=servicos">Limpar</a>
+  </form>
+</details>
+</section>''');
+}
 
-  // Resumo rápido (sem dinheiro!)
-  final totalServicos = tela.servicos.length;
-  final totalSemQuantidade = tela.servicos
-      .where((s) => s.totalProducao == null)
-      .length;
-  final diasUnicos = {
+void _emUmaFrase(StringBuffer buffer, DadosTelaServicos tela) {
+  final f = tela.filtro;
+  final servicos = tela.servicos.length;
+  final dias = {
     for (final s in tela.servicos)
       DateTime(s.data.year, s.data.month, s.data.day),
   }.length;
+  final pessoas = tela.porPessoa.map((p) => p.pessoa.id).toSet().length;
   buffer.writeln(
-    '<section class="cc-kpi-grid" aria-label="Resumo dos serviços">',
+    '<p class="cc-frase">${_dataOu(f.de, 'Do começo')} a ${_dataOu(f.ate, 'hoje')}: '
+    '<strong>${formatarNumeroBr(servicos)} ${plural(servicos, 'serviço aprovado', 'serviços aprovados')}</strong> '
+    'em $dias ${plural(dias, 'dia', 'dias')}, '
+    '${pessoas == 0 ? 'sem equipe anotada' : 'com $pessoas ${plural(pessoas, 'pessoa', 'pessoas')}'}.</p>',
   );
-  buffer.writeln(
-    '<article class="cc-tile cc-kpi-tile cc-kpi-tile--teal">'
-    '<div class="cc-kpi-label">Serviços aprovados</div>'
-    '<div class="cc-kpi-value cc-num">$totalServicos</div>'
-    '<div class="cc-kpi-helper">No período e filtros escolhidos</div>'
-    '</article>',
-  );
-  buffer.writeln(
-    '<article class="cc-tile cc-kpi-tile cc-kpi-tile--green">'
-    '<div class="cc-kpi-label">Dias com serviço</div>'
-    '<div class="cc-kpi-value cc-num">$diasUnicos</div>'
-    '<div class="cc-kpi-helper">Datas distintas registradas</div>'
-    '</article>',
-  );
-  buffer.writeln(
-    '<article class="cc-tile cc-kpi-tile cc-kpi-tile--cyan">'
-    '<div class="cc-kpi-label">Pessoas envolvidas</div>'
-    '<div class="cc-kpi-value cc-num">${tela.porPessoa.map((p) => p.pessoa.id).toSet().length}</div>'
-    '<div class="cc-kpi-helper">Com produção ou presença</div>'
-    '</article>',
-  );
-  buffer.writeln(
-    '<article class="cc-tile cc-kpi-tile cc-kpi-tile--yellow">'
-    '<div class="cc-kpi-label">Sem quantidade</div>'
-    '<div class="cc-kpi-value cc-num">$totalSemQuantidade</div>'
-    '<div class="cc-kpi-helper">Lançamentos sem contagem individual</div>'
-    '</article>',
-  );
-  buffer.writeln('</section>');
+}
 
-  // 1. Por pessoa
+String _dataOu(DateTime? data, String senao) =>
+    data == null ? senao : formatarData(data);
+
+void _porTalhao(StringBuffer buffer, DadosTelaServicos tela) {
+  final daSafra = tela.filtro.operacaoId != null;
+  buffer.writeln('''
+<section aria-labelledby="titulo-servicos-talhao" id="sec-servicos-talhao">
+  <div class="cc-table-header">
+    <h2 id="titulo-servicos-talhao">Por talhão</h2>
+    ${daSafra ? '<p>Somado desde o começo da safra ${safraDeCafe(tela.filtro.de ?? tela.hoje)}.</p>' : ''}
+  </div>''');
+  if (tela.andamentoTalhoes.isEmpty) {
+    buffer.writeln('<p>Nenhum talhão com quantidade anotada.</p></section>');
+    return;
+  }
+  final variosServicos =
+      tela.andamentoTalhoes.map((i) => i.operacao.id).toSet().length > 1;
   buffer.writeln(
-    '<section id="sec-servicos-pessoa" class="cds--data-table-container cc-table-card" '
-    'aria-labelledby="titulo-servicos-pessoa">',
+    '<div class="cc-table-scroll"><table class="cc-tabela cc-tabela--fichas"><thead><tr><th>Talhão</th>'
+    '${variosServicos ? '<th>Serviço</th>' : ''}<th>Feito</th></tr></thead><tbody>',
   );
+  for (final item in tela.andamentoTalhoes) {
+    buffer.writeln(
+      '<tr><td><strong>${esc(item.talhao.nome)}</strong><small>${esc(item.talhao.area.nome)}</small></td>'
+      '${variosServicos ? '<td>${esc(item.operacao.descricao)}</td>' : ''}'
+      '<td class="cc-progress-cell">${andamentoHtml(item)}</td></tr>',
+    );
+  }
+  buffer.writeln('</tbody></table></div></section>');
+}
+
+void _porPessoa(StringBuffer buffer, DadosTelaServicos tela) {
   buffer.writeln(
-    '<div class="cc-table-header">'
-    '<h2 id="titulo-servicos-pessoa">Por pessoa</h2>'
-    '<p>Total feito na medida, dias trabalhados e lançamentos sem quantidade informada.</p>'
-    '</div>',
+    '''
+<section aria-labelledby="titulo-servicos-pessoa" id="sec-servicos-pessoa">
+  <div class="cc-table-header"><h2 id="titulo-servicos-pessoa">Por pessoa</h2></div>''',
   );
   if (tela.porPessoa.isEmpty) {
     buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhum serviço aprovado para mostrar por pessoa</p>'
-      '<p class="cc-empty-state__desc">Aprove um serviço do celular ou mude o período do filtro.</p>'
-      '</div>',
+      '<p>Ninguém da equipe anotado nestes serviços.</p></section>',
     );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Pessoa</th>'
-      '<th>Serviço / medida</th>'
-      '<th class="cc-num">Total na medida</th>'
-      '<th class="cc-num">Dias trabalhados</th>'
-      '<th class="cc-num">Sem quantidade</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final p in tela.porPessoa) {
-      final rotuloServicoMedida = [
-        if (operacaoFiltrada != null) operacaoFiltrada.descricao,
-        if (p.unidade != null) p.unidade!,
-      ].join(' · ');
-      final semTotal = p.unidade == null || p.semQuantidade >= p.servicos;
-      final totalTexto = semTotal
-          ? '—'
-          : '${formatarNumeroBr(p.total)} ${p.unidade}';
-      buffer.writeln(
-        '<tr>'
-        '<td><strong>${_esc(p.pessoa.nome)}</strong>'
-        '<div class="cc-subtext">${_esc(rotuloVinculo(p.pessoa.vinculo))}</div></td>'
-        '<td>${_esc(rotuloServicoMedida.isEmpty ? '—' : rotuloServicoMedida)}</td>'
-        '<td class="cc-num">${_esc(totalTexto)}</td>'
-        '<td class="cc-num">${p.dias}</td>'
-        '<td class="cc-num">${p.semQuantidade}</td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
+    return;
   }
-  buffer.writeln('</section>');
-
-  // 2. Por talhão (com barra de andamento quando plantas != null)
   buffer.writeln(
-    '<section id="sec-servicos-talhao" class="cds--data-table-container cc-table-card" '
-    'aria-labelledby="titulo-servicos-talhao">',
+    '<div class="cc-table-scroll"><table class="cc-tabela"><thead><tr>'
+    '<th>Pessoa</th><th class="cc-num">Fez</th><th class="cc-num">Dias</th></tr></thead><tbody>',
   );
-  final subtituloTalhao = operacaoFiltrada != null
-      ? 'Acumulado da safra ${safraDeCafe(f.de ?? tela.hoje)} em cada talhão e barra de andamento quando a medida é plantas, mudas ou covas.'
-      : 'Total feito no período em cada talhão e barra de andamento quando a medida é plantas, mudas ou covas.';
-  buffer.writeln(
-    '<div class="cc-table-header">'
-    '<h2 id="titulo-servicos-talhao">Por talhão</h2>'
-    '<p>${_esc(subtituloTalhao)}</p>'
-    '</div>',
-  );
-  if (tela.andamentoTalhoes.isEmpty) {
+  for (final p in tela.porPessoa) {
+    final semTotal = p.unidade == null || p.semQuantidade >= p.servicos;
+    final fez = semTotal
+        ? '<span class="cc-subtext">Sem quantidade</span>'
+        : '${formatarNumeroBr(p.total)} ${esc(p.unidade)}'
+              '${p.semQuantidade == 0 ? '' : '<small>${p.semQuantidade} ${plural(p.semQuantidade, 'serviço', 'serviços')} sem quantidade</small>'}';
     buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhum andamento por talhão neste filtro</p>'
-      '<p class="cc-empty-state__desc">Escolha um serviço ou período com serviços aprovados.</p>'
-      '</div>',
+      '<tr><td><strong>${esc(p.pessoa.nome)}</strong><small>${esc(rotuloVinculo(p.pessoa.vinculo))}</small></td>'
+      '<td class="cc-num">$fez</td><td class="cc-num">${p.dias}</td></tr>',
     );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Talhão</th>'
-      '<th>Serviço</th>'
-      '<th class="cc-num">Total feito</th>'
-      '<th>Andamento</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final item in tela.andamentoTalhoes) {
-      final un = item.unidade;
-      final feitoTexto = !item.temQuantidade
-          ? 'Sem contagem'
-          : (un == null
-                ? '—'
-                : (item.feito == 0 && !item.mostrarBarra
-                      ? '—'
-                      : '${formatarNumeroBr(item.feito)} $un'));
-      final andamentoHtml = item.mostrarBarra && item.percentual != null
-          ? _barraAndamentoHtml(
-              feito: item.feito,
-              plantas: item.plantas!,
-              unidade: un!,
-              percentual: item.percentual!,
-            )
-          : '<span class="cc-subtext">${item.temQuantidade ? '—' : 'Sem contagem'}</span>';
-      buffer.writeln(
-        '<tr>'
-        '<td><strong>${_esc(item.talhao.area.nome)} / ${_esc(item.talhao.nome)}</strong></td>'
-        '<td>${_esc(item.operacao.descricao)}</td>'
-        '<td class="cc-num">${_esc(feitoTexto)}</td>'
-        '<td class="cc-progress-cell">$andamentoHtml</td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
   }
-  buffer.writeln('</section>');
-
-  // 3. Por semana
-  buffer.writeln(
-    '<section id="sec-servicos-semana" class="cds--data-table-container cc-table-card" '
-    'aria-labelledby="titulo-servicos-semana">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header">'
-    '<h2 id="titulo-servicos-semana">Por semana</h2>'
-    '<p>Soma produzida por semana (iniciando na segunda-feira).</p>'
-    '</div>',
-  );
-  if (tela.porSemana.isEmpty) {
-    buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Sem produção semanal no filtro</p>'
-      '<p class="cc-empty-state__desc">Quando houver serviços com quantidade informada, o resumo por semana aparece aqui.</p>'
-      '</div>',
-    );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Semana (segunda-feira)</th>'
-      '<th>Medida</th>'
-      '<th class="cc-num">Total</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final sem in tela.porSemana) {
-      final un = sem.unidade ?? '—';
-      buffer.writeln(
-        '<tr>'
-        '<td class="cc-tabular">${_esc(formatarData(sem.semana))}</td>'
-        '<td>${_esc(un)}</td>'
-        '<td class="cc-num">${_esc(formatarNumeroBr(sem.total))}${sem.unidade == null ? '' : ' ${_esc(sem.unidade)}'}</td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
-  }
-  buffer.writeln('</section>');
-
-  // 4. Lista de serviços aprovados
-  buffer.writeln(
-    '<section id="sec-servicos-lista" class="cds--data-table-container cc-table-card" '
-    'aria-labelledby="titulo-servicos-lista">',
-  );
-  buffer.writeln(
-    '<div class="cc-table-header">'
-    '<h2 id="titulo-servicos-lista">Serviços aprovados</h2>'
-    '<p>Lista completa dos serviços aprovados neste filtro.</p>'
-    '</div>',
-  );
-  if (tela.servicos.isEmpty) {
-    buffer.writeln(
-      '<div class="cc-empty-state">'
-      '<p class="cc-empty-state__title">Nenhum serviço aprovado encontrado</p>'
-      '<p class="cc-empty-state__desc">Ajuste o período ou aprove um lançamento na aba Aprovações.</p>'
-      '</div>',
-    );
-  } else {
-    buffer.writeln('<div class="cc-table-scroll">');
-    buffer.writeln(
-      '<table class="cds--data-table cds--data-table--lg cds--data-table--zebra">',
-    );
-    buffer.writeln(
-      '<thead><tr>'
-      '<th>Dia</th>'
-      '<th>Serviço</th>'
-      '<th>Categoria</th>'
-      '<th>Talhão</th>'
-      '<th>Pessoas</th>'
-      '<th class="cc-num">Total</th>'
-      '<th>Aplicação</th>'
-      '</tr></thead><tbody>',
-    );
-    for (final s in tela.servicos) {
-      final talhoesTexto = [
-        for (final tid in s.talhaoIds)
-          tela.talhoesPorId[tid] != null
-              ? '${tela.talhoesPorId[tid]!.area.nome} / ${tela.talhoesPorId[tid]!.nome}'
-              : '#$tid',
-      ].join(', ');
-      final pessoasTexto = [
-        for (final p in s.pessoas)
-          () {
-            final nome =
-                tela.pessoasPorId[p.pessoaId]?.nome ?? 'Pessoa #${p.pessoaId}';
-            if (p.quantidade == null) return nome;
-            return '$nome (${formatarNumeroBr(p.quantidade!)})';
-          }(),
-      ].join(', ');
-      final un = s.unidadeProducao ?? s.operacao.unidadeProducao;
-      final totalTexto = s.totalProducao == null
-          ? '—'
-          : '${formatarNumeroBr(s.totalProducao!)}${un == null ? '' : ' $un'}';
-      final aplicacaoHtml = s.aplicacaoId != null
-          ? '<a href="/?aba=historico#app-${s.aplicacaoId}">Aplicação #${s.aplicacaoId}</a>'
-          : '<span class="cc-subtext">—</span>';
-      buffer.writeln(
-        '<tr>'
-        '<td class="cc-tabular">${_esc(formatarData(s.data))}</td>'
-        '<td><strong>${_esc(s.operacao.descricao)}</strong></td>'
-        '<td>${_esc(s.operacao.categoria)}</td>'
-        '<td>${_esc(talhoesTexto)}</td>'
-        '<td>${_esc(pessoasTexto.isEmpty ? '—' : pessoasTexto)}</td>'
-        '<td class="cc-num">${_esc(totalTexto)}</td>'
-        '<td>$aplicacaoHtml</td>'
-        '</tr>',
-      );
-    }
-    buffer.writeln('</tbody></table></div>');
-  }
-  buffer.writeln('</section>');
-
-  buffer.writeln('</div>');
+  buffer.writeln('</tbody></table></div></section>');
 }
 
-String _barraAndamentoHtml({
-  required double feito,
-  required int plantas,
-  required String unidade,
-  required double percentual,
-}) {
-  final pctInt = percentual.round();
-  final largura = percentual.clamp(0.0, 100.0).toStringAsFixed(1);
-  final rotulo =
-      '${formatarNumeroBr(feito)} de ${formatarNumeroBr(plantas, maximoCasas: 0)} $unidade, $pctInt%';
-  return '<div class="cc-progress">'
-      '<div class="cc-progress__track" role="progressbar" '
-      'aria-valuenow="$pctInt" aria-valuemin="0" aria-valuemax="100" '
-      'aria-label="${_esc(rotulo)}">'
-      '<div class="cc-progress__fill" style="width:$largura%"></div>'
-      '</div>'
-      '<span class="cc-progress__text cc-tabular">${_esc(rotulo)}</span>'
-      '</div>';
+void _porSemana(StringBuffer buffer, DadosTelaServicos tela) {
+  // Uma semana só já está na frase do alto da tela.
+  if (tela.porSemana.map((s) => s.semana).toSet().length < 2) {
+    return;
+  }
+  buffer.writeln(
+    '''
+<section aria-labelledby="titulo-servicos-semana" id="sec-servicos-semana">
+  <div class="cc-table-header"><h2 id="titulo-servicos-semana">Por semana</h2></div>
+  <div class="cc-table-scroll"><table class="cc-tabela">
+    <thead><tr><th>Semana que começa em</th><th class="cc-num">Total</th></tr></thead><tbody>''',
+  );
+  for (final s in tela.porSemana.reversed) {
+    buffer.writeln(
+      '<tr><td>${formatarData(s.semana)}</td>'
+      '<td class="cc-num">${formatarNumeroBr(s.total)} ${esc(s.unidade)}</td></tr>',
+    );
+  }
+  buffer.writeln('</tbody></table></div></section>');
+}
+
+void _lista(StringBuffer buffer, DadosTelaServicos tela) {
+  final paginas = (tela.servicos.length / servicosPorPagina).ceil();
+  final pagina = tela.pagina.clamp(1, paginas);
+  buffer.writeln(
+    '''
+<section aria-labelledby="titulo-servicos-lista" id="sec-servicos-lista">
+  <div class="cc-table-header"><h2 id="titulo-servicos-lista">Todos os serviços do período</h2></div>
+  <div class="cc-table-scroll"><table class="cc-tabela cc-tabela--fichas">
+    <thead><tr><th>Dia</th><th>Serviço</th><th>Talhões</th><th>Quem trabalhou</th><th class="cc-num">Total</th></tr></thead><tbody>''',
+  );
+  for (final s
+      in tela.servicos
+          .skip((pagina - 1) * servicosPorPagina)
+          .take(servicosPorPagina)) {
+    final unidade = s.unidadeProducao ?? s.operacao.unidadeProducao;
+    final pessoas = [
+      for (final p in s.pessoas)
+        '${tela.pessoasPorId[p.pessoaId]?.nome ?? 'Pessoa #${p.pessoaId}'}'
+            '${p.quantidade == null ? '' : ' (${formatarNumeroBr(p.quantidade!)})'}',
+    ];
+    final aplicacao = s.aplicacaoId == null
+        ? ''
+        : '<small><a href="${linkDaAplicacao(s.aplicacaoId)}">Aplicação #${s.aplicacaoId}</a></small>';
+    buffer.writeln(
+      '<tr><td>${formatarData(s.data)}</td>'
+      '<td><strong>${esc(s.operacao.descricao)}</strong>$aplicacao</td>'
+      '<td>${esc([for (final id in s.talhaoIds) tela.talhoesPorId[id]?.nome ?? '#$id'].join(', '))}</td>'
+      '<td>${esc(pessoas.join(', '))}</td>'
+      '<td class="cc-num">${s.totalProducao == null ? '' : '${formatarNumeroBr(s.totalProducao!)} ${esc(unidade)}'}</td></tr>',
+    );
+  }
+  buffer.writeln('</tbody></table></div>');
+  escreverPaginas(
+    buffer,
+    pagina: pagina,
+    totalPaginas: paginas,
+    link: (p) => linkDaAba(
+      'servicos',
+      parametros: {...queryDeFiltroServicos(tela.filtro), 'pagina': '$p'},
+      ancora: 'sec-servicos-lista',
+    ),
+  );
+  buffer.writeln('</section>');
 }

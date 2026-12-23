@@ -77,6 +77,18 @@ async function api(metodo, caminho, dados) {
 
 function mostrarTela(id) {
   for (const t of document.querySelectorAll('.tela')) t.hidden = t.id !== id;
+  const naPorta = id === 'tela-entrar';
+  document.body.className = naPorta ? 'porta' : 'campo campo--largo';
+  $('conteudo').className = naPorta ? 'porta__quadro' : 'conteudo';
+  $('topo').hidden = naPorta;
+  $('menu-admin').hidden = naPorta;
+  // A mensagem aparece embaixo do título da tela aberta.
+  $(id).querySelector('h1').after($('mensagem'));
+}
+
+// "1 lançamento" ou "3 lançamentos".
+function contar(n, um, varios) {
+  return formatar(n, 0) + ' ' + (n === 1 ? um : varios);
 }
 
 // Aceita "1,5", "1.5", "1.200" (milhar brasileiro) e "1.200,5".
@@ -148,9 +160,6 @@ function perfilEfetivo(l, operacaoIdOverride) {
 
 async function mostrarEntrar() {
   mostrarTela('tela-entrar');
-  $('nome-usuario').hidden = true;
-  $('sair').hidden = true;
-  $('menu-admin').hidden = true;
   const r = await api('GET', 'api/pessoas');
   pessoas = r.corpo || [];
   const admins = pessoas.filter((p) => p.papel === 'administrador');
@@ -163,7 +172,7 @@ async function mostrarEntrar() {
     select.appendChild(o);
   }
   if (!admins.length) {
-    mensagem('Nenhum administrador cadastrado. Crie com: dart run bin/campo.dart --novo-usuario', 'erro');
+    mensagem('Ainda não há administrador cadastrado. Quem instalou o sistema cria o primeiro.', 'erro');
   }
 }
 
@@ -207,12 +216,10 @@ async function sair() {
 
 function criarEstadoVazioFila(titulo, descricao) {
   const bloco = document.createElement('div');
-  bloco.className = 'painel-bloco fila-vazia';
-  const t = document.createElement('p');
-  t.className = 'fila-vazia__titulo';
+  bloco.className = 'fila-vazia';
+  const t = document.createElement('strong');
   t.textContent = titulo;
   const d = document.createElement('p');
-  d.className = 'fila-vazia__texto';
   d.textContent = descricao;
   bloco.append(t, d);
   return bloco;
@@ -222,8 +229,7 @@ function textoDeBusca(cartaoEl) {
   if (!cartaoEl.dataset.busca) {
     const partes = [
       '.cartao__titulo',
-      '.cartao__placa-local',
-      '.cartao__situacao',
+      '.cartao__quando',
       '.etiqueta--outro',
       '.cartao__dados',
     ].map((sel) => {
@@ -261,7 +267,7 @@ function desenharFiltrosCategoria(cartoes) {
     b.type = 'button';
     b.className = 'filtro-chip';
     b.dataset.categoriaFiltro = cat;
-    b.textContent = cat === 'todas' ? 'Todas categorias' : cat;
+    b.textContent = cat === 'todas' ? 'Todas' : cat;
     b.setAttribute('aria-pressed', cat === filtroCategoria ? 'true' : 'false');
     b.addEventListener('click', () => {
       filtroCategoria = cat;
@@ -292,14 +298,14 @@ function aplicarBuscaFila() {
     if (combina) visiveis++;
   }
   if (!termo && filtroCategoria === 'todas') {
-    $('resumo-fila').textContent = cartoes.length + ' lançamento(s)';
+    $('resumo-fila').textContent = contar(cartoes.length, 'lançamento', 'lançamentos');
   } else {
-    $('resumo-fila').textContent = visiveis + ' de ' + cartoes.length + ' lançamento(s)';
+    $('resumo-fila').textContent = visiveis + ' de ' + contar(cartoes.length, 'lançamento', 'lançamentos');
   }
   if (visiveis === 0 && (termo || filtroCategoria !== 'todas')) {
     const aviso = criarEstadoVazioFila(
-      'Nenhum lançamento combina com o filtro',
-      'Limpe a busca ou escolha "Todas categorias" para ver a fila completa.',
+      'Nada encontrado.',
+      'Apague a busca ou escolha "Todas" para ver a fila inteira.',
     );
     aviso.classList.add('fila-vazia--busca');
     $('lista').appendChild(aviso);
@@ -319,13 +325,13 @@ async function carregarFila() {
   mostrarAlertas();
   const listaEl = $('lista');
   listaEl.replaceChildren();
-  $('resumo-fila').textContent = r.corpo.length + ' lançamento(s)';
+  $('resumo-fila').textContent = '';
   if (!r.corpo.length) {
     desenharFiltrosCategoria([]);
     const pendente = $('filtro').value === 'pendente';
     listaEl.appendChild(criarEstadoVazioFila(
-      pendente ? 'Tudo em dia! Nenhum lançamento pendente agora.' : 'Nenhum lançamento encontrado neste filtro.',
-      pendente ? 'Quando os trabalhadores enviarem serviços pelo celular, eles aparecem aqui.' : 'Escolha outra situação acima para consultar o histórico.',
+      pendente ? 'Nada para aprovar.' : 'Nada encontrado.',
+      pendente ? 'O que os funcionários enviarem pelo celular aparece aqui.' : 'Escolha outra situação em "Mostrar".',
     ));
     return;
   }
@@ -341,8 +347,8 @@ async function mostrarAlertas() {
   const caixa = $('alertas');
   caixa.hidden = !alertas.length;
   caixa.textContent = alertas.map((u) => u.travado
-    ? u.nome + ': travado por PIN errado. Dê um PIN novo em Cadastros > Trabalhadores.'
-    : u.nome + ': ' + u.bloqueios + ' bloqueios seguidos por PIN errado (alguém pode estar tentando adivinhar).'
+    ? u.nome + ' travou de tanto errar o PIN. Dê um PIN novo em Cadastros.'
+    : u.nome + ' errou o PIN muitas vezes seguidas. Alguém pode estar tentando adivinhar.'
   ).join(' ');
 }
 
@@ -388,34 +394,27 @@ function cartao(l) {
     : (l.operacaoOutro || 'Serviço');
   const talhoesCurtos = (l.talhaoIds || []).map((id) => nomeDe(lista('talhoes'), id));
   if (l.talhaoOutro) talhoesCurtos.push(l.talhaoOutro);
-  const placaLocal = [talhoesCurtos.join(', '), l.data.split('-').reverse().join('/'), l.autor || '']
-    .filter(Boolean).join(' · ');
-
-  no.querySelector('.cartao__titulo').textContent = servicoNome + ' — #' + l.id;
-  no.querySelector('.cartao__placa-local').textContent = placaLocal;
-
-  const etiqueta = no.querySelector('.cartao__situacao');
-  etiqueta.textContent = l.situacao;
-  if (l.situacao === 'pendente' && (l.foraDoCadastro || []).length) {
-    const tag = document.createElement('span');
-    tag.className = 'etiqueta etiqueta--outro';
-    tag.textContent = l.foraDoCadastro.length + ' fora do cadastro';
-    etiqueta.after(tag);
-  }
+  const dia = l.data.split('-').reverse().join('/');
+  no.querySelector('.cartao__titulo').textContent =
+    servicoNome + (talhoesCurtos.length ? ' em ' + talhoesCurtos.join(', ') : '');
+  no.querySelector('.cartao__quando').textContent = [
+    dia,
+    l.autor ? 'enviado por ' + l.autor : '',
+    l.situacao === 'pendente' ? '' : l.situacao,
+    '#' + l.id,
+  ].filter(Boolean).join(', ');
 
   const dl = no.querySelector('.cartao__dados');
-  dado(dl, 'Categoria', perfil.categoria);
-  dado(dl, 'Quem enviou', l.autor);
-  dado(dl, 'Dia', l.data.split('-').reverse().join('/'));
   const area = l.areaId ? nomeDe(lista('areas'), l.areaId) : l.areaOutro;
   dado(dl, 'Área', area, Boolean(l.areaOutro));
-  const talhoes = (l.talhaoIds || []).map(nomeTalhaoComArea);
+  const daArea = (l.talhaoIds || []).every((id) => (lista('talhoes').find((t) => t.id === id) || {}).areaId === l.areaId);
+  const talhoes = (l.talhaoIds || []).map(daArea ? (id) => nomeDe(lista('talhoes'), id) : nomeTalhaoComArea);
   if ((l.talhaoIds || []).length && l.sugestao && l.sugestao.areaTotalHa > 0) {
     talhoes[talhoes.length - 1] += ' (' + formatar(l.sugestao.areaTotalHa, 2) + ' ha)';
   }
   if (l.talhaoOutro) talhoes.push('"' + l.talhaoOutro + '"');
   dado(dl, 'Talhões', talhoes.join(', '), Boolean(l.talhaoOutro));
-  dado(dl, 'Serviço', l.operacaoId ? servicoNome : '"' + l.operacaoOutro + '"', Boolean(l.operacaoOutro));
+  if (l.operacaoOutro) dado(dl, 'Serviço', '"' + l.operacaoOutro + '"', true);
 
   const equip = (l.aplicadorIds || []).map((id) => nomeDe(lista('aplicadores'), id));
   if (l.aplicadorOutro) equip.push('"' + l.aplicadorOutro + '"');
@@ -455,7 +454,7 @@ function cartao(l) {
     dado(dl, 'Chuva', formatar(l.horasAteChuva) + ' h depois');
   }
   dado(dl, 'Observação', l.observacao);
-  dado(dl, 'Enviado em', new Date(l.enviadoEm).toLocaleString('pt-BR'));
+  dado(dl, 'Enviado em', new Date(l.enviadoEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }));
   dado(dl, 'Motivo da recusa', l.motivoRecusa);
   dado(dl, 'Aplicação criada', l.aplicacaoId ? '#' + l.aplicacaoId : null);
   dado(dl, 'Serviço criado', l.servicoId ? '#' + l.servicoId : null);
@@ -486,7 +485,7 @@ function campoTexto(rotulo, valor, decimal) {
   s.textContent = rotulo;
   const i = document.createElement('input');
   i.type = 'text';
-  i.className = 'campo-form__entrada' + (decimal ? ' campo-form__entrada--mono' : '');
+  i.className = 'campo-form__entrada';
   if (decimal) i.inputMode = 'decimal';
   i.value = valor || '';
   l.append(s, i);
@@ -524,7 +523,7 @@ function caixaResolver(pai, estado, chave, titulo, montarCampos, cadastrar) {
   const campos = montarCampos(linha);
   const botao = document.createElement('button');
   botao.type = 'button';
-  botao.className = 'botao botao--secundario botao--compacto';
+  botao.className = 'botao';
   botao.textContent = 'Cadastrar e usar';
   linha.appendChild(botao);
   const jaCorrigi = document.createElement('label');
@@ -584,7 +583,7 @@ function renderizarMotivosRapidos(no, l, perfil) {
   for (const [valor, rotulo] of motivos) {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'motivo-chip';
+    chip.className = 'filtro-chip';
     chip.setAttribute('data-motivo-rapido', valor);
     chip.textContent = rotulo;
     chip.addEventListener('click', () => {
@@ -650,10 +649,8 @@ function montarDecisao(no, l) {
     const th = document.createElement('th');
     th.textContent = 'Total da turma';
     const tdQtd = document.createElement('td');
-    tdQtd.textContent = formatar(soma, 2);
-    const tdMed = document.createElement('td');
-    tdMed.textContent = unidade;
-    tr.append(th, tdQtd, tdMed);
+    tdQtd.textContent = formatar(soma, 2) + ' ' + unidade;
+    tr.append(th, tdQtd);
     tfoot.appendChild(tr);
   };
 
@@ -676,14 +673,15 @@ function montarDecisao(no, l) {
     }
     grupoPessoas.hidden = false;
     no.querySelector('.cartao__titulo-pessoas').textContent = contaProducao
-      ? 'Equipe e produção'
-      : 'Resolver pessoas fora da equipe';
-    no.querySelector('.cartao__col-qtd').hidden = !contaProducao;
-    no.querySelector('.cartao__col-med').hidden = !contaProducao;
+      ? 'Quem trabalhou e quanto fez'
+      : 'Quem trabalhou';
+    const colunaQtd = no.querySelector('.cartao__col-qtd');
+    colunaQtd.hidden = !contaProducao;
+    if (contaProducao) colunaQtd.textContent = unidade[0].toUpperCase() + unidade.slice(1);
 
     const aviso = no.querySelector('.cartao__aviso-producao');
     if (temOutroPessoa) {
-      aviso.textContent = 'Há pessoa fora da equipe marcada em amarelo. Cadastre na equipe ou escolha alguém da lista para liberar a aprovação.';
+      aviso.textContent = 'Tem gente fora da equipe. Cadastre ou escolha alguém da lista para poder aprovar.';
       aviso.hidden = false;
     } else {
       aviso.hidden = true;
@@ -705,10 +703,12 @@ function montarDecisao(no, l) {
         : (pe.nomeOutro || 'Outra pessoa');
       tdNome.appendChild(nomeSpan);
 
+      // Quem não está na equipe ganha uma linha embaixo, para resolver.
+      let linhaDeAcoes = null;
       if (eraOutro && !pe.pessoaId) {
         const tag = document.createElement('span');
         tag.className = 'etiqueta etiqueta--outro';
-        tag.textContent = 'Outra pessoa';
+        tag.textContent = 'fora da equipe';
         tdNome.append(' ', tag);
 
         const acoes = document.createElement('div');
@@ -717,9 +717,10 @@ function montarDecisao(no, l) {
         // Opção 1: escolher existente
         const selExist = document.createElement('select');
         selExist.className = 'campo-form__entrada pessoa-outro-select';
+        selExist.setAttribute('aria-label', 'Escolher alguém da equipe');
         const oVazio = document.createElement('option');
         oVazio.value = '';
-        oVazio.textContent = 'Escolher existente...';
+        oVazio.textContent = 'É alguém da lista';
         selExist.appendChild(oVazio);
         for (const pCad of lista('pessoas')) {
           const o = document.createElement('option');
@@ -739,6 +740,7 @@ function montarDecisao(no, l) {
         // Opção 2: cadastrar na equipe (1 toque)
         const selVinc = document.createElement('select');
         selVinc.className = 'campo-form__entrada pessoa-outro-vinculo';
+        selVinc.setAttribute('aria-label', 'Vínculo');
         for (const [v, t] of [['diarista', 'Diarista'], ['fixo', 'Fixo'], ['empreita', 'Empreita']]) {
           const o = document.createElement('option');
           o.value = v;
@@ -747,7 +749,7 @@ function montarDecisao(no, l) {
         }
         const btnCad = document.createElement('button');
         btnCad.type = 'button';
-        btnCad.className = 'botao botao--secundario botao--compacto pessoa-outro-cadastrar';
+        btnCad.className = 'botao pessoa-outro-cadastrar';
         btnCad.textContent = 'Cadastrar na equipe';
         btnCad.addEventListener('click', async () => {
           if (btnCad.disabled) return;
@@ -774,18 +776,23 @@ function montarDecisao(no, l) {
               }
             }
             renderizarPessoas();
-            mensagem('Pessoa "' + novo.nome + '" cadastrada na equipe!', 'ok');
+            mensagem(novo.nome + ' foi para a equipe.', 'ok');
           } finally {
             btnCad.disabled = false;
           }
         });
 
         acoes.append(selVinc, btnCad, selExist);
-        tdNome.appendChild(acoes);
+        linhaDeAcoes = document.createElement('tr');
+        linhaDeAcoes.className = 'linha-pessoa-producao--outro';
+        const tdAcoes = document.createElement('td');
+        tdAcoes.colSpan = contaProducao ? 2 : 1;
+        tdAcoes.appendChild(acoes);
+        linhaDeAcoes.appendChild(tdAcoes);
       } else if (eraOutro && pe.pessoaId) {
         const tag = document.createElement('span');
         tag.className = 'etiqueta';
-        tag.textContent = 'vinculada';
+        tag.textContent = 'na equipe';
         tdNome.append(' ', tag);
       }
 
@@ -795,18 +802,17 @@ function montarDecisao(no, l) {
         const tdQtd = document.createElement('td');
         const inQtd = entrada('linha-pessoa__qtd', pe.quantidade);
         inQtd.placeholder = 'opcional';
+        inQtd.setAttribute('aria-label', 'Quantidade de ' + (pe.nome || pe.nomeOutro || 'pessoa'));
         inQtd.addEventListener('input', () => {
           pe.quantidade = inQtd.value;
           atualizarTotalPessoas();
         });
         tdQtd.appendChild(inQtd);
-
-        const tdMed = document.createElement('td');
-        tdMed.textContent = unidade;
-        tr.append(tdQtd, tdMed);
+        tr.append(tdQtd);
       }
 
       tbody.appendChild(tr);
+      if (linhaDeAcoes) tbody.appendChild(linhaDeAcoes);
     });
 
     atualizarTotalPessoas();
@@ -822,7 +828,7 @@ function montarDecisao(no, l) {
     blocoTaxa.hidden = !usaProd;
     campoTaxa.required = usaProd;
     grupoEquip.hidden = perfil.equipamento === 'nao';
-    botaoAprovar.textContent = usaProd ? 'Aprovar lançamento' : 'Aprovar serviço';
+    botaoAprovar.textContent = usaProd ? 'Aprovar aplicação' : 'Aprovar serviço';
     renderizarMotivosRapidos(no, l, perfil);
     renderizarPessoas();
   };
@@ -836,25 +842,36 @@ function montarDecisao(no, l) {
     grupos.get(t.areaId).itens.push(t);
   }
   const blocosArea = new Map();
-  for (const [areaId, g] of grupos.entries()) {
+  // À vista fica só a área anotada; as outras abrem quando a pessoa errou.
+  const outrasAreas = no.querySelector('.cartao__outras-areas');
+  const novaArea = (areaId, nome) => {
     const bloco = document.createElement('div');
-    bloco.className = 'grupo-area';
     const titulo = document.createElement('p');
-    titulo.className = 'grupo-area__titulo';
-    titulo.textContent = 'Área: ' + g.nome + (areaId === l.areaId ? ' (escolhida no celular)' : '');
+    titulo.className = 'cartao__area';
+    titulo.textContent = nome;
     const grade = document.createElement('div');
-    grade.className = 'grupo-area__lista';
-    for (const t of g.itens) {
-      marcarItem(grade, t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha)', (l.talhaoIds || []).includes(t.id));
-    }
+    grade.className = 'cartao__marcar';
     bloco.append(titulo, grade);
     blocosArea.set(areaId, grade);
-    if (areaId === l.areaId) talhoes.prepend(bloco); else talhoes.appendChild(bloco);
+    return bloco;
+  };
+  for (const [areaId, g] of grupos.entries()) {
+    if (!g.itens.length) continue;
+    const bloco = novaArea(areaId, g.nome);
+    for (const t of g.itens) {
+      marcarItem(blocosArea.get(areaId), t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha)', (l.talhaoIds || []).includes(t.id));
+    }
+    if (areaId === l.areaId) {
+      talhoes.appendChild(bloco);
+    } else {
+      outrasAreas.appendChild(bloco);
+      outrasAreas.hidden = false;
+    }
   }
   if (l.talhaoOutro || l.areaOutro) {
     const veio = (l.areaOutro ? 'área "' + l.areaOutro + '", ' : '') + 'talhão "' + (l.talhaoOutro || '') + '"';
     caixaResolver(no.querySelector('.cartao__outro-talhao'), resolvidos, 'talhao',
-      'Veio do celular, fora do cadastro: ' + veio,
+      'Fora do cadastro: ' + veio,
       (linha) => {
         const opcoesArea = lista('areas').map((a) => [String(a.id), a.nome]);
         if (l.areaOutro) opcoesArea.unshift(['nova', 'Área nova: ' + l.areaOutro]);
@@ -881,20 +898,11 @@ function montarDecisao(no, l) {
         const t = await cadastrarRapido('talhao', dados);
         if (t && t.repetir) { confirmarCadastro.talhao = true; return null; }
         if (!t) return null;
-        let grade = blocosArea.get(t.areaId);
-        if (!grade) {
-          const bloco = document.createElement('div');
-          bloco.className = 'grupo-area';
-          const titulo = document.createElement('p');
-          titulo.className = 'grupo-area__titulo';
-          titulo.textContent = 'Área: ' + t.area;
-          grade = document.createElement('div');
-          grade.className = 'grupo-area__lista';
-          bloco.append(titulo, grade);
-          talhoes.prepend(bloco);
-          blocosArea.set(t.areaId, grade);
-        }
-        marcarItem(grade, t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha) - novo', true);
+        if (!blocosArea.has(t.areaId)) talhoes.prepend(novaArea(t.areaId, t.area));
+        const grade = blocosArea.get(t.areaId);
+        const fechada = grade.closest('details');
+        if (fechada) fechada.open = true;
+        marcarItem(grade, t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha), novo', true);
         form.dispatchEvent(new Event('change'));
         return 'Talhão "' + t.nome + '" cadastrado em ' + t.area + ' e marcado.';
       });
@@ -917,9 +925,9 @@ function montarDecisao(no, l) {
 
   if (l.operacaoOutro) {
     caixaResolver(no.querySelector('.cartao__outro-operacao'), resolvidos, 'operacao',
-      'Veio do celular, fora do cadastro: trabalho "' + l.operacaoOutro + '"',
+      'Fora do cadastro: serviço "' + l.operacaoOutro + '"',
       (linha) => {
-        const nome = campoTexto('Nome do trabalho', l.operacaoOutro);
+        const nome = campoTexto('Nome do serviço', l.operacaoOutro);
         linha.append(nome.rotulo);
         return { nome: nome.entrada };
       },
@@ -940,28 +948,29 @@ function montarDecisao(no, l) {
         op.appendChild(opt);
         op.value = String(o.id);
         aplicarPerfilNoCartao();
-        return 'Trabalho "' + o.nome + '" cadastrado e escolhido.';
+        return 'Serviço "' + o.nome + '" cadastrado e escolhido.';
       });
   }
 
   // Equipamentos (aplicadores).
   const aplicadores = no.querySelector('.cartao__aplicadores');
+  aplicadores.classList.add('cartao__marcar');
   for (const a of lista('aplicadores')) {
     marcarItem(aplicadores, a.id, a.nome, (l.aplicadorIds || []).includes(a.id));
   }
   if (l.aplicadorOutro) {
     caixaResolver(no.querySelector('.cartao__outro-aplicador'), resolvidos, 'aplicador',
-      'Veio do celular, fora do cadastro: equipamento "' + l.aplicadorOutro + '"',
+      'Fora do cadastro: equipamento "' + l.aplicadorOutro + '"',
       (linha) => {
         const tipo = campoSelect('Tipo', [['bomba costal', 'Bomba costal'], ['trator', 'Trator'], ['drone', 'Drone']]);
-        const modelo = campoTexto('Modelo ou identificação', l.aplicadorOutro);
+        const modelo = campoTexto('Modelo', l.aplicadorOutro);
         linha.append(tipo.rotulo, modelo.rotulo);
         return { tipo: tipo.entrada, modelo: modelo.entrada };
       },
       async (c) => {
         const a = await cadastrarRapido('aplicador', { tipo: c.tipo.value, modelo: c.modelo.value.trim() });
         if (!a) return null;
-        marcarItem(aplicadores, a.id, a.nome + ' - novo', true);
+        marcarItem(aplicadores, a.id, a.nome + ', novo', true);
         form.dispatchEvent(new Event('change'));
         return 'Equipamento "' + a.nome + '" cadastrado e marcado.';
       });
@@ -970,8 +979,8 @@ function montarDecisao(no, l) {
   // Produtos.
   const corpo = no.querySelector('.cartao__produtos');
   (l.itens || []).forEach((item, i) => {
-    const tr = document.createElement('tr');
-    tr.className = 'linha-produto';
+    const linhaDoItem = document.createElement('div');
+    linhaDoItem.className = 'linha-produto';
     const select = document.createElement('select');
     select.className = 'campo-form__entrada linha-produto__insumo';
     const vazioP = document.createElement('option');
@@ -986,13 +995,17 @@ function montarDecisao(no, l) {
       select.appendChild(o);
     }
     const celProduto = document.createElement('div');
-    celProduto.appendChild(select);
+    celProduto.className = 'linha-produto__campo linha-produto__campo--nome';
+    celProduto.appendChild(comRotulo('Produto', select));
+    const foraDoCadastro = document.createElement('div');
+    foraDoCadastro.className = 'linha-produto__fora';
     if (!item.insumoId && item.produtoOutro) {
-      caixaResolver(celProduto, resolvidos, 'produto' + i,
+      caixaResolver(foraDoCadastro, resolvidos, 'produto' + i,
         'Fora do cadastro: "' + item.produtoOutro + '"',
         (linha) => {
           const nome = campoTexto('Nome', item.produtoOutro);
-          const tipo = campoTexto('Tipo (ex.: Fungicida)', '');
+          const tipo = campoTexto('Tipo', '');
+          tipo.entrada.placeholder = 'Ex.: Fungicida';
           linha.append(nome.rotulo, tipo.rotulo);
           return { nome: nome.entrada, tipo: tipo.entrada };
         },
@@ -1025,13 +1038,10 @@ function montarDecisao(no, l) {
     const d = l.sugestao && l.sugestao.doses ? l.sugestao.doses[i] : null;
     dose.textContent = textoDose(d);
     const prevista = entrada('linha-produto__prevista', '');
-    prevista.placeholder = 'igual à aplicada';
-    for (const campo of [celProduto, qtd, unidade, dose, prevista]) {
-      const td = document.createElement('td');
-      td.appendChild(campo);
-      tr.appendChild(td);
-    }
-    corpo.appendChild(tr);
+    prevista.placeholder = 'igual';
+    linhaDoItem.append(celProduto, comRotulo('Gasto', qtd), comRotulo('Medida', unidade),
+      comRotulo('Dose', dose), comRotulo('Dose pedida', prevista), foraDoCadastro);
+    corpo.appendChild(linhaDoItem);
   });
 
   campoTaxa.value = (l.sugestao && l.sugestao.taxaSugerida) ? formatar(l.sugestao.taxaSugerida, 1) : '';
@@ -1042,7 +1052,7 @@ function montarDecisao(no, l) {
     no.querySelector('.cartao__fora-do-comum').hidden = true;
     const opSelVal = no.querySelector('.cartao__operacao').value || null;
     const perfil = perfilEfetivo(l, opSelVal);
-    botaoAprovar.textContent = perfil.usaInsumo ? 'Aprovar lançamento' : 'Aprovar serviço';
+    botaoAprovar.textContent = perfil.usaInsumo ? 'Aprovar aplicação' : 'Aprovar serviço';
     if (!perfil.usaInsumo) return;
     let correcao;
     try { correcao = lerCorrecao(no, l, null, pessoasEdit, perfil); } catch (e) { return; }
@@ -1064,6 +1074,16 @@ function montarDecisao(no, l) {
   no.querySelector('.cartao__recusar').addEventListener('click', () => recusar(no, l));
 }
 
+// Um campo da linha do produto, com o nome dele em cima.
+function comRotulo(rotulo, campo) {
+  const l = document.createElement('label');
+  l.className = 'linha-produto__campo';
+  const s = document.createElement('span');
+  s.textContent = rotulo;
+  l.append(s, campo);
+  return l;
+}
+
 function textoDose(d) {
   return d && d.dosePorHa != null ? formatar(d.dosePorHa) + ' ' + d.unidade : 'marque os talhões';
 }
@@ -1081,16 +1101,16 @@ function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
   if (resolvidos) {
     const faltando = Object.keys(resolvidos).filter((k) => !resolvidos[k]);
     if (faltando.length) {
-      throw new Error('Resolva os itens em amarelo (fora do cadastro): cadastre ou marque "Já escolhi o certo".');
+      throw new Error('Resolva o que está em amarelo: cadastre ou marque "Já escolhi o certo na lista acima".');
     }
   }
   if (pessoasEdit && pessoasEdit.some((pe) => !pe.pessoaId)) {
-    throw new Error('Resolva as pessoas marcadas em amarelo: cadastre na equipe ou escolha alguém existente.');
+    throw new Error('Resolva as pessoas em amarelo: cadastre na equipe ou escolha alguém da lista.');
   }
   const talhaoIds = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) => Number(c.value));
   if (!talhaoIds.length) throw new Error('Marque pelo menos um talhão.');
   const operacaoId = Number(no.querySelector('.cartao__operacao').value);
-  if (!operacaoId) throw new Error('Escolha o trabalho.');
+  if (!operacaoId) throw new Error('Escolha o serviço.');
 
   const aplicadorIds = perfil.equipamento === 'nao'
     ? []
@@ -1201,9 +1221,9 @@ async function aprovar(no, l, resolvidos, pessoasEdit) {
     return;
   }
   const virou = r.corpo.aplicacaoId != null
-    ? 'Virou a aplicação #' + r.corpo.aplicacaoId + '.'
-    : 'Virou o serviço #' + r.corpo.servicoId + '.';
-  mensagem('Lançamento #' + l.id + ' aprovado. ' + virou, 'ok');
+    ? 'virou a aplicação #' + r.corpo.aplicacaoId
+    : 'virou o serviço #' + r.corpo.servicoId;
+  mensagem('Lançamento #' + l.id + ' aprovado: ' + virou + '.', 'ok');
   carregarFila();
 }
 
@@ -1212,7 +1232,7 @@ async function recusar(no, l) {
   if (botao.disabled) return;
   const motivo = no.querySelector('.cartao__motivo').value.trim();
   if (!motivo) {
-    mensagem('Escreva o motivo para recusar (o trabalhador vai ver).', 'erro');
+    mensagem('Escreva o motivo para recusar. O funcionário vai ver.', 'erro');
     no.querySelector('.cartao__motivo').focus();
     return;
   }
@@ -1245,20 +1265,14 @@ async function carregarCadastroBase() {
   if (rp.status === 200) pessoas = rp.corpo || [];
 }
 
-function preencherListaCadastro(idLista, idQtd, itens, textoItem, vazio) {
-  $(idQtd).textContent = String(itens.length);
+function preencherListaCadastro(idLista, idQtd, itens, textoItem, um, varios) {
+  $(idQtd).textContent = itens.length
+    ? 'Ver ' + contar(itens.length, um, varios)
+    : 'Nada cadastrado ainda';
   const ul = $(idLista);
   ul.replaceChildren();
-  if (!itens.length) {
-    const li = document.createElement('li');
-    li.className = 'item-cadastro item-cadastro--vazio';
-    li.textContent = vazio;
-    ul.appendChild(li);
-    return;
-  }
   for (const item of itens) {
     const li = document.createElement('li');
-    li.className = 'item-cadastro';
     li.textContent = textoItem(item);
     ul.appendChild(li);
   }
@@ -1319,17 +1333,17 @@ function desenharCadastrosAdmin() {
     'qtd-cad-areas',
     areas,
     (a) => a.nome,
-    'Nenhuma área cadastrada.',
+    'área', 'áreas',
   );
   preencherListaCadastro(
     'lista-cad-talhoes',
     'qtd-cad-talhoes',
     cadastro.talhoes || [],
     (t) => {
-      const plantasTxt = t.plantas ? ' · ' + formatar(t.plantas, 0) + ' plantas' : '';
-      return (t.area ? t.area + ' / ' : '') + t.nome + ' — ' + formatar(t.hectares, 2) + ' ha' + plantasTxt;
+      const plantasTxt = t.plantas ? ', ' + formatar(t.plantas, 0) + ' plantas' : '';
+      return t.nome + (t.area ? ' (' + t.area + ')' : '') + ': ' + formatar(t.hectares, 2) + ' ha' + plantasTxt;
     },
-    'Nenhum talhão cadastrado.',
+    'talhão', 'talhões',
   );
   preencherListaCadastro(
     'lista-cad-aplicadores',
@@ -1341,7 +1355,7 @@ function desenharCadastrosAdmin() {
       if (a.capacidadeKg != null) caps.push(formatar(a.capacidadeKg, 1) + ' kg');
       return a.nome + (caps.length ? ' (máx. ' + caps.join(' / ') + ')' : '');
     },
-    'Nenhum equipamento cadastrado.',
+    'equipamento', 'equipamentos',
   );
   preencherListaCadastro(
     'lista-cad-operacoes',
@@ -1351,16 +1365,16 @@ function desenharCadastrosAdmin() {
       const detalhes = [o.categoria || 'Aplicação'];
       detalhes.push(o.usaInsumo === false ? 'sem produto' : 'usa produto');
       if (o.unidadeProducao) detalhes.push('conta ' + o.unidadeProducao);
-      return o.nome + ' (' + detalhes.join(' · ') + ')';
+      return o.nome + ' (' + detalhes.join(', ') + ')';
     },
-    'Nenhum trabalho cadastrado.',
+    'serviço', 'serviços',
   );
   preencherListaCadastro(
     'lista-cad-insumos',
     'qtd-cad-insumos',
     cadastro.insumos || [],
-    (i) => i.nome + ' · ' + i.tipo + (i.marca ? ' (' + i.marca + ')' : ''),
-    'Nenhum produto cadastrado.',
+    (i) => i.nome + ' (' + [i.tipo, i.marca].filter(Boolean).join(', ') + ')',
+    'produto', 'produtos',
   );
   const trabalhadores = (pessoas || []).filter((p) => p.papel === 'trabalhador');
   preencherListaCadastro(
@@ -1368,7 +1382,7 @@ function desenharCadastrosAdmin() {
     'qtd-cad-trabalhadores',
     trabalhadores,
     (p) => p.nome,
-    'Nenhum trabalhador cadastrado.',
+    'funcionário', 'funcionários',
   );
   const selPin = $('trocar-pin-usuario');
   const antes = selPin.value;
@@ -1421,10 +1435,9 @@ async function enviarCadastro(endpoint, payload, form, textoOk) {
 async function alternarAbaAdmin(idTela) {
   if (idTela !== 'tela-ajuda') abaAtual = idTela;
   mostrarTela(idTela);
-  for (const b of document.querySelectorAll('.aba-admin')) {
-    const ativa = b.dataset.aba === idTela;
-    b.classList.toggle('aba-admin--ativa', ativa);
-    b.setAttribute('aria-current', ativa ? 'page' : 'false');
+  for (const b of document.querySelectorAll('[data-aba]')) {
+    if (b.dataset.aba === idTela) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   }
   if (idTela === 'tela-fila') {
     await carregarCadastroBase();
@@ -1445,12 +1458,10 @@ function desenharFaqAdmin(listaFaq) {
   caixa.replaceChildren();
   for (const item of (Array.isArray(listaFaq) ? listaFaq : [])) {
     const det = document.createElement('details');
-    det.className = 'ajuda-faq__item';
+    det.className = 'abrir';
     const sum = document.createElement('summary');
-    sum.className = 'ajuda-faq__pergunta';
     sum.textContent = item.pergunta;
     const resp = document.createElement('p');
-    resp.className = 'ajuda-faq__resposta';
     resp.textContent = item.resposta;
     det.append(sum, resp);
     caixa.appendChild(det);
@@ -1460,16 +1471,15 @@ function desenharFaqAdmin(listaFaq) {
 function adicionarBalaoAdmin(papel, texto) {
   const caixa = $('admin-ajuda-conversa');
   if (!caixa) return;
-  const balao = document.createElement('div');
-  balao.className = 'ajuda-msg ajuda-msg--' + (papel === 'user' ? 'eu' : 'ia');
-  const rotulo = document.createElement('strong');
-  rotulo.className = 'ajuda-msg__rotulo';
-  rotulo.textContent = papel === 'user' ? 'Você' : 'Ajudante (Admin)';
+  const fala = document.createElement('div');
+  fala.className = 'conversa__fala' + (papel === 'user' ? ' conversa__fala--minha' : '');
+  const quem = document.createElement('strong');
+  quem.textContent = papel === 'user' ? 'Você' : 'Ajudante';
   const corpo = document.createElement('p');
-  corpo.className = 'ajuda-msg__texto';
   corpo.textContent = texto;
-  balao.append(rotulo, corpo);
-  caixa.appendChild(balao);
+  fala.append(quem, corpo);
+  caixa.appendChild(fala);
+  $('admin-ajuda-limpar').hidden = false;
 }
 
 async function carregarAjudaAdmin() {
@@ -1482,8 +1492,8 @@ async function carregarAjudaAdmin() {
     if (r.status === 200 && r.corpo) {
       desenharFaqAdmin(r.corpo.faq);
       $('admin-ajuda-status').textContent = r.corpo.ativo
-        ? 'Ajudante (DeepSeek) pronto — usa somente o manual do administrador. Nunca envie senhas, PINs reais ou salários.'
-        : 'O ajudante com IA ainda não está ativado (falta DEEPSEEK_API_KEY no .env). Use as perguntas rápidas acima.';
+        ? 'Escreva a dúvida sobre o uso do sistema. Nunca escreva senha, PIN ou salário.'
+        : 'Escreva a dúvida para procurar nas perguntas acima.';
     }
   } catch (e) {
     $('admin-ajuda-status').textContent = 'Não foi possível carregar a ajuda agora.';
@@ -1537,9 +1547,6 @@ async function enviarPerguntaAdmin(evento) {
 
 async function iniciarLogado(usuario) {
   $('nome-usuario').textContent = usuario.nome;
-  $('nome-usuario').hidden = false;
-  $('sair').hidden = false;
-  $('menu-admin').hidden = false;
   await carregarCadastroBase();
   desenharCadastrosAdmin();
   await alternarAbaAdmin('tela-fila');
@@ -1562,9 +1569,13 @@ async function iniciar() {
   $('admin-ajuda-limpar').addEventListener('click', () => {
     historicoAjudaAdmin = [];
     $('admin-ajuda-conversa').replaceChildren();
+    $('admin-ajuda-limpar').hidden = true;
   });
-  for (const b of document.querySelectorAll('.aba-admin')) {
-    b.addEventListener('click', () => alternarAbaAdmin(b.dataset.aba));
+  for (const b of document.querySelectorAll('[data-aba]')) {
+    b.addEventListener('click', () => {
+      mensagem('');
+      alternarAbaAdmin(b.dataset.aba);
+    });
   }
 
   $('form-cad-area').addEventListener('submit', (e) => {
@@ -1573,7 +1584,7 @@ async function iniciar() {
       'area',
       { nome: $('cad-area-nome').value.trim() },
       e.target,
-      (d) => 'Área "' + d.nome + '" cadastrada!',
+      (d) => 'Área "' + d.nome + '" cadastrada.',
     );
   });
   $('form-cad-talhao').addEventListener('submit', (e) => {
@@ -1603,7 +1614,7 @@ async function iniciar() {
       'talhao',
       payload,
       e.target,
-      (d) => 'Talhão "' + d.nome + '" cadastrado em ' + d.area + '!',
+      (d) => 'Talhão "' + d.nome + '" cadastrado em ' + d.area + '.',
     );
   });
   $('form-cad-aplicador').addEventListener('submit', (e) => {
@@ -1617,7 +1628,7 @@ async function iniciar() {
         capacidadeKg: numero($('cad-aplicador-kg').value),
       },
       e.target,
-      (d) => 'Equipamento "' + d.nome + '" cadastrado!',
+      (d) => 'Equipamento "' + d.nome + '" cadastrado.',
     );
   });
   $('cad-operacao-usa-insumo').addEventListener('change', () => {
@@ -1640,7 +1651,7 @@ async function iniciar() {
         unidadeProducao: unidade,
       },
       e.target,
-      (d) => 'Trabalho "' + d.nome + '" cadastrado!',
+      (d) => 'Serviço "' + d.nome + '" cadastrado.',
     );
   });
   $('form-cad-insumo').addEventListener('submit', (e) => {
@@ -1653,7 +1664,7 @@ async function iniciar() {
         marca: $('cad-insumo-marca').value.trim() || null,
       },
       e.target,
-      (d) => 'Produto "' + d.nome + '" cadastrado!',
+      (d) => 'Produto "' + d.nome + '" cadastrado.',
     );
   });
   $('form-trocar-pin').addEventListener('submit', (e) => {
@@ -1667,7 +1678,7 @@ async function iniciar() {
       'trocar-pin',
       { usuarioId: Number($('trocar-pin-usuario').value), pin: pin },
       e.target,
-      (d) => 'PIN de ' + d.nome + ' trocado. Avise o trabalhador.',
+      (d) => 'PIN de ' + d.nome + ' trocado. Avise o funcionário.',
     );
   });
   $('form-cad-trabalhador').addEventListener('submit', (e) => {
@@ -1683,7 +1694,7 @@ async function iniciar() {
         pin: $('cad-trab-pin').value.trim(),
       },
       e.target,
-      (d) => 'Trabalhador "' + d.nome + '" cadastrado para acesso no celular!',
+      (d) => d.nome + ' já pode entrar pelo celular.',
     );
   });
 

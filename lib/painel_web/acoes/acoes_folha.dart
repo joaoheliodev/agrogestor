@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -7,6 +6,7 @@ import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
 import 'package:caderno_fazenda/folha/planilha_folha_csv.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
+import 'package:caderno_fazenda/util/um_por_vez.dart';
 import 'package:crypto/crypto.dart';
 
 /// O que veio no CSV da folha, esperando o dono conferir e confirmar.
@@ -52,7 +52,7 @@ class AcoesFolha {
   final _abertas = <String, DateTime>{};
   final _previas = <String, PreviaFolha>{};
   final _aleatorio = Random.secure();
-  Future<void> _fila = Future<void>.value();
+  final _fila = UmPorVez();
 
   AcoesFolha(this.repo, {this.motivoDesligada, DateTime Function()? agora})
     : _agora = agora ?? DateTime.now;
@@ -107,7 +107,7 @@ class AcoesFolha {
     }
     if (arquivos.length > 1) {
       throw const FormatException(
-        'Mande um arquivo por vez (a aba "Folha 2026" ou a "Folha 2025").',
+        'Mande um arquivo por vez: a aba da folha de um ano só.',
       );
     }
     final arquivo = arquivos.single;
@@ -166,7 +166,7 @@ class AcoesFolha {
         'A conferência venceu (10 minutos). Mande o arquivo de novo.',
       );
     }
-    return _umPorVez(() async {
+    return _fila.fazer(() async {
       final juntos = (await repo!.carregar()).juntar(p.novos);
       final repetidos = ligacoesDaFolhaQueFaltam(juntos);
       if (repetidos.isNotEmpty) {
@@ -183,13 +183,6 @@ class AcoesFolha {
           '${problemas == 0 ? 'Nada de errado na conferência.' : '$problemas ponto(s) para conferir (veja "Conferir erros").'} '
           'Apague o CSV baixado: ele tem salários.';
     });
-  }
-
-  Future<T> _umPorVez<T>(Future<T> Function() acao) {
-    final anterior = _fila;
-    final minhaVez = Completer<void>();
-    _fila = minhaVez.future;
-    return anterior.then((_) => acao()).whenComplete(minhaVez.complete);
   }
 
   String _token() {

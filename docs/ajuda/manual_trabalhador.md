@@ -8,10 +8,9 @@ Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de 
 
 ## Nada foi enviado ainda
 Na tela **"Confira antes de enviar"**, o aplicativo mostra:
-- uma **placa verde** no topo com o serviço e o talhão;
-- a **tabela de pessoas** e a quantidade de cada uma (quando o serviço conta produção);
-- o **resumo completo** (data, área, talhões, serviço, quem trabalhou, equipamentos e produtos quando houver, observação e o que foi marcado como **Outro** / **Outra pessoa**);
-- **avisos** que não travam o envio (ex.: número muito acima da média da turma ou maior que o total de plantas do talhão).
+- os **avisos**, quando algum número parece errado (ex.: muito acima do resto da turma ou maior que o total de plantas do talhão). Eles não travam o envio;
+- o **resumo**: serviço, dia, área, talhão, quem trabalhou, equipamento e produto quando houver, observação e o que foi marcado como **Outro**;
+- a tabela **"Quem trabalhou"** com **"Quanto fez"** cada pessoa e o **"Total da turma"** (quando o serviço conta produção).
 
 - **Se encontrou algum erro:** toque em **"Voltar e corrigir"**. Você volta para o formulário sem perder nada.
 - **Se está tudo certo:** toque em **"Está certo, enviar"**.
@@ -20,7 +19,8 @@ Toque duplo no botão está protegido: mesmo se tocar duas vezes sem querer, o a
 
 ## Depois de enviar
 - Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades).
-- O lançamento chega para o administrador com situação **Pendente**.
+- O recado verde no alto da tela diz o que aconteceu: **"Enviado para o administrador conferir."** ou **"Guardado no celular. Vai sozinho quando tiver sinal."**
+- Na aba **"Meus"** ele fica como **"Esperando aprovação"**.
 - Ele **ainda não muda o estoque** até o administrador conferir e **aprovar**.
 - Se você usou algum **Outro** ou **"Outra pessoa"**, o administrador resolve (cadastra ou escolhe o certo) antes de aprovar.
 - Se algo estiver errado, o administrador pode **corrigir** ou **recusar** com um motivo — e você vê tudo na aba **Meus**.
@@ -46,14 +46,15 @@ Guia rápido para ligar o jeito de falar na roça com os nomes do app **SystemAg
 | pano, lata, balaio, medida | `medidas` / `latas` |
 | diarista, turma, empreita | pessoas da equipe / **"Outra pessoa"** |
 | não tem sinal, caiu a internet | fila guardada no celular + **"Enviar agora"** |
-| menu de baixo | 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"**, **"Sair"** |
+| menu de baixo | 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"** |
+| trocar de pessoa no celular | botão **"Sair"**, no alto da tela |
 
 ---
 
 ## Respostas curtas para perguntas do dia a dia
 
 **"Onde anoto o veneno / remédio / adubo?"**
-Em **"Anotar serviço"**, escolha a categoria `Aplicação` (ex.: `Pulverização`, `Adubação`, `Formicida`). O campo **Produto** aparece só nesses serviços.
+Em **"Anotar serviço"**, toque em um serviço da parte `Aplicação` (ex.: `Pulverização`, `Adubação`, `Formicida`). O campo **Produto** aparece só nesses serviços.
 
 **"Usei a bomba costal / trator / drone. Onde marco?"**
 Em **Equipamento**. Quando for opcional, ele fica fechado em **"Usou equipamento? (opcional)"** — é só tocar para abrir e marcar.
@@ -77,7 +78,7 @@ Marque quem já está na lista da equipe (mesmo sem celular). Se não estiver na
 Não. Fica guardado na fila do celular. Quando o sinal voltar, sobe sozinho ou no botão **"Enviar agora"**. **Nunca apague os dados do navegador enquanto houver lançamento guardado.**
 
 **"O que tem no menu de baixo?"**
-Os 4 botões: **"Nova"** (anotar serviço), **"Meus"** (ver e corrigir lançamentos), **"Ajuda"** (tirar dúvidas) e **"Sair"** (trocar de pessoa no celular).
+Os 3 botões: **"Anotar"** (anotar serviço), **"Meus"** (ver e corrigir lançamentos) e **"Ajuda"** (tirar dúvidas). O **"Sair"**, para trocar de pessoa no celular, fica no alto da tela.
 
 ---
 
@@ -96,10 +97,12 @@ Não é possível indicar produto, dose, mistura ou receita para a lavoura pelo 
 # Ajuda - Entrar e PIN
 
 ## Como entrar no aplicativo
-1. Na tela **Quem é você?**, toque no seu nome.
-2. Digite seu **PIN (6 números)**.
-3. Se quiser conferir os números digitados, toque no botão **Mostrar** ao lado do campo.
-4. Toque em **Entrar**.
+1. Na tela de boas-vindas, toque em **"Iniciar"**.
+2. Na tela **"Quem é você?"**, toque no seu nome.
+3. Digite seu **PIN (6 números)**. Para conferir o que digitou, toque em **"Mostrar"**.
+4. Toque em **"Entrar"**.
+
+Se abrir a tela do administrador, toque em **"Funcionário"**, no alto.
 
 ## Toquei no nome errado
 Toque no botão **Não sou eu** para voltar à lista de nomes e escolher o seu.
@@ -111,7 +114,7 @@ Toque no botão **Não sou eu** para voltar à lista de nomes e escolher o seu.
 - Se você esqueceu o PIN, fale com o administrador para cadastrar um novo (ele nunca precisa saber seu PIN antigo, e você não deve mandar PIN para ninguém por mensagem).
 
 ## Duas pessoas usando o mesmo celular
-Quando terminar de anotar e conferir na aba **Meus**, toque em **"Sair"** no menu de baixo (4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**). Assim a próxima pessoa entra com o próprio nome e PIN.
+Quando terminar de anotar e conferir na aba **"Meus"**, toque em **"Sair"**, no alto da tela, ao lado do seu nome. Assim a próxima pessoa entra com o próprio nome e PIN.
 
 ## Aparelho conhecido
 Depois que você entra uma vez no celular, o **SystemAgro** reconhece aquele aparelho como conhecido (no mesmo navegador, sem limpar os dados). Assim, se outra pessoa ficar errando seu PIN fora dali, você continua conseguindo entrar no seu próprio celular.
@@ -127,13 +130,13 @@ O app se chama **SystemAgro**. No celular, o título da tela principal é **"Ano
 
 Você usa essa tela para anotar serviços do café (desbrota, poda, colheita, roçada, plantio, pulverização, adubação e outros) e, quando o serviço pede, a produção de cada pessoa.
 
-O menu de baixo tem 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**.
+O menu de baixo tem 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"**. O **"Sair"** fica no alto da tela.
 
 ---
 
 ## Passo 1 — "O que você fez?"
 
-1. Toque no cartão da categoria do serviço:
+1. Os serviços aparecem separados por categoria:
    - `Colheita`
    - `Tratos culturais`
    - `Aplicação`
@@ -141,7 +144,7 @@ O menu de baixo tem 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**.
    - `Pós-colheita`
    - `Manutenção`
    - `Outros`
-2. Escolha o serviço da lista (ex.: desbrota, poda, roçada, colheita, pulverização).
+2. Toque no serviço que você fez (ex.: desbrota, poda, roçada, colheita, pulverização). A lista fecha e fica só o serviço escolhido. Para mudar, toque em **"Trocar"**.
 3. Se não achar o serviço na lista, toque em **"Outro serviço"** e escreva o nome do serviço.
 
 ---
@@ -162,7 +165,7 @@ O menu de baixo tem 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**.
 
 ### Várias "Outra pessoa"
 
-- Se trabalhou gente fora da lista (ex.: diaristas), toque em **"Outra pessoa"**.
+- Se trabalhou gente fora da lista (ex.: diaristas), toque em **"Outra pessoa, fora da lista"**.
 - Dá para acrescentar **mais de uma pessoa** fora da lista.
 - Cada uma tem seu campo de nome e sua quantidade (opcional).
 
@@ -217,9 +220,9 @@ A caixa de quantidade **só aparece** nos serviços que contam produção:
 
 Na tela de conferência você vê:
 
-- Uma **placa verde no topo** com o serviço e o talhão.
-- A **tabela de pessoas** (e a quantidade de cada uma, se houver).
-- **Avisos** que não travam o envio (por exemplo: número muito acima da média da turma ou maior que as plantas do talhão). Confira com atenção; se estiver certo, pode enviar.
+- Os **avisos**, que não travam o envio (por exemplo: número muito acima do resto da turma ou maior que as plantas do talhão). Confira com atenção; se estiver certo, pode enviar.
+- O **resumo** com serviço, dia, área e talhão.
+- A tabela **"Quem trabalhou"**, com a quantidade de cada um e o total da turma, se houver.
 
 ---
 
@@ -248,16 +251,17 @@ Na tela de conferência você vê:
 
 # Ajuda - Meus lançamentos e recusados
 
-Toque na aba **"Meus"** no menu de baixo (4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**) para abrir **Meus lançamentos** e acompanhar tudo o que você anotou.
+Toque em **"Meus"** no menu de baixo para abrir **"Meus lançamentos"** e acompanhar tudo o que você anotou.
 
 ## Filtros
-No topo da lista há botões de filtro para encontrar rápido o que está guardado no celular, **pendente**, **aprovado** ou **recusado**.
+No alto da lista há os botões **"Todos"**, **"No celular"**, **"Esperando"**, **"Aprovados"** e **"Recusados"**. Eles aparecem quando há dois lançamentos ou mais.
 
 ## O que significa cada situação
-- **Guardado no celular (na fila):** ainda não chegou ao servidor porque estava sem sinal. Envia sozinho quando o sinal voltar ou no botão **Enviar agora**.
-- **Pendente:** já chegou ao servidor e espera a conferência do administrador.
-- **Aprovado:** o administrador conferiu e registrou o serviço ou aplicação de verdade no sistema.
-- **Recusado:** o administrador não aprovou e escreveu o motivo da recusa (ex.: medida errada, talhão faltando, produto trocado).
+- **"No celular, falta enviar":** ainda não saiu do celular porque estava sem sinal. Vai sozinho quando o sinal voltar ou no botão **"Enviar agora"**.
+- **"Esperando aprovação":** já foi enviado e espera a conferência do administrador.
+- **"Aprovado":** o administrador conferiu e o serviço ou a aplicação entrou no sistema.
+- **"Recusado":** o administrador não aprovou e escreveu o motivo (ex.: medida errada, talhão faltando, produto trocado).
+- **"Não foi aceito":** o sistema não aceitou o que foi enviado. Leia o motivo, corrija e envie de novo.
 
 ## Como corrigir um lançamento recusado
 1. Abra a aba **Meus**.
@@ -279,7 +283,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 2. **Por que meus talhões sumiram quando troquei a área?**
    Porque cada área só mostra os talhões dela. Trocar a área desmarca os anteriores para evitar erro.
 3. **E se o talhão, produto, equipamento, serviço ou pessoa não estiver na lista?**
-   Escolha **"Outro"** (ou **"+ Outra pessoa (não está na lista)"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
+   Escolha **"Outro"** (ou **"Outra pessoa, fora da lista"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
 4. **Duas pessoas trabalharam juntas. Cada uma precisa lançar?**
    Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar, mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
 5. **No campo de produto, coloco a dose por hectare ou o total gasto?**
@@ -299,7 +303,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 12. **Posso perguntar ao ajudante qual produto ou dose devo usar na lavoura?**
     Não. O ajudante só explica como usar o aplicativo. Para receita, dose ou dúvida técnica da lavoura, fale com o agrônomo ou com o administrador.
 13. **Como lançar desbrota da turma?**
-    Em **"Anotar serviço"**, toque em `Tratos culturais` → `Desbrota`. Escolha a área e marque **um talhão só**. Marque quem trabalhou (pode desmarcar **"Você"** se não trabalhou) e anote as `plantas` de cada um.
+    Em **"Anotar serviço"**, toque em `Desbrota`, na parte `Tratos culturais`. Escolha a área e marque **um talhão só**. Marque quem trabalhou (pode desmarcar **"Você"** se não trabalhou) e anote as `plantas` de cada um.
 14. **Posso deixar a quantidade em branco?**
     Sim. A quantidade **não é obrigatória**. Se não souber o número, pode deixar em branco e enviar. O total da turma soma só quem tem número (se ninguém tiver, não mostra total).
 15. **Marquei 2 talhões na desbrota e as caixas de quantidade sumiram. E agora?**
@@ -309,23 +313,23 @@ Respostas curtas para as dúvidas mais comuns na roça.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
     Se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
 18. **Trabalharam várias pessoas sem celular (diaristas ou empreita). Como anoto todas?**
-    Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"+ Outra pessoa (não está na lista)"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
+    Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"Outra pessoa, fora da lista"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
 
 ---
 
 # Ajuda - Preencher aplicação
 
-Na aba **"Nova"** (menu de baixo com 4 botões: **"Nova"**, **"Meus"**, **"Ajuda"** e **"Sair"**), você preenche a tela **"Anotar serviço"** logo depois do trabalho. O rascunho fica salvo sozinho no celular: se fechar a página ou a bateria acabar, ao voltar aparece o aviso *"Continuando o que você começou a anotar"*. Para apagar o rascunho e recomeçar, toque em **"Começar do zero"**.
+Em **"Anotar"**, no menu de baixo, você preenche a tela **"Anotar serviço"** logo depois do trabalho. O rascunho fica salvo sozinho no celular: se fechar a página ou a bateria acabar, ao voltar aparece o aviso *"Continuando o que você começou a anotar"*. Para apagar o rascunho e recomeçar, toque em **"Começar do zero"**.
 
 Os campos se ajustam ao serviço escolhido.
 
 ## Passo a passo
-1. **Dia do serviço:** use os atalhos **"Hoje"** ou **"Ontem"**, ou escolha a data no calendário.
-2. **O que você fez?:** escolha a categoria (`Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` ou `Outros`) e o serviço. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
-3. **Onde:** escolha a **Área da fazenda** e marque um ou mais **Talhões desta área**.
-4. **Quem trabalhou:** marque todos que trabalharam no serviço. **"Você"** já vem marcado, mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"+ Outra pessoa (não está na lista)"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
-5. **Produto e quanto gastou** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"+ Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
-6. **Equipamentos usados** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
+1. **Dia:** use os atalhos **"Hoje"** ou **"Ontem"**, ou escolha a data no calendário.
+2. **"O que você fez?":** toque no serviço (eles aparecem separados por categoria: `Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` e `Outros`). Para mudar, toque em **"Trocar"**. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
+3. **"Onde?":** escolha a **"Área da fazenda"** e responda **"Quais talhões?"**.
+4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado, mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
+5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
+6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
 8. Toque em **"Conferir antes de enviar"**.
 
@@ -348,7 +352,7 @@ No campo **Quanto gastou no total**, coloque tudo o que foi gasto na aplicação
 ## Vários produtos na mesma aplicação
 Se misturou mais de um produto na mesma aplicação:
 1. Preencha o primeiro produto normalmente.
-2. Toque em **+ Mais um produto**.
+2. Toque em **"Mais um produto"**.
 3. Preencha o próximo produto e a medida dele.
 4. Se adicionou uma linha por engano, toque em **Tirar este produto**.
 
@@ -374,13 +378,12 @@ O ajudante do app **não recomenda produto nem dose**. Para saber quanto aplicar
 O **SystemAgro** foi feito para funcionar na roça mesmo quando a internet cai.
 
 ## Como saber se está com internet
-No canto de cima da tela existe um selo de sinal:
-- **Com sinal:** o celular consegue enviar direto para o servidor.
-- **Sem sinal:** aparece a faixa *"Sem sinal. O que você anotar fica guardado no celular."*
+- **Com sinal** não aparece nada: é só anotar e enviar.
+- **Sem sinal** aparece o aviso amarelo **"Sem sinal. O que você anotar fica guardado no celular."**
 
 ## Enviei sem sinal — perdi o lançamento?
 **Não.** Tudo o que você confirma em **Está certo, enviar** sem internet fica guardado numa fila dentro do próprio celular.
-- Aparece uma faixa no topo mostrando: **`X guardado(s) no celular, falta enviar`**.
+- Um aviso amarelo no alto da tela mostra quantas anotações estão guardadas no celular, e o número aparece também em **"Meus"**.
 - Quando o sinal voltar, o aplicativo envia **sozinho**.
 - Se quiser forçar o envio assim que o sinal voltar, toque no botão **Enviar agora**.
 - Cada lançamento tem um código próprio no celular: mesmo se o sinal cair bem no meio do envio, **não grava duas vezes**.
@@ -392,7 +395,7 @@ O que você estava digitando fica salvo como rascunho no celular. Ao abrir de no
 Se aparecer erro temporário do servidor, o aplicativo também mantém o lançamento guardado na fila do celular e envia sozinho quando voltar (ele não marca como recusado).
 
 ## Cuidado importante
-Enquanto houver aviso de **`guardado(s) no celular, falta enviar`**, **não apague os dados/cache do navegador** do celular, senão os lançamentos que ainda não subiram podem se perder. Espere enviar com sinal.
+Enquanto houver aviso de anotação guardada no celular, **não apague os dados/cache do navegador** do celular, senão os lançamentos que ainda não subiram podem se perder. Espere enviar com sinal.
 
 ---
 
@@ -407,19 +410,19 @@ Enquanto houver aviso de **`guardado(s) no celular, falta enviar`**, **não apag
 
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:
-- **mais de uma pessoa** (em **Quem trabalhou**). **"Você"** já vem marcado para facilitar, mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
-- **mais de um equipamento** (em **Equipamentos usados**, quando o serviço usar equipamento).
+- **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar, mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
+- **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento).
 
 Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.
 
 ## O que é a opção "Outro" / "Outra pessoa" e quando usar
 Quando algo ainda não estiver cadastrado na lista do celular:
 - **O que você fez? (serviço)** -> toque em **"Outro serviço"** e escreva *Qual serviço?* (e, se quiser, escolha a *Medida da produção (opcional)*).
-- **Área da fazenda** -> escolha **Outro** e escreva *Nome da área*.
+- **Área da fazenda** -> escolha **"Outra área (não está na lista)"** e escreva *Nome da área*.
 - **Talhão** -> escolha **Outro** e escreva *Nome do talhão*.
-- **Quem trabalhou** -> toque em **"+ Outra pessoa (não está na lista)"** para adicionar uma ou mais pessoas fora da lista, cada uma com nome e quantidade (opcional).
+- **Quem trabalhou** -> toque em **"Outra pessoa, fora da lista"** para adicionar uma ou mais pessoas fora da lista, cada uma com nome e quantidade (opcional).
 - **Produto** *(quando o serviço usa produto)* -> escolha **Outro** e escreva *Nome do produto*.
-- **Equipamento** *(quando o serviço usa equipamento)* -> escolha **Outro** e escreva *Qual equipamento?*.
+- **Equipamento** *(quando o serviço usa equipamento)* -> escolha **Outro** e escreva *Nome do equipamento*.
 
 ### O que acontece quando uso "Outro" ou "Outra pessoa"?
 - O lançamento é enviado normalmente, marcado como fora do cadastro.
