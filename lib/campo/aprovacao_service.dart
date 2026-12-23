@@ -1,6 +1,8 @@
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/colheita/colheita_service.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -89,10 +91,15 @@ class SugestaoAprovacao {
   /// trabalhador informou os tanques e o equipamento tem capacidade.
   final double? taxaSugeridaLPorHa;
 
+  /// Quanto pesava e quanto valia 1 alqueire do talhão naquele dia, para
+  /// conferir a colheita. Nula quando não há um talhão só.
+  final MedidaDoDia? alqueire;
+
   const SugestaoAprovacao({
     required this.areaTotalHa,
     required this.doses,
     this.taxaSugeridaLPorHa,
+    this.alqueire,
   });
 }
 
@@ -185,18 +192,17 @@ class AprovacaoService {
 
   /// Faz as contas de conferência para o lançamento (sem gravar nada).
   ///
-  /// Quando [talhoesPorId] e/ou [aplicadoresPorId] são passados (como na fila
-  /// do administrador), evita uma consulta ao banco por lançamento.
+  /// Quando [talhoesPorId], [aplicadoresPorId] e [medidas] são passados (como
+  /// na fila do administrador), evita uma consulta ao banco por lançamento.
   Future<SugestaoAprovacao> sugerir(
     LancamentoCampo lancamento, {
     CorrecaoLancamento correcao = const CorrecaoLancamento(),
     Map<int, Talhao>? talhoesPorId,
     Map<int, Aplicador>? aplicadoresPorId,
+    List<MedidaAlqueire>? medidas,
   }) async {
-    final area = await _area(
-      correcao.talhaoIds ?? lancamento.talhaoIds,
-      talhoesPorId: talhoesPorId,
-    );
+    final talhaoIds = correcao.talhaoIds ?? lancamento.talhaoIds;
+    final area = await _area(talhaoIds, talhoesPorId: talhoesPorId);
     final itens = correcao.itens ?? lancamento.itens;
     final idsAplicadores =
         (correcao.aplicadorIdsEfetivos ?? lancamento.aplicadorIds)
@@ -222,6 +228,13 @@ class AprovacaoService {
       ],
       taxaSugeridaLPorHa: (tanques != null && capacidade != null && area > 0)
           ? tanques * capacidade / area
+          : null,
+      alqueire: talhaoIds.length == 1
+          ? MedidaDoDia.em(
+              medidas ?? await _repos.colheita.listarMedidas(),
+              talhaoIds.single,
+              correcao.data ?? lancamento.data,
+            )
           : null,
     );
   }
@@ -255,11 +268,16 @@ class AprovacaoService {
       talhoesPorId[tid] = await _repos.talhoes.exigirPorId(tid, 'talhão');
     }
 
-    final pessoasEfetivas = await _resolverPessoasParaServico(
+    final equipe = {
+      for (final p in await _repos.pessoas.listar())
+        if (p.id != null) p.id!: p,
+    };
+    final pessoasEfetivas = _resolverPessoasParaServico(
       lancamento,
       correcao,
+      equipe,
     );
-    final temQuantidade = pessoasEfetivas.any((p) => p.quantidade != null);
+    final temQuantidade = pessoasEfetivas.any((p) => p.temProducao);
     if (temQuantidade) {
       if (!operacao.contaProducao) {
         throw DadoInvalidoException(
@@ -271,6 +289,21 @@ class AprovacaoService {
         throw DadoInvalidoException(
           'talhões',
           'para anotar quanto cada um fez, marque um talhão só',
+        );
+      }
+      if (operacao.colheita) {
+        if (!confirmado) {
+          await ColheitaService(_repos, agora: _agora).conferirBomSenso(
+            data: correcao.data ?? lancamento.data,
+            talhao: talhoesPorId[talhaoIds.single]!,
+            pessoas: pessoasEfetivas,
+            nomes: {for (final p in equipe.values) p.id!: p.nome},
+          );
+        }
+      } else if (pessoasEfetivas.any((p) => p.pesoKg != null)) {
+        throw DadoInvalidoException(
+          'quantidade',
+          '${operacao.descricao} não é anotado em quilos da balança',
         );
       }
     }
@@ -511,20 +544,16 @@ class AprovacaoService {
     );
   }
 
-  Future<List<ProducaoPessoa>> _resolverPessoasParaServico(
+  static List<ProducaoPessoa> _resolverPessoasParaServico(
     LancamentoCampo lancamento,
     CorrecaoLancamento correcao,
-  ) async {
-    final todasPessoas = await _repos.pessoas.listar();
-    final pessoasPorId = <int, PessoaEquipe>{
-      for (final p in todasPessoas)
-        if (p.id != null) p.id!: p,
-    };
-
+    Map<int, PessoaEquipe> equipe,
+  ) {
     if (correcao.pessoas != null) {
       if (correcao.pessoas!.isEmpty && lancamento.formatoNovo) {
         throw DadoInvalidoException('pessoas', 'marque ao menos uma pessoa');
       }
+      conferirUmaMedidaSo(correcao.pessoas!);
       final vistos = <int>{};
       final lista = <ProducaoPessoa>[];
       for (final p in correcao.pessoas!) {
@@ -541,13 +570,7 @@ class AprovacaoService {
             'a mesma pessoa não pode entrar duas vezes',
           );
         }
-        if (!pessoasPorId.containsKey(pid)) {
-          throw DadoInvalidoException(
-            'pessoas',
-            'pessoa #$pid não encontrada na equipe',
-          );
-        }
-        lista.add(ProducaoPessoa(pessoaId: pid, quantidade: p.quantidade));
+        lista.add(_producao(p, pid, equipe));
       }
       return lista;
     }
@@ -563,20 +586,14 @@ class AprovacaoService {
                 'escolha na lista antes de aprovar',
           );
         }
-        if (!pessoasPorId.containsKey(pid)) {
-          throw DadoInvalidoException(
-            'pessoas',
-            'pessoa #$pid não encontrada na equipe',
-          );
-        }
-        lista.add(ProducaoPessoa(pessoaId: pid, quantidade: p.quantidade));
+        lista.add(_producao(p, pid, equipe));
       }
       return lista;
     }
 
     // Formato antigo: tenta ligar cada usuário do celular à sua PessoaEquipe.
     final pessoaPorUsuario = <int, PessoaEquipe>{
-      for (final p in todasPessoas)
+      for (final p in equipe.values)
         if (p.usuarioCampoId != null) p.usuarioCampoId!: p,
     };
     final lista = <ProducaoPessoa>[];
@@ -588,6 +605,24 @@ class AprovacaoService {
       }
     }
     return lista;
+  }
+
+  static ProducaoPessoa _producao(
+    PessoaLancamento p,
+    int pessoaId,
+    Map<int, PessoaEquipe> equipe,
+  ) {
+    if (!equipe.containsKey(pessoaId)) {
+      throw DadoInvalidoException(
+        'pessoas',
+        'pessoa #$pessoaId não encontrada na equipe',
+      );
+    }
+    return ProducaoPessoa(
+      pessoaId: pessoaId,
+      quantidade: p.quantidade,
+      pesoKg: p.pesoKg,
+    );
   }
 
   /// Recusa o lançamento [id] com um [motivo] que o trabalhador vai ver.

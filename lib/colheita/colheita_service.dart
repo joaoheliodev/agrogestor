@@ -345,7 +345,13 @@ class ColheitaService {
       );
     }
     if (!confirmado) {
-      await _conferirBomSenso(nova, pessoas, talhao, nomes);
+      await conferirBomSenso(
+        data: nova.data,
+        talhao: talhao,
+        pessoas: pessoas,
+        nomes: nomes,
+        exceto: nova.servicoId,
+      );
     }
     return _repos.servicos.salvar(
       Servico(
@@ -363,47 +369,48 @@ class ColheitaService {
     );
   }
 
-  /// Confere o que é possível, mas quase sempre é engano.
-  Future<void> _conferirBomSenso(
-    NovaColheita nova,
-    List<ProducaoPessoa> pessoas,
-    Talhao talhao,
-    Map<int, String> nomes,
-  ) async {
-    if (_fazMuitoTempo(nova.data)) {
-      throw ValorForaDoComumException('dia', _muitoVelho(nova.data));
+  /// Confere o que é possível, mas quase sempre é engano: dia muito antigo,
+  /// quantidade grande demais e gente que já tem colheita naquele talhão e
+  /// dia. Vale para o painel e para o que chega do celular.
+  ///
+  /// [exceto] é o lançamento que está sendo corrigido.
+  Future<void> conferirBomSenso({
+    required DateTime data,
+    required Talhao talhao,
+    required List<ProducaoPessoa> pessoas,
+    required Map<int, String> nomes,
+    int? exceto,
+  }) async {
+    if (_fazMuitoTempo(data)) {
+      throw ValorForaDoComumException('dia', _muitoVelho(data));
     }
-    await conferirQuantidades(
-      pessoas,
-      talhaoId: nova.talhaoId,
-      data: nova.data,
-      nomes: nomes,
-    );
+    await _conferirQuantidades(pessoas, talhao.id!, data, nomes);
     final repetidas = await _colheita.jaColheram(
-      data: nova.data,
-      talhaoId: nova.talhaoId,
-      pessoaIds: [for (final p in pessoas) p.pessoaId],
-      exceto: nova.servicoId,
+      data: data,
+      talhaoId: talhao.id!,
+      pessoaIds: [
+        for (final p in pessoas)
+          if (p.temProducao) p.pessoaId,
+      ],
+      exceto: exceto,
     );
     if (repetidas.isNotEmpty) {
       final quem = [for (final id in repetidas) nomes[id]!]..sort();
       throw ValorForaDoComumException(
         'colheita',
         '${nomesJuntos(quem)} já ${quem.length == 1 ? 'tem' : 'têm'} colheita '
-            'no talhão ${talhao.nome} em ${formatarData(nova.data)}; confirme '
+            'no talhão ${talhao.nome} em ${formatarData(data)}; confirme '
             'só se for outra pesagem',
       );
     }
   }
 
-  /// Avisa quando alguém colheu mais do que é comum em um dia. Vale para o
-  /// painel e para o que chega do celular.
-  Future<void> conferirQuantidades(
-    List<ProducaoPessoa> pessoas, {
-    required int talhaoId,
-    required DateTime data,
-    required Map<int, String> nomes,
-  }) async {
+  Future<void> _conferirQuantidades(
+    List<ProducaoPessoa> pessoas,
+    int talhaoId,
+    DateTime data,
+    Map<int, String> nomes,
+  ) async {
     final peso = pessoas.any((p) => p.pesoKg != null)
         ? MedidaDoDia.em(await _colheita.listarMedidas(), talhaoId, data).pesoKg
         : null;

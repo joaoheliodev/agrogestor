@@ -241,6 +241,21 @@ select.campo-form__entrada {
   background: var(--papel);
   color: inherit;
 }
+/* Na colheita a turma é grande: nome e quantidade na mesma linha. */
+.lista-marcar--colheita .pessoa-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.75rem; }
+.lista-marcar--colheita .pessoa-qtd { grid-template-columns: 7.5rem; gap: 0; padding: 0.375rem 0; }
+.lista-marcar--colheita .pessoa-qtd__rotulo {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.medida { margin-bottom: 1.25rem; }
+.medida .botao { flex: 1 1 9rem; }
+.medida > p:last-child { margin-top: 0.75rem; }
+
 .outra-pessoa { margin-bottom: 1rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--linha); }
 .outra-pessoa__titulo { font-weight: 700; }
 .outra-pessoa .campo-form { margin: 0.5rem 0 0.75rem; }
@@ -275,6 +290,7 @@ select.campo-form__entrada {
 .tabela thead th { border-bottom: 2px solid var(--tinta); }
 .tabela tfoot th, .tabela tfoot td { border-top: 2px solid var(--tinta); border-bottom: 0; font-weight: 700; }
 .tabela .numero { padding-left: 1rem; text-align: right; }
+.tabela small { display: block; font-size: 1rem; font-weight: 400; }
 
 /* ------------------------------------------------------------ meus */
 
