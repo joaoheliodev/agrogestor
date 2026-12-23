@@ -222,6 +222,11 @@ enquanto os celulares mudam.
      meudominio.com.br,www.meudominio.com.br,fazenda-cafe.duckdns.org ~/systemagro.pem
    ```
 
+   Mande a lista inteira em toda publicação. Se faltar um endereço que abre o
+   site hoje, a instalação para e nada muda: o app instalado nos celulares
+   abre um endereço só e pararia. Para tirar um de propósito, ponha
+   `TIRAR_ENDERECO=fazenda-cafe.duckdns.org` na frente do comando.
+
    Com a nuvem cinza, o Caddy tira o certificado do domínio novo direto com o
    Let's Encrypt. No fim, o instalador diz se cada endereço já abre com
    cadeado. Só passe para o próximo passo com o "OK" do domínio novo.
@@ -493,6 +498,7 @@ CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
 | `GLIBC_2.xx not found` ou "não abre neste servidor" | O programa foi compilado com o Dart do pacman. Publique com o Dart oficial (veja "Dart oficial" no passo 4). |
 | `O banco está atrasado em relação ao programa` | Rode os scripts que ele listar (passo 1.3). |
 | O site não abre ou dá erro de certificado | Portas 80 e 443 fechadas no grupo de segurança da EC2, ou o DuckDNS com outro IP. Veja `journalctl -u caddy`. |
+| Um endereço parou de abrir e os outros abrem | Ele ficou fora da lista na última publicação. Publique de novo com a lista inteira. |
 | Pela Cloudflare: "muitos redirecionamentos" (`ERR_TOO_MANY_REDIRECTS`) | O modo de SSL/TLS da Cloudflare está em Flexible. Troque para **Full (strict)**. |
 | Pela Cloudflare: erro 525 ou 526 | O Caddy ainda não tem o certificado do domínio. Volte a nuvem para cinza, espere `https://` abrir com cadeado e ligue de novo. |
 | Pela Cloudflare: erro 521 ou 522 | O servidor não respondeu: EC2 parada, Caddy parado ou grupo de segurança sem uma faixa da Cloudflare. |

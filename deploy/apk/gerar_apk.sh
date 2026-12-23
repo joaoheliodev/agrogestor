@@ -44,6 +44,8 @@ ZIP_SDK=commandlinetools-linux-6609375_latest.zip
 
 parar() { echo "ERRO: $*" >&2; exit 1; }
 passo() { echo; echo "==> $*"; }
+# Nenhum comando para o script calado: diz a linha em que parou.
+trap 'echo "ERRO: parei na linha $LINENO, antes do fim." >&2' ERR
 
 [[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] ||
   parar "informe o endereço do site, sem https:// (ex.: fazenda.duckdns.org)."
@@ -60,6 +62,8 @@ JDK=/usr/lib/jvm/java-17-openjdk
 [[ -x "$JDK/bin/java" ]] || JDK="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
 "$JDK/bin/java" -version 2>&1 | grep -q 'version "17' ||
   parar "o Bubblewrap precisa do Java 17 ($JDK não é). No Arch: sudo pacman -S --needed jdk17-openjdk"
+# O keytool do mesmo Java que assina: o Java padrão do PC pode ser outro.
+KEYTOOL="$JDK/bin/keytool"
 
 passo "Conferindo o site https://$DOMINIO"
 curl -fsS "https://$DOMINIO/manifest.webmanifest" >/dev/null ||
@@ -104,7 +108,7 @@ export BUBBLEWRAP_KEYSTORE_PASSWORD BUBBLEWRAP_KEY_PASSWORD
 
 if [[ ! -f "$CHAVE" ]]; then
   passo "Criando a chave que assina o APK (guarde cópia de $CHAVE e $ARQ_SENHA)"
-  keytool -genkeypair -keystore "$CHAVE" -alias systemagro -keyalg RSA \
+  "$KEYTOOL" -genkeypair -keystore "$CHAVE" -alias systemagro -keyalg RSA \
     -keysize 2048 -validity 10000 -dname "CN=SystemAgro, O=Fazenda, C=BR" \
     -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD \
     -keypass:env BUBBLEWRAP_KEY_PASSWORD >/dev/null
@@ -125,12 +129,20 @@ npx --yes "@bubblewrap/cli@$BUBBLEWRAP" build --skipPwaValidation
 
 APK="$PASTA/SystemAgro-$VERSAO.apk"
 cp "$PROJETO/app-release-signed.apk" "$APK"
-IMPRESSAO="$(keytool -list -v -keystore "$CHAVE" -alias systemagro \
-  -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD | awk '/SHA256:/{print $2; exit}')"
+
+echo
+echo "PRONTO: $APK"
+
+# O keytool escreve os erros na saída normal. Por isso ela é guardada inteira
+# antes de procurar a impressão da chave: um erro aqui aparece.
+if ! dados_da_chave="$("$KEYTOOL" -list -v -keystore "$CHAVE" -alias systemagro \
+  -storepass:env BUBBLEWRAP_KEYSTORE_PASSWORD 2>&1)"; then
+  head -n 3 <<<"$dados_da_chave" >&2
+  parar "o APK está pronto (acima), mas não consegui ler a impressão da chave. Se ele só atualiza o app, o APK_SHA256 que já está no servidor continua valendo."
+fi
+IMPRESSAO="$(awk '/SHA256:/{print $2; exit}' <<<"$dados_da_chave")"
 
 cat <<FIM
-
-PRONTO: $APK
 
 Agora, no .env do servidor (/opt/systemagro/.env), ponha estas duas linhas
 e reinicie (sudo systemctl restart systemagro):

@@ -13,13 +13,15 @@
 #
 # Depois dos endereços, o publicar.sh manda o destino do SSH dele
 # (ubuntu@...), só para os comandos que aparecem no fim: com o proxy da
-# Cloudflare ligado, o SSH não passa pelo endereço do site.
+# Cloudflare ligado, o SSH não passa pelo endereço do site. Por último vêm os
+# endereços que é para tirar (o TIRAR_ENDERECO do publicar.sh).
 #
 # Pode rodar de novo quantas vezes precisar: não apaga o .env nem os logs.
 set -euo pipefail
 
 PEDIDOS="${1:-}"
 DESTINO_SSH="${2:-ubuntu@IP-ELASTICO}"
+TIRAR="${3:-}"
 ORIGEM="$(cd "$(dirname "$0")" && pwd)"
 PASTA=/opt/systemagro
 ENV="$PASTA/.env"
@@ -48,6 +50,26 @@ done
 ((${#SITES[@]} > 0)) || parar "informe pelo menos um endereço do site (sem www.)."
 DOMINIO="${SITES[0]}"
 LISTA_SITES="$(IFS=,; echo "${SITES[*]}")"
+
+# Um endereço que abre o site hoje não sai por esquecimento: o app instalado
+# abre um endereço só, e os celulares com o antigo parariam na hora.
+if [[ -f "$ENV" ]]; then
+  IFS=',' read -r -a _atuais <<<"$(sed -n 's/^SYSTEMAGRO_DOMINIO=//p' "$ENV" | tail -n 1)"
+  esquecidos=()
+  for d in "${_atuais[@]}"; do
+    d="${d//[[:space:]]/}"
+    d="${d,,}"
+    if [[ -n "$d" && " ${SITES[*]} ${TIRAR//,/ } " != *" $d "* ]]; then
+      esquecidos+=("$d")
+    fi
+  done
+  if ((${#esquecidos[@]} > 0)); then
+    lista="$(IFS=,; echo "${esquecidos[*]}")"
+    parar "${esquecidos[*]} abre o site hoje e não veio na lista. O app instalado com esse endereço pararia de abrir. Nada foi trocado: o site continua como estava.
+  Para manter, publique com: $PEDIDOS,$lista
+  Para tirar mesmo, ponha na frente do comando: TIRAR_ENDERECO=$lista"
+  fi
+fi
 
 # Antes de mexer em qualquer coisa: o programa abre neste Linux? Um Dart
 # compilado para um glibc mais novo (o do pacman, no Arch) gera programas

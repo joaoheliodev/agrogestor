@@ -15,6 +15,11 @@
 # O primeiro argumento (SSH) é sempre o IP elástico ou o endereço do DuckDNS:
 # um domínio com o proxy da Cloudflare ligado não aceita SSH.
 #
+# Mande sempre a lista inteira. Se um endereço que abre o site hoje faltar, a
+# instalação para e nada muda; para tirar um de propósito (só depois que
+# nenhum celular usar o app dele), ponha TIRAR_ENDERECO=systemagro.duckdns.org
+# na frente do comando.
+#
 # Precisa do Dart oficial do Google (o do pacman não serve: veja "Dart
 # oficial" em docs/deploy/LEIA-ME.md).
 #
@@ -54,6 +59,9 @@ for d in "${_enderecos[@]}"; do
   fi
 done
 [[ -n "$PRINCIPAL" ]] || parar "informe pelo menos um endereço do site (sem www.)."
+TIRAR_ENDERECO="${TIRAR_ENDERECO:-}"
+[[ "$TIRAR_ENDERECO" =~ ^[a-z0-9.,-]*$ ]] ||
+  parar "TIRAR_ENDERECO inválido: $TIRAR_ENDERECO (sem https://, separados por vírgula)."
 [[ -f "$CHAVE_SSH" ]] || parar "não achei a chave SSH $CHAVE_SSH."
 command -v dart >/dev/null ||
   parar "falta o Dart oficial do Google (veja \"Dart oficial\" em docs/deploy/LEIA-ME.md)."
@@ -92,7 +100,7 @@ fi
 passo "Instalando no servidor"
 ssh "${SSH_OPCOES[@]}" "$DESTINO" \
   "set -e; rm -rf /tmp/systemagro; tar -C /tmp -xzf /tmp/systemagro.tar.gz; \
-   sudo bash /tmp/systemagro/instalar_no_servidor.sh '$DOMINIO' '$DESTINO'; \
+   sudo bash /tmp/systemagro/instalar_no_servidor.sh '$DOMINIO' '$DESTINO' '$TIRAR_ENDERECO'; \
    rm -rf /tmp/systemagro /tmp/systemagro.tar.gz /tmp/systemagro.env"
 
 echo
