@@ -7,6 +7,7 @@
 | Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. |
 | Todo ano, em janeiro | Domínio: ver o vencimento no Registro.br e pagar. Dá para pagar vários anos de uma vez. Vencido, ele para depois de duas semanas. |
 | Todo ano, em janeiro | Publicar de novo, mesmo sem novidade: o instalador atualiza o certificado do RDS, as faixas da Cloudflare e o Caddyfile. |
+| Todo ano, em janeiro | Depois de publicar, `aws login` e `bash deploy/so_pela_cloudflare.sh fechar SEU-DOMINIO`: troca no firewall da AWS as faixas de IP que a Cloudflare mudou. Publicar não faz isso, e quem chega por uma faixa que falta vê o erro 522. |
 | Todo ano, em janeiro | No console do RDS, ver se há manutenção pendente e conferir o backup automático (7 dias ou mais) e a proteção contra exclusão. |
 | Todo ano, em janeiro | Testar uma cópia: `banco/systemagro.sql` num banco vazio e `dart run tool/voltar_copia.dart arquivo.zip`. Cópia que ninguém testou não é cópia. |
 | Todo ano, em janeiro | Em **Equipe**, desativar quem saiu da fazenda. |

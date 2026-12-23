@@ -299,6 +299,10 @@ sozinho. Para desfazer, use `abrir` no lugar de `fechar`. O endereço do
 DuckDNS para de abrir o site: na publicação seguinte, tire-o da lista com
 `TIRAR_ENDERECO=fazenda-cafe.duckdns.org`. O SSH não muda.
 
+Uma vez por ano, rode o `fechar` de novo: ele troca no grupo de segurança as
+faixas de IP que a Cloudflare mudou, sem perguntar nada. Publicar atualiza
+essas faixas só no Caddy.
+
 **Renovação do certificado:** com a nuvem laranja, o Let's Encrypt chega no
 Caddy pela porta 80, por dentro da Cloudflare (testado no Caddy 2.6.2 atrás de
 um proxy que abre o TLS). Por isso o `fechar` deixa a porta 80 aberta para a
