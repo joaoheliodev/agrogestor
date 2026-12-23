@@ -1,8 +1,8 @@
-/* A porta de entrada do SystemAgro: a tela inicial e o login do administrador.
+/* A porta de entrada do SystemAgro: a tela inicial e os logins.
  *
  * O fundo é o cafezal visto de cima (cafezal.svg, feito por
  * tool/gerar_cafezal.dart). O quadro do texto é mais um talhão do mapa, em
- * branco, com o carreador em volta.
+ * branco, no meio da tela e com o carreador em volta.
  */
 
 @font-face {
@@ -42,25 +42,40 @@
   margin: 0;
   min-height: 100vh;
   min-height: 100svh;
-  display: flex;
-  align-items: flex-end;
-  background: var(--carreador) url('/assets/cafezal.svg') 100% 0 / max(100%, 75rem) auto no-repeat;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  padding: max(2rem, env(safe-area-inset-top)) clamp(1rem, 5vw, 1.5rem) max(2rem, env(safe-area-inset-bottom));
+  background: var(--carreador);
   color: var(--tinta);
   font: 1.125rem/1.5 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', Verdana, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 
+/* O mapa fica parado atrás do quadro, mesmo quando a lista de nomes passa da
+   altura da tela. */
+.porta::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 100vh;
+  height: 100lvh;
+  background: url('/assets/cafezal.svg') 100% 0 / cover no-repeat;
+}
+
 .porta__quadro {
   width: 100%;
-  padding: 2.25rem 1.5rem max(1.75rem, env(safe-area-inset-bottom));
+  max-width: 28rem;
+  padding: 2rem clamp(1.25rem, 6vw, 1.5rem);
   background: var(--fundo);
-  border-radius: 2.5rem 2.5rem 0 0;
+  border-radius: 2rem;
   box-shadow: 0 0 0 0.875rem var(--carreador);
 }
 
 .porta__logo {
   display: block;
-  width: clamp(6rem, 4.5rem + 5vw, 9rem);
+  width: clamp(6rem, min(4.5rem + 5vw, 19vh), 9rem);
   height: auto;
   margin: 0 0 1.5rem;
   color: var(--logo);
@@ -69,7 +84,7 @@
 .porta__boas-vindas {
   margin: 0 0 2rem;
   max-width: 5.6em;
-  font-size: clamp(2.75rem, 1.6rem + 5.2vw, 5.5rem);
+  font-size: clamp(2.75rem, min(1.6rem + 5.2vw, 11.5vh), 5.25rem);
   line-height: 1;
   letter-spacing: -0.03em;
 }
@@ -120,6 +135,7 @@
 .porta__quem a {
   padding: 0.75rem 0.5rem;
   color: var(--folha);
+  font-size: clamp(1rem, 0.7rem + 1.6vw, 1.125rem);
   font-weight: 700;
   text-align: center;
   text-decoration: none;
@@ -154,7 +170,7 @@
 }
 .porta__nota { margin: 1.25rem 0 0; color: var(--tinta-2); font-size: 1rem; }
 .porta__acoes { display: grid; gap: 0.625rem; margin: 1.5rem 0 0; }
-.porta__instalar { margin-top: 1.25rem; }
+.porta__instalar .porta__botao { margin-top: 1.25rem; }
 
 @media (hover: hover) and (pointer: fine) {
   .porta__botao:hover { background: var(--folha-forte); }
@@ -163,22 +179,30 @@
 }
 
 @media (min-width: 48rem) {
-  .porta { background-size: cover; background-position: 100% 0; }
   .porta__quadro {
-    width: auto;
-    /* A mesma largura nos dois logins: trocar de um para o outro não pula. */
-    min-width: 36rem;
-    max-width: 40rem;
-    padding: 4.5rem 5.5rem 4.5rem 4.5rem;
-    border-radius: 0 5rem 0 0;
+    /* A mesma largura na tela inicial e nos logins: trocar de uma para a outra
+       não pula. */
+    max-width: 36rem;
+    padding: clamp(2rem, 6vh, 3.5rem) 4rem;
+    border-radius: 3.5rem;
     box-shadow: 0 0 0 1.375rem var(--carreador);
   }
   .porta__boas-vindas { margin-bottom: 2.5rem; }
   .porta__botao--iniciar { width: auto; display: inline-block; padding-inline: 3.5rem; }
 }
 
+/* Notebook e celular de tela baixa: o login inteiro cabe sem rolar. */
+@media (max-height: 45rem) {
+  .porta { padding-block: 1.5rem; }
+  .porta__quadro { padding-block: 1.75rem; }
+  .porta__marca, .porta__quem { margin-bottom: 1.125rem; }
+  .porta__titulo { margin-bottom: 0.875rem; }
+  .porta__formulario select, .porta__formulario input { margin-bottom: 0.75rem; }
+  .porta__nota { margin-top: 0.875rem; }
+}
+
 /* Celular deitado: o botão tem de caber na primeira tela. */
 @media (max-height: 30rem) {
-  .porta__quadro { padding-block: 2rem; }
+  .porta__quadro { padding-block: 1.5rem; }
   .porta__boas-vindas { margin-bottom: 1.25rem; font-size: 2.75rem; }
 }
