@@ -53,7 +53,12 @@ class OrigemGasto {
   /// Trazido da planilha do Google: a planilha pode trocar ou tirar.
   static const OrigemGasto planilha = OrigemGasto('planilha');
 
+  /// O [tipo] do gasto lançado pelo acerto da colheita: só muda por lá.
+  static const String colheita = 'colheita';
+
   bool get daPlanilha => tipo == planilha.tipo;
+
+  bool get daColheita => tipo == colheita;
 
   @override
   bool operator ==(Object other) =>

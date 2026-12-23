@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/gravador_despesas.dart';
@@ -7,7 +8,6 @@ import 'package:caderno_fazenda/despesas/novo_gasto.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
-import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 
@@ -120,9 +120,6 @@ const int _gastosParaSaberOComum = 3;
 const int _diasNoFuturoComuns = 62;
 const int _diasNoPassadoComuns = 366;
 
-/// O tipo de origem dos gastos lançados pelo acerto da colheita.
-const String _origemColheita = 'colheita';
-
 /// As regras de lançar, corrigir, pagar e apagar gastos, e de dar baixa em
 /// cheque.
 ///
@@ -168,13 +165,9 @@ class DespesasService {
 
   static ContaDespesa _contaNova(String nome, TipoConta tipo, String obs) =>
       ContaDespesa(
-        nome: dentroDoLimite(
-          textoObrigatorio(nome, 'nome da conta'),
-          'nome da conta',
-          80,
-        )!,
+        nome: textoCheioAte(nome, 'nome da conta', 80),
         tipo: tipo,
-        observacao: _ate(obs, 'observação', 255),
+        observacao: textoAte(obs, 'observação', 255),
       );
 
   /// Marca um tipo de gasto como em uso ou fora de uso.
@@ -244,7 +237,7 @@ class DespesasService {
         avisos.addAll(avisosDoPagamento);
         dados.pagamentos.add(novoPagamento);
       }
-      _perguntar('gasto', avisos, confirmado);
+      perguntarSeEstranho('gasto', avisos, confirmado);
       dados.contasDoMes.add(novo);
     });
     return _resultado(salvo, conta, mes, numero);
@@ -289,8 +282,8 @@ class DespesasService {
     required String explicadoPor,
     OrigemGasto? origem,
   }) {
-    _positivo(g.valor, 'valor do gasto');
-    final descricao = _ate(g.descricao, 'o que foi', 160);
+    exigirPositivo(g.valor, 'valor do gasto');
+    final descricao = textoAte(g.descricao, 'o que foi', 160);
     if (descricao.isEmpty &&
         cadastro.tipo == TipoConta.variavel &&
         !g.naoIdentificado) {
@@ -302,7 +295,7 @@ class DespesasService {
     }
     final valor = centavos(g.valor);
     final explicacao = g.naoIdentificado
-        ? _ate(g.explicacao, 'explicação', 255)
+        ? textoAte(g.explicacao, 'explicação', 255)
         : '';
     return ContaDoMes(
       id: id,
@@ -311,7 +304,7 @@ class DespesasService {
       numero: numero,
       valor: valor,
       vencimento: g.vencimento,
-      observacao: _ate(g.observacao, 'observação', 255),
+      observacao: textoAte(g.observacao, 'observação', 255),
       descricao: descricao,
       data: g.data,
       pessoas: dividirEntre(valor, g.pessoas),
@@ -406,7 +399,7 @@ class DespesasService {
         explicadoPor: por,
         origem: antigo.origem,
       );
-      _perguntar('gasto', _avisosDoGasto(dados, mudado), confirmado);
+      perguntarSeEstranho('gasto', _avisosDoGasto(dados, mudado), confirmado);
       _levarPagamentos(dados, antigo, mudado);
       dados.contasDoMes[dados.contasDoMes.indexOf(antigo)] = mudado;
     });
@@ -476,11 +469,7 @@ class DespesasService {
     String explicacao, {
     required String por,
   }) async {
-    final texto = _ate(
-      textoObrigatorio(explicacao, 'explicação'),
-      'explicação',
-      255,
-    );
+    final texto = textoCheioAte(explicacao, 'explicação', 255);
     final salvo = await gravador.mudar(por, (dados) {
       final gasto = _gasto(dados, id);
       if (!gasto.naoIdentificado) {
@@ -507,7 +496,7 @@ class DespesasService {
 
   static ContaDoMes _gastoQuePodeMudar(DadosDespesas dados, int id) {
     final gasto = _gasto(dados, id);
-    if (gasto.origem?.tipo == _origemColheita) {
+    if (gasto.origem?.daColheita ?? false) {
       throw DadoInvalidoException(
         'gasto',
         'este gasto veio da colheita. Para mudar, abra o acerto na tela '
@@ -613,7 +602,7 @@ class DespesasService {
                     '${reais(total)}.',
         );
       }
-      _perguntar('pagamento', avisos, confirmado);
+      perguntarSeEstranho('pagamento', avisos, confirmado);
       dados.pagamentos.add(novo);
       if (total - gasto.valor > 0.005) {
         dados.contasDoMes[dados.contasDoMes.indexOf(gasto)] = gasto.copiar(
@@ -655,7 +644,7 @@ class DespesasService {
               'do gasto primeiro',
         );
       }
-      _perguntar('pagamento', avisos, confirmado);
+      perguntarSeEstranho('pagamento', avisos, confirmado);
       dados.pagamentos[dados.pagamentos.indexOf(antigo)] = montado;
     });
     return salvo.pagamentos.firstWhere((p) => p.id == id);
@@ -716,9 +705,11 @@ class DespesasService {
     required double valor,
     DateTime? dataDesconto,
   }) {
-    _positivo(valor, 'valor pago');
+    exigirPositivo(valor, 'valor pago');
     final cheque = novo.forma == FormaPagamento.cheque;
-    final numero = cheque ? _ate(novo.numeroCheque, 'nº do cheque', 20) : '';
+    final numero = cheque
+        ? textoAte(novo.numeroCheque, 'nº do cheque', 20)
+        : '';
     if (cheque && numero.isEmpty) {
       throw DadoInvalidoException(
         'nº do cheque',
@@ -738,11 +729,13 @@ class DespesasService {
       valor: centavos(valor),
       data: data,
       numeroCheque: numero,
-      chequeBanco: cheque ? _ate(novo.chequeBanco, 'banco do cheque', 60) : '',
+      chequeBanco: cheque
+          ? textoAte(novo.chequeBanco, 'banco do cheque', 60)
+          : '',
       bomPara: cheque ? novo.bomPara : null,
-      quemRecebeu: _ate(novo.quemRecebeu, 'quem recebeu', 120),
+      quemRecebeu: textoAte(novo.quemRecebeu, 'quem recebeu', 120),
       dataDesconto: cheque ? dataDesconto : null,
-      observacao: _ate(novo.observacao, 'observação', 255),
+      observacao: textoAte(novo.observacao, 'observação', 255),
     );
     final avisos = <String>[];
     if (cheque) {
@@ -790,7 +783,7 @@ class DespesasService {
     bool confirmado = false,
   }) async {
     if (valorExtrato != null) {
-      _positivo(valorExtrato, 'valor no extrato');
+      exigirPositivo(valorExtrato, 'valor no extrato');
     }
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
@@ -816,7 +809,7 @@ class DespesasService {
       if (diasEntre(_hoje, diaDesconto) > 0) {
         avisos.add('O dia ${dataBr(diaDesconto)} ainda não chegou.');
       }
-      _perguntar('baixa de cheque', avisos, confirmado);
+      perguntarSeEstranho('baixa de cheque', avisos, confirmado);
       dados.pagamentos[dados.pagamentos.indexOf(cheque)] = cheque.descontadoEm(
         diaDesconto,
       );
@@ -929,27 +922,4 @@ class DespesasService {
       ..clear()
       ..addAll(copia);
   }
-
-  // -------------------------------------------------------------------------
-  // Ajudantes
-  // -------------------------------------------------------------------------
-
-  static void _perguntar(String campo, List<String> avisos, bool confirmado) {
-    if (avisos.isNotEmpty && !confirmado) {
-      throw ValorForaDoComumException(campo, avisos.join(' '));
-    }
-  }
-
-  static void _positivo(double valor, String campo) {
-    if (!valor.isFinite || centavos(valor) <= 0) {
-      throw DadoInvalidoException(campo, 'deve ser maior que zero');
-    }
-    // O tamanho da coluna no banco: DECIMAL(14,2).
-    if (valor >= 1e12) {
-      throw DadoInvalidoException(campo, 'é grande demais');
-    }
-  }
-
-  static String _ate(String texto, String campo, int maximo) =>
-      dentroDoLimite(texto.trim(), campo, maximo)!;
 }
