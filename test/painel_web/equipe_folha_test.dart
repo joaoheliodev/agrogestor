@@ -811,7 +811,9 @@ void main() {
       final erros = File(RegistroErros.caminho).existsSync()
           ? File(RegistroErros.caminho).readAsStringSync()
           : '';
-      for (final texto in [log, erros]) {
+      // Sem a hora: os microssegundos podem calhar de ter "2345".
+      final hora = RegExp(r'\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?');
+      for (final texto in [log, erros].map((t) => t.replaceAll(hora, ''))) {
         expect(texto, isNot(contains('Exemplo Um')));
         expect(texto, isNot(contains('2345')));
         expect(texto, isNot(contains('2.345')));

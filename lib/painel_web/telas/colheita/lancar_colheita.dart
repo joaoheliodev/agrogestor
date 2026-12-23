@@ -79,7 +79,7 @@ class LancarColheita extends ParteDaColheita {
       if (lista.isEmpty)
         (
           nome: 'quem vai colher',
-          href: linkDaAba('equipe', parametros: {'ver': 'pessoas'}),
+          href: linkDaAba('equipe', parametros: {'ver': 'temporarios'}),
         ),
     ];
     if (faltam.isNotEmpty) {
@@ -261,7 +261,7 @@ class LancarColheita extends ParteDaColheita {
     }
     buffer.writeln('''
   </tbody></table>
-  <p class="cc-abaixo" data-sem-resultado="tabela_colheita" hidden>Ninguém com esse nome. Quem chegou agora se cadastra em <a href="${linkDaAba('equipe', parametros: {'ver': 'pessoas'})}">Equipe</a>.</p>
+  <p class="cc-abaixo" data-sem-resultado="tabela_colheita" hidden>Ninguém com esse nome. Quem chegou agora se cadastra em <a href="${linkDaAba('equipe', parametros: {'ver': 'temporarios'})}">Equipe</a>.</p>
 </section>''');
   }
 

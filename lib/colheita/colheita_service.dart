@@ -389,7 +389,7 @@ class ColheitaService {
       final quem = [for (final id in repetidas) nomes[id]!]..sort();
       throw ValorForaDoComumException(
         'colheita',
-        '${_primeiros(quem)} já ${quem.length == 1 ? 'tem' : 'têm'} colheita '
+        '${nomesJuntos(quem)} já ${quem.length == 1 ? 'tem' : 'têm'} colheita '
             'no talhão ${talhao.nome} em ${formatarData(nova.data)}; confirme '
             'só se for outra pesagem',
       );
@@ -424,13 +424,6 @@ class ColheitaService {
       }
     }
   }
-
-  static String _primeiros(List<String> nomes) => switch (nomes) {
-    [final um] => um,
-    [final a, final b] => '$a e $b',
-    [final a, final b, final c] => '$a, $b e $c',
-    _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
-  };
 
   Future<Servico> _exigirLancamento(int id) async {
     final servico = await _repos.servicos.buscarPorId(id);

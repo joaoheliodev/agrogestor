@@ -270,7 +270,7 @@ class AcertoDaPessoa extends ParteDaColheita {
   void _dias(StringBuffer buffer) {
     buffer.writeln(
       '''
-<table class="cc-tabela cc-tabela--linhas cc-tabela--dias" data-dias><thead><tr>
+<table class="cc-tabela cc-tabela--linhas cc-tabela--dias" data-marcar-todos><thead><tr>
   <th>Dia</th><th>Colheu</th><th class="cc-num">Valor</th></tr></thead><tbody>''',
     );
     for (final d in conta.dias) {

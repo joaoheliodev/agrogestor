@@ -3,6 +3,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -193,6 +194,12 @@ class CarregadorDeTelas {
               agora: hoje,
               pessoas: pessoas,
               ver: q['ver'],
+              pessoaId: int.tryParse(q['pessoa_id'] ?? ''),
+              paraReceber: q['ver'] == 'temporarios'
+                  ? await _repos.colheita.porPessoa(
+                      const FiltroColheita(soEmAberto: true),
+                    )
+                  : const {},
             )
           : null,
       estoque: aba == 'estoque'

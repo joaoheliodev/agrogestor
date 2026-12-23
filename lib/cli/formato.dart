@@ -140,6 +140,15 @@ String plural(int quantidade, String singular, String plural) {
   return quantidade == 1 ? singular : plural;
 }
 
+/// "Ana", "Ana e Bento", "Ana, Bento e Cida", "Ana, Bento e mais 5".
+String nomesJuntos(List<String> nomes) => switch (nomes) {
+  [] => '',
+  [final um] => um,
+  [final a, final b] => '$a e $b',
+  [final a, final b, final c] => '$a, $b e $c',
+  _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
+};
+
 /// Um insumo em uma linha: `Orkestra SC (Fungicida)` ou, com marca,
 /// `Orkestra SC (Fungicida, BASF)`.
 String descreverInsumo(Insumo insumo) {
