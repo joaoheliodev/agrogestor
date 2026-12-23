@@ -9,6 +9,8 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/despesas/recibos.dart';
+import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
@@ -27,6 +29,7 @@ import 'package:test/test.dart';
 
 import '../ajuda/extrato_exemplo.dart';
 import '../ajuda/gastos_exemplo.dart';
+import '../ajuda/recibo_exemplo.dart';
 
 /// Confere que o código Dart e os scripts `banco/*.sql` combinam: grava e lê
 /// de volta em cada tabela nova (notas, entradas no galpão, despesas, folha)
@@ -515,6 +518,42 @@ void main() {
         expect(dados.saidasDoBanco, isEmpty);
         expect(dados.saldos, isEmpty);
         expect(dados.pagamentos.single.chequeAguardando, isTrue);
+      },
+    );
+
+    test(
+      'recibo: guarda a foto, lê inteira, apaga, e some com o gasto',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final recibos = RecibosRepositoryMysql(banco);
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final gravado = await repo.gravar(gastosDeTodoTipo(pessoas: const []));
+        final gasto = gravado.contasDoMes.first.id!;
+        final foto = fotoDeTeste(7, 300 * 1024 + 11);
+        await recibos.guardar(
+          gasto,
+          [NovoRecibo("d'água.png", foto), NovoRecibo('b.png', fotoDeTeste())],
+          por: 'Ciclana',
+          em: DateTime(2026, 12, 23, 9, 30),
+        );
+        expect(await recibos.gastosComRecibo(), {gasto});
+        final [grande, pequena] = await recibos.doGasto(gasto);
+        expect(grande.nome, "d'água.png");
+        expect(grande.em, DateTime(2026, 12, 23, 9, 30));
+        expect(await recibos.conteudo(grande), foto);
+        expect(await recibos.conteudo(pequena), fotoDeTeste());
+        await recibos.apagar(pequena, por: 'Ciclana');
+        expect(await recibos.conteudo(pequena), isNull);
+
+        final dados = await repo.carregar();
+        dados
+            .pagamentosDe(dados.gastoComId(gasto)!)
+            .forEach(dados.pagamentos.remove);
+        dados.contasDoMes.removeWhere((g) => g.id == gasto);
+        await repo.gravar(dados);
+        expect(await recibos.comId(grande.id), isNull);
       },
     );
 
