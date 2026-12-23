@@ -283,10 +283,26 @@ meudominio.com.br`); ele instala por cima do antigo. O `APK_SHA256` não muda.
 ficou nada esperando sinal: o que fica guardado sem sinal pertence ao endereço
 antigo. Depois do novo, cada pessoa entra de novo.
 
-**Depois que todos mudarem:** dá para fechar as portas 80 e 443 da EC2 para
-tudo que não for da Cloudflare (grupo de segurança `systemagro-ec2`, uma
-regra por faixa), para ninguém contornar o proxy pelo IP. Aí o endereço do
-DuckDNS para de abrir direto; tire-o da lista na próxima publicação.
+**Depois que todos mudarem:** feche as portas 80 e 443 da EC2 para tudo que
+não for da Cloudflare, para ninguém contornar o proxy pelo IP. No PC, com a
+AWS CLI:
+
+```bash
+aws login
+bash deploy/so_pela_cloudflare.sh conferir meudominio.com.br
+bash deploy/so_pela_cloudflare.sh fechar meudominio.com.br
+```
+
+O `conferir` só olha. O `fechar` libera as faixas da Cloudflare, tira a regra
+aberta para todo mundo, confere de fora e, se o site parar de abrir, reabre
+sozinho. Para desfazer, use `abrir` no lugar de `fechar`. O endereço do
+DuckDNS para de abrir o site: na publicação seguinte, tire-o da lista com
+`TIRAR_ENDERECO=fazenda-cafe.duckdns.org`. O SSH não muda.
+
+**Renovação do certificado:** com a nuvem laranja, o Let's Encrypt chega no
+Caddy pela porta 80, por dentro da Cloudflare (testado no Caddy 2.6.2 atrás de
+um proxy que abre o TLS). Por isso o `fechar` deixa a porta 80 aberta para a
+Cloudflare, e o `conferir` olha esse caminho.
 
 ## 4. Publicar (um comando, do seu computador)
 

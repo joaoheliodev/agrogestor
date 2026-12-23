@@ -60,7 +60,7 @@ done
 
 JDK=/usr/lib/jvm/java-17-openjdk
 [[ -x "$JDK/bin/java" ]] || JDK="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
-"$JDK/bin/java" -version 2>&1 | grep -q 'version "17' ||
+grep -q 'version "17' <<<"$("$JDK/bin/java" -version 2>&1)" ||
   parar "o Bubblewrap precisa do Java 17 ($JDK não é). No Arch: sudo pacman -S --needed jdk17-openjdk"
 # O keytool do mesmo Java que assina: o Java padrão do PC pode ser outro.
 KEYTOOL="$JDK/bin/keytool"
