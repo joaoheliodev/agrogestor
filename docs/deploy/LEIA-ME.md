@@ -226,8 +226,9 @@ enquanto os celulares mudam.
    Let's Encrypt. No fim, o instalador diz se cada endereço já abre com
    cadeado. Só passe para o próximo passo com o "OK" do domínio novo.
 4. **Na Cloudflare, antes de ligar o proxy:**
-   - **SSL/TLS > Overview:** modo **Full (strict)**. No modo Flexible o site
-     fica dando voltas entre http e https e não abre.
+   - **SSL/TLS > Overview > Configure:** modo **Full (strict)**, escolhido à
+     mão (vem no automático). No modo Flexible o site fica dando voltas entre
+     http e https e não abre.
    - **SSL/TLS > Edge Certificates:** o certificado do domínio precisa estar
      **Active** (a Cloudflare leva de 15 minutos a 24 horas depois de ativar o
      domínio). Com a nuvem laranja antes disso, o site pode sair do ar.
@@ -236,6 +237,9 @@ enquanto os celulares mudam.
    - **Caching > Configuration > Browser Cache TTL:** **Respect Existing
      Headers**. Sem isso, a Cloudflare pode mandar o celular guardar o CSS e
      o JavaScript por horas, e a tela fica antiga depois de publicar.
+   - **Agent Readiness > Overview:** desligue **Share site and page
+     insights**. Vem ligado e conta a buscadores e IAs quais páginas o site
+     tem e quanto são acessadas (o conteúdo não vai).
    - Não ligue **Bot Fight Mode**, **Under Attack Mode** nem **Rocket
      Loader** (atrapalham o envio do celular em segundo plano e as telas),
      nem crie regra de "Cache Everything".
