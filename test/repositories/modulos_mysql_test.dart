@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
@@ -20,6 +21,8 @@ import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:test/test.dart';
+
+import '../ajuda/gastos_exemplo.dart';
 
 /// Confere que o código Dart e os scripts `banco/*.sql` combinam: grava e lê
 /// de volta em cada tabela nova (notas, entradas no galpão, despesas, folha)
@@ -363,6 +366,89 @@ void main() {
           hasLength(2),
         );
         await repo.gravar(DadosDespesas());
+      },
+    );
+
+    test(
+      'despesas: um gasto de cada tipo volta igual, com histórico de quem fez',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        Future<List<Map<String, Object?>>> historico() =>
+            banco.usar('ler histórico', (c) async {
+              final r = await c.execute(
+                'SELECT tabela_afetada, chave_registro, acao, '
+                'dados_anteriores, dados_novos FROM historico_alteracoes '
+                'WHERE usuario = :por ORDER BY id_historico',
+                {'por': marca},
+              );
+              return [for (final l in r.rows) l.assoc()];
+            });
+        final pessoas = await banco.usar('criar pessoas', (c) async {
+          final ids = <int>[];
+          for (final nome in ['Fulano', 'Beltrano']) {
+            final r = await c.execute(
+              'INSERT INTO pessoa_equipe (nome) VALUES (:nome)',
+              {'nome': '$nome de $marca'},
+            );
+            ids.add(r.lastInsertID.toInt());
+          }
+          return ids;
+        });
+        try {
+          await repo.gravar(DadosDespesas());
+          final dados = gastosDeTodoTipo(pessoas: pessoas);
+          final gravado = await repo.gravar(dados, por: marca);
+          final lido = await repo.carregar();
+          expect(dadosEmJson(lido), dadosEmJson(gravado));
+          // Fora os ids, é igual ao que foi pedido.
+          expect(lido.contasDoMes[1].pessoas, dados.contasDoMes[1].pessoas);
+          expect(lido.contasDoMes[1].origem, const OrigemGasto('colheita', 41));
+          expect(lido.pagamentos.first.saidaDoBanco, 'a' * 40);
+          expect(lido.pagamentos.first.bomPara, DateTime(2026, 12, 15));
+          expect(lido.saldos.single.valor, -15.3);
+          expect(lido.valoresFixos.single.variacao, 50.5);
+          expect(lido.saidasDoBanco.single.historico, contains(r"D'água \"));
+          // 3 gastos, 2 pagamentos e 1 valor fixo.
+          expect(await historico(), hasLength(6));
+
+          // Gravar o que já está lá não muda nada nem enche o histórico.
+          await repo.gravar(lido, antes: lido, por: marca);
+          expect(await historico(), hasLength(6));
+
+          // Muda a pessoa de um gasto e apaga outro com o pagamento dele.
+          final antes = await repo.carregar();
+          final depois = antes.copiar();
+          depois.contasDoMes[1] = depois.contasDoMes[1].copiar(
+            pessoas: [PessoaDoGasto(pessoas.last, 100.01)],
+          );
+          final some = depois.contasDoMes.removeAt(0);
+          antes.pagamentosDe(some).forEach(depois.pagamentos.remove);
+          await repo.gravar(depois, antes: antes, por: marca);
+          final fim = await repo.carregar();
+          expect(dadosEmJson(fim), dadosEmJson(depois));
+          final novas = (await historico()).skip(6);
+          expect(
+            [for (final h in novas) '${h['acao']} ${h['tabela_afetada']}'],
+            unorderedEquals([
+              'UPDATE conta_mes',
+              'DELETE conta_mes',
+              'DELETE pagamento_despesa',
+            ]),
+          );
+          final mudou = novas.firstWhere((h) => h['acao'] == 'UPDATE');
+          expect((mudou['dados_anteriores']! as Map)['pessoas'], hasLength(2));
+          expect((mudou['dados_novos']! as Map)['pessoas'], hasLength(1));
+          expect(mudou['chave_registro'], '${antes.contasDoMes[1].id}');
+        } finally {
+          await repo.gravar(DadosDespesas());
+          await banco.usar('apagar pessoas', (c) async {
+            await c.execute('DELETE FROM pessoa_equipe WHERE nome LIKE :nome', {
+              'nome': '%$marca',
+            });
+          });
+        }
       },
     );
 

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
@@ -96,110 +97,506 @@ void main() {
       });
     });
 
-    test('lançar conta do mês repetida pede confirmação para somar', () async {
-      await servico.cadastrarConta(nome: 'Energia', tipo: TipoConta.fixa);
-      const dez = Competencia(2026, 12);
-      await servico.lancarContaDoMes(
-        conta: 'Energia',
-        mes: dez,
-        valor: 500,
-        vencimento: DateTime(2026, 12, 15),
-      );
-      await expectLater(
-        servico.lancarContaDoMes(conta: 'Energia', mes: dez, valor: 200),
-        throwsA(isA<ValorForaDoComumException>()),
-      );
-      final r = await servico.lancarContaDoMes(
-        conta: 'Energia',
-        mes: dez,
-        valor: 200,
-        confirmado: true,
-      );
-      expect(r.somou, isTrue);
-      expect(r.conta.valor, 700);
+    NovoGasto diesel({
+      String conta = 'Diesel',
+      String descricao = '200 litros de diesel',
+      double valor = 400,
+      DateTime? data,
+      Competencia? mes,
+      List<int> pessoas = const [],
+      FormaPagamento? forma,
+      String numeroCheque = '',
+      OrigemGasto? origem,
+      bool naoIdentificado = false,
+      DateTime? bomPara,
+    }) => NovoGasto(
+      conta: conta,
+      descricao: descricao,
+      valor: valor,
+      data: data ?? DateTime(2026, 12, 10),
+      mes: mes,
+      pessoas: pessoas,
+      forma: forma,
+      numeroCheque: numeroCheque,
+      quemRecebeu: forma == null ? '' : 'Posto exemplo',
+      origem: origem,
+      naoIdentificado: naoIdentificado,
+      bomPara: bomPara,
+    );
+
+    Matcher recusa([String? texto]) => throwsA(
+      isA<DadoInvalidoException>()
+          .having((e) => e, 'pergunta', isNot(isA<ValorForaDoComumException>()))
+          .having((e) => e.mensagem, 'mensagem', contains(texto ?? '')),
+    );
+    Matcher pergunta([String? texto]) => throwsA(
+      isA<ValorForaDoComumException>().having(
+        (e) => e.motivo,
+        'motivo',
+        contains(texto ?? ''),
+      ),
+    );
+
+    group('lançar gasto', () {
+      setUp(() async {
+        await servico.cadastrarConta(nome: 'Diesel', tipo: TipoConta.variavel);
+        await servico.cadastrarConta(nome: 'Aluguel', tipo: TipoConta.fixa);
+      });
+
+      test('dois gastos do mesmo tipo no mesmo mês ficam separados', () async {
+        final a = await servico.lancarGasto(diesel(), por: 'Ana');
+        final b = await servico.lancarGasto(
+          diesel(
+            descricao: 'diesel do trator',
+            valor: 150,
+            forma: FormaPagamento.dinheiro,
+          ),
+          por: 'Ana',
+        );
+        expect(a.pagamento, isNull);
+        expect(b.pagamento!.valor, 150);
+        expect(b.pagamento!.data, DateTime(2026, 12, 10));
+        expect(b.gasto.lancadoPor, 'Ana');
+        final dados = await servico.carregar();
+        expect(dados.contasDoMes, hasLength(2));
+        final [s1, s2] = despesasDoMes(
+          dados,
+          const Competencia(2026, 12),
+          hoje,
+        );
+        expect(s1.falta, 400);
+        expect(s2.estado, EstadoConta.paga);
+      });
+
+      test('o gasto precisa dizer o que foi', () async {
+        await expectLater(
+          servico.lancarGasto(diesel(descricao: '  '), por: 'Ana'),
+          recusa('escreva o que foi'),
+        );
+        // O nome de um tipo fixo já diz o que é.
+        await servico.lancarGasto(
+          diesel(conta: 'aluguel', descricao: ''),
+          por: 'Ana',
+        );
+        // E quem não sabe pode dizer que não sabe.
+        final r = await servico.lancarGasto(
+          diesel(descricao: '', naoIdentificado: true),
+          por: 'Ana',
+        );
+        expect(r.gasto.semExplicacao, isTrue);
+        final explicado = await servico.explicarGasto(
+          r.gasto.id!,
+          'era o frete',
+          por: 'Bia',
+        );
+        expect(explicado.semExplicacao, isFalse);
+        expect(explicado.explicadoPor, 'Bia');
+        await expectLater(
+          servico.explicarGasto(1, 'outra coisa', por: 'Bia'),
+          recusa('já está identificado'),
+        );
+      });
+
+      test('recusa valor zero, tipo que não existe e texto comprido', () async {
+        for (final g in [
+          diesel(valor: 0),
+          diesel(valor: 0.004),
+          diesel(valor: double.nan),
+          diesel(valor: 1e13),
+          diesel(conta: 'Foguete'),
+          diesel(descricao: 'x' * 161),
+          diesel(forma: FormaPagamento.cheque),
+        ]) {
+          await expectLater(servico.lancarGasto(g, por: 'Ana'), recusa());
+        }
+        expect((await servico.carregar()).contasDoMes, isEmpty);
+      });
+
+      test('cria o tipo na hora quando a pessoa escolhe "tipo novo"', () async {
+        final r = await servico.lancarGasto(
+          NovoGasto(
+            conta: 'Veterinário',
+            contaNova: true,
+            descricao: 'consulta',
+            valor: 90,
+            data: hoje,
+          ),
+          por: 'Ana',
+        );
+        expect(r.gasto.conta, 'Veterinário');
+        expect(
+          (await servico.carregar()).conta('veterinario')!.tipo,
+          TipoConta.variavel,
+        );
+      });
+
+      test('o mesmo gasto de novo, e fixo de novo no mês, perguntam', () async {
+        await servico.lancarGasto(diesel(), por: 'Ana');
+        await expectLater(
+          servico.lancarGasto(diesel(), por: 'Ana'),
+          pergunta('parece já lançado'),
+        );
+        await servico.lancarGasto(diesel(), por: 'Ana', confirmado: true);
+
+        await servico.lancarGasto(diesel(conta: 'Aluguel'), por: 'Ana');
+        await expectLater(
+          servico.lancarGasto(diesel(conta: 'Aluguel', valor: 5), por: 'Ana'),
+          pergunta('Aluguel de dezembro de 2026 já foi lançado'),
+        );
+        expect((await servico.carregar()).contasDoMes, hasLength(3));
+      });
+
+      test('zero a mais e ano errado perguntam', () async {
+        for (final v in [100.0, 110.0, 120.0]) {
+          await servico.lancarGasto(diesel(valor: v), por: 'Ana');
+        }
+        await expectLater(
+          servico.lancarGasto(diesel(valor: 1500), por: 'Ana'),
+          pergunta('Confira a vírgula'),
+        );
+        await expectLater(
+          servico.lancarGasto(
+            diesel(valor: 130, data: DateTime(2062, 12, 10)),
+            por: 'Ana',
+          ),
+          pergunta('Confira o ano'),
+        );
+      });
+
+      test('gasto de funcionários divide sem perder centavo', () async {
+        final r = await servico.lancarGasto(
+          diesel(valor: 100, pessoas: [3, 5, 8, 5]),
+          por: 'Ana',
+        );
+        expect(r.gasto.pessoas, const [
+          PessoaDoGasto(3, 33.34),
+          PessoaDoGasto(5, 33.33),
+          PessoaDoGasto(8, 33.33),
+        ]);
+      });
+
+      test('cheque: banco, bom para, número repetido e data trocada', () async {
+        final r = await servico.lancarGasto(
+          diesel(
+            forma: FormaPagamento.cheque,
+            numeroCheque: '001',
+            bomPara: DateTime(2027, 1, 10),
+          ),
+          por: 'Ana',
+        );
+        expect(r.pagamento!.chequeAguardando, isTrue);
+        expect(r.pagamento!.bomPara, DateTime(2027, 1, 10));
+        await expectLater(
+          servico.lancarGasto(
+            diesel(
+              descricao: 'outro',
+              forma: FormaPagamento.cheque,
+              numeroCheque: '1',
+              bomPara: DateTime(2026, 12, 1),
+            ),
+            por: 'Ana',
+          ),
+          pergunta('Já existe cheque com o nº 1'),
+        );
+      });
     });
 
-    test(
-      'pagamento/cheque avisa repetido, falta de conta e pago a mais',
-      () async {
+    group('corrigir e apagar', () {
+      setUp(() async {
         await servico.cadastrarConta(nome: 'Diesel', tipo: TipoConta.variavel);
-        const dez = Competencia(2026, 12);
+        await servico.cadastrarConta(nome: 'Peças', tipo: TipoConta.variavel);
+      });
 
-        // Cheque sem número é recusado direto.
-        await expectLater(
-          servico.lancarPagamento(
-            conta: 'Diesel',
-            mesDaConta: dez,
-            forma: FormaPagamento.cheque,
-            valor: 400,
-            data: DateTime(2026, 12, 10),
-          ),
-          throwsA(isA<DadoInvalidoException>()),
+      test('muda tipo, mês e valor, e o pagamento vai junto', () async {
+        final r = await servico.lancarGasto(
+          diesel(valor: 150, forma: FormaPagamento.pix, pessoas: [1, 2]),
+          por: 'Ana',
         );
+        final mudado = await servico.mudarGasto(
+          r.gasto.id!,
+          diesel(
+            conta: 'Peças',
+            descricao: 'filtro',
+            valor: 1500,
+            mes: const Competencia(2026, 11),
+            pessoas: [1],
+          ),
+          por: 'Bia',
+        );
+        expect(mudado.id, r.gasto.id);
+        expect(mudado.lancadoPor, 'Ana');
+        expect(mudado.pessoas, const [PessoaDoGasto(1, 1500)]);
+        final dados = await servico.carregar();
+        expect(dados.contasDoMes, hasLength(1));
+        final p = dados.pagamentosDe(mudado).single;
+        expect((p.id, p.valor, p.conta), (r.pagamento!.id, 1500, 'Peças'));
+      });
 
-        // Sem conta do mês: pede confirmação para criar junto.
-        await expectLater(
-          servico.lancarPagamento(
-            conta: 'Diesel',
-            mesDaConta: dez,
-            forma: FormaPagamento.cheque,
-            valor: 400,
-            data: DateTime(2026, 12, 10),
-            numeroCheque: '001',
-            quemRecebeu: 'Fulano',
-          ),
-          throwsA(isA<ValorForaDoComumException>()),
+      test('não deixa o gasto valer menos do que já foi pago', () async {
+        final r = await servico.lancarGasto(diesel(valor: 100), por: 'Ana');
+        await servico.pagarGasto(
+          r.gasto.id!,
+          const NovoPagamento(forma: FormaPagamento.pix, valor: 60),
+          por: 'Ana',
         );
-        final p1 = await servico.lancarPagamento(
-          conta: 'Diesel',
-          mesDaConta: dez,
-          forma: FormaPagamento.cheque,
-          valor: 400,
-          data: DateTime(2026, 12, 10),
-          numeroCheque: '001',
-          quemRecebeu: 'Fulano',
+        await expectLater(
+          servico.mudarGasto(r.gasto.id!, diesel(valor: 50), por: 'Ana'),
+          recusa('já foram pagos'),
+        );
+        await servico.mudarGasto(r.gasto.id!, diesel(valor: 80), por: 'Ana');
+      });
+
+      test('apagar leva os pagamentos; id que não existe avisa', () async {
+        final r = await servico.lancarGasto(
+          diesel(forma: FormaPagamento.pix),
+          por: 'Ana',
+        );
+        await servico.apagarGasto(r.gasto.id!, por: 'Ana');
+        final dados = await servico.carregar();
+        expect([...dados.contasDoMes, ...dados.pagamentos], isEmpty);
+        await expectLater(
+          servico.apagarGasto(r.gasto.id!, por: 'Ana'),
+          recusa('talvez outra pessoa'),
+        );
+      });
+    });
+
+    group('pagar', () {
+      late int gasto;
+      const pix = NovoPagamento(forma: FormaPagamento.pix);
+
+      setUp(() async {
+        await servico.cadastrarConta(nome: 'Diesel', tipo: TipoConta.variavel);
+        gasto = (await servico.lancarGasto(diesel(), por: 'Ana')).gasto.id!;
+      });
+
+      test('sem valor paga o que falta, e pago não se paga de novo', () async {
+        await servico.pagarGasto(
+          gasto,
+          const NovoPagamento(forma: FormaPagamento.pix, valor: 150),
+          por: 'Ana',
+        );
+        final r = await servico.pagarGasto(gasto, pix, por: 'Ana');
+        expect(r.pagamento!.valor, 250);
+        await expectLater(
+          servico.pagarGasto(gasto, pix, por: 'Ana'),
+          recusa('já está pago'),
+        );
+      });
+
+      test('pagar a mais pergunta e, confirmado, aumenta o gasto', () async {
+        const comJuros = NovoPagamento(
+          forma: FormaPagamento.boleto,
+          valor: 412.5,
+        );
+        await expectLater(
+          servico.pagarGasto(gasto, comJuros, por: 'Ana'),
+          pergunta('juros ou multa'),
+        );
+        final r = await servico.pagarGasto(
+          gasto,
+          comJuros,
+          por: 'Ana',
           confirmado: true,
         );
-        expect(p1.ajustes, isNotEmpty);
+        expect(r.gasto.valor, 412.5);
+      });
 
-        // Cheque repetido (1 == 001) + pago a mais: pede confirmação.
-        await expectLater(
-          servico.lancarPagamento(
-            conta: 'Diesel',
-            mesDaConta: dez,
+      test('corrigir e tirar um pagamento', () async {
+        final p = (await servico.pagarGasto(gasto, pix, por: 'Ana')).pagamento!;
+        final cheque = await servico.mudarPagamento(
+          p.id!,
+          NovoPagamento(
             forma: FormaPagamento.cheque,
-            valor: 100,
+            numeroCheque: '77',
             data: DateTime(2026, 12, 11),
-            numeroCheque: '1',
           ),
-          throwsA(isA<ValorForaDoComumException>()),
+          por: 'Ana',
         );
+        expect((cheque.id, cheque.valor), (p.id, 400));
+        await expectLater(
+          servico.mudarPagamento(
+            p.id!,
+            const NovoPagamento(forma: FormaPagamento.pix, valor: 500),
+            por: 'Ana',
+          ),
+          recusa('passa do valor do gasto'),
+        );
+        await servico.apagarPagamento(p.id!, por: 'Ana');
+        final dados = await servico.carregar();
+        expect(situacaoDeTodos(dados, hoje).single.falta, 400);
+      });
 
-        // Dar baixa com extrato divergente ou data antes da entrega pede confirmação.
-        final ass = assinaturaDoCheque(p1.pagamento);
+      test('baixa do cheque: valor diferente e data antes perguntam', () async {
+        final p = (await servico.pagarGasto(
+          gasto,
+          const NovoPagamento(forma: FormaPagamento.cheque, numeroCheque: '1'),
+          por: 'Ana',
+        )).pagamento!;
         await expectLater(
           servico.darBaixaCheque(
-            assinaturaCheque: ass,
+            idPagamento: p.id!,
             diaDesconto: DateTime(2026, 12, 12),
             valorExtrato: 399,
           ),
-          throwsA(isA<ValorForaDoComumException>()),
+          pergunta('não bate com o cheque'),
         );
         await expectLater(
           servico.darBaixaCheque(
-            assinaturaCheque: ass,
+            idPagamento: p.id!,
             diaDesconto: DateTime(2026, 12, 1),
           ),
-          throwsA(isA<ValorForaDoComumException>()),
+          pergunta('antes da entrega'),
+        );
+        await expectLater(
+          servico.darBaixaCheque(
+            idPagamento: p.id!,
+            diaDesconto: DateTime(2026, 12, 25),
+          ),
+          pergunta('ainda não chegou'),
         );
         final baixado = await servico.darBaixaCheque(
-          assinaturaCheque: ass,
+          idPagamento: p.id!,
           diaDesconto: DateTime(2026, 12, 15),
           valorExtrato: 400,
         );
         expect(baixado.dataDesconto, DateTime(2026, 12, 15));
-      },
-    );
+        final solto = await servico.desfazerBaixa(p.id!);
+        expect(solto.chequeAguardando, isTrue);
+      });
+    });
+
+    group('gasto que vem da colheita', () {
+      const acerto = OrigemGasto('colheita', 41);
+      NovoGasto colheita({FormaPagamento? forma, String cheque = ''}) => diesel(
+        conta: 'Colheita',
+        descricao: 'Acerto de Fulano, 1 a 5 de maio',
+        pessoas: [7],
+        origem: acerto,
+        forma: forma,
+        numeroCheque: cheque,
+      );
+
+      test('cria o tipo sozinho, não repete e mostra a situação', () async {
+        await servico.lancarGasto(
+          colheita(forma: FormaPagamento.pix),
+          por: 'Ana',
+        );
+        await expectLater(
+          servico.lancarGasto(colheita(), por: 'Ana', confirmado: true),
+          recusa('já foi lançado'),
+        );
+        final porAcerto = await servico.gastosDaOrigem('colheita');
+        expect(porAcerto.keys, [41]);
+        expect(porAcerto[41]!.estado, EstadoConta.paga);
+        expect(await servico.gastosDaOrigem('outra'), isEmpty);
+      });
+
+      test('na tela de gastos ele é travado', () async {
+        final r = await servico.lancarGasto(colheita(), por: 'Ana');
+        await expectLater(
+          servico.apagarGasto(r.gasto.id!, por: 'Ana'),
+          recusa('veio da colheita'),
+        );
+        await expectLater(
+          servico.mudarGasto(r.gasto.id!, colheita(), por: 'Ana'),
+          recusa('veio da colheita'),
+        );
+      });
+
+      test('cancelar tira o gasto, menos com cheque já descontado', () async {
+        final r = await servico.lancarGasto(
+          colheita(forma: FormaPagamento.cheque, cheque: '9'),
+          por: 'Ana',
+        );
+        await servico.darBaixaCheque(
+          idPagamento: r.pagamento!.id!,
+          diaDesconto: DateTime(2026, 12, 15),
+        );
+        await expectLater(
+          servico.cancelarGastoDaOrigem(acerto, por: 'Ana'),
+          recusa('já foi descontado'),
+        );
+        await servico.desfazerBaixa(r.pagamento!.id!);
+        await servico.cancelarGastoDaOrigem(acerto, por: 'Ana');
+        // De novo não reclama: já não existe.
+        await servico.cancelarGastoDaOrigem(acerto, por: 'Ana');
+        expect((await servico.carregar()).contasDoMes, isEmpty);
+      });
+    });
+
+    test('dois lançamentos ao mesmo tempo ganham números diferentes', () async {
+      final lento = _RepoLento();
+      final s = DespesasService(lento, agora: () => hoje);
+      await s.cadastrarConta(nome: 'Diesel', tipo: TipoConta.variavel);
+      await Future.wait([
+        for (var i = 1; i <= 5; i++)
+          s.lancarGasto(diesel(descricao: 'compra $i'), por: 'Ana'),
+      ]);
+      final dados = await lento.carregar();
+      expect(dados.contasDoMes.map((g) => g.numero).toSet(), {1, 2, 3, 4, 5});
+    });
+
+    test('trazer a planilha não apaga o que foi lançado aqui', () async {
+      const dez = Competencia(2026, 12);
+      const mesesCsv =
+          'Qual conta?,Mês da conta,Valor da conta (R\$)\n'
+          'Diesel,2026-12,300\nÁgua,2026-12,80\n';
+      const pagamentosCsv =
+          'Qual conta está pagando?,Como pagou?,Valor pago (R\$),'
+          'Data do pagamento (ou da entrega do cheque)\n'
+          'Diesel | 2026-12,Pix,300,02/12/2026\n';
+      const cadastroCsv = 'Nome da conta,Tipo\nDiesel,Variável\nÁgua,Fixa\n';
+      await servico.cadastrarConta(nome: 'Diesel', tipo: TipoConta.variavel);
+      await servico.cadastrarConta(nome: 'Uniforme', tipo: TipoConta.variavel);
+      final aqui = await servico.lancarGasto(
+        diesel(forma: FormaPagamento.pix),
+        por: 'Ana',
+      );
+      Future<PreviaImportacaoDespesas> preparar(String meses, String pag) =>
+          servico.prepararImportacaoCsv([
+            (nome: 'c.csv', conteudo: cadastroCsv),
+            (nome: 'm.csv', conteudo: meses),
+            (nome: 'p.csv', conteudo: pag),
+          ]);
+      final previa = await preparar(mesesCsv, pagamentosCsv);
+      expect(previa.gastosDoSistema, 1);
+      await servico.confirmarImportacaoCsv(previa);
+      var dados = await servico.carregar();
+      expect(dados.gastosDe('Diesel', dez).map((g) => g.valor), [400, 300]);
+      final daPlanilha = dados.gastosDe('Diesel', dez).last;
+      expect(dados.pagamentosDe(daPlanilha).single.valor, 300);
+      expect(dados.pagamentosDe(aqui.gasto).single.valor, 400);
+      // "Uniforme" não está na planilha nem tem gasto: sai.
+      expect(dados.conta('Uniforme'), isNull);
+
+      // O que a pessoa completou aqui fica, e o mesmo arquivo de novo não muda
+      // nada.
+      await servico.mudarGasto(
+        daPlanilha.id!,
+        diesel(descricao: 'galão', valor: 300, data: DateTime(2026, 12, 2)),
+        por: 'Ana',
+      );
+      final deNovo = await preparar(mesesCsv, pagamentosCsv);
+      expect([
+        for (final r in deNovo.resumos) (r.novos, r.alterados, r.saem.length),
+      ], everyElement((0, 0, 0)));
+      await servico.confirmarImportacaoCsv(deNovo);
+      dados = await servico.carregar();
+      expect(dados.gastoComId(daPlanilha.id!)!.descricao, 'galão');
+
+      // Linha que sumiu da planilha sai, com aviso antes.
+      final semDiesel = await preparar(
+        'Qual conta?,Mês da conta,Valor da conta (R\$)\nÁgua,2026-12,80\n',
+        'Qual conta está pagando?,Como pagou?\n',
+      );
+      expect(semDiesel.resumos[0].saem, ['Diesel | 2026-12, R\$ 300,00']);
+      expect(semDiesel.resumos[1].saem, hasLength(1));
+      await servico.confirmarImportacaoCsv(semDiesel);
+      dados = await servico.carregar();
+      expect(dados.gastosDe('Diesel', dez).single.id, aqui.gasto.id);
+      expect(dados.pagamentos, hasLength(1));
+    });
 
     test(
       'prévia e confirmação de importação CSV contam novos/alterados',

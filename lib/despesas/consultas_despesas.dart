@@ -25,7 +25,7 @@ int diasEntre(DateTime de, DateTime ate) {
   return b.difference(a).inDays;
 }
 
-/// Como está uma linha de "Contas do mês".
+/// Como está o pagamento de um gasto.
 enum EstadoConta {
   paga('Paga'),
   pagaAMais('Paga a mais'),
@@ -38,7 +38,7 @@ enum EstadoConta {
   const EstadoConta(this.texto);
 }
 
-/// Uma linha de "Contas do mês" com as colunas automáticas calculadas.
+/// Um gasto com o que já foi pago dele e o que falta.
 class SituacaoConta {
   final ContaDoMes conta;
   final TipoConta? tipo;
@@ -99,7 +99,19 @@ SituacaoConta _situacao(
   return SituacaoConta(conta, cadastro?.tipo, pago, estado, avisos.join('; '));
 }
 
-/// A situação de todas as contas de um mês, na ordem do nome da conta.
+/// A situação de todos os gastos, na ordem em que estão em [dados].
+///
+/// Quem já montou o [indice] passa junto, para não montar de novo.
+List<SituacaoConta> situacaoDeTodos(
+  DadosDespesas dados,
+  DateTime hoje, {
+  IndiceDespesas? indice,
+}) {
+  final i = indice ?? IndiceDespesas(dados);
+  return [for (final g in dados.contasDoMes) _situacao(i, g, hoje)];
+}
+
+/// A situação de todos os gastos de um mês, na ordem do nome da conta.
 List<SituacaoConta> despesasDoMes(
   DadosDespesas dados,
   Competencia mes,
@@ -110,9 +122,12 @@ List<SituacaoConta> despesasDoMes(
     for (final c in dados.contasDoMes)
       if (c.mes == mes) _situacao(indice, c, hoje),
   ];
-  contas.sort(
-    (a, b) => normalizar(a.conta.conta).compareTo(normalizar(b.conta.conta)),
-  );
+  contas.sort((a, b) {
+    final porConta = indice
+        .nome(a.conta.conta)
+        .compareTo(indice.nome(b.conta.conta));
+    return porConta != 0 ? porConta : a.conta.numero.compareTo(b.conta.numero);
+  });
   return contas;
 }
 
@@ -287,7 +302,7 @@ enum TipoProblemaDespesa {
   semData('Pagamento sem data'),
   semContaDoMes('Pagamento de uma conta que não está em "Contas do mês"'),
   contaForaDoCadastro('Conta que não está no cadastro'),
-  contaRepetida('Conta lançada duas vezes no mesmo mês'),
+  contaRepetida('Gasto que parece lançado duas vezes'),
   pagoAMais('Pagamentos maiores que o valor da conta'),
   chequeParado('Cheque há mais de $diasChequeMuitoTempo dias sem desconto'),
   dataNoFuturo(
@@ -322,6 +337,20 @@ String numeroDoChequeSemZeros(String numero) {
   final sem = numero.trim().replaceFirst(RegExp(r'^0+'), '');
   return sem.isEmpty ? '0' : sem;
 }
+
+/// O que faz dois gastos parecerem o mesmo lançado duas vezes: tipo, mês, dia,
+/// valor e descrição iguais. Na planilha, que só tem uma linha por conta e
+/// mês, bastam a conta e o mês.
+Object identidadeDoGasto(IndiceDespesas indice, ContaDoMes gasto) =>
+    gasto.origem?.daPlanilha ?? false
+    ? (indice.nome(gasto.conta), gasto.mes)
+    : (
+        indice.nome(gasto.conta),
+        gasto.mes,
+        gasto.data == null ? null : dataIso(gasto.data!),
+        (gasto.valor * 100).round(),
+        indice.nome(gasto.descricao),
+      );
 
 /// Procura os erros que o chat de planilhas mandava perguntar antes de lançar:
 /// número de cheque repetido, conta fora do cadastro, data faltando...
@@ -361,7 +390,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
     } else if (diasEntre(hoje, p.data!) > diasNoFuturoMaximoPagamento) {
       achou(TipoProblemaDespesa.dataNoFuturo, _descreverPagamento(p));
     }
-    if (indice.contaDoMes(p.conta, p.mesDaConta) == null) {
+    if (indice.gastoDe(p) == null) {
       achou(TipoProblemaDespesa.semContaDoMes, _descreverPagamento(p));
     }
   }
@@ -374,13 +403,17 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
       );
     }
   }
-  final vistas = <ChaveContaMes>{};
+  final vistos = <Object>{};
   for (final c in dados.contasDoMes) {
     if (indice.conta(c.conta) == null) {
       achou(TipoProblemaDespesa.contaForaDoCadastro, c.chave);
     }
-    if (!vistas.add(indice.chave(c.conta, c.mes))) {
-      achou(TipoProblemaDespesa.contaRepetida, c.chave);
+    if (!vistos.add(identidadeDoGasto(indice, c))) {
+      achou(
+        TipoProblemaDespesa.contaRepetida,
+        '${c.descricao.isEmpty ? '' : '${c.descricao}: '}'
+        '${c.chave}, ${reais(c.valor)}',
+      );
     }
     final s = _situacao(indice, c, hoje);
     if (s.estado == EstadoConta.pagaAMais) {

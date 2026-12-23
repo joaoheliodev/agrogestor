@@ -200,6 +200,25 @@ const List<PecaDoBanco> pecasDoBanco = [
     'colheita já paga',
     coluna: 'id_pagamento_colheita',
   ),
+  PecaDoBanco(
+    'conta_mes',
+    'gastos.sql',
+    'vários gastos do mesmo tipo no mês',
+    coluna: 'numero',
+  ),
+  PecaDoBanco('conta_mes_pessoa', 'gastos.sql', 'gastos de cada funcionário'),
+  PecaDoBanco('conta_fixa_valor', 'gastos.sql', 'gastos fixos'),
+  PecaDoBanco('conta_fixa_explicacao', 'gastos.sql', 'gastos fixos'),
+  PecaDoBanco('banco_lancamento', 'gastos.sql', 'extrato do banco'),
+  PecaDoBanco('saldo_banco', 'gastos.sql', 'saldo do banco'),
+  PecaDoBanco(
+    'pagamento_despesa',
+    'gastos.sql',
+    'banco do cheque, "bom para", dinheiro e cartão',
+    coluna: 'banco_cheque',
+  ),
+  PecaDoBanco('gasto_anexo', 'gastos.sql', 'foto do recibo'),
+  PecaDoBanco('gasto_anexo_conteudo', 'gastos.sql', 'foto do recibo'),
 ];
 
 /// Resultado da conferência do banco.

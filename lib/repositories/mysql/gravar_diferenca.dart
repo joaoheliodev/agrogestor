@@ -28,33 +28,70 @@ class Diferenca<T> {
   /// As linhas que ainda não estão no banco.
   final List<T> inserir = [];
 
+  /// O id de cada linha da lista nova, na ordem dela. Null em quem está em
+  /// [inserir] (ver [idsDepoisDeInserir]).
+  final List<int?> ids = [];
+
   /// Compara o que está [noBanco] com a lista [nova].
   ///
   /// [conteudo] é tudo o que se grava da linha: conteúdo igual não gera
-  /// comando. [chave] diz quando é a mesma linha com um valor trocado (a mesma
-  /// conta no mesmo mês). Linhas repetidas contam uma a uma: com duas iguais
-  /// no banco e uma na lista, sai uma.
+  /// comando. [id] diz qual linha do banco é aquela, quando a lista veio de
+  /// lá. Sem ele (linha digitada ou trazida de planilha), [chave] diz quando é
+  /// a mesma linha com um valor trocado (a mesma conta no mesmo mês). Linhas
+  /// repetidas contam uma a uma: com duas iguais no banco e uma na lista, sai
+  /// uma.
   Diferenca({
     required Iterable<LinhaGravada<T>> noBanco,
     required Iterable<T> nova,
     required Object Function(T linha) chave,
     required Object Function(T linha) conteudo,
+    int? Function(T linha)? id,
   }) {
-    final porConteudo = _agrupar(noBanco, conteudo);
-    final semIgual = [
-      for (final linha in nova)
-        if (_tirarUma(porConteudo[conteudo(linha)]) == null) linha,
-    ];
-    final porChave = _agrupar(porConteudo.values.expand((l) => l), chave);
-    for (final linha in semIgual) {
-      final antiga = _tirarUma(porChave[chave(linha)]);
-      if (antiga == null) {
-        inserir.add(linha);
-      } else {
+    final sobram = {for (final l in noBanco) l.id: l};
+    final linhas = nova.toList();
+    ids.addAll(List.filled(linhas.length, null));
+
+    void ficou(int i, LinhaGravada<T> antiga) {
+      ids[i] = antiga.id;
+      final linha = linhas[i];
+      // A mesma linha que foi lida e ninguém trocou: nem compara.
+      if (!identical(antiga.linha, linha) &&
+          conteudo(antiga.linha) != conteudo(linha)) {
         alterar.add((id: antiga.id, linha: linha));
       }
     }
-    apagar.addAll(porChave.values.expand((l) => l).map((l) => l.id));
+
+    if (id != null) {
+      for (final (i, linha) in linhas.indexed) {
+        final antiga = sobram.remove(id(linha));
+        if (antiga != null) {
+          ficou(i, antiga);
+        }
+      }
+    }
+    for (final por in [conteudo, chave]) {
+      final grupos = _agrupar(sobram.values, por);
+      for (final (i, linha) in linhas.indexed) {
+        final antiga = ids[i] == null ? _tirarUma(grupos[por(linha)]) : null;
+        if (antiga != null) {
+          sobram.remove(antiga.id);
+          ficou(i, antiga);
+        }
+      }
+    }
+    for (final (i, linha) in linhas.indexed) {
+      if (ids[i] == null) {
+        inserir.add(linha);
+      }
+    }
+    apagar.addAll(sobram.keys);
+  }
+
+  /// O id de todas as linhas da lista nova, na ordem dela, sabendo os
+  /// [novos] ids que o banco deu para [inserir].
+  List<int> idsDepoisDeInserir(List<int> novos) {
+    final fila = novos.iterator;
+    return [for (final id in ids) id ?? (fila..moveNext()).current];
   }
 
   static Map<Object, List<LinhaGravada<T>>> _agrupar<T>(

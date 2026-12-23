@@ -4,6 +4,8 @@ import 'package:caderno_fazenda/cli/interacao.dart';
 import 'package:caderno_fazenda/cli/menu_notas.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/despesas_service.dart';
+import 'package:caderno_fazenda/despesas/juntar_planilha.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
@@ -12,6 +14,9 @@ import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// Quantas linhas uma lista mostra antes de perguntar se quer ver mais.
 const int _linhasPorPagina = 15;
+
+/// Quem fica no histórico do que é mudado por aqui.
+const String _por = 'programa do terminal';
 
 /// O menu "Despesas e cheques": a planilha "Controle de despesas da fazenda"
 /// dentro do Caderno.
@@ -305,7 +310,8 @@ class MenuDespesas {
 
   Future<void> _darBaixa() async {
     _ui.subtitulo('Dar baixa em cheque');
-    final dados = await _repo.carregar();
+    final antes = await _repo.carregar();
+    final dados = antes.copiar();
     final numero = _ui.perguntarTexto('Nº do cheque (Enter = voltar)');
     if (numero == null) {
       return;
@@ -362,7 +368,7 @@ class MenuDespesas {
     }
     final i = dados.pagamentos.indexOf(cheque);
     dados.pagamentos[i] = cheque.descontadoEm(dia);
-    await _repo.gravar(dados);
+    await _repo.gravar(dados, antes: antes, por: _por);
     _ui.sucesso(
       'Cheque nº ${cheque.numeroCheque} descontado em ${dataBr(dia)}.',
     );
@@ -370,7 +376,8 @@ class MenuDespesas {
 
   Future<void> _lancarConta() async {
     _ui.subtitulo('Lançar conta do mês');
-    final dados = await _repo.carregar();
+    final antes = await _repo.carregar();
+    final dados = antes.copiar();
     final conta = _escolherConta(dados);
     if (conta == null) {
       return;
@@ -396,7 +403,7 @@ class MenuDespesas {
       dados.contasDoMes[i] = existente.copiar(
         valor: centavos(existente.valor + mais),
       );
-      await _repo.gravar(dados);
+      await _repo.gravar(dados, antes: antes, por: _por);
       _ui.sucesso(
         '${existente.chave} agora vale '
         '${reais(dados.contasDoMes[i].valor)}.',
@@ -417,13 +424,14 @@ class MenuDespesas {
       observacao: obs,
     );
     dados.contasDoMes.add(nova);
-    await _repo.gravar(dados);
+    await _repo.gravar(dados, antes: antes, por: _por);
     _ui.sucesso('Conta lançada: ${nova.chave}, ${reais(valor)}.');
   }
 
   Future<void> _lancarPagamento() async {
     _ui.subtitulo('Lançar pagamento ou cheque');
-    final dados = await _repo.carregar();
+    final antes = await _repo.carregar();
+    final dados = antes.copiar();
     final conta = _escolherConta(dados);
     if (conta == null) {
       return;
@@ -482,9 +490,11 @@ class MenuDespesas {
       return;
     }
     final obs = _ui.perguntarTexto('Observação (Enter = nenhuma)') ?? '';
+    final contaDoMes = dados.contaDoMes(conta.nome, mes);
     final novo = Pagamento(
       conta: conta.nome,
       mesDaConta: mes,
+      numeroDaConta: contaDoMes?.numero ?? 1,
       forma: forma,
       valor: valor,
       data: data,
@@ -492,7 +502,6 @@ class MenuDespesas {
       quemRecebeu: quem,
       observacao: obs,
     );
-    final contaDoMes = dados.contaDoMes(conta.nome, mes);
     if (contaDoMes == null) {
       _ui.linha(
         '  Ainda não há "${chaveDaConta(conta.nome, mes)}" em Contas do mês.',
@@ -524,13 +533,14 @@ class MenuDespesas {
       }
     }
     dados.pagamentos.add(novo);
-    await _repo.gravar(dados);
+    await _repo.gravar(dados, antes: antes, por: _por);
     _ui.sucesso('Lançado: ${_descrever(novo)}.');
   }
 
   Future<void> _cadastro() async {
     _ui.subtitulo('Cadastro de contas');
-    final dados = await _repo.carregar();
+    final antes = await _repo.carregar();
+    final dados = antes.copiar();
     if (dados.contas.isEmpty) {
       _ui.linha('  Nenhuma conta cadastrada.');
     } else {
@@ -571,7 +581,7 @@ class MenuDespesas {
     dados.contas.add(
       ContaDespesa(nome: nome, tipo: TipoConta.values[iTipo], observacao: obs),
     );
-    await _repo.gravar(dados);
+    await _repo.gravar(dados, antes: antes, por: _por);
     _ui.sucesso('Conta "$nome" cadastrada.');
   }
 
@@ -625,38 +635,30 @@ class MenuDespesas {
       return;
     }
     final dados = await _repo.carregar();
+    final previa = DespesasService.previaDaPlanilha(dados, lidas);
     _ui.linha();
     _ui.linha('  Vai trocar no Caderno:');
-    for (final l in lidas.values) {
-      final atual = switch (l.aba) {
-        AbaDespesas.cadastro => dados.contas.length,
-        AbaDespesas.contasDoMes => dados.contasDoMes.length,
-        AbaDespesas.pagamentos => dados.pagamentos.length,
-      };
+    for (final r in previa.resumos) {
       _ui.linha(
-        '    ${l.aba.titulo}: $atual linhas de hoje -> ${l.linhas} da planilha',
+        '    ${r.aba.titulo}: ${r.naPlanilha} linhas na planilha, '
+        '${r.novos} novas, ${r.alterados} mudam, ${r.saem.length} saem',
       );
+      _paginar([for (final linha in r.saem) '      sai: $linha']);
     }
-    final faltam = [
-      for (final aba in AbaDespesas.values)
-        if (!lidas.containsKey(aba)) aba.titulo,
-    ];
-    if (faltam.isNotEmpty) {
-      _ui.linha('    (continua como está: ${faltam.join(', ')})');
+    if (previa.abasMantidas.isNotEmpty) {
+      _ui.linha('    (continua como está: ${previa.abasMantidas.join(', ')})');
+    }
+    if (previa.gastosDoSistema > 0) {
+      _ui.linha(
+        '    ${_plural(previa.gastosDoSistema, 'gasto')} de fora da planilha '
+        'não muda.',
+      );
     }
     if (!_ui.confirmar('Trocar?', padrao: true)) {
       return;
     }
-    final novo = DadosDespesas(
-      contas: lidas[AbaDespesas.cadastro]?.contas.toList() ?? dados.contas,
-      contasDoMes:
-          lidas[AbaDespesas.contasDoMes]?.contasDoMes.toList() ??
-          dados.contasDoMes,
-      pagamentos:
-          lidas[AbaDespesas.pagamentos]?.pagamentos.toList() ??
-          dados.pagamentos,
-    );
-    await _repo.gravar(novo);
+    final novo = juntarPlanilha(dados, lidas).dados;
+    await _repo.gravar(novo, antes: dados, por: _por);
     _ui.sucesso('Planilha trazida.');
     final problemas = conferirDespesas(novo, _hoje);
     if (problemas.isNotEmpty) {

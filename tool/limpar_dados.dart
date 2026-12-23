@@ -10,7 +10,8 @@ import 'aplicar_sql.dart' show lerEscondido, usuarioAdministrador;
 
 /// Deixa o banco do SystemAgro limpo para começar do zero: apaga os dados
 /// (áreas, talhões, insumos, aplicadores, compras, aplicações, lançamentos do
-/// celular, notas e despesas) e mantém a estrutura.
+/// celular, notas, gastos com os recibos e extrato do banco) e mantém a
+/// estrutura.
 ///
 /// Fica como está: as tabelas, os gatilhos, os usuários do MySQL, as contas
 /// de administrador do site, as configurações (`parametros_fazenda`), a data
@@ -214,9 +215,16 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('item_compra', 'itens das compras'),
   TabelaDeDados('compra', 'compras'),
   TabelaDeDados('nota_fiscal_item', 'itens de notas fiscais'),
-  TabelaDeDados('pagamento_despesa', 'pagamentos de despesas'),
-  TabelaDeDados('conta_mes', 'contas do mês'),
-  TabelaDeDados('conta_despesa', 'cadastro de contas de despesa'),
+  TabelaDeDados('gasto_anexo_conteudo', 'fotos dos recibos'),
+  TabelaDeDados('gasto_anexo', 'recibos dos gastos'),
+  TabelaDeDados('conta_mes_pessoa', 'funcionários dos gastos'),
+  TabelaDeDados('pagamento_despesa', 'pagamentos e cheques'),
+  TabelaDeDados('conta_mes', 'gastos'),
+  TabelaDeDados('conta_fixa_explicacao', 'explicações dos gastos fixos'),
+  TabelaDeDados('conta_fixa_valor', 'valores dos gastos fixos'),
+  TabelaDeDados('conta_despesa', 'tipos de gasto'),
+  TabelaDeDados('banco_lancamento', 'saídas do extrato do banco'),
+  TabelaDeDados('saldo_banco', 'saldos do banco'),
   TabelaDeDados('pessoa_equipe', 'pessoas da equipe'),
   TabelaDeDados('talhao', 'talhões'),
   TabelaDeDados('area', 'áreas'),

@@ -246,8 +246,7 @@ void _cheques(StringBuffer buffer, DadosTelaDespesas tela) {
   final digitado = tela.digitado('dar-baixa');
   for (final c in cheques) {
     final p = c.pagamento;
-    final assinatura = assinaturaDoCheque(p);
-    final conferindo = digitado['assinatura'] == assinatura;
+    final conferindo = digitado['id'] == '${p.id}';
     final dias = c.dias;
     final tempo = dias == null
         ? ''
@@ -264,7 +263,7 @@ void _cheques(StringBuffer buffer, DadosTelaDespesas tela) {
 <td class="cc-no-print"><details class="cc-na-linha"${conferindo ? ' open' : ''}>
 <summary aria-label="Dar baixa no cheque ${esc(p.numeroCheque)}">Dar baixa</summary>
 <form method="post" action="/acao/despesas/dar-baixa">
-  <input type="hidden" name="assinatura" value="${esc(assinatura)}">
+  <input type="hidden" name="id" value="${p.id}">
   <label class="cc-field"><span class="cc-label">Caiu no dia</span>
   <input class="cc-input" type="date" name="dia_desconto" value="${esc(_iso(digitado, 'dia_desconto', conferindo) ?? dataIso(tela.hoje))}" required></label>
   <label class="cc-field"><span class="cc-label">Valor no extrato (se for outro)</span>
