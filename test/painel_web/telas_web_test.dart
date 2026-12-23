@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
-import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -163,7 +162,6 @@ void main() {
       final dadosAtuais = await despesas.carregar();
       final p = dadosAtuais.pagamentos.single;
       expect(p.numeroCheque, '000777');
-      final ass = assinaturaDoCheque(p);
 
       // Dar baixa com valor de extrato divergente exige confirmação.
       final baixaAviso = await _req(
@@ -171,7 +169,7 @@ void main() {
         'POST',
         base.resolve('/acao/despesas/dar-baixa'),
         corpoForm:
-            'assinatura=${Uri.encodeQueryComponent(ass)}'
+            'id=${p.id}'
             '&dia_desconto=18/12/2026&valor_extrato=1.200,00',
       );
       expect(baixaAviso.status, 303);
@@ -183,7 +181,7 @@ void main() {
         'POST',
         base.resolve('/acao/despesas/dar-baixa'),
         corpoForm:
-            'assinatura=${Uri.encodeQueryComponent(ass)}'
+            'id=${p.id}'
             '&dia_desconto=18/12/2026&valor_extrato=1.200,00&confirmado=sim',
       );
       expect(baixaOk.status, 303);

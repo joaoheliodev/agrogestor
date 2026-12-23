@@ -1,11 +1,13 @@
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 
@@ -199,28 +201,21 @@ class AcoesDespesas {
               campo: 'vencimento',
               confirmarSemAno: confirmado,
             );
-      final r = await servico.lancarContaDoMes(
-        conta: conta,
-        mes: mes,
-        valor: valor,
-        vencimento: vencimento,
-        observacao: obs,
+      final r = await servico.lancarGasto(
+        NovoGasto(
+          conta: conta,
+          descricao: obs.isEmpty ? conta : obs,
+          valor: valor,
+          data: _hoje,
+          mes: mes,
+          vencimento: vencimento,
+        ),
+        por: _origem(por),
         confirmado: confirmado,
       );
-      _auditoria.registrar(
-        tabela: 'conta_mes',
-        chaveRegistro: r.conta.chave,
-        acao: r.somou ? 'ALTERACAO' : 'CADASTRO',
-        resumo: r.somou
-            ? 'Somou ${reais(valor)} em ${r.conta.chave} (total ${reais(r.conta.valor)})'
-            : 'Lançou conta ${r.conta.chave} (${reais(r.conta.valor)})',
-        origem: _origem(por),
-        dataHora: _agora(),
-      );
+      _anotar('conta_mes', 'Lançou ${r.gasto.chave}', r.gasto.valor, por);
       return ResultadoAcaoDespesas(
-        ok: r.somou
-            ? '${r.conta.chave} agora vale ${reais(r.conta.valor)}.'
-            : 'Conta lançada: ${r.conta.chave}, ${reais(r.conta.valor)}.',
+        ok: 'Conta lançada: ${r.gasto.chave}, ${reais(r.gasto.valor)}.',
       );
     } on ValorForaDoComumException catch (e) {
       return ResultadoAcaoDespesas(
@@ -266,34 +261,46 @@ class AcoesDespesas {
           'Mês da conta inválido. Use mês/ano, por exemplo 11/2026.',
         );
       }
-      final r = await servico.lancarPagamento(
-        conta: conta,
-        mesDaConta: mes,
+      final pagamento = NovoPagamento(
         forma: forma,
         valor: valor,
         data: data,
         numeroCheque: numeroCheque,
         quemRecebeu: quemRecebeu,
         observacao: obs,
-        confirmado: confirmado,
       );
-      final desc = r.pagamento.eCheque
-          ? 'cheque ${r.pagamento.numeroCheque}'
-          : r.pagamento.forma.texto;
-      _auditoria.registrar(
-        tabela: 'pagamento_despesa',
-        chaveRegistro: r.pagamento.chave,
-        acao: 'CADASTRO',
-        resumo:
-            'Lançou $desc de ${reais(r.pagamento.valor)} em ${r.pagamento.chave}',
-        origem: _origem(por),
-        dataHora: _agora(),
-      );
-      final extra = r.ajustes.isEmpty ? '' : ' (${r.ajustes.join('; ')})';
+      final aberto = despesasDoMes(await servico.carregar(), mes, _hoje)
+          .where(
+            (s) =>
+                s.falta > 0 && normalizar(s.conta.conta) == normalizar(conta),
+          )
+          .firstOrNull;
+      final r = aberto == null
+          ? await servico.lancarGasto(
+              NovoGasto(
+                conta: conta,
+                descricao: obs.isEmpty ? conta : obs,
+                valor: valor,
+                data: data,
+                mes: mes,
+                forma: forma,
+                numeroCheque: numeroCheque,
+                quemRecebeu: quemRecebeu,
+              ),
+              por: _origem(por),
+              confirmado: confirmado,
+            )
+          : await servico.pagarGasto(
+              aberto.conta.id!,
+              pagamento,
+              por: _origem(por),
+              confirmado: confirmado,
+            );
+      final p = r.pagamento!;
+      final desc = p.eCheque ? 'cheque ${p.numeroCheque}' : p.forma.texto;
+      _anotar('pagamento_despesa', 'Pagou ${p.chave}', p.valor, por);
       return ResultadoAcaoDespesas(
-        ok:
-            'Pagamento lançado: $desc, ${reais(r.pagamento.valor)} em '
-            '${r.pagamento.chave}$extra.',
+        ok: 'Pagamento lançado: $desc, ${reais(p.valor)} em ${p.chave}.',
       );
     } on ValorForaDoComumException catch (e) {
       return ResultadoAcaoDespesas(
@@ -305,11 +312,21 @@ class AcoesDespesas {
     }
   }
 
+  void _anotar(String tabela, String resumo, double valor, String? por) =>
+      _auditoria.registrar(
+        tabela: tabela,
+        chaveRegistro: resumo,
+        acao: 'CADASTRO',
+        resumo: '$resumo (${reais(valor)})',
+        origem: _origem(por),
+        dataHora: _agora(),
+      );
+
   Future<ResultadoAcaoDespesas> darBaixa(
     Map<String, List<String>> form, {
     String? por,
   }) async {
-    final assinatura = _obrigatorio(form, 'assinatura', 'cheque');
+    final id = int.tryParse(_obrigatorio(form, 'id', 'cheque')) ?? 0;
     final diaTexto = _obrigatorio(form, 'dia_desconto', 'dia em que caiu');
     final extratoTexto = _opcional(form, 'valor_extrato');
     final valorExtrato = extratoTexto == null
@@ -326,20 +343,11 @@ class AcoesDespesas {
         confirmarSemAno: confirmado,
       );
       final atualizado = await servico.darBaixaCheque(
-        assinaturaCheque: assinatura,
+        idPagamento: id,
         diaDesconto: dia,
         valorExtrato: valorExtrato,
+        por: _origem(por),
         confirmado: confirmado,
-      );
-      _auditoria.registrar(
-        tabela: 'pagamento_despesa',
-        chaveRegistro: atualizado.numeroCheque,
-        acao: 'ALTERACAO',
-        resumo:
-            'Baixa do cheque nº ${atualizado.numeroCheque} em ${dataBr(dia)} '
-            '(${atualizado.chave})',
-        origem: _origem(por),
-        dataHora: _agora(),
       );
       return ResultadoAcaoDespesas(
         ok:

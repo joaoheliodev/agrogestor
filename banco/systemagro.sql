@@ -10,7 +10,8 @@
 --     aplicacao_talhao, aplicacao_insumo, compra, item_compra e
 --     historico_alteracoes);
 --   * notas fiscais (nota_fiscal_item);
---   * despesas e cheques (conta_despesa, conta_mes, pagamento_despesa);
+--   * gastos e cheques (conta_despesa, conta_mes, pagamento_despesa,
+--     gasto fixo, gasto de funcionário, extrato do banco e recibos);
 --   * registro pelo celular (usuario_campo, lancamento_campo e 5 ligações);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
 --   * parâmetros operacionais (parametros_fazenda);
@@ -265,10 +266,11 @@ CREATE TABLE IF NOT EXISTS nota_fiscal_item (
 );
 
 -- ============================================================
--- DESPESAS E CHEQUES (3 tabelas)
+-- GASTOS E CHEQUES (7 tabelas; as que falam de funcionário e de
+-- recibo vêm depois da equipe)
 -- ============================================================
 
--- Cada tipo de despesa: Aluguel, Combustível, Compras, Drone...
+-- Cada tipo de gasto: Aluguel, Combustível, Compras, Drone...
 CREATE TABLE IF NOT EXISTS conta_despesa (
     id_conta_despesa INT          NOT NULL AUTO_INCREMENT,
     nome             VARCHAR(80)  NOT NULL,
@@ -280,8 +282,9 @@ CREATE TABLE IF NOT EXISTS conta_despesa (
     CONSTRAINT uq_conta_despesa_nome UNIQUE (nome)
 );
 
--- Quanto cada conta custou em um mês e quando vence.
--- O mês fica guardado como o dia 1 dele (2026-10-01 = outubro de 2026).
+-- Cada linha é um gasto. O mesmo tipo pode ter vários no mês (numero
+-- 1, 2, 3...). O mês fica guardado como o dia 1 dele (2026-10-01 =
+-- outubro de 2026).
 CREATE TABLE IF NOT EXISTS conta_mes (
     id_conta_mes     INT           NOT NULL AUTO_INCREMENT,
     id_conta_despesa INT           NOT NULL,
@@ -289,36 +292,134 @@ CREATE TABLE IF NOT EXISTS conta_mes (
     valor            DECIMAL(14,2) NOT NULL,
     vencimento       DATE          NULL,
     observacao       VARCHAR(255)  NOT NULL DEFAULT '',
+    numero           INT           NOT NULL DEFAULT 1,
+    descricao        VARCHAR(160)  NOT NULL DEFAULT '',
+    data_gasto       DATE          NULL,
+    nao_identificado TINYINT(1)    NOT NULL DEFAULT 0,
+    explicacao       VARCHAR(255)  NOT NULL DEFAULT '',
+    explicado_por    VARCHAR(100)  NOT NULL DEFAULT '',
+    explicado_em     DATE          NULL,
+    origem           VARCHAR(20)   NULL,   -- 'planilha', 'colheita'... NULL = lançado no sistema
+    id_origem        INT           NULL,
+    lancado_por      VARCHAR(100)  NOT NULL DEFAULT '',
+    lancado_em       DATETIME      NULL,
 
     CONSTRAINT pk_conta_mes PRIMARY KEY (id_conta_mes),
-    CONSTRAINT uq_conta_mes UNIQUE (id_conta_despesa, mes_referencia),
+    CONSTRAINT uq_contames_gasto
+        UNIQUE (id_conta_despesa, mes_referencia, numero),
+    CONSTRAINT uq_contames_origem UNIQUE (origem, id_origem),
     CONSTRAINT fk_contames_conta
         FOREIGN KEY (id_conta_despesa) REFERENCES conta_despesa (id_conta_despesa),
     CONSTRAINT ck_contames_valor CHECK (valor >= 0),
-    CONSTRAINT ck_contames_dia1 CHECK (DAY(mes_referencia) = 1)
+    CONSTRAINT ck_contames_dia1 CHECK (DAY(mes_referencia) = 1),
+    CONSTRAINT ck_contames_numero CHECK (numero >= 1)
 );
 
--- Cada pagamento (cheque, pix, boleto...) de uma conta do mês.
+-- O valor combinado de cada tipo fixo, com o mês em que passou a valer
+-- (o passado não muda quando o valor muda). Zero = deixou de ser fixo.
+CREATE TABLE IF NOT EXISTS conta_fixa_valor (
+    id_conta_fixa_valor INT           NOT NULL AUTO_INCREMENT,
+    id_conta_despesa    INT           NOT NULL,
+    a_partir_de         DATE          NOT NULL,   -- dia 1 do mês
+    valor               DECIMAL(14,2) NOT NULL,
+    dia_vencimento      TINYINT       NULL,
+    variacao            DECIMAL(14,2) NOT NULL DEFAULT 0,  -- até quanto pode variar
+
+    CONSTRAINT pk_conta_fixa_valor PRIMARY KEY (id_conta_fixa_valor),
+    CONSTRAINT uq_cfvalor_conta_mes UNIQUE (id_conta_despesa, a_partir_de),
+    CONSTRAINT fk_cfvalor_conta
+        FOREIGN KEY (id_conta_despesa)
+        REFERENCES conta_despesa (id_conta_despesa) ON DELETE CASCADE,
+    CONSTRAINT ck_cfvalor_dia1 CHECK (DAY(a_partir_de) = 1),
+    CONSTRAINT ck_cfvalor_valor CHECK (valor >= 0 AND variacao >= 0),
+    CONSTRAINT ck_cfvalor_dia
+        CHECK (dia_vencimento IS NULL OR dia_vencimento BETWEEN 1 AND 31)
+);
+
+-- Por que o gasto fixo veio diferente naquele mês.
+CREATE TABLE IF NOT EXISTS conta_fixa_explicacao (
+    id_conta_fixa_explicacao INT           NOT NULL AUTO_INCREMENT,
+    id_conta_despesa         INT           NOT NULL,
+    mes_referencia           DATE          NOT NULL,
+    explicacao               VARCHAR(255)  NOT NULL,
+    valor_visto              DECIMAL(14,2) NOT NULL,  -- se o mês mudar, avisa de novo
+    explicado_por            VARCHAR(100)  NOT NULL DEFAULT '',
+    explicado_em             DATE          NULL,
+
+    CONSTRAINT pk_conta_fixa_explicacao PRIMARY KEY (id_conta_fixa_explicacao),
+    CONSTRAINT uq_cfexplicacao_conta_mes
+        UNIQUE (id_conta_despesa, mes_referencia),
+    CONSTRAINT fk_cfexplicacao_conta
+        FOREIGN KEY (id_conta_despesa)
+        REFERENCES conta_despesa (id_conta_despesa) ON DELETE CASCADE,
+    CONSTRAINT ck_cfexplicacao_dia1 CHECK (DAY(mes_referencia) = 1)
+);
+
+-- As saídas do extrato do banco. Uma saída pode pagar vários gastos (a
+-- fatura do cartão).
+CREATE TABLE IF NOT EXISTS banco_lancamento (
+    id_banco_lancamento INT           NOT NULL AUTO_INCREMENT,
+    conta_banco         VARCHAR(60)   NOT NULL DEFAULT '',
+    data_lancamento     DATE          NOT NULL,
+    valor               DECIMAL(14,2) NOT NULL,   -- quanto saiu
+    historico           VARCHAR(255)  NOT NULL DEFAULT '',
+    documento           VARCHAR(40)   NOT NULL DEFAULT '',
+    chave               CHAR(40)      NOT NULL,   -- não deixa entrar duas vezes
+    explicacao          VARCHAR(255)  NOT NULL DEFAULT '',  -- por que não é gasto
+    explicado_por       VARCHAR(100)  NOT NULL DEFAULT '',
+    explicado_em        DATE          NULL,
+    importado_por       VARCHAR(100)  NOT NULL DEFAULT '',
+    importado_em        DATETIME      NOT NULL,
+
+    CONSTRAINT pk_banco_lancamento PRIMARY KEY (id_banco_lancamento),
+    CONSTRAINT uq_bancolanc_chave UNIQUE (chave),
+    CONSTRAINT ck_bancolanc_valor CHECK (valor > 0),
+    INDEX idx_bancolanc_data (data_lancamento)
+);
+
+CREATE TABLE IF NOT EXISTS saldo_banco (
+    id_saldo_banco INT           NOT NULL AUTO_INCREMENT,
+    conta_banco    VARCHAR(60)   NOT NULL DEFAULT '',
+    data_saldo     DATE          NOT NULL,
+    valor          DECIMAL(14,2) NOT NULL,
+    do_extrato     TINYINT(1)    NOT NULL DEFAULT 0,
+    anotado_por    VARCHAR(100)  NOT NULL DEFAULT '',
+
+    CONSTRAINT pk_saldo_banco PRIMARY KEY (id_saldo_banco),
+    CONSTRAINT uq_saldo_banco UNIQUE (conta_banco, data_saldo)
+);
+
+-- Cada pagamento (cheque, pix, boleto...) de um gasto.
 CREATE TABLE IF NOT EXISTS pagamento_despesa (
     id_pagamento_despesa INT           NOT NULL AUTO_INCREMENT,
     id_conta_mes         INT           NOT NULL,
     forma                ENUM('Boleto', 'Débito automático', 'Transferência',
-                              'Pix', 'Cheque') NOT NULL,
+                              'Pix', 'Cheque', 'Dinheiro', 'Cartão') NOT NULL,
     valor                DECIMAL(14,2) NOT NULL,
     data_pagamento       DATE          NULL,   -- ou da entrega do cheque
     numero_cheque        VARCHAR(20)   NULL,
     quem_recebeu         VARCHAR(120)  NOT NULL DEFAULT '',
     data_desconto        DATE          NULL,   -- dia em que o cheque caiu
     observacao           VARCHAR(255)  NOT NULL DEFAULT '',
+    banco_cheque         VARCHAR(60)   NOT NULL DEFAULT '',
+    bom_para             DATE          NULL,   -- combinado com quem recebeu
+    id_banco_lancamento  INT           NULL,   -- a saída do extrato que confere
 
     CONSTRAINT pk_pagamento_despesa PRIMARY KEY (id_pagamento_despesa),
     CONSTRAINT fk_pagamento_contames
         FOREIGN KEY (id_conta_mes) REFERENCES conta_mes (id_conta_mes)
         ON DELETE CASCADE,
+    CONSTRAINT fk_pagamento_banco
+        FOREIGN KEY (id_banco_lancamento)
+        REFERENCES banco_lancamento (id_banco_lancamento)
+        ON DELETE SET NULL,
     CONSTRAINT ck_pagamento_valor CHECK (valor >= 0),
-    -- Número e dia do desconto só fazem sentido em cheque.
+    -- Número, dia do desconto, banco e "bom para" só fazem sentido em cheque.
     CONSTRAINT ck_pagamento_cheque CHECK (
         forma = 'Cheque' OR (numero_cheque IS NULL AND data_desconto IS NULL)
+    ),
+    CONSTRAINT ck_pagamento_so_cheque CHECK (
+        forma = 'Cheque' OR (banco_cheque = '' AND bom_para IS NULL)
     ),
 
     -- Achar um cheque pelo número e listar os que ainda não caíram.
@@ -600,6 +701,56 @@ CREATE TABLE IF NOT EXISTS servico_pessoa (
         REFERENCES pessoa_equipe (id_pessoa_equipe),
     CONSTRAINT ck_serpessoa_quantidade
         CHECK (quantidade IS NULL OR quantidade > 0)
+);
+
+-- ============================================================
+-- GASTOS: DE QUEM É E O RECIBO (3 tabelas)
+-- ============================================================
+
+-- De quais funcionários é o gasto e quanto cabe a cada um. O salário
+-- não fica aqui (é na folha, que é outro banco).
+CREATE TABLE IF NOT EXISTS conta_mes_pessoa (
+    id_conta_mes     INT           NOT NULL,
+    id_pessoa_equipe INT           NOT NULL,
+    valor            DECIMAL(14,2) NOT NULL,
+
+    CONSTRAINT pk_conta_mes_pessoa
+        PRIMARY KEY (id_conta_mes, id_pessoa_equipe),
+    CONSTRAINT fk_cmpessoa_contames
+        FOREIGN KEY (id_conta_mes) REFERENCES conta_mes (id_conta_mes)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_cmpessoa_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe),
+    CONSTRAINT ck_cmpessoa_valor CHECK (valor >= 0)
+);
+
+-- A foto (ou o PDF) do recibo de cada gasto. O conteúdo fica numa tabela
+-- só dele, para as listas não lerem as fotos.
+CREATE TABLE IF NOT EXISTS gasto_anexo (
+    id_gasto_anexo INT          NOT NULL AUTO_INCREMENT,
+    id_conta_mes   INT          NOT NULL,
+    nome           VARCHAR(120) NOT NULL,
+    tipo           VARCHAR(40)  NOT NULL,
+    tamanho        INT          NOT NULL,
+    enviado_por    VARCHAR(100) NOT NULL DEFAULT '',
+    enviado_em     DATETIME     NOT NULL,
+
+    CONSTRAINT pk_gasto_anexo PRIMARY KEY (id_gasto_anexo),
+    CONSTRAINT fk_gastoanexo_contames
+        FOREIGN KEY (id_conta_mes) REFERENCES conta_mes (id_conta_mes)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_gastoanexo_tamanho CHECK (tamanho > 0)
+);
+
+CREATE TABLE IF NOT EXISTS gasto_anexo_conteudo (
+    id_gasto_anexo INT        NOT NULL,
+    conteudo       MEDIUMBLOB NOT NULL,
+
+    CONSTRAINT pk_gasto_anexo_conteudo PRIMARY KEY (id_gasto_anexo),
+    CONSTRAINT fk_anexoconteudo_anexo
+        FOREIGN KEY (id_gasto_anexo) REFERENCES gasto_anexo (id_gasto_anexo)
+        ON DELETE CASCADE
 );
 
 -- ============================================================
