@@ -69,6 +69,7 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
       if (f.ate != null) "s.data_servico <= '${dataSql(f.ate!)}'",
       if (f.talhaoId != null) 'st.id_talhao = ${f.talhaoId}',
       if (f.pessoaId != null) 'sp.id_pessoa_equipe = ${f.pessoaId}',
+      if (f.soEmAberto) 'sp.id_pagamento_colheita IS NULL',
     ];
     return partes.isEmpty ? '' : 'WHERE ${partes.join(' AND ')}';
   }
@@ -248,18 +249,17 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
   }
 
   @override
-  Future<List<LinhaColheita>> linhasEmAberto(int pessoaId) => _linhas(
-    'sp.id_pessoa_equipe = $pessoaId AND sp.id_pagamento_colheita IS NULL',
-  );
+  Future<List<LinhaColheita>> linhas(FiltroColheita filtro) =>
+      _linhas(_onde(filtro));
 
   @override
   Future<List<LinhaColheita>> linhasDoPagamento(int pagamentoId) =>
-      _linhas('sp.id_pagamento_colheita = $pagamentoId');
+      _linhas('WHERE sp.id_pagamento_colheita = $pagamentoId');
 
   Future<List<LinhaColheita>> _linhas(String onde) {
-    return _banco.usar('ler a colheita da pessoa', (conexao) async {
+    return _banco.usar('ler o que cada um colheu', (conexao) async {
       final r = await conexao.execute(
-        '$_linha WHERE $onde ORDER BY s.data_servico, s.id_servico',
+        '$_linha $onde ORDER BY s.data_servico, s.id_servico',
       );
       return [for (final l in r.rows) _paraLinha(l.assoc())];
     });

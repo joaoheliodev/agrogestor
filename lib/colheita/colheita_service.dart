@@ -31,6 +31,9 @@ class NovaColheita {
 
   /// Quanto cada pessoa colheu, na chave o id dela.
   final Map<int, double> porPessoa;
+
+  /// Quem a tela mostrou como já pago, sem deixar mexer. Fica como está.
+  final Set<int> jaPagas;
   final String? observacao;
 
   const NovaColheita({
@@ -40,6 +43,7 @@ class NovaColheita {
     required this.operacaoId,
     required this.emQuilos,
     required this.porPessoa,
+    this.jaPagas = const {},
     this.observacao,
   });
 }
@@ -172,14 +176,17 @@ class ColheitaService {
         'mude o peso ou o valor de pelo menos um talhão',
       );
     }
+    final anotadas = await _colheita.listarMedidas();
     for (final m in medidas) {
       final talhao = await _repos.talhoes.exigirPorId(m.talhaoId, 'talhão');
+      _conferirAno(m.valeDesde);
       if (m.valeDesde.isAfter(_hoje.add(const Duration(days: 366)))) {
         throw DadoInvalidoException('data', 'está longe demais no futuro');
       }
       if (confirmado) {
         continue;
       }
+      _conferirSeValeMesmo(m, anotadas, talhao);
       final peso = m.pesoKg;
       if (peso != null &&
           (peso < pesoAlqueireMinimoComum || peso > pesoAlqueireMaximoComum)) {
@@ -200,6 +207,44 @@ class ColheitaService {
       }
     }
     return _colheita.salvarMedidas(medidas);
+  }
+
+  /// Uma medida com data mais velha que outra do mesmo talhão só vale até o
+  /// dia da outra: quem quis trocar o número precisa saber.
+  static void _conferirSeValeMesmo(
+    MedidaAlqueire nova,
+    List<MedidaAlqueire> anotadas,
+    Talhao talhao,
+  ) {
+    final depois = [
+      for (final m in anotadas)
+        if (m.talhaoId == nova.talhaoId && m.valeDesde.isAfter(nova.valeDesde))
+          m,
+    ]..sort((a, b) => a.valeDesde.compareTo(b.valeDesde));
+    final peso = nova.pesoKg == null
+        ? null
+        : depois.where((m) => m.pesoKg != null).firstOrNull;
+    final valor = nova.valor == null
+        ? null
+        : depois.where((m) => m.valor != null).firstOrNull;
+    final outra = peso ?? valor;
+    if (outra != null) {
+      final numero = identical(outra, peso)
+          ? '${quantidadeBr(outra.pesoKg!, 2)} kg'
+          : reais(outra.valor!);
+      throw ValorForaDoComumException(
+        'data',
+        'de ${formatarData(outra.valeDesde)} em diante, o talhão '
+            '${talhao.nome} continua com $numero; para trocar esse número, '
+            'use a data ${formatarData(outra.valeDesde)}',
+      );
+    }
+  }
+
+  static void _conferirAno(DateTime dia) {
+    if (dia.year < anoMinimoAplicacao) {
+      throw DadoInvalidoException('data', 'confira o ano');
+    }
   }
 
   // --------------------------------------------------------------- lançar
@@ -228,6 +273,7 @@ class ColheitaService {
     if (nova.data.isAfter(_hoje)) {
       throw DadoInvalidoException('dia', 'ainda não chegou');
     }
+    _conferirAno(nova.data);
     final operacao = await _repos.operacoes.exigirPorId(
       nova.operacaoId,
       'serviço',
@@ -276,6 +322,7 @@ class ColheitaService {
         ),
       );
     }
+    pagos.removeWhere((id, _) => nova.jaPagas.contains(id));
     if (pagos.isNotEmpty) {
       throw DadoInvalidoException(
         'colheita',
@@ -309,13 +356,8 @@ class ColheitaService {
     Talhao talhao,
     Map<int, String> nomes,
   ) async {
-    if (nova.data.isBefore(
-      _hoje.subtract(const Duration(days: diasAtrasColheitaComum)),
-    )) {
-      throw ValorForaDoComumException(
-        'dia',
-        '${formatarData(nova.data)} já faz muito tempo; confira o ano',
-      );
+    if (_fazMuitoTempo(nova.data)) {
+      throw ValorForaDoComumException('dia', _muitoVelho(nova.data));
     }
     await conferirQuantidades(
       pessoas,
@@ -424,7 +466,9 @@ class ColheitaService {
   /// O que a pessoa tem para receber, dia por dia.
   Future<ContaDaPessoa> conta(int pessoaId) async {
     final pessoa = await _exigirPessoa(pessoaId);
-    final linhas = await _colheita.linhasEmAberto(pessoaId);
+    final linhas = await _colheita.linhas(
+      FiltroColheita(pessoaId: pessoaId, soEmAberto: true),
+    );
     final saldos = await _colheita.saldosDeAdiantamento();
     return ContaDaPessoa(
       pessoa: pessoa,
@@ -489,7 +533,7 @@ class ColheitaService {
             '(${formatarData(escolhidos.last.data)})',
       );
     }
-    _conferirDataDoPagamento(data);
+    _conferirDataDoPagamento(data, confirmado: confirmado);
     final acerto = PagamentoColheita.acerto(
       pessoaId: pessoaId,
       data: data,
@@ -519,7 +563,7 @@ class ColheitaService {
     bool confirmado = false,
   }) async {
     final pessoa = await _exigirPessoa(pessoaId);
-    _conferirDataDoPagamento(data);
+    _conferirDataDoPagamento(data, confirmado: confirmado);
     final forma = como.forma;
     if (forma == null) {
       throw DadoInvalidoException(
@@ -570,11 +614,22 @@ class ColheitaService {
     return gravado;
   }
 
-  void _conferirDataDoPagamento(DateTime data) {
+  void _conferirDataDoPagamento(DateTime data, {required bool confirmado}) {
     if (data.isAfter(_hoje)) {
       throw DadoInvalidoException('dia do pagamento', 'ainda não chegou');
     }
+    _conferirAno(data);
+    if (!confirmado && _fazMuitoTempo(data)) {
+      throw ValorForaDoComumException('dia do pagamento', _muitoVelho(data));
+    }
   }
+
+  bool _fazMuitoTempo(DateTime dia) => dia.isBefore(
+    _hoje.subtract(const Duration(days: diasAtrasColheitaComum)),
+  );
+
+  static String _muitoVelho(DateTime dia) =>
+      '${formatarData(dia)} já faz muito tempo; confira o ano';
 
   static String? _chaveDoPix(ComoPagou como, PessoaEquipe pessoa) =>
       como.forma == FormaPagamentoColheita.pix

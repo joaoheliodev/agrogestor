@@ -15,7 +15,16 @@ class FiltroColheita {
   final int? talhaoId;
   final int? pessoaId;
 
-  const FiltroColheita({this.de, this.ate, this.talhaoId, this.pessoaId});
+  /// Só o que ainda não foi pago.
+  final bool soEmAberto;
+
+  const FiltroColheita({
+    this.de,
+    this.ate,
+    this.talhaoId,
+    this.pessoaId,
+    this.soEmAberto = false,
+  });
 }
 
 /// Soma de um pedaço da colheita.
@@ -137,8 +146,8 @@ abstract interface class ColheitaRepository {
   /// Anos com colheita, do mais novo para o mais antigo.
   Future<List<int>> anos();
 
-  /// O que a pessoa colheu e ainda não recebeu, por dia.
-  Future<List<LinhaColheita>> linhasEmAberto(int pessoaId);
+  /// O que cada pessoa colheu, do dia mais antigo para o mais novo.
+  Future<List<LinhaColheita>> linhas(FiltroColheita filtro);
 
   /// O que foi pago no pagamento [pagamentoId], por dia.
   Future<List<LinhaColheita>> linhasDoPagamento(int pagamentoId);
@@ -296,7 +305,8 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
         if (s.colheita && s.talhaoIds.length == 1)
           for (final p in s.pessoas)
             if (p.temProducao &&
-                (filtro.pessoaId == null || p.pessoaId == filtro.pessoaId))
+                (filtro.pessoaId == null || p.pessoaId == filtro.pessoaId) &&
+                (!filtro.soEmAberto || !p.pago))
               LinhaColheita(
                 servicoId: s.id!,
                 data: s.data,
@@ -465,26 +475,19 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
           .toList()
         ..sort((a, b) => b.compareTo(a));
 
-  Future<List<LinhaColheita>> _ordenadas(
-    FiltroColheita filtro,
-    bool Function(ProducaoPessoa p) serve,
-  ) async {
-    return [
-      for (final l in await _linhas(filtro))
-        if (serve(l.producao)) l,
-    ]..sort((a, b) {
-      final porDia = a.data.compareTo(b.data);
-      return porDia != 0 ? porDia : a.servicoId.compareTo(b.servicoId);
-    });
-  }
+  @override
+  Future<List<LinhaColheita>> linhas(FiltroColheita filtro) async =>
+      await _linhas(filtro)
+        ..sort((a, b) {
+          final porDia = a.data.compareTo(b.data);
+          return porDia != 0 ? porDia : a.servicoId.compareTo(b.servicoId);
+        });
 
   @override
-  Future<List<LinhaColheita>> linhasEmAberto(int pessoaId) =>
-      _ordenadas(FiltroColheita(pessoaId: pessoaId), (p) => !p.pago);
-
-  @override
-  Future<List<LinhaColheita>> linhasDoPagamento(int pagamentoId) =>
-      _ordenadas(const FiltroColheita(), (p) => p.pagamentoId == pagamentoId);
+  Future<List<LinhaColheita>> linhasDoPagamento(int pagamentoId) async => [
+    for (final l in await linhas(const FiltroColheita()))
+      if (l.producao.pagamentoId == pagamentoId) l,
+  ];
 
   @override
   Future<Set<int>> jaColheram({
@@ -530,7 +533,9 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
   ) async {
     _exigirBanco('gravar o acerto');
     final linhas = [
-      for (final l in await linhasEmAberto(acerto.pessoaId))
+      for (final l in await _linhas(
+        FiltroColheita(pessoaId: acerto.pessoaId, soEmAberto: true),
+      ))
         if (dias.contains(l.data)) l,
     ];
     final soma = _somar(linhas);
