@@ -186,10 +186,10 @@ A caixa de quantidade **só aparece** nos serviços que contam produção:
 | Roçada | `Tratos culturais` | `linhas` |
 | Plantio e replantio | `Plantio` | `mudas` |
 | Arruação | `Colheita` | `linhas` |
-| Colheita manual | `Colheita` | `medidas` |
-| Colheita com derriçadeira | `Colheita` | `medidas` |
-| Repasse | `Colheita` | `medidas` |
-| Varrição | `Colheita` | `medidas` |
+| Colheita manual | `Colheita` | `alqueires` |
+| Colheita com derriçadeira | `Colheita` | `alqueires` |
+| Repasse | `Colheita` | `alqueires` |
+| Varrição | `Colheita` | `alqueires` |
 | Terreiro | `Pós-colheita` | `horas` |
 
 - **NÃO é obrigatória:** se você não souber o número, pode deixar em branco e enviar mesmo assim.

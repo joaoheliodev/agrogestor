@@ -13,6 +13,7 @@
 --   * despesas e cheques (conta_despesa, conta_mes, pagamento_despesa);
 --   * registro pelo celular (usuario_campo, lancamento_campo e 5 ligações);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
+--   * colheita do café (talhao_alqueire, pagamento_colheita);
 --   * parâmetros operacionais (parametros_fazenda);
 --   * quando foi baixada cada cópia dos dados (copia_dados);
 --   * os 14 triggers de auditoria e imutabilidade do histórico (sem DEFINER);
@@ -492,16 +493,21 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_item (
 );
 
 -- ============================================================
--- SERVIÇOS DO CAFÉ E EQUIPE (4 tabelas)
+-- SERVIÇOS DO CAFÉ, EQUIPE E COLHEITA (7 tabelas)
 -- ============================================================
 
--- Pessoas da equipe (com e sem celular). Zero salário.
+-- Pessoas da equipe (com e sem celular). Zero salário. Na chave
+-- Pix a pessoa recebe a colheita.
 CREATE TABLE IF NOT EXISTS pessoa_equipe (
     id_pessoa_equipe INT         NOT NULL AUTO_INCREMENT,
     nome             VARCHAR(80) NOT NULL,
-    vinculo          ENUM('fixo', 'diarista', 'empreita') NOT NULL DEFAULT 'fixo',
+    vinculo          ENUM('fixo', 'diarista', 'empreita', 'temporario')
+                                 NOT NULL DEFAULT 'fixo',
     ativo            TINYINT(1)  NOT NULL DEFAULT 1,
     id_usuario_campo INT         NULL,
+    data_entrada     DATE        NULL,
+    data_saida       DATE        NULL,
+    chave_pix        VARCHAR(77) NULL,
 
     CONSTRAINT pk_pessoa_equipe PRIMARY KEY (id_pessoa_equipe),
     CONSTRAINT uq_pessoa_equipe_nome UNIQUE (nome),
@@ -511,13 +517,15 @@ CREATE TABLE IF NOT EXISTS pessoa_equipe (
         REFERENCES usuario_campo (id_usuario_campo)
 );
 
--- Quem trabalhou no lançamento e quanto fez (opcional).
+-- Quem trabalhou no lançamento e quanto fez (opcional). Na
+-- colheita, os quilos da balança podem vir no lugar da quantidade.
 CREATE TABLE IF NOT EXISTS lancamento_campo_pessoa (
     id_lancamento_campo_pessoa INT           NOT NULL AUTO_INCREMENT,
     id_lancamento_campo        INT           NOT NULL,
     id_pessoa_equipe           INT           NULL,
     pessoa_outro               VARCHAR(80)   NULL,
     quantidade                 DECIMAL(12,2) NULL,
+    peso_kg                    DECIMAL(10,2) NULL,
 
     CONSTRAINT pk_lancamento_campo_pessoa
         PRIMARY KEY (id_lancamento_campo_pessoa),
@@ -536,7 +544,8 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_pessoa (
             OR (id_pessoa_equipe IS NULL AND pessoa_outro IS NOT NULL)
         ),
     CONSTRAINT ck_lcpessoa_quantidade
-        CHECK (quantidade IS NULL OR quantidade > 0)
+        CHECK (quantidade IS NULL OR quantidade > 0),
+    CONSTRAINT ck_lcpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
 );
 
 -- Serviço aprovado (com ou sem produto/aplicação).
@@ -583,11 +592,90 @@ CREATE TABLE IF NOT EXISTS servico_talhao (
         FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
 );
 
+-- Quanto pesa e quanto vale 1 alqueire de café de cada talhão, a
+-- partir de um dia. Mudar o valor no meio da colheita não muda o
+-- que foi colhido antes.
+CREATE TABLE IF NOT EXISTS talhao_alqueire (
+    id_talhao_alqueire INT           NOT NULL AUTO_INCREMENT,
+    id_talhao          INT           NOT NULL,
+    vale_desde         DATE          NOT NULL,
+    peso_kg            DECIMAL(6,2)  NULL,
+    valor              DECIMAL(10,2) NULL,
+
+    CONSTRAINT pk_talhao_alqueire PRIMARY KEY (id_talhao_alqueire),
+    CONSTRAINT uq_talhao_alqueire UNIQUE (id_talhao, vale_desde),
+    CONSTRAINT fk_talhaoalqueire_talhao
+        FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_talhaoalqueire_peso CHECK (peso_kg IS NULL OR peso_kg > 0),
+    CONSTRAINT ck_talhaoalqueire_valor CHECK (valor IS NULL OR valor > 0),
+    CONSTRAINT ck_talhaoalqueire_algum
+        CHECK (peso_kg IS NOT NULL OR valor IS NOT NULL)
+);
+
+-- O que cada pessoa recebeu pela colheita. No acerto a secretária
+-- escolhe os dias (servico_pessoa aponta para cá); o adiantamento é
+-- descontado em um acerto depois.
+CREATE TABLE IF NOT EXISTS pagamento_colheita (
+    id_pagamento_colheita INT           NOT NULL AUTO_INCREMENT,
+    id_pessoa_equipe      INT           NOT NULL,
+    tipo                  ENUM('acerto', 'adiantamento') NOT NULL,
+    data_pagamento        DATE          NOT NULL,
+    alqueires             DECIMAL(12,2) NULL,
+    valor_colheita        DECIMAL(12,2) NULL,
+    desconto_adiantamento DECIMAL(12,2) NOT NULL DEFAULT 0,
+    valor                 DECIMAL(12,2) NOT NULL,  -- o que saiu do bolso
+    forma                 ENUM('Pix', 'Cheque', 'Dinheiro',
+                               'Transferência') NULL,
+    chave_pix             VARCHAR(77)   NULL,
+    cheque_numero         VARCHAR(20)   NULL,
+    cheque_banco          VARCHAR(60)   NULL,
+    cheque_bom_para       DATE          NULL,
+    criado_por            VARCHAR(80)   NULL,
+    criado_em             DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    desfeito_por          VARCHAR(80)   NULL,
+    desfeito_em           DATETIME      NULL,
+
+    CONSTRAINT pk_pagamento_colheita PRIMARY KEY (id_pagamento_colheita),
+    CONSTRAINT fk_pagcolheita_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe),
+    CONSTRAINT ck_pagcolheita_acerto CHECK (
+        tipo <> 'acerto' OR (
+            alqueires IS NOT NULL AND alqueires > 0
+            AND valor_colheita IS NOT NULL AND valor_colheita > 0
+            AND desconto_adiantamento >= 0 AND valor >= 0
+            AND valor = valor_colheita - desconto_adiantamento
+        )
+    ),
+    CONSTRAINT ck_pagcolheita_adiantamento CHECK (
+        tipo <> 'adiantamento' OR (
+            alqueires IS NULL AND valor_colheita IS NULL
+            AND desconto_adiantamento = 0 AND valor > 0
+        )
+    ),
+    -- Sem forma só quando o adiantamento cobriu o acerto inteiro.
+    CONSTRAINT ck_pagcolheita_forma CHECK (forma IS NOT NULL OR valor = 0),
+    CONSTRAINT ck_pagcolheita_cheque CHECK (
+        (forma IS NOT NULL AND forma = 'Cheque')
+        OR (cheque_numero IS NULL AND cheque_banco IS NULL
+            AND cheque_bom_para IS NULL)
+    ),
+    INDEX idx_pagcolheita_data (data_pagamento)
+);
+
+-- Quem trabalhou no serviço e quanto fez. Na colheita, guarda também
+-- os quilos da balança, o peso e o valor do alqueire usados na conta
+-- e o acerto em que foi pago.
 CREATE TABLE IF NOT EXISTS servico_pessoa (
-    id_servico_pessoa INT           NOT NULL AUTO_INCREMENT,
-    id_servico        INT           NOT NULL,
-    id_pessoa_equipe  INT           NOT NULL,
-    quantidade        DECIMAL(12,2) NULL,
+    id_servico_pessoa     INT           NOT NULL AUTO_INCREMENT,
+    id_servico            INT           NOT NULL,
+    id_pessoa_equipe      INT           NOT NULL,
+    quantidade            DECIMAL(12,2) NULL,
+    peso_kg               DECIMAL(10,2) NULL,
+    peso_alqueire_kg      DECIMAL(6,2)  NULL,
+    valor_alqueire        DECIMAL(10,2) NULL,
+    id_pagamento_colheita INT           NULL,
 
     CONSTRAINT pk_servico_pessoa PRIMARY KEY (id_servico_pessoa),
     CONSTRAINT uq_serpessoa_servico_pessoa
@@ -598,8 +686,12 @@ CREATE TABLE IF NOT EXISTS servico_pessoa (
     CONSTRAINT fk_serpessoa_pessoa
         FOREIGN KEY (id_pessoa_equipe)
         REFERENCES pessoa_equipe (id_pessoa_equipe),
+    CONSTRAINT fk_serpessoa_pagamento
+        FOREIGN KEY (id_pagamento_colheita)
+        REFERENCES pagamento_colheita (id_pagamento_colheita),
     CONSTRAINT ck_serpessoa_quantidade
-        CHECK (quantidade IS NULL OR quantidade > 0)
+        CHECK (quantidade IS NULL OR quantidade > 0),
+    CONSTRAINT ck_serpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
 );
 
 -- ============================================================
@@ -1012,19 +1104,19 @@ SELECT 'Arruação', 'Preparo do chão debaixo da saia do café', 'Colheita', 0,
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Arruação');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Colheita manual', 'Derriça no pano', 'Colheita', 0, 'nao', 'medidas', 1
+SELECT 'Colheita manual', 'Derriça no pano', 'Colheita', 0, 'nao', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Colheita manual');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Colheita com derriçadeira', 'Colheita semimecanizada no pano', 'Colheita', 0, 'opcional', 'medidas', 1
+SELECT 'Colheita com derriçadeira', 'Colheita semimecanizada no pano', 'Colheita', 0, 'opcional', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Colheita com derriçadeira');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Repasse', 'Colheita final dos grãos remanescentes', 'Colheita', 0, 'nao', 'medidas', 1
+SELECT 'Repasse', 'Colheita final dos grãos remanescentes', 'Colheita', 0, 'nao', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Repasse');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Varrição', 'Recolhimento do café caído no chão', 'Colheita', 0, 'opcional', 'medidas', 1
+SELECT 'Varrição', 'Recolhimento do café caído no chão', 'Colheita', 0, 'opcional', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Varrição');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)

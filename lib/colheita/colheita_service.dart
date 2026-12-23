@@ -1,0 +1,752 @@
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
+import 'package:caderno_fazenda/colheita/gastos_da_colheita.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
+import 'package:caderno_fazenda/colheita/pagamento_colheita.dart';
+import 'package:caderno_fazenda/equipe/chave_pix.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
+import 'package:caderno_fazenda/logs/registro_erros.dart';
+import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
+import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/servicos/servico.dart';
+
+/// A colheita de um dia em um talhão, como a secretária lança.
+class NovaColheita {
+  /// Serviço que está sendo corrigido, ou `null` para lançar um novo.
+  final int? servicoId;
+  final DateTime data;
+  final int talhaoId;
+  final int operacaoId;
+
+  /// `true` quando os números são quilos da balança; `false`, alqueires.
+  final bool emQuilos;
+
+  /// Quanto cada pessoa colheu, na chave o id dela.
+  final Map<int, double> porPessoa;
+  final String? observacao;
+
+  const NovaColheita({
+    this.servicoId,
+    required this.data,
+    required this.talhaoId,
+    required this.operacaoId,
+    required this.emQuilos,
+    required this.porPessoa,
+    this.observacao,
+  });
+}
+
+/// Como o pagamento foi feito, preenchido na tela.
+class ComoPagou {
+  final FormaPagamentoColheita? forma;
+
+  /// Chave Pix digitada agora. Nova ou diferente, vai para o cadastro da
+  /// pessoa. Vazia, vale a que já está lá.
+  final String? chavePix;
+  final ChequeColheita? cheque;
+
+  const ComoPagou({this.forma, this.chavePix, this.cheque});
+}
+
+/// Um dia de colheita de uma pessoa.
+class DiaColhido {
+  final DateTime data;
+  final List<LinhaColheita> linhas;
+
+  const DiaColhido(this.data, this.linhas);
+
+  double get alqueires =>
+      somar([for (final l in linhas) l.producao.quantidade ?? 0]);
+
+  /// Quanto vale o dia, ou `null` enquanto falta o peso ou o valor do
+  /// alqueire de algum talhão.
+  double? get valor => linhas.any((l) => l.producao.valor == null)
+      ? null
+      : somar([for (final l in linhas) l.producao.valor!]);
+
+  static List<DiaColhido> agrupar(Iterable<LinhaColheita> linhas) {
+    final dias = <DateTime, List<LinhaColheita>>{};
+    for (final l in linhas) {
+      dias.putIfAbsent(l.data, () => []).add(l);
+    }
+    return [for (final d in dias.entries) DiaColhido(d.key, d.value)];
+  }
+}
+
+/// O que uma pessoa tem para receber.
+class ContaDaPessoa {
+  final PessoaEquipe pessoa;
+
+  /// Dias colhidos e ainda não pagos, do mais antigo para o mais novo.
+  final List<DiaColhido> dias;
+
+  /// Adiantamento que falta descontar.
+  final double adiantamento;
+
+  const ContaDaPessoa({
+    required this.pessoa,
+    required this.dias,
+    required this.adiantamento,
+  });
+}
+
+/// Um recibo para imprimir: o pagamento, quem recebeu e os dias pagos.
+class ReciboColheita {
+  final PagamentoColheita pagamento;
+  final PessoaEquipe pessoa;
+  final List<DiaColhido> dias;
+
+  const ReciboColheita({
+    required this.pagamento,
+    required this.pessoa,
+    required this.dias,
+  });
+}
+
+/// A colheita de um talhão em um período.
+class ColheitaDoTalhao {
+  final Talhao talhao;
+  final TotalColheita total;
+
+  const ColheitaDoTalhao(this.talhao, this.total);
+}
+
+/// A colheita de um período, para a tela Colhido e para o extrato da fazenda.
+class ResumoColheita {
+  final DateTime de;
+  final DateTime ate;
+  final TotalColheita total;
+
+  /// Do talhão que mais deu café para o que menos deu.
+  final List<ColheitaDoTalhao> porTalhao;
+
+  const ResumoColheita({
+    required this.de,
+    required this.ate,
+    required this.total,
+    required this.porTalhao,
+  });
+
+  double get alqueires => total.alqueires;
+  double get quilos => total.quilos;
+  int get pessoas => total.pessoas;
+  double get valor => total.valor;
+}
+
+/// Regras da colheita do café: lançar o que cada um colheu, guardar o peso e o
+/// valor do alqueire de cada talhão, pagar por dias escolhidos e dar recibo.
+class ColheitaService {
+  final Repositorios _repos;
+
+  /// Ligação com os gastos da fazenda. `null` quando essa parte não está
+  /// ligada: o pagamento fica só na colheita.
+  final GastosDaColheita? gastos;
+  final DateTime Function() _agora;
+
+  ColheitaService(this._repos, {this.gastos, DateTime Function()? agora})
+    : _agora = agora ?? DateTime.now;
+
+  ColheitaRepository get _colheita => _repos.colheita;
+
+  DateTime get _hoje => hojeEmBrasilia(_agora());
+
+  // ---------------------------------------------------------------- medidas
+
+  /// Grava peso e valor do alqueire. Devolve quantas produções em aberto
+  /// tiveram a conta refeita.
+  Future<int> salvarMedidas(
+    List<MedidaAlqueire> medidas, {
+    bool confirmado = false,
+  }) async {
+    if (medidas.isEmpty) {
+      throw DadoInvalidoException(
+        'alqueire',
+        'mude o peso ou o valor de pelo menos um talhão',
+      );
+    }
+    for (final m in medidas) {
+      final talhao = await _repos.talhoes.exigirPorId(m.talhaoId, 'talhão');
+      if (m.valeDesde.isAfter(_hoje.add(const Duration(days: 366)))) {
+        throw DadoInvalidoException('data', 'está longe demais no futuro');
+      }
+      if (confirmado) {
+        continue;
+      }
+      final peso = m.pesoKg;
+      if (peso != null &&
+          (peso < pesoAlqueireMinimoComum || peso > pesoAlqueireMaximoComum)) {
+        throw ValorForaDoComumException(
+          'peso do alqueire',
+          '${quantidadeBr(peso, 2)} kg no talhão ${talhao.nome} é fora do '
+              'comum',
+        );
+      }
+      final valor = m.valor;
+      if (valor != null &&
+          (valor < valorAlqueireMinimoComum ||
+              valor > valorAlqueireMaximoComum)) {
+        throw ValorForaDoComumException(
+          'valor do alqueire',
+          '${reais(valor)} no talhão ${talhao.nome} é fora do comum',
+        );
+      }
+    }
+    return _colheita.salvarMedidas(medidas);
+  }
+
+  // --------------------------------------------------------------- lançar
+
+  /// Serviços contados em alqueires, em ordem de nome.
+  Future<List<Operacao>> servicosDeColheita() async => [
+    for (final o in await _repos.operacoes.listarTodos())
+      if (o.colheita && o.ativo) o,
+  ]..sort((a, b) => a.descricao.compareTo(b.descricao));
+
+  /// Lança (ou corrige) a colheita de um dia em um talhão.
+  ///
+  /// Ao corrigir, quem já recebeu fica como estava; se a correção mexer em
+  /// quem já recebeu, é recusada.
+  Future<Servico> lancar(
+    NovaColheita nova, {
+    int? criadoPor,
+    bool confirmado = false,
+  }) async {
+    if (nova.porPessoa.isEmpty) {
+      throw DadoInvalidoException(
+        'colheita',
+        'preencha quanto pelo menos uma pessoa colheu',
+      );
+    }
+    if (nova.data.isAfter(_hoje)) {
+      throw DadoInvalidoException('dia', 'ainda não chegou');
+    }
+    final operacao = await _repos.operacoes.exigirPorId(
+      nova.operacaoId,
+      'serviço',
+    );
+    if (!operacao.colheita) {
+      throw DadoInvalidoException(
+        'serviço',
+        '${operacao.descricao} não é contado em alqueires',
+      );
+    }
+    final talhao = await _repos.talhoes.exigirPorId(nova.talhaoId, 'talhão');
+    final nomes = {
+      for (final p in await _repos.pessoas.listar())
+        if (p.id != null) p.id!: p.nome,
+    };
+    final antigo = nova.servicoId == null
+        ? null
+        : await _exigirLancamento(nova.servicoId!);
+    final pagos = {
+      for (final p in antigo?.pessoas ?? const <ProducaoPessoa>[])
+        if (p.pago) p.pessoaId: p,
+    };
+
+    final pessoas = <ProducaoPessoa>[];
+    for (final MapEntry(key: id, value: quanto) in nova.porPessoa.entries) {
+      final nome = nomes[id];
+      if (nome == null) {
+        throw DadoInvalidoException('pessoa', 'uma delas não está na equipe');
+      }
+      final pago = pagos.remove(id);
+      if (pago != null) {
+        final antes = nova.emQuilos ? pago.pesoKg : pago.quantidade;
+        if (antes == null || centesimos(antes) != centesimos(quanto)) {
+          throw DadoInvalidoException(
+            'colheita',
+            '$nome já recebeu por este dia; desfaça o acerto antes de mudar',
+          );
+        }
+        continue;
+      }
+      pessoas.add(
+        ProducaoPessoa(
+          pessoaId: id,
+          quantidade: nova.emQuilos ? null : quanto,
+          pesoKg: nova.emQuilos ? quanto : null,
+        ),
+      );
+    }
+    if (pagos.isNotEmpty) {
+      throw DadoInvalidoException(
+        'colheita',
+        '${nomes[pagos.keys.first]} já recebeu por este dia; desfaça o acerto '
+            'antes de tirar',
+      );
+    }
+    if (!confirmado) {
+      await _conferirBomSenso(nova, pessoas, talhao, nomes);
+    }
+    return _repos.servicos.salvar(
+      Servico(
+        id: antigo?.id,
+        operacao: operacao,
+        data: nova.data,
+        talhaoIds: [nova.talhaoId],
+        pessoas: pessoas,
+        unidadeProducao: unidadeColheita,
+        observacao: nova.observacao ?? antigo?.observacao,
+        lancamentoCampoId: antigo?.lancamentoCampoId,
+        aplicacaoId: antigo?.aplicacaoId,
+        criadoPor: antigo?.criadoPor ?? criadoPor,
+      ),
+    );
+  }
+
+  /// Confere o que é possível, mas quase sempre é engano.
+  Future<void> _conferirBomSenso(
+    NovaColheita nova,
+    List<ProducaoPessoa> pessoas,
+    Talhao talhao,
+    Map<int, String> nomes,
+  ) async {
+    if (nova.data.isBefore(
+      _hoje.subtract(const Duration(days: diasAtrasColheitaComum)),
+    )) {
+      throw ValorForaDoComumException(
+        'dia',
+        '${formatarData(nova.data)} já faz muito tempo; confira o ano',
+      );
+    }
+    await conferirQuantidades(
+      pessoas,
+      talhaoId: nova.talhaoId,
+      data: nova.data,
+      nomes: nomes,
+    );
+    final repetidas = await _colheita.jaColheram(
+      data: nova.data,
+      talhaoId: nova.talhaoId,
+      pessoaIds: [for (final p in pessoas) p.pessoaId],
+      exceto: nova.servicoId,
+    );
+    if (repetidas.isNotEmpty) {
+      final quem = [for (final id in repetidas) nomes[id]!]..sort();
+      throw ValorForaDoComumException(
+        'colheita',
+        '${_primeiros(quem)} já ${quem.length == 1 ? 'tem' : 'têm'} colheita '
+            'no talhão ${talhao.nome} em ${formatarData(nova.data)}; confirme '
+            'só se for outra pesagem',
+      );
+    }
+  }
+
+  /// Avisa quando alguém colheu mais do que é comum em um dia. Vale para o
+  /// painel e para o que chega do celular.
+  Future<void> conferirQuantidades(
+    List<ProducaoPessoa> pessoas, {
+    required int talhaoId,
+    required DateTime data,
+    required Map<int, String> nomes,
+  }) async {
+    final peso = pessoas.any((p) => p.pesoKg != null)
+        ? MedidaDoDia.em(await _colheita.listarMedidas(), talhaoId, data).pesoKg
+        : null;
+    for (final p in pessoas) {
+      final kg = p.pesoKg;
+      final alqueires = kg == null
+          ? p.quantidade
+          : kg / (peso ?? pesoAlqueireMaximoComum);
+      if (alqueires != null && alqueires > alqueiresPorDiaMaximoComum) {
+        final quanto = kg == null
+            ? '${quantidadeBr(p.quantidade!, 2)} alqueires'
+            : '${quantidadeBr(kg, 2)} kg';
+        throw ValorForaDoComumException(
+          'colheita',
+          '$quanto num dia só para ${nomes[p.pessoaId] ?? 'uma pessoa'} é '
+              'fora do comum',
+        );
+      }
+    }
+  }
+
+  static String _primeiros(List<String> nomes) => switch (nomes) {
+    [final um] => um,
+    [final a, final b] => '$a e $b',
+    [final a, final b, final c] => '$a, $b e $c',
+    _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
+  };
+
+  Future<Servico> _exigirLancamento(int id) async {
+    final servico = await _repos.servicos.buscarPorId(id);
+    if (servico == null || !servico.colheita) {
+      throw DadoInvalidoException(
+        'colheita',
+        'esse lançamento não existe mais',
+      );
+    }
+    return servico;
+  }
+
+  /// Apaga um lançamento em que ninguém recebeu ainda. Devolve o que saiu.
+  Future<Servico> excluir(int servicoId) async {
+    final servico = await _exigirLancamento(servicoId);
+    await _repos.servicos.remover(servicoId);
+    return servico;
+  }
+
+  // --------------------------------------------------------------- consulta
+
+  /// Alqueires, quilos, pessoas e valor da colheita de [de] até [ate], no
+  /// total e por talhão.
+  Future<ResumoColheita> resumo({
+    required DateTime de,
+    required DateTime ate,
+  }) async {
+    final filtro = FiltroColheita(de: de, ate: ate);
+    final total = await _colheita.total(filtro);
+    final porTalhao = await _colheita.porTalhao(filtro);
+    final talhoes = {
+      for (final t in await _repos.talhoes.listarTodos()) t.id!: t,
+    };
+    return ResumoColheita(
+      de: de,
+      ate: ate,
+      total: total,
+      porTalhao: [
+        for (final MapEntry(key: id, value: soma) in porTalhao.entries)
+          ColheitaDoTalhao(talhoes[id]!, soma),
+      ]..sort((a, b) => b.total.alqueires.compareTo(a.total.alqueires)),
+    );
+  }
+
+  // ----------------------------------------------------------------- acerto
+
+  /// O que a pessoa tem para receber, dia por dia.
+  Future<ContaDaPessoa> conta(int pessoaId) async {
+    final pessoa = await _exigirPessoa(pessoaId);
+    final linhas = await _colheita.linhasEmAberto(pessoaId);
+    final saldos = await _colheita.saldosDeAdiantamento();
+    return ContaDaPessoa(
+      pessoa: pessoa,
+      dias: DiaColhido.agrupar(linhas),
+      adiantamento: saldos[pessoaId] ?? 0,
+    );
+  }
+
+  Future<PessoaEquipe> _exigirPessoa(int id) async {
+    final pessoa = await _repos.pessoas.buscarPorId(id);
+    if (pessoa == null) {
+      throw DadoInvalidoException('pessoa', 'escolha quem vai receber');
+    }
+    return pessoa;
+  }
+
+  /// Fecha o acerto dos [dias] escolhidos: grava o pagamento, marca os dias
+  /// como pagos e lança o valor nos gastos.
+  ///
+  /// [totalVisto] é o valor da colheita que estava na tela. Se mudou desde
+  /// então, nada é gravado.
+  Future<PagamentoColheita> fecharAcerto({
+    required int pessoaId,
+    required Set<DateTime> dias,
+    required DateTime data,
+    required ComoPagou como,
+    required String por,
+    double desconto = 0,
+    double? totalVisto,
+    bool confirmado = false,
+  }) async {
+    if (dias.isEmpty) {
+      throw DadoInvalidoException('dias', 'marque pelo menos um');
+    }
+    final aberta = await conta(pessoaId);
+    final escolhidos = [
+      for (final d in aberta.dias)
+        if (dias.contains(d.data)) d,
+    ];
+    if (escolhidos.length != dias.length) {
+      throw somaMudou();
+    }
+    final semValor = escolhidos.where((d) => d.valor == null).firstOrNull;
+    if (semValor != null) {
+      throw DadoInvalidoException(
+        'dia ${formatarData(semValor.data)}',
+        'falta o peso ou o valor do alqueire do talhão; preencha em Peso e '
+            'valor',
+      );
+    }
+    final bruto = somar([for (final d in escolhidos) d.valor!]);
+    if (totalVisto != null && centesimos(totalVisto) != centesimos(bruto)) {
+      throw somaMudou();
+    }
+    if (centesimos(desconto) > centesimos(aberta.adiantamento)) {
+      throw saldoMenor();
+    }
+    if (!confirmado && data.isBefore(escolhidos.last.data)) {
+      throw ValorForaDoComumException(
+        'dia do pagamento',
+        '${formatarData(data)} é antes do último dia marcado '
+            '(${formatarData(escolhidos.last.data)})',
+      );
+    }
+    _conferirDataDoPagamento(data);
+    final acerto = PagamentoColheita.acerto(
+      pessoaId: pessoaId,
+      data: data,
+      alqueires: somar([for (final d in escolhidos) d.alqueires]),
+      valorColheita: bruto,
+      desconto: desconto,
+      forma: como.forma,
+      chavePix: _chaveDoPix(como, aberta.pessoa),
+      cheque: como.cheque,
+      criadoPor: por,
+      criadoEm: _agora(),
+    );
+    await _guardarChave(como, aberta.pessoa, por);
+    final gravado = await _colheita.gravarAcerto(acerto, dias);
+    await _lancarNosGastos(gravado, aberta.pessoa, por, confirmado);
+    _auditar(gravado, aberta.pessoa, 'CADASTRO', por);
+    return gravado;
+  }
+
+  /// Registra dinheiro entregue antes do acerto.
+  Future<PagamentoColheita> adiantar({
+    required int pessoaId,
+    required DateTime data,
+    required double valor,
+    required ComoPagou como,
+    required String por,
+    bool confirmado = false,
+  }) async {
+    final pessoa = await _exigirPessoa(pessoaId);
+    _conferirDataDoPagamento(data);
+    final forma = como.forma;
+    if (forma == null) {
+      throw DadoInvalidoException(
+        'forma de pagamento',
+        'escolha Pix, cheque, dinheiro ou transferência',
+      );
+    }
+    if (!confirmado && valor > adiantamentoMaximoComum) {
+      throw ValorForaDoComumException(
+        'adiantamento',
+        '${reais(valor)} é fora do comum',
+      );
+    }
+    if (!confirmado) {
+      final ultimos = await _colheita.pagamentos(
+        pessoaId: pessoaId,
+        limite: 20,
+      );
+      final repetido = ultimos.any(
+        (p) =>
+            !p.desfeito &&
+            !p.acerto &&
+            p.data == data &&
+            centesimos(p.valor) == centesimos(valor),
+      );
+      if (repetido) {
+        throw ValorForaDoComumException(
+          'adiantamento',
+          '${pessoa.nome} já tem um de ${reais(valor)} em '
+              '${formatarData(data)}; confirme só se for outro',
+        );
+      }
+    }
+    final adiantamento = PagamentoColheita.adiantamento(
+      pessoaId: pessoaId,
+      data: data,
+      valor: valor,
+      forma: forma,
+      chavePix: _chaveDoPix(como, pessoa),
+      cheque: como.cheque,
+      criadoPor: por,
+      criadoEm: _agora(),
+    );
+    await _guardarChave(como, pessoa, por);
+    final gravado = await _colheita.gravarAdiantamento(adiantamento);
+    await _lancarNosGastos(gravado, pessoa, por, confirmado);
+    _auditar(gravado, pessoa, 'CADASTRO', por);
+    return gravado;
+  }
+
+  void _conferirDataDoPagamento(DateTime data) {
+    if (data.isAfter(_hoje)) {
+      throw DadoInvalidoException('dia do pagamento', 'ainda não chegou');
+    }
+  }
+
+  static String? _chaveDoPix(ComoPagou como, PessoaEquipe pessoa) =>
+      como.forma == FormaPagamentoColheita.pix
+      ? chavePixValida(como.chavePix) ?? pessoa.chavePix
+      : null;
+
+  /// Uma chave nova digitada no pagamento passa a ser a do cadastro.
+  Future<void> _guardarChave(
+    ComoPagou como,
+    PessoaEquipe pessoa,
+    String por,
+  ) async {
+    final chave = _chaveDoPix(como, pessoa);
+    if (chave == null || chave == pessoa.chavePix) {
+      return;
+    }
+    pessoa.chavePix = chave;
+    await _repos.pessoas.salvar(pessoa);
+    _repos.auditoria.registrar(
+      tabela: 'pessoa_equipe',
+      chaveRegistro: '${pessoa.id}',
+      acao: 'ALTERACAO',
+      resumo: 'Chave Pix de ${pessoa.nome} trocada',
+      origem: por,
+    );
+  }
+
+  /// Lança o pagamento nos gastos. Se não der, tira o que acabou de gravar:
+  /// ou fica nos dois lugares, ou em nenhum.
+  Future<void> _lancarNosGastos(
+    PagamentoColheita pagamento,
+    PessoaEquipe pessoa,
+    String por,
+    bool confirmado,
+  ) async {
+    final ligados = gastos;
+    if (ligados == null || pagamento.valor == 0) {
+      return;
+    }
+    try {
+      await ligados.lancar(
+        pagamento,
+        descricao: await _descricao(pagamento, pessoa),
+        quemRecebeu: pessoa.nome,
+        por: por,
+        confirmado: confirmado,
+      );
+    } catch (_) {
+      try {
+        await _colheita.cancelarGravacao(pagamento.id!);
+      } catch (erro, pilha) {
+        // Fica pago na colheita e fora dos gastos: a tela Recibos mostra o
+        // aviso e deixa lançar de novo.
+        RegistroErros.registrar(
+          'tirar o pagamento da colheita #${pagamento.id} que não entrou nos '
+          'gastos',
+          erro,
+          pilha,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<String> _descricao(PagamentoColheita p, PessoaEquipe pessoa) async {
+    if (!p.acerto) {
+      return 'Adiantamento da colheita: ${pessoa.nome}';
+    }
+    final dias = DiaColhido.agrupar(await _colheita.linhasDoPagamento(p.id!));
+    final periodo = dias.length == 1
+        ? formatarData(dias.single.data)
+        : '${dias.length} dias, de ${formatarData(dias.first.data)} a '
+              '${formatarData(dias.last.data)}';
+    return 'Colheita: ${pessoa.nome}, ${quantidadeBr(p.alqueires!, 2)} '
+        '${p.alqueires == 1 ? 'alqueire' : 'alqueires'} ($periodo)';
+  }
+
+  void _auditar(
+    PagamentoColheita p,
+    PessoaEquipe pessoa,
+    String acao,
+    String por,
+  ) {
+    final forma = p.forma == null ? '' : ' (${p.forma!.texto})';
+    _repos.auditoria.registrar(
+      tabela: 'pagamento_colheita',
+      chaveRegistro: '${p.id}',
+      acao: acao,
+      resumo:
+          '${acao == 'EXCLUSAO' ? 'Desfeito: ' : ''}'
+          '${p.acerto ? 'Acerto da colheita' : 'Adiantamento da colheita'} '
+          '${pessoa.nome}, ${reais(p.valor)}$forma',
+      origem: por,
+    );
+  }
+
+  // ---------------------------------------------------------------- recibos
+
+  /// Desfaz um pagamento errado: sai dos gastos e os dias voltam a ficar em
+  /// aberto.
+  Future<PagamentoColheita> desfazer(int id, {required String por}) async {
+    final pagamento = await _exigirPagamento(id);
+    if (pagamento.desfeito) {
+      throw DadoInvalidoException('recibo', 'o número $id já foi desfeito');
+    }
+    if (!pagamento.acerto) {
+      final saldos = await _colheita.saldosDeAdiantamento();
+      if (pagamento.valor > (saldos[pagamento.pessoaId] ?? 0)) {
+        throw adiantamentoDescontado();
+      }
+    }
+    await gastos?.cancelar(id, por: por);
+    final desfeito = await _colheita.desfazer(id, por: por, quando: _agora());
+    _auditar(desfeito, await _exigirPessoa(desfeito.pessoaId), 'EXCLUSAO', por);
+    return desfeito;
+  }
+
+  /// Lança de novo nos gastos um pagamento que ficou fora deles.
+  Future<void> relancarNosGastos(
+    int id, {
+    required String por,
+    bool confirmado = false,
+  }) async {
+    final ligados = gastos;
+    final pagamento = await _exigirPagamento(id);
+    if (ligados == null || pagamento.desfeito || pagamento.valor == 0) {
+      return;
+    }
+    if ((await ligados.lancados()).contains(id)) {
+      return;
+    }
+    final pessoa = await _exigirPessoa(pagamento.pessoaId);
+    await ligados.lancar(
+      pagamento,
+      descricao: await _descricao(pagamento, pessoa),
+      quemRecebeu: pessoa.nome,
+      por: por,
+      confirmado: confirmado,
+    );
+  }
+
+  /// Entre os [pagamentos], os que deviam estar nos gastos e não estão.
+  Future<Set<int>> foraDosGastos(Iterable<PagamentoColheita> pagamentos) async {
+    final ligados = gastos;
+    final devidos = {
+      for (final p in pagamentos)
+        if (!p.desfeito && p.valor > 0) p.id!,
+    };
+    if (ligados == null || devidos.isEmpty) {
+      return const {};
+    }
+    return devidos.difference(await ligados.lancados());
+  }
+
+  Future<PagamentoColheita> _exigirPagamento(int id) async {
+    final pagamento = await _colheita.buscarPagamento(id);
+    if (pagamento == null) {
+      throw DadoInvalidoException('recibo', 'o número $id não existe');
+    }
+    return pagamento;
+  }
+
+  /// O recibo do pagamento [id], ou `null` se ele não existe.
+  Future<ReciboColheita?> recibo(int id) async {
+    final pagamento = await _colheita.buscarPagamento(id);
+    if (pagamento == null) {
+      return null;
+    }
+    return ReciboColheita(
+      pagamento: pagamento,
+      pessoa: await _exigirPessoa(pagamento.pessoaId),
+      dias: DiaColhido.agrupar(await _colheita.linhasDoPagamento(id)),
+    );
+  }
+}

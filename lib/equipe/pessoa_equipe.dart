@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:caderno_fazenda/equipe/chave_pix.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -11,7 +12,10 @@ import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 enum VinculoPessoa {
   fixo('fixo'),
   diarista('diarista'),
-  empreita('empreita');
+  empreita('empreita'),
+
+  /// Veio para uma época só, como a colheita, e depois sai.
+  temporario('temporario');
 
   /// Texto gravado no banco e trocado pela API JSON.
   final String codigo;
@@ -27,7 +31,7 @@ enum VinculoPessoa {
     }
     throw DadoInvalidoException(
       'vínculo',
-      'use fixo, diarista ou empreita (recebido: "$codigo")',
+      'use fixo, diarista, empreita ou temporario (recebido: "$codigo")',
     );
   }
 }
@@ -40,11 +44,19 @@ class PessoaEquipe extends Entidade {
   bool ativo;
   int? usuarioCampoId;
 
+  /// Temporário: dia em que chegou e dia em que foi embora.
+  DateTime? dataEntrada;
+  DateTime? dataSaida;
+  String? _chavePix;
+
   PessoaEquipe({
     required String nome,
     this.vinculo = VinculoPessoa.fixo,
     this.ativo = true,
     this.usuarioCampoId,
+    this.dataEntrada,
+    this.dataSaida,
+    this._chavePix,
     super.id,
   }) {
     this.nome = nome;
@@ -62,6 +74,32 @@ class PessoaEquipe extends Entidade {
       'nome da pessoa',
       80,
     )!;
+  }
+
+  /// Chave Pix em que a pessoa recebe a colheita. É dado pessoal: aparece só
+  /// no painel do escritório, nunca no celular nem no histórico.
+  String? get chavePix => _chavePix;
+
+  set chavePix(String? valor) => _chavePix = chavePixValida(valor);
+
+  /// A pessoa foi embora no [dia]. Continua no cadastro, com tudo o que fez.
+  void sair(DateTime dia) {
+    final entrada = dataEntrada;
+    if (entrada != null && dia.isBefore(entrada)) {
+      throw DadoInvalidoException(
+        'saída',
+        '$nome chegou depois desse dia; confira a data',
+      );
+    }
+    dataSaida = DateTime(dia.year, dia.month, dia.day);
+    ativo = false;
+  }
+
+  /// A pessoa chegou, ou voltou, no [dia].
+  void chegar(DateTime dia) {
+    dataEntrada = DateTime(dia.year, dia.month, dia.day);
+    dataSaida = null;
+    ativo = true;
   }
 }
 
@@ -104,6 +142,7 @@ Future<PessoaEquipe?> garantirPessoaDoLogin(
     }
     mesmoNome
       ..usuarioCampoId = usuarioCampoId
+      ..dataSaida = null
       ..ativo = true;
     return pessoas.salvar(mesmoNome);
   }
@@ -206,8 +245,8 @@ class PessoaEquipeRepositoryMysql implements PessoaEquipeRepository {
   PessoaEquipeRepositoryMysql(this._banco);
 
   static const _selecao =
-      'SELECT id_pessoa_equipe, nome, vinculo, ativo, id_usuario_campo '
-      'FROM pessoa_equipe';
+      'SELECT id_pessoa_equipe, nome, vinculo, ativo, id_usuario_campo, '
+      'data_entrada, data_saida, chave_pix FROM pessoa_equipe';
 
   @override
   Future<List<PessoaEquipe>> listar({bool soAtivas = false}) {
@@ -263,6 +302,13 @@ class PessoaEquipeRepositoryMysql implements PessoaEquipeRepository {
           'vinculo': pessoa.vinculo.codigo,
           'ativo': pessoa.ativo ? 1 : 0,
           'id_usuario_campo': pessoa.usuarioCampoId,
+          'data_entrada': pessoa.dataEntrada == null
+              ? null
+              : dataSql(pessoa.dataEntrada!),
+          'data_saida': pessoa.dataSaida == null
+              ? null
+              : dataSql(pessoa.dataSaida!),
+          'chave_pix': pessoa.chavePix,
         },
       );
       return pessoa;
@@ -277,6 +323,12 @@ class PessoaEquipeRepositoryMysql implements PessoaEquipeRepository {
       vinculo: VinculoPessoa.deCodigo(l['vinculo'].toString()),
       ativo: l['ativo'].toString() == '1',
       usuarioCampoId: usuarioRaw == null ? null : inteiro(usuarioRaw),
+      dataEntrada: _dataOuNula(l['data_entrada']),
+      dataSaida: _dataOuNula(l['data_saida']),
+      chavePix: textoOuNulo(l['chave_pix']),
     );
   }
+
+  static DateTime? _dataOuNula(Object? valor) =>
+      valor == null ? null : DateTime.parse(valor.toString());
 }

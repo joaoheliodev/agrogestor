@@ -1,0 +1,30 @@
+/// Contas da colheita, feitas em centésimos inteiros: somar 0,1 + 0,2 em
+/// número com vírgula dá 0,30000000000000004, e dinheiro não pode sobrar nem
+/// faltar centavo. O banco usa DECIMAL e chega no mesmo resultado.
+library;
+
+/// [valor] em centésimos inteiros (12,34 vira 1234).
+int centesimos(double valor) => (valor * 100).round();
+
+/// Soma valores de até duas casas (reais, alqueires, quilos) sem erro.
+double somar(Iterable<double> valores) {
+  var total = 0;
+  for (final v in valores) {
+    total += centesimos(v);
+  }
+  return total / 100;
+}
+
+/// Quanto valem [alqueires] a [valorAlqueire] cada, no centavo mais próximo.
+double valorDosAlqueires(double alqueires, double valorAlqueire) {
+  final produto = centesimos(alqueires) * centesimos(valorAlqueire);
+  return ((produto + 50) ~/ 100) / 100;
+}
+
+/// Quantos alqueires dão [quilos] quando 1 alqueire pesa [pesoAlqueire], com
+/// duas casas. Nunca zero: quem trouxe café colheu alguma coisa.
+double alqueiresDosQuilos(double quilos, double pesoAlqueire) {
+  final peso = centesimos(pesoAlqueire);
+  final quociente = (centesimos(quilos) * 200 + peso) ~/ (2 * peso);
+  return (quociente < 1 ? 1 : quociente) / 100;
+}

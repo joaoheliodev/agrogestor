@@ -186,6 +186,8 @@ class TabelaDeDados {
 /// tabela (chave estrangeira) sai antes dela.
 const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('servico_pessoa', 'pessoas e produção dos serviços'),
+  TabelaDeDados('pagamento_colheita', 'acertos e adiantamentos da colheita'),
+  TabelaDeDados('talhao_alqueire', 'peso e valor do alqueire dos talhões'),
   TabelaDeDados('servico_talhao', 'talhões dos serviços'),
   TabelaDeDados('servico', 'serviços aprovados'),
   TabelaDeDados('lancamento_campo_item', 'insumos dos lançamentos do celular'),
@@ -313,27 +315,27 @@ const operacoesPadrao = <OperacaoPadrao>[
     'Colheita manual',
     'Derriça no pano',
     'Colheita',
-    unidadeProducao: 'medidas',
+    unidadeProducao: 'alqueires',
   ),
   OperacaoPadrao(
     'Colheita com derriçadeira',
     'Colheita semimecanizada no pano',
     'Colheita',
     equipamento: 'opcional',
-    unidadeProducao: 'medidas',
+    unidadeProducao: 'alqueires',
   ),
   OperacaoPadrao(
     'Repasse',
     'Colheita final dos grãos remanescentes',
     'Colheita',
-    unidadeProducao: 'medidas',
+    unidadeProducao: 'alqueires',
   ),
   OperacaoPadrao(
     'Varrição',
     'Recolhimento do café caído no chão',
     'Colheita',
     equipamento: 'opcional',
-    unidadeProducao: 'medidas',
+    unidadeProducao: 'alqueires',
   ),
   OperacaoPadrao(
     'Terreiro',

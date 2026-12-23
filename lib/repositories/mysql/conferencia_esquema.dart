@@ -146,6 +146,60 @@ const List<PecaDoBanco> pecasDoBanco = [
     'produção por pessoa nos serviços',
   ),
   PecaDoBanco('copia_dados', 'anos_de_uso.sql', 'cópia dos dados'),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'colheita.sql',
+    'chegada dos temporários',
+    coluna: 'data_entrada',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'colheita.sql',
+    'saída dos temporários',
+    coluna: 'data_saida',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'colheita.sql',
+    'chave Pix para o acerto da colheita',
+    coluna: 'chave_pix',
+  ),
+  PecaDoBanco('talhao_alqueire', 'colheita.sql', 'peso e valor do alqueire'),
+  PecaDoBanco(
+    'pagamento_colheita',
+    'colheita.sql',
+    'acertos e adiantamentos da colheita',
+  ),
+  PecaDoBanco(
+    'lancamento_campo_pessoa',
+    'colheita.sql',
+    'quilos da balança no celular',
+    coluna: 'peso_kg',
+  ),
+  PecaDoBanco(
+    'servico_pessoa',
+    'colheita.sql',
+    'quilos da balança por pessoa',
+    coluna: 'peso_kg',
+  ),
+  PecaDoBanco(
+    'servico_pessoa',
+    'colheita.sql',
+    'peso do alqueire usado na conta',
+    coluna: 'peso_alqueire_kg',
+  ),
+  PecaDoBanco(
+    'servico_pessoa',
+    'colheita.sql',
+    'valor do alqueire usado na conta',
+    coluna: 'valor_alqueire',
+  ),
+  PecaDoBanco(
+    'servico_pessoa',
+    'colheita.sql',
+    'colheita já paga',
+    coluna: 'id_pagamento_colheita',
+  ),
 ];
 
 /// Resultado da conferência do banco.
