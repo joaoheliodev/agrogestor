@@ -781,7 +781,8 @@ class DespesasService {
       if (repetidos.isNotEmpty) {
         avisos.add(
           'Já existe cheque com o nº $numero: '
-          '${repetidos.map((p) => '${reais(p.valor)} em ${p.conta}').join('; ')}.',
+          '${repetidos.map((p) => '${reais(p.valor)} em ${p.conta}').join('; ')}. '
+          'Se é a mesma folha pagando os dois, confirme.',
         );
       }
       final bomPara = pagamento.bomPara;
@@ -795,7 +796,8 @@ class DespesasService {
     return (pagamento, avisos);
   }
 
-  /// Dá baixa num cheque pelo dia em que caiu no banco.
+  /// Dá baixa num cheque pelo dia em que caiu no banco. Se a mesma folha pagou
+  /// outros gastos, eles caem junto.
   ///
   /// Avisos que exigem [confirmado]:
   /// - cheque já tem data de desconto;
@@ -813,6 +815,8 @@ class DespesasService {
     }
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
+      final partes = _partesSoltas(dados, cheque);
+      final valor = centavos(partes.fold(0.0, (s, p) => s + p.valor));
       final avisos = <String>[];
       if (cheque.dataDesconto != null) {
         avisos.add(
@@ -820,10 +824,10 @@ class DespesasService {
           'Ao confirmar, a data será trocada para ${dataBr(diaDesconto)}.',
         );
       }
-      if (valorExtrato != null && (valorExtrato - cheque.valor).abs() > 0.005) {
+      if (valorExtrato != null && (valorExtrato - valor).abs() > 0.005) {
         avisos.add(
           'O extrato (${reais(valorExtrato)}) não bate com o cheque '
-          '(${reais(cheque.valor)}). Pode ser outro cheque.',
+          '(${reais(valor)}). Pode ser outro cheque.',
         );
       }
       if (cheque.data != null && diasEntre(cheque.data!, diaDesconto) < 0) {
@@ -836,21 +840,34 @@ class DespesasService {
         avisos.add('O dia ${dataBr(diaDesconto)} ainda não chegou.');
       }
       perguntarSeEstranho('baixa de cheque', avisos, confirmado);
-      dados.pagamentos[dados.pagamentos.indexOf(cheque)] = cheque.descontadoEm(
-        diaDesconto,
-      );
+      _descontar(dados, partes, diaDesconto);
     });
     return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
   }
 
+  /// Os pagamentos da mesma folha que o extrato do banco ainda não confirmou.
+  static List<Pagamento> _partesSoltas(DadosDespesas dados, Pagamento cheque) =>
+      [
+        for (final p in partesDoCheque(dados.pagamentos, cheque))
+          if (!p.conferidoNoBanco) p,
+      ];
+
+  static void _descontar(
+    DadosDespesas dados,
+    List<Pagamento> partes,
+    DateTime? dia,
+  ) {
+    for (final p in partes) {
+      dados.pagamentos[dados.pagamentos.indexOf(p)] = p.descontadoEm(dia);
+    }
+  }
+
   /// Desfaz a baixa de um cheque marcado por engano: ele volta a ficar
-  /// esperando.
+  /// esperando, com tudo o que pagou.
   Future<Pagamento> desfazerBaixa(int idPagamento, {String por = ''}) async {
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
-      dados.pagamentos[dados.pagamentos.indexOf(cheque)] = cheque.descontadoEm(
-        null,
-      );
+      _descontar(dados, _partesSoltas(dados, cheque), null);
     });
     return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
   }

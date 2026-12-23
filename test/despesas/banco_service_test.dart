@@ -120,6 +120,43 @@ void main() {
     expect(r.pendentes, isEmpty);
   });
 
+  test('um cheque que pagou dois gastos bate com a linha do banco', () async {
+    Future<int> parte(double valor) async => (await lancar(
+      valor,
+      1,
+      forma: FormaPagamento.cheque,
+      cheque: '850300',
+    )).pagamento!.id!;
+    final ids = {await parte(300), await parte(200)};
+
+    final r = await trazer([
+      ('20261210', '-500.00', 'Cheque Compensado', documento: '850300'),
+    ]);
+    expect(r.pendentes, isEmpty);
+    expect(r.ligadas.map((l) => l.pagamento.id).toSet(), ids);
+    for (final id in ids) {
+      expect((await pagamento(id)).dataDesconto, DateTime(2026, 12, 10));
+    }
+  });
+
+  test('cheque de dois gastos com soma diferente vira sugestão', () async {
+    for (final valor in [300.0, 150.0]) {
+      await lancar(valor, 1, forma: FormaPagamento.cheque, cheque: '850300');
+    }
+    await lancar(50, 1, forma: FormaPagamento.cheque, cheque: '850301');
+    final r = await trazer([
+      ('20261210', '-500.00', 'Cheque Compensado', documento: '850300'),
+    ]);
+    expect(r.ligadas, isEmpty);
+    final dados = await despesas.carregar();
+    final sugestoes = sugestoesPara(
+      dados,
+      saidasPendentes(dados).single,
+      DateTime(2026, 12, 23),
+    );
+    expect(sugestoes.paraSomar.map((p) => p.valor), {300, 150});
+  });
+
   test('valor igual: escolhe pelo nome e depois pelo dia', () async {
     final loja = await lancar(500, 4, quem: 'Agro Fulano');
     final posto = await lancar(500, 5, quem: 'Posto Beltrano');

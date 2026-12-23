@@ -464,6 +464,38 @@ void main() {
         final solto = await servico.desfazerBaixa(p.id!);
         expect(solto.chequeAguardando, isTrue);
       });
+
+      test('uma folha que pagou dois gastos cai de uma vez', () async {
+        const folha = NovoPagamento(
+          forma: FormaPagamento.cheque,
+          valor: 100,
+          numeroCheque: '0077',
+        );
+        final primeiro = await servico.pagarGasto(gasto, folha, por: 'Ana');
+        await expectLater(
+          servico.pagarGasto(gasto, folha, por: 'Ana'),
+          pergunta('mesma folha'),
+        );
+        await servico.pagarGasto(gasto, folha, por: 'Ana', confirmado: true);
+
+        final aguardando = chequesAguardando(await servico.carregar(), hoje);
+        expect(aguardando.single.partes, hasLength(2));
+        expect(aguardando.single.valor, 200);
+
+        final id = primeiro.pagamento!.id!;
+        await servico.darBaixaCheque(
+          idPagamento: id,
+          diaDesconto: DateTime(2026, 12, 15),
+          valorExtrato: 200,
+        );
+        Future<Set<bool>> esperando() async => {
+          for (final p in (await servico.carregar()).pagamentos)
+            p.chequeAguardando,
+        };
+        expect(await esperando(), {false});
+        await servico.desfazerBaixa(id);
+        expect(await esperando(), {true});
+      });
     });
 
     group('gasto que vem da colheita', () {
