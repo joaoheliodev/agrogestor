@@ -55,6 +55,11 @@ SaldoLivre saldoLivre(DadosDespesas dados, DateTime hoje) {
       porConta[s.contaBanco] = s;
     }
   }
+  if (porConta.length > 1) {
+    // O saldo sem conta foi digitado antes de vir o primeiro extrato, que diz
+    // de qual conta é: somar os dois contaria o mesmo dinheiro duas vezes.
+    porConta.remove('');
+  }
   DateTime? dia;
   double? saldo;
   for (final s in porConta.values) {

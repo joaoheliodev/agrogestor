@@ -3,8 +3,11 @@ library;
 
 import 'dart:io';
 
+import 'package:caderno_fazenda/despesas/banco_service.dart';
+import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
+import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
@@ -22,6 +25,7 @@ import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:test/test.dart';
 
+import '../ajuda/extrato_exemplo.dart';
 import '../ajuda/gastos_exemplo.dart';
 
 /// Confere que o código Dart e os scripts `banco/*.sql` combinam: grava e lê
@@ -449,6 +453,68 @@ void main() {
             });
           });
         }
+      },
+    );
+
+    test(
+      'extrato do banco: guarda, liga, explica, com histórico, e desfaz',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final despesas = DespesasService(
+          repo,
+          agora: () => DateTime(2026, 12, 23, 10, 15, 30, 999),
+        );
+        final extrato = BancoService(despesas.gravador);
+        await despesas.lancarGasto(
+          NovoGasto(
+            conta: 'Adubo',
+            contaNova: true,
+            descricao: 'adubo',
+            valor: 500,
+            data: DateTime(2026, 12, 1),
+            forma: FormaPagamento.cheque,
+            numeroCheque: '850125',
+          ),
+          por: marca,
+        );
+        final lido = extrato.ler(
+          extratoDeTeste([
+            ('20261204', '-500.00', 'Cheque Compensado', documento: '850125'),
+            ('20261205', '-90.00', "Pix D'água \\ 1", documento: ''),
+          ]),
+        );
+        await extrato.guardar(lido, por: marca);
+        expect((await extrato.guardar(lido, por: marca)).novas, isEmpty);
+
+        var dados = await despesas.carregar();
+        expect(dados.saidasDoBanco, hasLength(2));
+        expect(dados.pagamentos.single.dataDesconto, DateTime(2026, 12, 4));
+        final pendente = saidasPendentes(dados).single.saida;
+        await extrato.explicar(pendente.id!, 'poupança', por: marca);
+        final historico = await banco.usar('ler histórico', (c) async {
+          final r = await c.execute(
+            'SELECT acao, tabela_afetada FROM historico_alteracoes '
+            'WHERE usuario = :por ORDER BY id_historico',
+            {'por': marca},
+          );
+          return [for (final l in r.rows) l.assoc().values.join(' ')];
+        });
+        expect(historico, [
+          'INSERT conta_mes',
+          'INSERT pagamento_despesa',
+          'UPDATE pagamento_despesa',
+          'UPDATE banco_lancamento',
+        ]);
+
+        await extrato.desfazer(extratosTrazidos(dados).single.em, por: marca);
+        dados = await despesas.carregar();
+        expect(dados.saidasDoBanco, isEmpty);
+        expect(dados.saldos, isEmpty);
+        expect(dados.pagamentos.single.chequeAguardando, isTrue);
       },
     );
 

@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
 import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
@@ -226,19 +227,23 @@ class DespesasService {
         explicadoPor: por,
       );
       final avisos = _avisosDoGasto(dados, novo);
-      final pagamento = gasto.pagamento;
-      if (pagamento != null) {
-        final (novoPagamento, avisosDoPagamento) = _montarPagamento(
+      Pagamento? pago;
+      if (gasto.pagamento case final pagamento?) {
+        final List<String> avisosDoPagamento;
+        (pago, avisosDoPagamento) = _montarPagamento(
           dados,
           novo,
           pagamento,
           valor: novo.valor,
         );
         avisos.addAll(avisosDoPagamento);
-        dados.pagamentos.add(novoPagamento);
       }
       perguntarSeEstranho('gasto', avisos, confirmado);
       dados.contasDoMes.add(novo);
+      if (pago != null) {
+        dados.pagamentos.add(pago);
+        _conferirNoBanco(dados, pago, gasto.idSaida);
+      }
     });
     return _resultado(salvo, conta, mes, numero);
   }
@@ -400,15 +405,14 @@ class DespesasService {
         origem: antigo.origem,
       );
       perguntarSeEstranho('gasto', _avisosDoGasto(dados, mudado), confirmado);
-      _levarPagamentos(dados, antigo, mudado);
-      dados.contasDoMes[dados.contasDoMes.indexOf(antigo)] = mudado;
+      _trocarGasto(dados, antigo, mudado);
     });
     return salvo.gastoComId(id)!;
   }
 
-  /// Os pagamentos de um gasto que mudou de tipo, de mês ou de valor vão
-  /// junto com ele.
-  static void _levarPagamentos(
+  /// Põe [mudado] no lugar de [antigo]. Os pagamentos vão junto com o gasto que
+  /// mudou de tipo, de mês ou de valor.
+  static void _trocarGasto(
     DadosDespesas dados,
     ContaDoMes antigo,
     ContaDoMes mudado,
@@ -442,6 +446,10 @@ class DespesasService {
       dados.pagamentos[dados.pagamentos.indexOf(p)] = acompanha
           ? levado.comValor(mudado.valor)
           : levado;
+    }
+    dados.contasDoMes[dados.contasDoMes.indexOf(antigo)] = mudado;
+    if (acompanha) {
+      ligarSozinho(dados, pagamentos: dados.pagamentosDe(mudado));
     }
   }
 
@@ -610,6 +618,7 @@ class DespesasService {
           pessoas: dividirEntre(total, gasto.pessoas.map((p) => p.idPessoa)),
         );
       }
+      _conferirNoBanco(dados, novo, pagamento.idSaida);
     });
     return _resultado(salvo, gasto.conta, gasto.mes, gasto.numero);
   }
@@ -646,8 +655,25 @@ class DespesasService {
       }
       perguntarSeEstranho('pagamento', avisos, confirmado);
       dados.pagamentos[dados.pagamentos.indexOf(antigo)] = montado;
+      // Trocar só um nome não refaz uma ligação que alguém desfez.
+      if (montado.forma != antigo.forma ||
+          montado.valor != antigo.valor ||
+          montado.data != antigo.data ||
+          montado.numeroCheque != antigo.numeroCheque) {
+        ligarSozinho(dados, pagamentos: [montado]);
+      }
     });
     return salvo.pagamentos.firstWhere((p) => p.id == id);
+  }
+
+  /// Procura no extrato já trazido o pagamento que acabou de ser lançado, ou
+  /// liga na linha [idSaida] que a pessoa escolheu.
+  static void _conferirNoBanco(DadosDespesas dados, Pagamento p, int? idSaida) {
+    if (idSaida == null) {
+      ligarSozinho(dados, pagamentos: [p]);
+    } else {
+      ligarOsEscolhidos(dados, idSaida, [p]);
+    }
   }
 
   /// Tira um pagamento lançado por engano. O gasto volta a ficar por pagar.

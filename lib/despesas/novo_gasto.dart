@@ -15,6 +15,9 @@ class NovoPagamento {
   final String quemRecebeu;
   final String observacao;
 
+  /// A linha do extrato do banco que é este pagamento, quando ele nasceu dela.
+  final int? idSaida;
+
   const NovoPagamento({
     required this.forma,
     this.valor,
@@ -24,6 +27,7 @@ class NovoPagamento {
     this.bomPara,
     this.quemRecebeu = '',
     this.observacao = '',
+    this.idSaida,
   });
 }
 
@@ -66,8 +70,8 @@ class NovoGasto {
   /// [conta] é criado se faltar.
   final OrigemGasto? origem;
 
-  /// A [SaidaDoBanco.chave] do extrato que este gasto explica.
-  final String? saidaDoBanco;
+  /// A linha do extrato do banco que é este gasto, quando ele nasceu dela.
+  final int? idSaida;
 
   const NovoGasto({
     required this.conta,
@@ -88,7 +92,7 @@ class NovoGasto {
     this.bomPara,
     this.quemRecebeu = '',
     this.origem,
-    this.saidaDoBanco,
+    this.idSaida,
   });
 
   /// O pagamento que vai junto. Null quando ainda não foi pago.
@@ -102,6 +106,7 @@ class NovoGasto {
           chequeBanco: chequeBanco,
           bomPara: bomPara,
           quemRecebeu: quemRecebeu,
+          idSaida: idSaida,
         );
 }
 
