@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_ajuda.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aplicar.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aprovacoes.dart';
@@ -29,6 +30,7 @@ const _titulos = <String, ({String titulo, String? linha})>{
   'aprovacoes': (titulo: 'Aprovações', linha: null),
   'aplicar': (titulo: 'Nova aplicação', linha: null),
   'servicos': (titulo: 'Serviços', linha: null),
+  'colheita': (titulo: 'Colheita', linha: null),
   'historico': (titulo: 'Histórico', linha: null),
   'estoque': (titulo: 'Estoque', linha: null),
   'consumo': (titulo: 'Talhão e safra', linha: null),
@@ -83,11 +85,14 @@ void _cabeca(
     'servicos',
   };
   final servicos = dados.servicosTela;
+  final planilhaDaColheita = dados.colheita?.linkDaPlanilha;
   final acoes = [
     if (dados.abaAtiva == 'inicio') '<a class="cc-btn cc-btn--secundario" href="/?aba=aplicar">Nova aplicação</a>',
     if (servicos != null && servicos.servicos.isNotEmpty)
       '<a class="cc-btn cc-btn--secundario" href="${servicos.linkDaPlanilha}">Baixar planilha</a>',
-    if (podemImprimir.contains(dados.abaAtiva)) '<button type="button" class="cc-btn cc-btn--secundario" data-imprimir-pagina>Imprimir</button>',
+    if (planilhaDaColheita != null)
+      '<a class="cc-btn cc-btn--secundario" href="$planilhaDaColheita">Baixar planilha</a>',
+    if (podemImprimir.contains(dados.abaAtiva) || planilhaDaColheita != null) '<button type="button" class="cc-btn cc-btn--secundario" data-imprimir-pagina>Imprimir</button>',
   ];
   final hoje = dados.hoje;
   final texto = dados.abaAtiva == 'inicio' && hoje != null
@@ -150,6 +155,8 @@ void _tela(StringBuffer buffer, DadosTelaPainel dados) {
       renderizarAbaAplicar(buffer, dados);
     case 'servicos':
       renderizarAbaServicos(buffer, dados.servicosTela!);
+    case 'colheita':
+      renderizarAbaColheita(buffer, dados.colheita!);
     case 'aprovacoes':
       renderizarAbaAprovacoes(buffer, dados);
     case 'estoque':

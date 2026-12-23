@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
@@ -55,6 +56,7 @@ class CarregadorDeTelas {
   final CampoRepository campo;
   final AprovacaoService aprovacao;
   final DespesasService despesas;
+  final CarregadorColheita colheita;
   final AcoesDespesas acoesDespesas;
   final AcoesCorrecoes acoesCorrecoes;
   final AcoesFolha acoesFolha;
@@ -72,6 +74,7 @@ class CarregadorDeTelas {
     required this.campo,
     required this.aprovacao,
     required this.despesas,
+    required this.colheita,
     required this.acoesDespesas,
     required this.acoesCorrecoes,
     required this.acoesFolha,
@@ -102,7 +105,13 @@ class CarregadorDeTelas {
         ? await campo.listarUsuarios()
         : const <UsuarioCampo>[];
     final pessoas =
-        const {'inicio', 'aprovacoes', 'equipe', 'servicos'}.contains(aba)
+        const {
+          'inicio',
+          'aprovacoes',
+          'equipe',
+          'servicos',
+          'colheita',
+        }.contains(aba)
         ? await _repos.pessoas.listar()
         : const <PessoaEquipe>[];
     final usaSafra = const {
@@ -165,6 +174,15 @@ class CarregadorDeTelas {
           : null,
       servicosTela: aba == 'servicos'
           ? await _servicos(q, cadastros, pessoas, hoje, pagina)
+          : null,
+      colheita: aba == 'colheita'
+          ? await colheita.carregar(
+              q,
+              hoje: hoje,
+              talhoes: cadastros.talhoes,
+              pessoas: pessoas,
+              pagina: pagina,
+            )
           : null,
       equipe: aba == 'equipe'
           ? DadosTelaEquipe(

@@ -15,6 +15,8 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/colheita/colheita_service.dart';
+import 'package:caderno_fazenda/colheita/gastos_da_colheita_despesas.dart';
 import 'package:caderno_fazenda/copia/copia_banco.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
@@ -22,6 +24,7 @@ import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -37,6 +40,7 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
@@ -46,10 +50,14 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
+import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
 import 'package:caderno_fazenda/painel_web/carregador_telas.dart';
+import 'package:caderno_fazenda/painel_web/moldura_painel.dart'
+    show ContextoMenu;
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/folha_do_recibo.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -102,6 +110,8 @@ class ServidorPainel {
   late final DespesasRepository _despesasRepo;
   late final DespesasService _despesasService;
   late final AcoesDespesas _acoesDespesas;
+  late final ColheitaService _colheita;
+  late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
   late final AcoesCorrecoes _acoesCorrecoes;
@@ -192,6 +202,11 @@ class ServidorPainel {
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
+    _colheita = ColheitaService(
+      _repos,
+      gastos: ColheitaNosGastos(_despesasService),
+    );
+    _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
       chaveAssinatura: chaveSessaoCampo ?? textoAleatorio(),
@@ -227,6 +242,7 @@ class ServidorPainel {
       campo: _campoRepo,
       aprovacao: _aprovacaoCampo,
       despesas: _despesasService,
+      colheita: CarregadorColheita(_repos, _colheita),
       acoesDespesas: _acoesDespesas,
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
@@ -344,11 +360,7 @@ class ServidorPainel {
       await _compras.atender(
         req,
         prefixo: '/compras',
-        menu: () async => (
-          usuarioLogado: admin?.nome,
-          pendentesCampo: await _telas.pendentesDoCampo(),
-          mostrarFolha: online && ehDonoDaFazenda(admin, dono),
-        ),
+        menu: () => _menu(admin),
       );
       return;
     }
@@ -411,6 +423,15 @@ class ServidorPainel {
           tipo: ContentType('text', 'csv', charset: 'utf-8'),
           bytes: utf8.encode(await _planilhaDeServicos(q)),
         );
+      case '/exportar/colheita.csv':
+        await _enviarArquivo(
+          req,
+          nome: 'colheita.csv',
+          tipo: ContentType('text', 'csv', charset: 'utf-8'),
+          bytes: utf8.encode(await _planilhaDaColheita(q)),
+        );
+      case '/colheita/recibo':
+        await _mostrarRecibo(req, admin);
       case final caminho when caminho.startsWith('/exportar/despesas/'):
         final planilha = await _acoesDespesas.exportarCsv(
           caminho.substring('/exportar/despesas/'.length),
@@ -446,6 +467,54 @@ class ServidorPainel {
     );
   }
 
+  Future<String> _planilhaDaColheita(Map<String, String> q) async {
+    final anos = await _repos.colheita.anos();
+    final linhas = await _repos.colheita.linhas(
+      lerFiltroColheita(
+        q,
+        anoPadrao: anos.firstOrNull ?? _agoraBrasilia().year,
+      ),
+    );
+    final pagamentos = await _repos.colheita.pagamentos(
+      limite: await _repos.colheita.contarPagamentos(),
+    );
+    return gerarCsvColheita(
+      linhas,
+      talhoes: {
+        for (final t in await _repos.talhoes.listarTodos())
+          t.id!: '${t.area.nome} / ${t.nome}',
+      },
+      pessoas: {for (final p in await _repos.pessoas.listar()) p.id!: p.nome},
+      pagoEm: {for (final p in pagamentos) p.id!: p.data},
+    );
+  }
+
+  Future<void> _mostrarRecibo(HttpRequest req, UsuarioCampo? admin) async {
+    final q = req.uri.queryParameters;
+    final id = int.tryParse(q['id'] ?? '');
+    final recibo = id == null ? null : await _colheita.recibo(id);
+    if (recibo == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarHtml(
+      req,
+      renderizarRecibo(
+        recibo,
+        talhoes: {for (final t in await _repos.talhoes.listarTodos()) t.id!: t},
+        menu: await _menu(admin),
+        acabouDeFechar: q['novo'] == '1',
+      ),
+    );
+  }
+
+  /// O que o menu mostra nas telas que não passam por [CarregadorDeTelas].
+  Future<ContextoMenu> _menu(UsuarioCampo? admin) async => (
+    usuarioLogado: admin?.nome,
+    pendentesCampo: await _telas.pendentesDoCampo(),
+    mostrarFolha: online && ehDonoDaFazenda(admin, dono),
+  );
+
   /// Os pedidos que gravam. O que a pessoa mandou é lido antes de entrar na
   /// fila, para uma internet lenta não segurar quem já terminou de mandar.
   Future<void> _receber(HttpRequest req, UsuarioCampo? admin) async {
@@ -471,7 +540,11 @@ class ServidorPainel {
           );
           return;
         }
-        await _gravacoes.fazer(() => _tratarPost(req, formulario, admin));
+        await _gravacoes.fazer(
+          () => req.uri.path.startsWith(_acaoDaColheita)
+              ? _tratarColheita(req, formulario, admin)
+              : _tratarPost(req, formulario, admin),
+        );
     }
   }
 
@@ -559,6 +632,58 @@ class ServidorPainel {
       tipo: ContentType('application', 'zip'),
       bytes: copia.zip,
     );
+  }
+
+  static const _acaoDaColheita = '/acao/colheita/';
+
+  Future<void> _tratarColheita(
+    HttpRequest req,
+    Map<String, List<String>> form,
+    UsuarioCampo? admin,
+  ) async {
+    final acao = req.uri.path.substring(_acaoDaColheita.length);
+    final parte = _acoesColheita.aoDarErrado(acao, form);
+    Future<void> voltar(String erro, {String? conferir}) => _redirecionar(
+      req,
+      aba: 'colheita',
+      erro: erro,
+      extra: {...parte, 'conferir': ?conferir},
+    );
+    try {
+      final depois = await _acoesColheita.fazer(
+        acao,
+        form,
+        por: admin?.nome ?? 'painel do escritório',
+        criadoPor: admin?.id,
+      );
+      if (depois == null) {
+        await _redirecionar(req, aba: 'colheita');
+        return;
+      }
+      final recibo = depois.recibo;
+      if (recibo != null) {
+        await _irPara(req, '/colheita/recibo?id=$recibo&novo=1');
+        return;
+      }
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        ok: depois.ok,
+        extra: depois.lugar,
+      );
+    } on ValorForaDoComumException catch (erro) {
+      await voltar(
+        '${fraseDoErro(erro)}. Se está certo, marque "Conferi" e salve de '
+        'novo.',
+        conferir: acao == 'adiantar' ? 'adiantamento' : '1',
+      );
+    } on DadoInvalidoException catch (erro) {
+      await voltar('${fraseDoErro(erro)}.');
+    } on SystemAgroException catch (erro) {
+      await voltar(erro.mensagem);
+    } on FormatException catch (erro) {
+      await voltar(erro.message);
+    }
   }
 
   Future<void> _tratarPost(
@@ -2049,8 +2174,12 @@ class ServidorPainel {
       },
       fragment: ancora,
     );
+    await _irPara(req, destino.toString());
+  }
+
+  Future<void> _irPara(HttpRequest req, String endereco) async {
     req.response.statusCode = HttpStatus.seeOther;
-    req.response.headers.set(HttpHeaders.locationHeader, destino.toString());
+    req.response.headers.set(HttpHeaders.locationHeader, endereco);
     await req.response.close();
   }
 
@@ -2069,6 +2198,8 @@ class ServidorPainel {
       'tipo',
       'mes',
       'ano',
+      'pessoa_id',
+      'pagamento',
     };
     try {
       final origem = Uri.parse(
