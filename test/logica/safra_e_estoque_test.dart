@@ -127,6 +127,53 @@ void main() {
       expect(falta.situacao, SituacaoEstoque.faltaRepor);
     });
 
+    test('com anos de compras, o estoque baixo olha o último ano', () {
+      ResumoCalculoEstoque comSobra(double sobra, {double? referencia}) =>
+          calcularSaldoEstoque(
+            entradas: 10000,
+            temEntradaRegistrada: true,
+            consumoRealizado: 10000 - sobra,
+            reservadoPendente: 0,
+            referencia: referencia,
+          );
+      // Dez anos comprando mil litros por ano: sobrar 900 é galpão cheio.
+      expect(comSobra(900).situacao, SituacaoEstoque.estoqueBaixo);
+      expect(
+        comSobra(900, referencia: 1000).situacao,
+        SituacaoEstoque.disponivel,
+      );
+      expect(
+        comSobra(200, referencia: 1000).situacao,
+        SituacaoEstoque.estoqueBaixo,
+      );
+      expect(comSobra(0, referencia: 0).situacao, SituacaoEstoque.estoqueBaixo);
+    });
+
+    test('produto abandonado há anos não pede compra', () {
+      ResumoCalculoEstoque parado({
+        double consumo = 12,
+        double reservado = 0,
+        bool parado = true,
+      }) => calcularSaldoEstoque(
+        entradas: 10,
+        temEntradaRegistrada: true,
+        consumoRealizado: consumo,
+        reservadoPendente: reservado,
+        referencia: 0,
+        paradoHaMuitoTempo: parado,
+      );
+      expect(parado().situacao, SituacaoEstoque.semUso);
+      expect(parado().sugestaoCompra, 0);
+      expect(parado(consumo: 10).situacao, SituacaoEstoque.semUso);
+      // Uma aplicação esperando por ele faz a falta valer de novo.
+      expect(parado(reservado: 1).situacao, SituacaoEstoque.faltaRepor);
+      expect(parado(reservado: 1).sugestaoCompra, greaterThan(0));
+      // Usado há pouco tempo: é falta mesmo.
+      expect(parado(parado: false).situacao, SituacaoEstoque.faltaRepor);
+      // Sobrou no galpão: continua aparecendo como disponível.
+      expect(parado(consumo: 4).situacao, SituacaoEstoque.disponivel);
+    });
+
     test('rejeita entradas, consumos ou reservas negativas/NaN', () {
       expect(
         () => calcularSaldoEstoque(

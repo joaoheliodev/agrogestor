@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
@@ -103,9 +105,11 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
   @override
   Future<Aplicacao?> buscarPorId(int id) {
     return _banco.usar('buscar aplicação', (conexao) async {
-      final lista = await _consultar(conexao, 'WHERE a.id_aplicacao = :id', {
-        'id': id,
-      });
+      final lista = await _consultar(
+        conexao,
+        'WHERE a.id_aplicacao = :id',
+        parametros: {'id': id},
+      );
       return lista.firstOrNull;
     });
   }
@@ -124,7 +128,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         conexao,
         'WHERE a.id_aplicacao IN '
         '(SELECT id_aplicacao FROM aplicacao_talhao WHERE id_talhao = :talhao)',
-        {'talhao': talhaoId},
+        parametros: {'talhao': talhaoId},
       );
     });
   }
@@ -135,8 +139,83 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
       return _consultar(
         conexao,
         'WHERE a.data_aplicacao BETWEEN :de AND :ate',
-        {'de': dataSql(de), 'ate': dataSql(ate)},
+        parametros: {'de': dataSql(de), 'ate': dataSql(ate)},
       );
+    });
+  }
+
+  @override
+  Future<List<Aplicacao>> listarRecentes({required int limite, int pular = 0}) {
+    return _banco.usar('listar aplicação', (conexao) {
+      return _consultar(
+        conexao,
+        '',
+        ordem: 'a.data_aplicacao DESC, a.id_aplicacao DESC',
+        pagina: 'LIMIT ${limite.clamp(1, 1000)} OFFSET ${max(pular, 0)}',
+      );
+    });
+  }
+
+  @override
+  Future<int> contar() {
+    return _banco.usar('contar aplicação', (conexao) async {
+      final r = await conexao.execute('SELECT COUNT(*) AS n FROM aplicacao');
+      return inteiro(r.rows.first.colByName('n'));
+    });
+  }
+
+  @override
+  Future<List<DateTime>> listarMeses() {
+    return _banco.usar('listar aplicação', (conexao) async {
+      final r = await conexao.execute(
+        'SELECT DISTINCT YEAR(data_aplicacao) AS ano, '
+        'MONTH(data_aplicacao) AS mes FROM aplicacao ORDER BY ano, mes',
+      );
+      return [
+        for (final linha in r.rows)
+          DateTime(
+            inteiro(linha.colByName('ano')),
+            inteiro(linha.colByName('mes')),
+          ),
+      ];
+    });
+  }
+
+  /// A soma é feita pelo MySQL: com dez anos de uso são dezenas de milhares
+  /// de linhas, e trazer todas a cada visita ao Estoque deixaria a tela lenta.
+  @override
+  Future<List<SaidaDeInsumo>> somarSaidas({required DateTime recentesDesde}) {
+    return _banco.usar('somar aplicação', (conexao) async {
+      final r = await conexao.execute(
+        'SELECT ai.id_insumo, ai.unidade_dose, '
+        'SUM(ar.hectares * COALESCE(ai.dose_realizada, 0)) AS consumo, '
+        'SUM(IF(a.data_aplicacao >= :desde, '
+        'ar.hectares * COALESCE(ai.dose_realizada, 0), 0)) AS recente, '
+        'SUM(IF(ai.dose_realizada IS NULL, '
+        'ar.hectares * ai.dose_prevista, 0)) AS reservado, '
+        'SUM(ar.hectares * GREATEST('
+        'COALESCE(ai.dose_realizada, 0) - ai.dose_prevista, 0)) AS desperdicio, '
+        'MAX(a.data_aplicacao) AS ultima '
+        'FROM aplicacao_insumo ai '
+        'JOIN aplicacao a ON a.id_aplicacao = ai.id_aplicacao '
+        'JOIN (SELECT at.id_aplicacao, SUM(t.hectares) AS hectares '
+        'FROM aplicacao_talhao at JOIN talhao t ON t.id_talhao = at.id_talhao '
+        'GROUP BY at.id_aplicacao) ar ON ar.id_aplicacao = ai.id_aplicacao '
+        'GROUP BY ai.id_insumo, ai.unidade_dose',
+        {'desde': dataSql(recentesDesde)},
+      );
+      return [
+        for (final linha in r.rows)
+          (
+            insumoId: inteiro(linha.colByName('id_insumo')),
+            unidade: linha.colByName('unidade_dose').toString(),
+            consumo: decimal(linha.colByName('consumo')),
+            consumoRecente: decimal(linha.colByName('recente')),
+            reservado: decimal(linha.colByName('reservado')),
+            desperdicio: decimal(linha.colByName('desperdicio')),
+            ultima: DateTime.parse(linha.colByName('ultima').toString()),
+          ),
+      ];
     });
   }
 
@@ -232,14 +311,16 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
   }
 
   /// Roda o SELECT padrão com o [filtro] (texto fixo do código com parâmetros
-  /// nomeados) e monta as aplicações, em ordem crescente de id.
+  /// nomeados) e monta as aplicações na [ordem] pedida (a normal é por id).
   Future<List<Aplicacao>> _consultar(
     MySQLConnection conexao,
-    String filtro, [
+    String filtro, {
     Map<String, dynamic>? parametros,
-  ]) async {
+    String ordem = 'a.id_aplicacao',
+    String pagina = '',
+  }) async {
     final resultado = await conexao.execute(
-      '$_selecao $filtro ORDER BY a.id_aplicacao',
+      '$_selecao $filtro ORDER BY $ordem $pagina',
       parametros,
     );
     final linhas = <Map<String, dynamic>>[

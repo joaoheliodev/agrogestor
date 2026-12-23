@@ -2,11 +2,17 @@ import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.d
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 
-/// Entrada física de produto vinda do banco para cálculo do saldo no galpão.
-typedef EntradaFisicaCompra = ({
+/// O que entrou no galpão de um insumo, somado por unidade de compra.
+typedef EntradaDeInsumo = ({
   int insumoId,
-  double quantidade,
   String unidadeMedida,
+  double quantidade,
+
+  /// A parte da [quantidade] que é recente (veja `somarEntradas`).
+  double quantidadeRecente,
+
+  /// Dia da compra mais nova.
+  DateTime ultima,
 });
 
 /// Leituras auxiliares no MySQL para compor o estoque físico e o histórico de
@@ -18,19 +24,35 @@ class LeitorConsultaMysql {
 
   LeitorConsultaMysql(this._banco);
 
-  /// Lê apenas as quantidades físicas e unidades da tabela `item_compra`
-  /// para somar o total de insumos que entraram no galpão.
+  /// Soma, por insumo e unidade, as quantidades de `item_compra`: é o que
+  /// entrou no galpão. O que entrou a partir de [recentesDesde] vem também em
+  /// `quantidadeRecente`.
   ///
   /// Se o banco falhar, lança `PersistenciaException`: devolver uma lista
   /// vazia faria todo produto aparecer como "Falta repor", sem aviso.
-  Future<List<EntradaFisicaCompra>> lerEntradasFisicasCompras() {
+  Future<List<EntradaDeInsumo>> somarEntradas({
+    required DateTime recentesDesde,
+  }) {
     return _banco.usar('consultar entradas de insumos', (conexao) async {
       final resultado = await conexao.execute(
-        'SELECT id_insumo, quantidade, unidade_medida '
-        'FROM item_compra ORDER BY id_item_compra',
+        'SELECT i.id_insumo, i.unidade_medida, '
+        'SUM(i.quantidade) AS quantidade, '
+        'SUM(IF(c.data_compra >= :desde, i.quantidade, 0)) AS recente, '
+        'MAX(c.data_compra) AS ultima '
+        'FROM item_compra i JOIN compra c ON c.id_compra = i.id_compra '
+        'GROUP BY i.id_insumo, i.unidade_medida '
+        'ORDER BY i.id_insumo, i.unidade_medida',
+        {'desde': dataSql(recentesDesde)},
       );
       return [
-        for (final linha in resultado.rows) _paraEntradaFisica(linha.assoc()),
+        for (final linha in resultado.rows)
+          (
+            insumoId: inteiro(linha.colByName('id_insumo')),
+            unidadeMedida: linha.colByName('unidade_medida').toString(),
+            quantidade: decimal(linha.colByName('quantidade')),
+            quantidadeRecente: decimal(linha.colByName('recente')),
+            ultima: DateTime.parse(linha.colByName('ultima').toString()),
+          ),
       ];
     });
   }
@@ -41,7 +63,7 @@ class LeitorConsultaMysql {
 
   /// Grava uma entrada de produto no galpão: uma `compra` com um
   /// `item_compra`, numa transação. É de `item_compra` que
-  /// [lerEntradasFisicasCompras] tira o que entrou, então a entrada passa a
+  /// [somarEntradas] tira o que entrou, então a entrada passa a
   /// contar no estoque e não some quando o programa fecha.
   ///
   /// [quantidadeBase] já vem em litros ([unidadeBase] `L`) ou quilos (`kg`).
@@ -103,14 +125,6 @@ class LeitorConsultaMysql {
     } catch (_) {
       return const [];
     }
-  }
-
-  EntradaFisicaCompra _paraEntradaFisica(Map<String, dynamic> linha) {
-    return (
-      insumoId: inteiro(linha['id_insumo']),
-      quantidade: decimal(linha['quantidade']),
-      unidadeMedida: linha['unidade_medida'].toString(),
-    );
   }
 
   EventoAuditoria _paraEvento(Map<String, dynamic> linha) {

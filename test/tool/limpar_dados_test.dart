@@ -68,6 +68,7 @@ void main() {
           'usuario_campo',
           'historico_alteracoes',
           'parametros_fazenda',
+          'copia_dados',
         },
       );
     });

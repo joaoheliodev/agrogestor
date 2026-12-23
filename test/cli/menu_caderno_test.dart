@@ -430,7 +430,7 @@ void main() {
       expect(saida, contains('desperdício: 15,0%'));
       expect(saida, contains('sobredose: CRÍTICO (acima da tolerância)'));
       expect(saida, contains('dose prevista: 0,500 kg/ha'));
-      expect(saida, contains('Choveu em menos de 3 h: REAPLICAR a aplicação.'));
+      expect(saida, contains('Choveu em menos de 3 h: precisa reaplicar.'));
       expect(
         saida,
         contains('Orkestra SC: SOBREDOSE, acima da tolerância de 10%.'),
@@ -828,10 +828,7 @@ void main() {
       ], repositorios: repos);
       final tela = detalhes(sessao.saida);
       expect(tela, contains('ALERTAS:'));
-      expect(
-        tela,
-        contains('! Choveu em menos de 3 h: REAPLICAR a aplicação.'),
-      );
+      expect(tela, contains('! Choveu em menos de 3 h: precisa reaplicar.'));
       expect(
         tela,
         contains(
@@ -923,12 +920,7 @@ void main() {
         saida.indexOf('Gravar esta aplicação?'),
       );
       expect(conferencia, contains('Reaplicar por: sol/calor'));
-      expect(
-        saida,
-        contains(
-          '! Marcada para reaplicar por sol/calor: REAPLICAR a aplicação.',
-        ),
-      );
+      expect(saida, contains('! Marcada para reaplicar por sol/calor.'));
       final tela = detalhes(saida);
       expect(tela, contains('ALERTAS:'));
       expect(tela, contains('Reaplicar por: sol/calor'));
@@ -946,7 +938,7 @@ void main() {
         '0',
       ], repositorios: repos);
       final tela = detalhes(sessao.saida);
-      expect(tela, contains('! Choveu em menos de 3 h: REAPLICAR'));
+      expect(tela, contains('! Choveu em menos de 3 h: precisa reaplicar'));
       expect(tela, contains('! Marcada para reaplicar por vento'));
       expect(
         (await repos.aplicacoes.listarTodos()).single.motivoReaplicacao,
@@ -989,10 +981,7 @@ void main() {
           '0',
         ], repositorios: repos);
         final tela = detalhes(sessao.saida);
-        expect(
-          tela,
-          contains('! Choveu em menos de 6 h: REAPLICAR a aplicação.'),
-        );
+        expect(tela, contains('! Choveu em menos de 6 h: precisa reaplicar.'));
         // O motivo gravado não muda sozinho; o aviso é recalculado.
         expect(
           (await repos.aplicacoes.listarTodos()).single.motivoReaplicacao,

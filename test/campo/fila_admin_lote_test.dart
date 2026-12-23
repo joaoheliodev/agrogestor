@@ -122,12 +122,16 @@ class _CampoRepoContador extends CampoRepositoryMemoria {
     SituacaoLancamento? situacao,
     int? usuarioId,
     int limite = 200,
+    int pular = 0,
+    bool maisAntigosPrimeiro = false,
   }) async {
     consultas++;
     return super.listarLancamentos(
       situacao: situacao,
       usuarioId: usuarioId,
       limite: limite,
+      pular: pular,
+      maisAntigosPrimeiro: maisAntigosPrimeiro,
     );
   }
 

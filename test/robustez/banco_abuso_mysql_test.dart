@@ -8,7 +8,11 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
+import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/models/drone.dart';
+import 'package:caderno_fazenda/models/insumo.dart';
+import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -19,8 +23,8 @@ import 'package:test/test.dart';
 
 /// Textos maliciosos ou grandes demais contra o MySQL de verdade.
 ///
-/// Sem `DB_HOST`, pula. Cria áreas e aplicações com marca própria e apaga no
-/// fim. O teste da folha troca a tabela inteira: só com
+/// Sem `DB_HOST`, pula. Cria os cadastros e as aplicações com marca própria e
+/// apaga no fim. O teste da folha troca a tabela inteira: só com
 /// `CADERNO_TESTE_PODE_APAGAR=sim` (nunca no banco da fazenda).
 void main() {
   final amb = Platform.environment;
@@ -33,13 +37,31 @@ void main() {
     () {
       late ConexaoMysql banco;
       late Repositorios repos;
+      late Talhao talhao;
+      late Aplicador drone;
+      late Insumo insumo;
       final areasCriadas = <int>[];
 
       setUpAll(() async {
         banco = await ConexaoMysql.abrir(ConfiguracaoBanco.doAmbiente());
         repos = Repositorios.mysql(banco);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        final area = await repos.areas.salvar(Area(nome: marca));
+        areasCriadas.add(area.id!);
+        talhao = await repos.talhoes.salvar(
+          Talhao(area: area, nome: marca, hectares: 2.8),
+        );
+        drone = await repos.aplicadores.salvar(
+          Drone(modelo: marca, capacidadeMaximaL: 70, capacidadeMaximaKg: 70),
+        );
+        insumo = await repos.insumos.salvar(
+          Insumo(nome: marca, tipo: 'Fungicida'),
+        );
       });
       tearDownAll(() async {
+        await repos.talhoes.remover(talhao.id!);
+        await repos.aplicadores.remover(drone.id!);
+        await repos.insumos.remover(insumo.id!);
         for (final id in areasCriadas) {
           await repos.areas.remover(id);
         }
@@ -94,9 +116,6 @@ void main() {
 
       Future<Object?> registrar({String? obs, double? chuva}) async {
         final op = (await repos.operacoes.listarTodos()).first;
-        final apl = (await repos.aplicadores.listarTodos()).first;
-        final tal = (await repos.talhoes.listarTodos()).first;
-        final ins = (await repos.insumos.listarTodos()).first;
         try {
           final r =
               await AplicacaoService(
@@ -109,11 +128,11 @@ void main() {
               ).registrar(
                 data: DateTime(2026, 12, 1),
                 operacaoId: op.id!,
-                aplicadorId: apl.id!,
-                talhaoIds: [tal.id!],
+                aplicadorId: drone.id!,
+                talhaoIds: [talhao.id!],
                 doses: [
                   DoseInformada(
-                    insumoId: ins.id!,
+                    insumoId: insumo.id!,
                     dosePrevista: 1,
                     unidade: 'L/ha',
                   ),

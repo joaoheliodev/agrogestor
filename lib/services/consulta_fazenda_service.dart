@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
@@ -12,6 +14,7 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
+import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 
@@ -329,16 +332,20 @@ class ConsultaFazendaService {
   /// Consulta o saldo físico de cada insumo combinando entradas do banco
   /// (quando conectado ao MySQL), entradas manuais no galpão e saídas das
   /// aplicações registradas.
-  Future<ResumoEstoque> consultarEstoque() async {
+  ///
+  /// Quem soma é o banco. [agora] só muda nos testes.
+  Future<ResumoEstoque> consultarEstoque({DateTime? agora}) async {
+    final hoje = agora ?? DateTime.now();
+    final recentesDesde = DateTime(hoje.year - 1, hoje.month, hoje.day);
+    final paradoAntesDe = DateTime(hoje.year - 2, hoje.month, hoje.day);
     final insumos = await _repositorios.insumos.listarTodos();
-    final aplicacoes = await _repositorios.aplicacoes.listarTodos();
     final leitor = _repositorios.leitorConsultaMysql;
     final entradasBanco = leitor == null
-        ? const <({int insumoId, double quantidade, String unidadeMedida})>[]
-        : await leitor.lerEntradasFisicasCompras();
+        ? const <EntradaDeInsumo>[]
+        : await leitor.somarEntradas(recentesDesde: recentesDesde);
     final entradasSessao = _repositorios.entradasEstoque.listar();
 
-    final entradasPorChave = <(int, String), double>{};
+    final entradasPorChave = <(int, String), _EntradaSomada>{};
     final naoConvertidasPorInsumo = <int, double>{};
 
     for (final entrada in entradasBanco) {
@@ -352,44 +359,40 @@ class ConsultaFazendaService {
             entrada.quantidade;
         continue;
       }
-      final chave = (entrada.insumoId, convertida.unidadeDoseBase);
-      entradasPorChave[chave] =
-          (entradasPorChave[chave] ?? 0) + convertida.quantidadeBase;
+      final fatorDaUnidade = convertida.quantidadeBase / entrada.quantidade;
+      entradasPorChave
+          .putIfAbsent((
+            entrada.insumoId,
+            convertida.unidadeDoseBase,
+          ), _EntradaSomada.new)
+          .somar(
+            convertida.quantidadeBase,
+            recente: entrada.quantidadeRecente * fatorDaUnidade,
+            dia: entrada.ultima,
+          );
     }
 
     for (final entrada in entradasSessao) {
-      final chave = (entrada.insumoId, entrada.unidadeBase);
-      entradasPorChave[chave] =
-          (entradasPorChave[chave] ?? 0) + entrada.quantidadeBase;
+      entradasPorChave
+          .putIfAbsent((
+            entrada.insumoId,
+            entrada.unidadeBase,
+          ), _EntradaSomada.new)
+          .somar(
+            entrada.quantidadeBase,
+            recente: entrada.data.isBefore(recentesDesde)
+                ? 0
+                : entrada.quantidadeBase,
+            dia: entrada.data,
+          );
     }
 
-    final consumoPorChave = <(int, String), double>{};
-    final reservadoPorChave = <(int, String), double>{};
-    final desperdicioPorChave = <(int, String), double>{};
-
-    for (final aplicacao in aplicacoes) {
-      final area = aplicacao.areaTotalHa;
-      for (final item in aplicacao.insumos) {
-        final idInsumo = item.insumo.id;
-        if (idInsumo == null) {
-          continue;
-        }
-        final chave = (idInsumo, item.unidade.texto);
-        final realizada = item.doseRealizada;
-        if (realizada == null) {
-          reservadoPorChave[chave] =
-              (reservadoPorChave[chave] ?? 0) +
-              quantidadeProdutoPorHa(area, item.dosePrevista);
-        } else {
-          consumoPorChave[chave] =
-              (consumoPorChave[chave] ?? 0) +
-              quantidadeProdutoPorHa(area, realizada);
-          desperdicioPorChave[chave] =
-              (desperdicioPorChave[chave] ?? 0) +
-              quantidadeDesperdicadaNaArea(area, item.dosePrevista, realizada);
-        }
-      }
-    }
+    final saidasPorChave = {
+      for (final saida in await _repositorios.aplicacoes.somarSaidas(
+        recentesDesde: recentesDesde,
+      ))
+        (saida.insumoId, saida.unidade): saida,
+    };
 
     final fator = _parametros().fatorCompra;
     final itens = <ItemEstoqueInsumo>[];
@@ -401,9 +404,9 @@ class ConsultaFazendaService {
       }
       final unidades = <String>{
         for (final unidade in const ['L/ha', 'kg/ha'])
-          if ((entradasPorChave[(id, unidade)] ?? 0) > 0 ||
-              (consumoPorChave[(id, unidade)] ?? 0) > 0 ||
-              (reservadoPorChave[(id, unidade)] ?? 0) > 0)
+          if ((entradasPorChave[(id, unidade)]?.total ?? 0) > 0 ||
+              (saidasPorChave[(id, unidade)]?.consumo ?? 0) > 0 ||
+              (saidasPorChave[(id, unidade)]?.reservado ?? 0) > 0)
             unidade,
       };
 
@@ -428,17 +431,22 @@ class ConsultaFazendaService {
       }
 
       for (final unidade in unidades) {
-        final chave = (id, unidade);
-        final entradas = entradasPorChave[chave] ?? 0;
-        final consumo = consumoPorChave[chave] ?? 0;
-        final reservado = reservadoPorChave[chave] ?? 0;
-        final desperdicio = desperdicioPorChave[chave] ?? 0;
+        final entrada = entradasPorChave[(id, unidade)];
+        final saida = saidasPorChave[(id, unidade)];
+        final entradas = entrada?.total ?? 0;
+        final consumo = saida?.consumo ?? 0;
+        final reservado = saida?.reservado ?? 0;
         final resumo = calcularSaldoEstoque(
           entradas: entradas,
           temEntradaRegistrada: entradas > 0,
           consumoRealizado: consumo,
           reservadoPendente: reservado,
           fatorCompra: fator,
+          referencia: max(entrada?.recente ?? 0, saida?.consumoRecente ?? 0),
+          paradoHaMuitoTempo: ![
+            entrada?.ultima,
+            saida?.ultima,
+          ].nonNulls.any((dia) => !dia.isBefore(paradoAntesDe)),
         );
         itens.add(
           ItemEstoqueInsumo(
@@ -447,7 +455,7 @@ class ConsultaFazendaService {
             entradasFisicas: entradas,
             consumoAplicado: consumo,
             reservadoPendente: reservado,
-            desperdicioAcumulado: desperdicio,
+            desperdicioAcumulado: saida?.desperdicio ?? 0,
             saldoAtual: resumo.saldoAtual,
             saldoAposReservado: resumo.saldoAposReservado,
             sugestaoReposicao: resumo.sugestaoCompra,
@@ -478,12 +486,22 @@ class ConsultaFazendaService {
   /// Lista as safras cafeeiras presentes nas aplicações, da mais recente para a
   /// mais antiga.
   Future<List<String>> listarSafras() async {
-    final aplicacoes = await _repositorios.aplicacoes.listarTodos();
-    final safras = <String>{
-      for (final aplicacao in aplicacoes) safraDeCafe(aplicacao.data),
-    }.toList();
+    final meses = await _repositorios.aplicacoes.listarMeses();
+    final safras = <String>{for (final mes in meses) safraDeCafe(mes)}.toList();
     safras.sort((a, b) => b.compareTo(a));
     return safras;
+  }
+
+  /// As aplicações de uma [safra], ou todas quando ela é `null`. Pede ao banco
+  /// só o período da safra, para a tela não ficar mais lenta a cada ano.
+  Future<List<Aplicacao>> _aplicacoesDaSafra(String? safra) {
+    final periodo = safra == null ? null : periodoDaSafra(safra);
+    return periodo == null
+        ? _repositorios.aplicacoes.listarTodos()
+        : _repositorios.aplicacoes.listarPorPeriodo(
+            periodo.inicio,
+            periodo.fim,
+          );
   }
 
   /// Consolida o consumo de insumos por talhão e por safra cafeeira.
@@ -496,8 +514,8 @@ class ConsultaFazendaService {
     int? areaId,
     int? talhaoId,
   }) async {
-    final aplicacoes = await _repositorios.aplicacoes.listarTodos();
     final filtroSafra = _textoOpcional(safra);
+    final aplicacoes = await _aplicacoesDaSafra(filtroSafra);
     final grupos = <(String, int), _AcumuladorTalhaoSafra>{};
 
     for (final aplicacao in aplicacoes) {
@@ -586,8 +604,8 @@ class ConsultaFazendaService {
   Future<RelatorioDesperdicio> consultarDesperdicioDetalhado({
     String? safra,
   }) async {
-    final aplicacoes = await _repositorios.aplicacoes.listarTodos();
     final filtroSafra = _textoOpcional(safra);
+    final aplicacoes = await _aplicacoesDaSafra(filtroSafra);
     final parametros = _parametros();
 
     final dosesParaTotal = <DoseNaArea>[];
@@ -740,11 +758,10 @@ class ConsultaFazendaService {
       );
     }
 
+    final filtroSafra = _textoOpcional(safra);
     final aplicacoesBase = (inicio != null && fim != null)
         ? await _repositorios.aplicacoes.listarPorPeriodo(inicio, fim)
-        : await _repositorios.aplicacoes.listarTodos();
-
-    final filtroSafra = _textoOpcional(safra);
+        : await _aplicacoesDaSafra(filtroSafra);
     final parametros = _parametros();
     final itens = <ItemHistoricoAplicacao>[];
 
@@ -768,71 +785,11 @@ class ConsultaFazendaService {
         continue;
       }
 
-      final chuva = aplicacao.horasAteChuva == null
-          ? null
-          : avaliarChuva(
-              aplicacao.horasAteChuva!,
-              limiteHoras: parametros.limiteChuvaHoras,
-            );
-      final precisaReaplicar =
-          chuva == DecisaoChuva.reaplicar ||
-          aplicacao.motivoReaplicacao != null;
-
-      var temSobredose = false;
-      var temPendente = false;
-      var prevL = 0.0;
-      var realL = 0.0;
-      var prevKg = 0.0;
-      var realKg = 0.0;
-      final area = aplicacao.areaTotalHa;
-
-      for (final item in aplicacao.insumos) {
-        final prev = quantidadeProdutoPorHa(area, item.dosePrevista);
-        final realizada = item.doseRealizada;
-        final real = realizada == null
-            ? 0.0
-            : quantidadeProdutoPorHa(area, realizada);
-        if (item.unidade == UnidadeDose.litrosPorHectare) {
-          prevL += prev;
-          realL += real;
-        } else {
-          prevKg += prev;
-          realKg += real;
-        }
-
-        if (realizada == null) {
-          temPendente = true;
-        } else {
-          final status = avaliarSobredose(
-            item.dosePrevista,
-            realizada,
-            toleranciaPercentual: parametros.toleranciaSobredosePercentual,
-          );
-          if (status == StatusSobredose.atencao ||
-              status == StatusSobredose.critico) {
-            temSobredose = true;
-          }
-        }
-      }
-
-      if (apenasAlertas && !precisaReaplicar && !temSobredose) {
+      final item = _itemDoHistorico(aplicacao, parametros);
+      if (apenasAlertas && !item.precisaReaplicar && !item.temSobredose) {
         continue;
       }
-
-      itens.add(
-        ItemHistoricoAplicacao(
-          aplicacao: aplicacao,
-          safra: safraAplicacao,
-          chuva: chuva,
-          precisaReaplicar: precisaReaplicar,
-          temSobredose: temSobredose,
-          temDosePendente: temPendente,
-          totalPrevistoLitros: prevL,
-          totalRealizadoLitros: realL,
-          totalPrevistoKg: prevKg,
-          totalRealizadoKg: realKg,
-        ),
-      );
+      itens.add(item);
     }
 
     itens.sort((a, b) {
@@ -849,6 +806,94 @@ class ConsultaFazendaService {
         : _repositorios.auditoria.listar();
 
     return HistoricoFazenda(aplicacoes: itens, auditoria: auditoria);
+  }
+
+  /// As [limite] aplicações mais novas, com os mesmos alertas do histórico.
+  Future<List<ItemHistoricoAplicacao>> consultarUltimas({
+    int limite = 5,
+  }) async {
+    final parametros = _parametros();
+    return [
+      for (final aplicacao in await _repositorios.aplicacoes.listarRecentes(
+        limite: limite,
+      ))
+        _itemDoHistorico(aplicacao, parametros),
+    ];
+  }
+
+  /// Só a aplicação [id], como ela aparece no histórico; vazio se não existe.
+  Future<HistoricoFazenda> consultarAplicacao(int id) async {
+    final aplicacao = await _repositorios.aplicacoes.buscarPorId(id);
+    return HistoricoFazenda(
+      aplicacoes: [
+        if (aplicacao != null) _itemDoHistorico(aplicacao, _parametros()),
+      ],
+      auditoria: const [],
+    );
+  }
+
+  ItemHistoricoAplicacao _itemDoHistorico(
+    Aplicacao aplicacao,
+    ParametrosOperacionais parametros,
+  ) {
+    final chuva = aplicacao.horasAteChuva == null
+        ? null
+        : avaliarChuva(
+            aplicacao.horasAteChuva!,
+            limiteHoras: parametros.limiteChuvaHoras,
+          );
+    final precisaReaplicar =
+        chuva == DecisaoChuva.reaplicar || aplicacao.motivoReaplicacao != null;
+
+    var temSobredose = false;
+    var temPendente = false;
+    var prevL = 0.0;
+    var realL = 0.0;
+    var prevKg = 0.0;
+    var realKg = 0.0;
+    final area = aplicacao.areaTotalHa;
+
+    for (final item in aplicacao.insumos) {
+      final prev = quantidadeProdutoPorHa(area, item.dosePrevista);
+      final realizada = item.doseRealizada;
+      final real = realizada == null
+          ? 0.0
+          : quantidadeProdutoPorHa(area, realizada);
+      if (item.unidade == UnidadeDose.litrosPorHectare) {
+        prevL += prev;
+        realL += real;
+      } else {
+        prevKg += prev;
+        realKg += real;
+      }
+
+      if (realizada == null) {
+        temPendente = true;
+      } else {
+        final status = avaliarSobredose(
+          item.dosePrevista,
+          realizada,
+          toleranciaPercentual: parametros.toleranciaSobredosePercentual,
+        );
+        if (status == StatusSobredose.atencao ||
+            status == StatusSobredose.critico) {
+          temSobredose = true;
+        }
+      }
+    }
+
+    return ItemHistoricoAplicacao(
+      aplicacao: aplicacao,
+      safra: safraDeCafe(aplicacao.data),
+      chuva: chuva,
+      precisaReaplicar: precisaReaplicar,
+      temSobredose: temSobredose,
+      temDosePendente: temPendente,
+      totalPrevistoLitros: prevL,
+      totalRealizadoLitros: realL,
+      totalPrevistoKg: prevKg,
+      totalRealizadoKg: realKg,
+    );
   }
 
   MotivoReaplicacao? _imprevistoDe(Aplicacao aplicacao, double limiteChuva) {
@@ -872,12 +917,29 @@ class ConsultaFazendaService {
       SituacaoEstoque.estoqueBaixo => 1,
       SituacaoEstoque.disponivel => 2,
       SituacaoEstoque.semEntradaInformada => 3,
+      SituacaoEstoque.semUso => 4,
     };
   }
 
   String? _textoOpcional(String? valor) {
     final limpo = valor?.trim();
     return limpo == null || limpo.isEmpty ? null : limpo;
+  }
+}
+
+/// Entradas de um insumo somadas numa unidade só (litro ou quilo).
+class _EntradaSomada {
+  double total = 0;
+  double recente = 0;
+  DateTime? ultima;
+
+  void somar(double quantidade, {required double recente, DateTime? dia}) {
+    total += quantidade;
+    this.recente += recente;
+    final antes = ultima;
+    if (dia != null && (antes == null || dia.isAfter(antes))) {
+      ultima = dia;
+    }
   }
 }
 

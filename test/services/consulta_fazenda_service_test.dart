@@ -261,6 +261,67 @@ void main() {
       );
     });
 
+    test('o estoque se compara com os últimos 12 meses', () async {
+      final hoje = DateTime.now();
+      Future<ItemEstoqueInsumo> orkestra(DateTime agora) async =>
+          (await consultas.consultarEstoque(agora: agora)).itens
+              .firstWhere((i) => i.insumo.id == ex.orkestra.id);
+
+      await consultas.registrarEntradaGalpao(
+        insumoId: ex.orkestra.id!,
+        quantidade: 10,
+        unidade: 'L',
+      );
+      // 2,8 ha x 3 L/ha = 8,4 L; sobra 1,6 L.
+      await appService.registrar(
+        data: hoje,
+        operacaoId: ex.operacao.id!,
+        aplicadorId: ex.drone.id!,
+        talhaoIds: [ex.chico1.id!],
+        doses: [
+          DoseInformada(
+            insumoId: ex.orkestra.id!,
+            dosePrevista: 3,
+            doseRealizada: 3,
+            unidade: 'L/ha',
+          ),
+        ],
+        taxaLitrosPorHa: 10,
+      );
+      expect((await orkestra(hoje)).saldoAtual, closeTo(1.6, 1e-9));
+      expect((await orkestra(hoje)).situacao, SituacaoEstoque.estoqueBaixo);
+
+      // Um ano e meio sem mexer: o que sobrou não é pouco para quem não usa.
+      expect(
+        (await orkestra(DateTime(hoje.year + 1, hoje.month + 6, hoje.day)))
+            .situacao,
+        SituacaoEstoque.disponivel,
+      );
+
+      // Mais uma aplicação gasta além do que tinha: falta, enquanto usarem.
+      await appService.registrar(
+        data: hoje.subtract(const Duration(days: 1)),
+        operacaoId: ex.operacao.id!,
+        aplicadorId: ex.drone.id!,
+        talhaoIds: [ex.chico1.id!],
+        doses: [
+          DoseInformada(
+            insumoId: ex.orkestra.id!,
+            dosePrevista: 1,
+            doseRealizada: 1,
+            unidade: 'L/ha',
+          ),
+        ],
+        taxaLitrosPorHa: 10,
+      );
+      expect((await orkestra(hoje)).situacao, SituacaoEstoque.faltaRepor);
+      final depois = await orkestra(
+        DateTime(hoje.year + 2, hoje.month, hoje.day + 2),
+      );
+      expect(depois.situacao, SituacaoEstoque.semUso);
+      expect(depois.sugestaoReposicao, 0);
+    });
+
     test(
       'detalha desperdicio por insumo, talhao, equipamento e imprevisto',
       () async {

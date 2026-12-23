@@ -26,8 +26,8 @@ import 'package:test/test.dart';
 /// num MySQL de verdade.
 ///
 /// Sem `DB_HOST`, tudo é pulado. Os testes de notas e de entrada no galpão
-/// apagam só o que criaram. Os de despesas e folha TROCAM a tabela inteira
-/// (é assim que o programa grava), por isso só rodam com
+/// apagam só o que criaram. Os de despesas e folha deixam as tabelas só com o
+/// que o teste gravou, por isso só rodam com
 /// `CADERNO_TESTE_PODE_APAGAR=sim`, que **nunca** deve ser usado no banco de
 /// verdade da fazenda: só num MySQL de teste.
 void main() {
@@ -129,10 +129,47 @@ void main() {
     });
 
     test(
+      'nota_fiscal_item: muitas linhas de uma vez, cada uma com seu id',
+      () async {
+        final repo = ComprasRepositoryMysql(banco);
+        final marca = 'LOTE-${DateTime.now().microsecondsSinceEpoch}';
+        final gravados = await repo.adicionar([
+          ItemNota(
+            produto: r"D'água \ 'aspas' :nome; -- 🚜",
+            quantidade: 1,
+            numeroNf: marca,
+          ),
+          for (var i = 0; i < 700; i++)
+            ItemNota(produto: 'Produto $i', quantidade: 1, numeroNf: marca),
+        ]);
+        try {
+          final lidos = {
+            for (final i in await repo.listarTodos())
+              if (i.numeroNf == marca) i.id: i.produto,
+          };
+          expect(lidos, {for (final i in gravados) i.id: i.produto});
+          expect(lidos, hasLength(701));
+        } finally {
+          await banco.usar('apagar as notas do teste', (c) async {
+            await c.execute(
+              'DELETE FROM nota_fiscal_item WHERE numero_nf = :nf',
+              {'nf': marca},
+            );
+          });
+        }
+      },
+    );
+
+    test(
       'entrada no galpão fica guardada no banco e entra no estoque',
       () async {
         final repos = Repositorios.mysql(banco);
-        final insumo = (await repos.insumos.listarTodos()).first;
+        final insumo = await repos.insumos.salvar(
+          Insumo(
+            nome: 'Teste-${DateTime.now().microsecondsSinceEpoch}',
+            tipo: 'Fertilizante',
+          ),
+        );
         final consulta = ConsultaFazendaService(
           repos,
           () => ParametrosOperacionais(toleranciaSobredosePercentual: 10),
@@ -175,6 +212,7 @@ void main() {
               {'id': entrada.id},
             );
           });
+          await repos.insumos.remover(insumo.id!);
         }
       },
     );
@@ -227,6 +265,103 @@ void main() {
         final cheque = lido.pagamentos.firstWhere((p) => p.eCheque);
         expect(cheque.numeroCheque, '000123');
         expect(cheque.dataDesconto, isNull);
+        await repo.gravar(DadosDespesas());
+        expect((await repo.carregar()).vazio, isTrue);
+      },
+    );
+
+    test(
+      'despesas: mudar uma linha não regrava as outras',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        Future<Map<String, String>> ids(String tabela, String id) =>
+            banco.usar('ler ids', (c) async {
+              final r = await c.execute('SELECT * FROM $tabela');
+              return {
+                for (final l in r.rows.map((l) => l.assoc()))
+                  l[id]!: (l..remove(id)).values.join('|'),
+              };
+            });
+        Future<List<Map<String, String>>> fotografar() async => [
+          await ids('conta_despesa', 'id_conta_despesa'),
+          await ids('conta_mes', 'id_conta_mes'),
+          await ids('pagamento_despesa', 'id_pagamento_despesa'),
+        ];
+        const nov = Competencia(2026, 11);
+        Pagamento pagamento(String conta, String cheque) => Pagamento(
+          conta: conta,
+          mesDaConta: nov,
+          forma: FormaPagamento.cheque,
+          valor: 100,
+          data: DateTime(2026, 11, 5),
+          numeroCheque: cheque,
+        );
+        await repo.gravar(
+          DadosDespesas(
+            contas: [
+              for (var i = 0; i < 40; i++) ContaDespesa(nome: 'Conta $i'),
+            ],
+            contasDoMes: [
+              for (var i = 0; i < 40; i++)
+                ContaDoMes(conta: 'Conta $i', mes: nov, valor: 100),
+            ],
+            pagamentos: [
+              for (var i = 0; i < 40; i++) pagamento('Conta $i', '$i'),
+              // Repetido de propósito: os dois têm de continuar lá.
+              pagamento('Conta 0', '0'),
+            ],
+          ),
+        );
+        final antes = await fotografar();
+        expect(antes.map((t) => t.length), [40, 40, 41]);
+
+        // Baixa num cheque, valor de uma conta e nada mais.
+        final dados = await repo.carregar();
+        final cheque = dados.pagamentos.indexWhere(
+          (p) => p.numeroCheque == '7',
+        );
+        dados.pagamentos[cheque] = dados.pagamentos[cheque].descontadoEm(
+          DateTime(2026, 11, 20),
+        );
+        final conta = dados.contasDoMes.indexWhere((c) => c.conta == 'Conta 9');
+        dados.contasDoMes[conta] = dados.contasDoMes[conta].copiar(valor: 150);
+        await repo.gravar(dados);
+        final depois = await fotografar();
+        for (final (i, tabela) in depois.indexed) {
+          expect(tabela.keys, antes[i].keys, reason: 'os ids ficam');
+        }
+        int trocadas(int tabela) => depois[tabela].entries
+            .where((e) => antes[tabela][e.key] != e.value)
+            .length;
+        expect([trocadas(0), trocadas(1), trocadas(2)], [0, 1, 1]);
+
+        // Tira a conta 3 inteira, põe outra e escreve uma terceira de outro
+        // jeito.
+        dados
+          ..contas.removeWhere((c) => c.nome == 'Conta 3')
+          ..contasDoMes.removeWhere((c) => c.conta == 'Conta 3')
+          ..pagamentos.removeWhere((p) => p.conta == 'Conta 3')
+          ..contas.add(const ContaDespesa(nome: 'Água'))
+          ..contasDoMes.add(const ContaDoMes(conta: 'Água', mes: nov, valor: 9))
+          ..pagamentos.add(pagamento('Água', '99'));
+        final quatro = dados.contas.indexWhere((c) => c.nome == 'Conta 4');
+        dados.contas[quatro] = dados.contas[quatro].copiar(nome: 'CONTA 4');
+        await repo.gravar(dados);
+        final lido = await repo.carregar();
+        expect(lido.contas, hasLength(40));
+        expect(lido.conta('Conta 3'), isNull);
+        expect(lido.conta('conta 4')!.nome, 'CONTA 4');
+        expect(lido.contaDoMes('agua', nov)!.valor, 9);
+        expect(
+          lido.pagamentosDe(lido.contaDoMes('Água', nov)!).single.numeroCheque,
+          '99',
+        );
+        expect(lido.pagamentos, hasLength(41));
+        expect(
+          lido.pagamentos.where((p) => p.numeroCheque == '0'),
+          hasLength(2),
+        );
         await repo.gravar(DadosDespesas());
       },
     );
@@ -307,6 +442,45 @@ void main() {
         expect(lido.lancamentos.single.mes, jan);
         expect(lido.guias.single.guiaInss, 300.12);
         expect(lido.ocorrencias.single.texto, 'Férias');
+
+        // O mês seguinte entra sem mexer no anterior.
+        final idAntes = await _idsDaFolha(inicio.conexao!);
+        const fev = Competencia(2026, 2);
+        await inicio.repositorio.gravar(
+          lido.juntar(
+            DadosFolha(
+              lancamentos: const [
+                LancamentoFolha(
+                  mes: fev,
+                  funcionario: 'Fulano de Tal',
+                  codigo: '12',
+                  liquido: 1700,
+                ),
+                LancamentoFolha(mes: fev, funcionario: 'Sicrana', liquido: 900),
+              ],
+              guias: const [GuiasDoMes(mes: fev, guiaInss: 310)],
+            ),
+          ),
+        );
+        final dois = await inicio.repositorio.carregar();
+        expect(dois.lancamentos.map((l) => l.liquido), [1650.1, 1700, 900]);
+        expect(dois.guias.map((g) => g.guiaInss), [300.12, 310]);
+        expect(dois.ocorrencias.single.texto, 'Férias');
+        expect(await _idsDaFolha(inicio.conexao!), containsAll(idAntes));
+
+        // Sai uma pessoa inteira.
+        await inicio.repositorio.gravar(
+          DadosFolha(
+            lancamentos: [
+              for (final l in dois.lancamentos)
+                if (l.funcionario != 'Fulano de Tal') l,
+            ],
+            guias: dois.guias,
+          ),
+        );
+        final um = await inicio.repositorio.carregar();
+        expect(um.funcionarios, ['Sicrana']);
+        expect(um.ocorrencias, isEmpty);
         await inicio.repositorio.gravar(DadosFolha());
       } finally {
         await inicio.conexao?.fechar();
@@ -314,3 +488,11 @@ void main() {
     },
   );
 }
+
+Future<List<String>> _idsDaFolha(ConexaoMysql banco) =>
+    banco.usar('ler ids da folha', (c) async {
+      final r = await c.execute(
+        'SELECT id_folha_lancamento FROM folha_lancamento',
+      );
+      return [for (final l in r.rows) l.colAt(0)!];
+    });

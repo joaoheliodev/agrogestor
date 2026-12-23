@@ -215,14 +215,14 @@ void main() {
     test('chuva antes do limite avisa com o limite em vigor', () {
       expect(
         avisosDeReaplicacao(chuva: DecisaoChuva.reaplicar, limiteChuvaHoras: 3),
-        ['Choveu em menos de 3 h: REAPLICAR a aplicação.'],
+        ['Choveu em menos de 3 h: precisa reaplicar.'],
       );
       expect(
         avisosDeReaplicacao(
           chuva: DecisaoChuva.reaplicar,
           limiteChuvaHoras: 2.5,
         ),
-        ['Choveu em menos de 2,5 h: REAPLICAR a aplicação.'],
+        ['Choveu em menos de 2,5 h: precisa reaplicar.'],
       );
     });
 
@@ -233,7 +233,7 @@ void main() {
           limiteChuvaHoras: 3,
           motivo: MotivoReaplicacao.solCalor,
         ),
-        ['Marcada para reaplicar por sol/calor: REAPLICAR a aplicação.'],
+        ['Marcada para reaplicar por sol/calor.'],
       );
       expect(
         avisosDeReaplicacao(
@@ -241,7 +241,7 @@ void main() {
           limiteChuvaHoras: 3,
           motivo: MotivoReaplicacao.outro,
         ),
-        ['Marcada para reaplicar por outro motivo: REAPLICAR a aplicação.'],
+        ['Marcada para reaplicar por outro motivo.'],
       );
     });
 
@@ -253,8 +253,8 @@ void main() {
           motivo: MotivoReaplicacao.vento,
         ),
         [
-          'Choveu em menos de 3 h: REAPLICAR a aplicação.',
-          'Marcada para reaplicar por vento: REAPLICAR a aplicação.',
+          'Choveu em menos de 3 h: precisa reaplicar.',
+          'Marcada para reaplicar por vento.',
         ],
       );
     });
@@ -266,7 +266,7 @@ void main() {
           limiteChuvaHoras: 3,
           motivo: MotivoReaplicacao.chuva,
         ),
-        ['Choveu em menos de 3 h: REAPLICAR a aplicação.'],
+        ['Choveu em menos de 3 h: precisa reaplicar.'],
       );
     });
 
@@ -279,7 +279,7 @@ void main() {
             limiteChuvaHoras: 3,
             motivo: MotivoReaplicacao.chuva,
           ),
-          ['Marcada para reaplicar por chuva: REAPLICAR a aplicação.'],
+          ['Marcada para reaplicar por chuva.'],
         );
       },
     );

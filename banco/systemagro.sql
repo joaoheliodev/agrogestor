@@ -14,6 +14,7 @@
 --   * registro pelo celular (usuario_campo, lancamento_campo e 5 ligações);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
 --   * parâmetros operacionais (parametros_fazenda);
+--   * quando foi baixada cada cópia dos dados (copia_dados);
 --   * os 14 triggers de auditoria e imutabilidade do histórico (sem DEFINER);
 --   * os 14 serviços de café padrão (só se faltarem).
 --
@@ -618,6 +619,20 @@ CREATE TABLE IF NOT EXISTS parametros_fazenda (
     CONSTRAINT ck_parametros_tolerancia CHECK (tolerancia_sobredose_pct >= 0),
     CONSTRAINT ck_parametros_chuva CHECK (limite_chuva_horas > 0),
     CONSTRAINT ck_parametros_fator CHECK (fator_compra > 0)
+);
+
+-- ============================================================
+-- CÓPIAS DOS DADOS JÁ BAIXADAS (1 tabela)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS copia_dados (
+    id_copia   INT          NOT NULL AUTO_INCREMENT,
+    feita_em   DATETIME     NOT NULL,
+    feita_por  VARCHAR(100) NULL,
+    linhas     INT          NOT NULL,
+
+    CONSTRAINT pk_copia_dados PRIMARY KEY (id_copia),
+    CONSTRAINT ck_copia_linhas CHECK (linhas >= 0)
 );
 
 -- ============================================================

@@ -33,6 +33,15 @@ void main() {
     test('os mais graves vêm primeiro', () {
       expect(problemas.first.tipo, TipoProblema.duplicada);
     });
+    test('só o que muda o total vira aviso na entrada de Compras', () {
+      expect(TipoProblema.values.where((t) => t.mudaOTotal), [
+        TipoProblema.duplicada,
+        TipoProblema.dataDivergente,
+        TipoProblema.semValor,
+        TipoProblema.semData,
+        TipoProblema.contaNaoBate,
+      ]);
+    });
     test('semDuplicadas deixa uma de cada', () {
       final (limpa, saiu) = semDuplicadas(itens);
       expect(saiu, 1);

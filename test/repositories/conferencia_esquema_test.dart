@@ -93,6 +93,15 @@ void main() {
     expect(conferencia.completo, isFalse);
   });
 
+  test('banco sem a cópia dos dados: pede o anos_de_uso.sql', () {
+    final b = _bancoSem({'copia_dados'});
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam.single.script, 'anos_de_uso.sql');
+    // Obrigatória: a tela Início já lê a tabela, então o instalador precisa
+    // parar antes de trocar a versão.
+    expect(faltam.single.obrigatoria, isTrue);
+  });
+
   test('falta a coluna da reaplicação: pede o ALTER', () {
     final b = _bancoSem({'aplicacao.horas_ate_chuva'});
     final faltam = pecasQueFaltam(b.tabelas, b.colunas);

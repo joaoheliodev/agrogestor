@@ -68,11 +68,15 @@ SituacaoConta situacaoDaConta(
   DadosDespesas dados,
   ContaDoMes conta,
   DateTime hoje,
+) => _situacao(IndiceDespesas(dados), conta, hoje);
+
+SituacaoConta _situacao(
+  IndiceDespesas indice,
+  ContaDoMes conta,
+  DateTime hoje,
 ) {
-  final cadastro = dados.conta(conta.conta);
-  final pago = centavos(
-    dados.pagamentosDe(conta).fold(0.0, (soma, p) => soma + p.valor),
-  );
+  final cadastro = indice.conta(conta.conta);
+  final pago = centavos(indice.pago(conta));
   final diferenca = conta.valor - pago;
   final EstadoConta estado;
   if (diferenca.abs() <= _tolerancia) {
@@ -101,9 +105,10 @@ List<SituacaoConta> despesasDoMes(
   Competencia mes,
   DateTime hoje,
 ) {
+  final indice = IndiceDespesas(dados);
   final contas = [
     for (final c in dados.contasDoMes)
-      if (c.mes == mes) situacaoDaConta(dados, c, hoje),
+      if (c.mes == mes) _situacao(indice, c, hoje),
   ];
   contas.sort(
     (a, b) => normalizar(a.conta.conta).compareTo(normalizar(b.conta.conta)),
@@ -159,12 +164,13 @@ List<Vencimento> vencimentos(
   DateTime hoje, {
   int dias = 7,
 }) {
+  final indice = IndiceDespesas(dados);
   final lista = <Vencimento>[];
   for (final c in dados.contasDoMes) {
     if (c.vencimento == null) {
       continue;
     }
-    final s = situacaoDaConta(dados, c, hoje);
+    final s = _situacao(indice, c, hoje);
     final faltam = diasEntre(hoje, c.vencimento!);
     if (s.falta > 0 && faltam <= dias) {
       lista.add(Vencimento(s, faltam));
@@ -219,6 +225,7 @@ Comparativo comparativoDoAno(DadosDespesas dados, int ano) {
     porTipo[t.texto] = LinhaComparativo(t.texto);
   }
   final total = LinhaComparativo('Total');
+  final indice = IndiceDespesas(dados);
   var semDesconto = 0.0;
   for (final p in dados.pagamentos) {
     final saiu = p.saiuDoBanco;
@@ -237,7 +244,7 @@ Comparativo comparativoDoAno(DadosDespesas dados, int ano) {
       () => LinhaComparativo(p.conta),
     );
     linha.meses[i] += p.valor;
-    final tipo = dados.conta(p.conta)?.tipo.texto ?? 'Sem cadastro';
+    final tipo = indice.conta(p.conta)?.tipo.texto ?? 'Sem cadastro';
     porTipo.putIfAbsent(tipo, () => LinhaComparativo(tipo)).meses[i] += p.valor;
     total.meses[i] += p.valor;
   }
@@ -324,6 +331,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
     problemas.add(ProblemaDespesa(tipo, texto));
   }
 
+  final indice = IndiceDespesas(dados);
   final porNumero = <String, List<Pagamento>>{};
   for (final p in dados.pagamentos) {
     final numero = p.numeroCheque.trim();
@@ -353,7 +361,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
     } else if (diasEntre(hoje, p.data!) > diasNoFuturoMaximoPagamento) {
       achou(TipoProblemaDespesa.dataNoFuturo, _descreverPagamento(p));
     }
-    if (dados.contaDoMes(p.conta, p.mesDaConta) == null) {
+    if (indice.contaDoMes(p.conta, p.mesDaConta) == null) {
       achou(TipoProblemaDespesa.semContaDoMes, _descreverPagamento(p));
     }
   }
@@ -366,16 +374,15 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
       );
     }
   }
-  final vistas = <String>{};
+  final vistas = <ChaveContaMes>{};
   for (final c in dados.contasDoMes) {
-    if (dados.conta(c.conta) == null) {
+    if (indice.conta(c.conta) == null) {
       achou(TipoProblemaDespesa.contaForaDoCadastro, c.chave);
     }
-    final chave = '${normalizar(c.conta)}|${c.mes.iso}';
-    if (!vistas.add(chave)) {
+    if (!vistas.add(indice.chave(c.conta, c.mes))) {
       achou(TipoProblemaDespesa.contaRepetida, c.chave);
     }
-    final s = situacaoDaConta(dados, c, hoje);
+    final s = _situacao(indice, c, hoje);
     if (s.estado == EstadoConta.pagaAMais) {
       achou(
         TipoProblemaDespesa.pagoAMais,

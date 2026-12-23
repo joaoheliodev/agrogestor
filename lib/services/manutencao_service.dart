@@ -500,9 +500,15 @@ class ManutencaoService {
   }) {
     final participio = feminino ? 'usada' : 'usado';
     final ids = [for (final aplicacao in aplicacoes) '${aplicacao.id}'];
-    final motivo = aplicacoes.length == 1
-        ? '$participio na aplicação ${ids.first}; exclua-a antes'
-        : '$participio nas aplicações ${_enumerar(ids)}; exclua-as antes';
+    final motivo = switch (aplicacoes.length) {
+      1 => '$participio na aplicação ${ids.first}; exclua-a antes',
+      <= 5 => '$participio nas aplicações ${_enumerar(ids)}; exclua-as antes',
+      // Com anos de histórico, mandar excluir centenas de aplicações para
+      // apagar um cadastro seria um conselho ruim.
+      _ =>
+        '$participio nas aplicações ${_enumerar(ids)}; o histórico depende '
+            'desse registro: corrija em vez de excluir',
+    };
     return ExclusaoNegadaException(registro, motivo);
   }
 

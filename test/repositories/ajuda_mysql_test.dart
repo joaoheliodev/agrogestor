@@ -30,6 +30,21 @@ void main() {
     });
   });
 
+  group('literalSql', () {
+    test('número, sim ou não e vazio', () {
+      expect(literalSql(12.5), '12.5');
+      expect(literalSql(true), '1');
+      expect(literalSql(null), 'NULL');
+      expect(literalSql(''), "''");
+    });
+
+    test('nada do que se digita fecha as aspas', () {
+      expect(literalSql("D'água"), r"'D\'água'");
+      expect(literalSql(r"\'; DROP TABLE x; --"), r"'\\\'; DROP TABLE x; --'");
+      expect(literalSql('a\u0000b'), r"'a\0b'");
+    });
+  });
+
   group('textoOuNulo', () {
     test('devolve null para NULL e o próprio texto nos outros casos', () {
       expect(textoOuNulo(null), isNull);

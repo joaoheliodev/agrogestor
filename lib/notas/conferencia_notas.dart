@@ -15,6 +15,13 @@ enum TipoProblema {
   final String titulo;
 
   const TipoProblema(this.titulo);
+
+  /// O que muda a conta do dinheiro. O resto (falta a loja, o número da nota
+  /// ou o tipo) é só cadastro por completar, e não merece aviso na entrada.
+  bool get mudaOTotal => switch (this) {
+    duplicada || dataDivergente || semValor || semData || contaNaoBate => true,
+    semLoja || semNumeroNf || semTipo => false,
+  };
 }
 
 /// Um problema encontrado, com as linhas envolvidas.

@@ -851,6 +851,7 @@ void _renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
         SituacaoEstoque.estoqueBaixo => 'warm-gray',
         SituacaoEstoque.faltaRepor => 'red',
         SituacaoEstoque.semEntradaInformada => 'warm-gray',
+        SituacaoEstoque.semUso => 'warm-gray',
       };
       final ehAlerta = item.situacao != SituacaoEstoque.disponivel;
       final u = _esc(item.medida);

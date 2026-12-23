@@ -4,11 +4,14 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
+import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Despesas nas tabelas `conta_despesa`, `conta_mes` e `pagamento_despesa`
 /// do MySQL (script `banco/despesas.sql`).
 ///
-/// [gravar] troca tudo dentro de uma transação: ou grava tudo, ou nada.
+/// [gravar] deixa o banco igual aos dados recebidos mexendo só no que mudou,
+/// dentro de uma transação: ou grava tudo, ou nada.
 class DespesasRepositoryMysql implements DespesasRepository {
   final ConexaoMysql _banco;
 
@@ -20,70 +23,85 @@ class DespesasRepositoryMysql implements DespesasRepository {
   @override
   Future<DadosDespesas> carregar() {
     return _banco.usar('ler despesas', (conexao) async {
-      final dados = DadosDespesas();
-      final contas = await conexao.execute(
-        'SELECT nome, tipo, em_uso, observacao FROM conta_despesa '
-        'ORDER BY nome',
+      final gravadas = await _ler(conexao);
+      return DadosDespesas(
+        contas: [for (final c in gravadas.contas) c.linha],
+        contasDoMes: [for (final m in gravadas.meses) m.linha],
+        pagamentos: [for (final p in gravadas.pagamentos) p.linha],
       );
-      for (final linha in contas.rows) {
-        final l = linha.assoc();
-        dados.contas.add(
-          ContaDespesa(
-            nome: l['nome'].toString(),
-            tipo: TipoConta.ler(l['tipo'].toString()) ?? TipoConta.variavel,
-            emUso: l['em_uso'].toString() != '0',
-            observacao: textoOuNulo(l['observacao']) ?? '',
-          ),
-        );
-      }
-      final meses = await conexao.execute(
-        'SELECT c.nome, m.mes_referencia, m.valor, m.vencimento, '
-        'm.observacao FROM conta_mes m '
-        'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
-        'ORDER BY m.mes_referencia, c.nome',
-      );
-      for (final linha in meses.rows) {
-        final l = linha.assoc();
-        dados.contasDoMes.add(
-          ContaDoMes(
-            conta: l['nome'].toString(),
-            mes: Competencia.de(DateTime.parse(l['mes_referencia'].toString())),
-            valor: decimal(l['valor']),
-            vencimento: _data(l['vencimento']),
-            observacao: textoOuNulo(l['observacao']) ?? '',
-          ),
-        );
-      }
-      final pagamentos = await conexao.execute(
-        'SELECT c.nome, m.mes_referencia, p.forma, p.valor, p.data_pagamento, '
-        'p.numero_cheque, p.quem_recebeu, p.data_desconto, p.observacao '
-        'FROM pagamento_despesa p '
-        'JOIN conta_mes m ON m.id_conta_mes = p.id_conta_mes '
-        'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
-        'ORDER BY p.data_pagamento, p.id_pagamento_despesa',
-      );
-      for (final linha in pagamentos.rows) {
-        final l = linha.assoc();
-        dados.pagamentos.add(
-          Pagamento(
-            conta: l['nome'].toString(),
-            mesDaConta: Competencia.de(
-              DateTime.parse(l['mes_referencia'].toString()),
-            ),
-            forma:
-                FormaPagamento.ler(l['forma'].toString()) ?? FormaPagamento.pix,
-            valor: decimal(l['valor']),
-            data: _data(l['data_pagamento']),
-            numeroCheque: textoOuNulo(l['numero_cheque']) ?? '',
-            quemRecebeu: textoOuNulo(l['quem_recebeu']) ?? '',
-            dataDesconto: _data(l['data_desconto']),
-            observacao: textoOuNulo(l['observacao']) ?? '',
-          ),
-        );
-      }
-      return dados;
     });
   }
+
+  static Future<_Gravadas> _ler(MySQLConnection conexao) async {
+    final contas = await conexao.execute(
+      'SELECT id_conta_despesa, nome, tipo, em_uso, observacao '
+      'FROM conta_despesa ORDER BY nome',
+    );
+    final meses = await conexao.execute(
+      'SELECT m.id_conta_mes, c.nome, m.mes_referencia, m.valor, '
+      'm.vencimento, m.observacao FROM conta_mes m '
+      'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
+      'ORDER BY m.mes_referencia, c.nome',
+    );
+    final pagamentos = await conexao.execute(
+      'SELECT p.id_pagamento_despesa, c.nome, m.mes_referencia, p.forma, '
+      'p.valor, p.data_pagamento, p.numero_cheque, p.quem_recebeu, '
+      'p.data_desconto, p.observacao '
+      'FROM pagamento_despesa p '
+      'JOIN conta_mes m ON m.id_conta_mes = p.id_conta_mes '
+      'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
+      'ORDER BY p.data_pagamento, p.id_pagamento_despesa',
+    );
+    return (
+      contas: [
+        for (final l in contas.rows.map((r) => r.assoc()))
+          (
+            id: inteiro(l['id_conta_despesa']),
+            linha: ContaDespesa(
+              nome: l['nome'].toString(),
+              tipo: TipoConta.ler(l['tipo'].toString()) ?? TipoConta.variavel,
+              emUso: l['em_uso'].toString() != '0',
+              observacao: textoOuNulo(l['observacao']) ?? '',
+            ),
+          ),
+      ],
+      meses: [
+        for (final l in meses.rows.map((r) => r.assoc()))
+          (
+            id: inteiro(l['id_conta_mes']),
+            linha: ContaDoMes(
+              conta: l['nome'].toString(),
+              mes: _mes(l['mes_referencia']),
+              valor: decimal(l['valor']),
+              vencimento: _data(l['vencimento']),
+              observacao: textoOuNulo(l['observacao']) ?? '',
+            ),
+          ),
+      ],
+      pagamentos: [
+        for (final l in pagamentos.rows.map((r) => r.assoc()))
+          (
+            id: inteiro(l['id_pagamento_despesa']),
+            linha: Pagamento(
+              conta: l['nome'].toString(),
+              mesDaConta: _mes(l['mes_referencia']),
+              forma:
+                  FormaPagamento.ler(l['forma'].toString()) ??
+                  FormaPagamento.pix,
+              valor: decimal(l['valor']),
+              data: _data(l['data_pagamento']),
+              numeroCheque: textoOuNulo(l['numero_cheque']) ?? '',
+              quemRecebeu: textoOuNulo(l['quem_recebeu']) ?? '',
+              dataDesconto: _data(l['data_desconto']),
+              observacao: textoOuNulo(l['observacao']) ?? '',
+            ),
+          ),
+      ],
+    );
+  }
+
+  static Competencia _mes(Object? valor) =>
+      Competencia.de(DateTime.parse(valor.toString()));
 
   static DateTime? _data(Object? valor) {
     final texto = textoOuNulo(valor);
@@ -104,87 +122,172 @@ class DespesasRepositoryMysql implements DespesasRepository {
       );
     }
     await _banco.usar('gravar despesas', (conexao) async {
-      await conexao.transactional((t) async {
-        await t.execute('DELETE FROM pagamento_despesa');
-        await t.execute('DELETE FROM conta_mes');
-        await t.execute('DELETE FROM conta_despesa');
-        final idConta = <String, int>{};
-        for (final c in dados.contas) {
-          final r = await t.execute(
-            'INSERT INTO conta_despesa (nome, tipo, em_uso, observacao) '
-            'VALUES (:nome, :tipo, :em_uso, :observacao)',
-            {
-              'nome': c.nome,
-              'tipo': c.tipo.texto,
-              'em_uso': c.emUso ? 1 : 0,
-              'observacao': c.observacao,
-            },
-          );
-          idConta[normalizar(c.nome)] = r.lastInsertID.toInt();
-        }
-        final idMes = <String, int>{};
-        for (final m in dados.contasDoMes) {
-          final r = await t.execute(
-            'INSERT INTO conta_mes (id_conta_despesa, mes_referencia, valor, '
-            'vencimento, observacao) VALUES (:conta, :mes, :valor, '
-            ':vencimento, :observacao)',
-            {
-              'conta': idConta[normalizar(m.conta)],
-              'mes': dataSql(DateTime(m.mes.ano, m.mes.mes)),
-              'valor': arredondar(m.valor, 2),
-              'vencimento': m.vencimento == null
-                  ? null
-                  : dataSql(m.vencimento!),
-              'observacao': m.observacao,
-            },
-          );
-          idMes[_chave(m.conta, m.mes)] = r.lastInsertID.toInt();
-        }
-        for (final p in dados.pagamentos) {
-          await t.execute(
-            'INSERT INTO pagamento_despesa (id_conta_mes, forma, valor, '
-            'data_pagamento, numero_cheque, quem_recebeu, data_desconto, '
-            'observacao) VALUES (:mes, :forma, :valor, :data, :numero, '
-            ':quem, :desconto, :observacao)',
-            {
-              'mes': idMes[_chave(p.conta, p.mesDaConta)],
-              'forma': p.forma.texto,
-              'valor': arredondar(p.valor, 2),
-              'data': p.data == null ? null : dataSql(p.data!),
-              'numero': p.eCheque && p.numeroCheque.trim().isNotEmpty
-                  ? p.numeroCheque.trim()
-                  : null,
-              'quem': p.quemRecebeu,
-              'desconto': p.eCheque && p.dataDesconto != null
-                  ? dataSql(p.dataDesconto!)
-                  : null,
-              'observacao': p.observacao,
-            },
-          );
-        }
-      });
+      await conexao.transactional((t) => _gravarDiferenca(t, dados));
     });
   }
 
-  static String _chave(String conta, Competencia mes) =>
-      '${normalizar(conta)}|${mes.iso}';
+  static Future<void> _gravarDiferenca(
+    MySQLConnection t,
+    DadosDespesas dados,
+  ) async {
+    final antes = await _ler(t);
+    final contas = Diferenca(
+      noBanco: antes.contas,
+      nova: dados.contas,
+      chave: (c) => normalizar(c.nome),
+      conteudo: (c) => conteudoDaLinha(_colunasDaConta(c)),
+    );
+    final meses = Diferenca(
+      noBanco: antes.meses,
+      nova: dados.contasDoMes,
+      chave: (m) => _chave(m.conta, m.mes),
+      conteudo: (m) =>
+          (_chave(m.conta, m.mes), conteudoDaLinha(_colunasDoMes(m))),
+    );
+    final pagamentos = Diferenca(
+      noBanco: antes.pagamentos,
+      nova: dados.pagamentos,
+      // O que não muda quando se dá baixa num cheque ou se corrige um nome.
+      chave: (p) => (
+        _chave(p.conta, p.mesDaConta),
+        p.forma,
+        arredondar(p.valor, 2),
+        p.data,
+        p.numeroCheque.trim(),
+      ),
+      conteudo: (p) => (
+        _chave(p.conta, p.mesDaConta),
+        conteudoDaLinha(_colunasDoPagamento(p)),
+      ),
+    );
+
+    // As tabelas dependem uma da outra: apaga de baixo para cima e grava de
+    // cima para baixo.
+    await apagarLinhas(t, _pagamento, _idPagamento, pagamentos.apagar);
+    await apagarLinhas(t, _contaMes, _idContaMes, meses.apagar);
+    await apagarLinhas(t, _contaDespesa, _idConta, contas.apagar);
+
+    final idDaConta = {
+      for (final c in antes.contas) normalizar(c.linha.nome): c.id,
+    };
+    for (final c in contas.alterar) {
+      await _alterar(
+        t,
+        _contaDespesa,
+        _idConta,
+        c.id,
+        _colunasDaConta(c.linha),
+      );
+    }
+    final contasNovas = await inserirLinhas(t, _contaDespesa, [
+      for (final c in contas.inserir) _colunasDaConta(c),
+    ]);
+    for (final (i, c) in contas.inserir.indexed) {
+      idDaConta[normalizar(c.nome)] = contasNovas[i];
+    }
+
+    final idDoMes = {
+      for (final m in antes.meses) _chave(m.linha.conta, m.linha.mes): m.id,
+    };
+    for (final m in meses.alterar) {
+      await _alterar(t, _contaMes, _idContaMes, m.id, _colunasDoMes(m.linha));
+    }
+    final mesesNovos = await inserirLinhas(t, _contaMes, [
+      for (final m in meses.inserir)
+        {_idConta: idDaConta[normalizar(m.conta)], ..._colunasDoMes(m)},
+    ]);
+    for (final (i, m) in meses.inserir.indexed) {
+      idDoMes[_chave(m.conta, m.mes)] = mesesNovos[i];
+    }
+
+    for (final p in pagamentos.alterar) {
+      await _alterar(
+        t,
+        _pagamento,
+        _idPagamento,
+        p.id,
+        _colunasDoPagamento(p.linha),
+      );
+    }
+    await inserirLinhas(t, _pagamento, [
+      for (final p in pagamentos.inserir)
+        {
+          _idContaMes: idDoMes[_chave(p.conta, p.mesDaConta)],
+          ..._colunasDoPagamento(p),
+        },
+    ]);
+  }
+
+  static const _contaDespesa = 'conta_despesa';
+  static const _idConta = 'id_conta_despesa';
+  static const _contaMes = 'conta_mes';
+  static const _idContaMes = 'id_conta_mes';
+  static const _pagamento = 'pagamento_despesa';
+  static const _idPagamento = 'id_pagamento_despesa';
+
+  static Future<void> _alterar(
+    MySQLConnection t,
+    String tabela,
+    String colunaId,
+    int id,
+    Map<String, Object?> valores,
+  ) => atualizarLinha(t, tabela, colunaId, id, valores, entidade: tabela);
+
+  static Map<String, Object?> _colunasDaConta(ContaDespesa c) => {
+    'nome': c.nome,
+    'tipo': c.tipo.texto,
+    'em_uso': c.emUso ? 1 : 0,
+    'observacao': c.observacao,
+  };
+
+  static Map<String, Object?> _colunasDoMes(ContaDoMes m) => {
+    'mes_referencia': dataSql(DateTime(m.mes.ano, m.mes.mes)),
+    'valor': arredondar(m.valor, 2),
+    'vencimento': m.vencimento == null ? null : dataSql(m.vencimento!),
+    'observacao': m.observacao,
+  };
+
+  static Map<String, Object?> _colunasDoPagamento(Pagamento p) => {
+    'forma': p.forma.texto,
+    'valor': arredondar(p.valor, 2),
+    'data_pagamento': p.data == null ? null : dataSql(p.data!),
+    'numero_cheque': p.eCheque && p.numeroCheque.trim().isNotEmpty
+        ? p.numeroCheque.trim()
+        : null,
+    'quem_recebeu': p.quemRecebeu,
+    'data_desconto': p.eCheque && p.dataDesconto != null
+        ? dataSql(p.dataDesconto!)
+        : null,
+    'observacao': p.observacao,
+  };
+
+  static ChaveContaMes _chave(String conta, Competencia mes) =>
+      (normalizar(conta), mes);
 }
+
+/// O que está nas três tabelas, com o id de cada linha.
+typedef _Gravadas = ({
+  List<LinhaGravada<ContaDespesa>> contas,
+  List<LinhaGravada<ContaDoMes>> meses,
+  List<LinhaGravada<Pagamento>> pagamentos,
+});
 
 /// O que impede gravar no banco: conta do mês sem cadastro, pagamento sem
 /// conta do mês, ou a mesma conta duas vezes no mesmo mês.
 List<String> ligacoesQueFaltam(DadosDespesas dados) {
+  final indice = IndiceDespesas(dados);
   final faltam = <String>[];
-  final vistas = <String>{};
+  final vistas = <ChaveContaMes>{};
   for (final m in dados.contasDoMes) {
-    if (dados.conta(m.conta) == null) {
+    if (indice.conta(m.conta) == null) {
       faltam.add('conta "${m.conta}" no cadastro');
     }
-    if (!vistas.add('${normalizar(m.conta)}|${m.mes.iso}')) {
+    if (!vistas.add(indice.chave(m.conta, m.mes))) {
       faltam.add('"${m.chave}" aparece duas vezes em Contas do mês');
     }
   }
   for (final p in dados.pagamentos) {
-    if (dados.contaDoMes(p.conta, p.mesDaConta) == null) {
+    if (indice.contaDoMes(p.conta, p.mesDaConta) == null) {
       faltam.add('"${p.chave}" em Contas do mês');
     }
   }

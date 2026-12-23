@@ -481,7 +481,10 @@ void main() {
       expect(aplicacao.horasAteChuva, 1.5);
       expect(aplicacao.motivoReaplicacao, MotivoReaplicacao.chuva);
       // A tela final já mostra o aviso.
-      expect(sessao.saida, contains('! Choveu em menos de 3 h: REAPLICAR'));
+      expect(
+        sessao.saida,
+        contains('! Choveu em menos de 3 h: precisa reaplicar'),
+      );
       expect(sessao.respostasRestantes, 0);
     });
 

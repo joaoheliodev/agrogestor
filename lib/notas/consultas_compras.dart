@@ -326,7 +326,8 @@ int _maisRecentePrimeiro(ItemNota a, ItemNota b) {
   return db.compareTo(da);
 }
 
-/// Uma nota fiscal inteira (todas as linhas de mesma loja e número).
+/// Uma nota fiscal inteira (todas as linhas de mesma loja e número), ou uma
+/// compra sem nota, com o [numero] vazio.
 class NotaResumida {
   final String loja;
   final String numero;
@@ -339,27 +340,45 @@ class NotaResumida {
 }
 
 /// As notas fiscais, da mais recente para a mais antiga.
-List<NotaResumida> notasFiscais(List<ItemNota> itens) {
+List<NotaResumida> notasFiscais(List<ItemNota> itens) => [
+  for (final nota in comprasPorNota(itens))
+    if (nota.numero.isNotEmpty) nota,
+];
+
+/// Todas as compras, juntas por nota, da mais recente para a mais antiga. A
+/// compra sem número de nota entra sozinha.
+List<NotaResumida> comprasPorNota(List<ItemNota> itens) {
   final grupos = <String, List<ItemNota>>{};
-  for (final i in itens.where((i) => i.numeroNf.isNotEmpty)) {
-    grupos.putIfAbsent(i.chaveNota, () => []).add(i);
+  final notas = <NotaResumida>[];
+  for (final i in itens) {
+    if (i.numeroNf.isEmpty) {
+      notas.add(NotaResumida(i.loja, '', i.data, [i]));
+    } else {
+      grupos.putIfAbsent(i.chaveNota, () => []).add(i);
+    }
   }
-  final notas = [
-    for (final g in grupos.values)
+  for (final g in grupos.values) {
+    notas.add(
       NotaResumida(
         g.first.loja,
         g.first.numeroNf,
         ([for (final i in g) ?i.data]..sort()).firstOrNull,
         g,
       ),
-  ];
-  notas.sort((a, b) {
-    if (a.data == null || b.data == null) {
-      return a.data == null ? 1 : -1;
+    );
+  }
+  return notas..sort((a, b) {
+    final (da, db) = (a.data, b.data);
+    if (da == null || db == null) {
+      return da == null ? (db == null ? 0 : 1) : -1;
     }
-    return b.data!.compareTo(a.data!);
+    final porData = db.compareTo(da);
+    // Notas do mesmo dia ficam sempre na mesma ordem, para a página 2 não
+    // repetir o que já apareceu na 1.
+    return porData != 0
+        ? porData
+        : '${a.loja} ${a.numero}'.compareTo('${b.loja} ${b.numero}');
   });
-  return notas;
 }
 
 /// As compras mais recentes primeiro.

@@ -61,7 +61,7 @@ class MenuNotas {
         OpcaoMenu('Insumos comprados x cadastro do Caderno', _ligarInsumos),
       ],
       dica:
-          'Aqui ficam as compras da planilha "Nf 2026".\n'
+          'Aqui ficam as compras da planilha de notas (ex.: "Nf 2026").\n'
           'Os dados estão em: ${_compras.origem}.',
     );
   }
@@ -769,7 +769,7 @@ class MenuNotas {
   Future<void> _trazerPlanilha() async {
     _ui.subtitulo('Trazer a planilha do Google');
     _ui.linha(
-      '  1. Abra a planilha "Nf 2026" no Google Sheets.\n'
+      '  1. Abra a planilha de notas do ano (ex.: "Nf 2026") no Google Sheets.\n'
       '  2. Arquivo > Fazer download > Valores separados por vírgula (.csv).\n'
       '  3. Digite abaixo onde o arquivo foi salvo.',
     );

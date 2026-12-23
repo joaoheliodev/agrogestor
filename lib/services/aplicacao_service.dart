@@ -236,7 +236,7 @@ class AplicacaoService {
           insumos.containsAll(ids(a.insumos))) {
         throw ValorForaDoComumException(
           'aplicação',
-          'já existe uma igual no mesmo dia (nº ${a.id}), com os mesmos '
+          'já existe uma igual no mesmo dia (#${a.id}), com os mesmos '
               'talhões e produtos',
         );
       }

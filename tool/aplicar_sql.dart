@@ -104,7 +104,7 @@ Future<void> main(List<String> argumentos) async {
     ];
 
     final usuario = usuarioAdministrador();
-    final senha = _lerEscondido(
+    final senha = lerEscondido(
       'Senha do usuário $usuario (não aparece ao digitar): ',
     );
     if (senha.isEmpty) {
@@ -119,14 +119,14 @@ Future<void> main(List<String> argumentos) async {
         'O arquivo cria um usuário com a senha $marcador. Escolha essa senha '
         '(pelo menos 12 caracteres, sem espaço, aspas nem barra invertida).',
       );
-      final nova = _lerEscondido('Senha nova (não aparece ao digitar): ');
+      final nova = lerEscondido('Senha nova (não aparece ao digitar): ');
       final problema = problemaNaSenhaNova(nova);
       if (problema != null) {
         stderr.writeln('$problema Nada foi executado.');
         exitCode = 1;
         return;
       }
-      if (_lerEscondido('Repita a mesma senha: ') != nova) {
+      if (lerEscondido('Repita a mesma senha: ') != nova) {
         stderr.writeln('As duas senhas não são iguais. Nada foi executado.');
         exitCode = 1;
         return;
@@ -344,7 +344,7 @@ String _resumo(String comando) {
 }
 
 /// Lê uma linha no terminal sem mostrar o que é digitado.
-String _lerEscondido(String pergunta) {
+String lerEscondido(String pergunta) {
   stdout.write(pergunta);
   final temTerminal = stdin.hasTerminal;
   try {

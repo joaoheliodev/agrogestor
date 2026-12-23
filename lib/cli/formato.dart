@@ -31,6 +31,36 @@ String formatarData(DateTime data) {
   return '$dia/$mes/${data.year}';
 }
 
+/// Data por extenso, com o dia da semana: `terça-feira, 22 de dezembro de
+/// 2026`.
+String formatarDiaPorExtenso(DateTime data) {
+  const semana = [
+    'segunda-feira',
+    'terça-feira',
+    'quarta-feira',
+    'quinta-feira',
+    'sexta-feira',
+    'sábado',
+    'domingo',
+  ];
+  const meses = [
+    'janeiro',
+    'fevereiro',
+    'março',
+    'abril',
+    'maio',
+    'junho',
+    'julho',
+    'agosto',
+    'setembro',
+    'outubro',
+    'novembro',
+    'dezembro',
+  ];
+  return '${semana[data.weekday - 1]}, ${data.day} de '
+      '${meses[data.month - 1]} de ${data.year}';
+}
+
 /// Texto da decisão da regra da chuva. `null` quando a chuva não foi
 /// informada.
 String descreverChuva(DecisaoChuva? decisao) {
@@ -61,10 +91,10 @@ List<String> avisosDeReaplicacao({
   return [
     if (chuvaPedeReaplicar)
       'Choveu em menos de ${formatarCompacto(limiteChuvaHoras)} h: '
-          'REAPLICAR a aplicação.',
+          'precisa reaplicar.',
     if (motivo != null &&
         !(chuvaPedeReaplicar && motivo == MotivoReaplicacao.chuva))
-      'Marcada para reaplicar por ${motivo.texto}: REAPLICAR a aplicação.',
+      'Marcada para reaplicar por ${motivo.texto}.',
   ];
 }
 

@@ -368,3 +368,45 @@ class DadosDespesas {
     );
   }
 }
+
+/// A mesma conta no mesmo mês, sem ligar para acento e maiúscula.
+typedef ChaveContaMes = (String conta, Competencia mes);
+
+/// As buscas de [DadosDespesas] já respondidas, para quem passa por todas as
+/// linhas: procurando uma a uma, a tela "A pagar" levava 4 segundos com dez
+/// anos de pagamentos.
+///
+/// É uma foto das listas. Se elas mudarem, faça outro índice.
+class IndiceDespesas {
+  final _contas = <String, ContaDespesa>{};
+  final _contasDoMes = <ChaveContaMes, ContaDoMes>{};
+  final _pago = <ChaveContaMes, double>{};
+  final _nomes = <String, String>{};
+
+  IndiceDespesas(DadosDespesas dados) {
+    for (final c in dados.contas) {
+      _contas.putIfAbsent(_nome(c.nome), () => c);
+    }
+    for (final c in dados.contasDoMes) {
+      _contasDoMes.putIfAbsent(chave(c.conta, c.mes), () => c);
+    }
+    for (final p in dados.pagamentos) {
+      final k = chave(p.conta, p.mesDaConta);
+      _pago[k] = (_pago[k] ?? 0) + p.valor;
+    }
+  }
+
+  String _nome(String nome) => _nomes[nome] ??= normalizar(nome);
+
+  ChaveContaMes chave(String conta, Competencia mes) => (_nome(conta), mes);
+
+  /// Como [DadosDespesas.conta].
+  ContaDespesa? conta(String nome) => _contas[_nome(nome)];
+
+  /// Como [DadosDespesas.contaDoMes].
+  ContaDoMes? contaDoMes(String conta, Competencia mes) =>
+      _contasDoMes[chave(conta, mes)];
+
+  /// A soma dos pagamentos dessa conta nesse mês.
+  double pago(ContaDoMes conta) => _pago[chave(conta.conta, conta.mes)] ?? 0;
+}

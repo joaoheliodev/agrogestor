@@ -9,11 +9,16 @@ enum SituacaoEstoque {
   /// Há saldo positivo suficiente após descontar o consumo e as reservas.
   disponivel('Disponível'),
 
-  /// Saldo positivo, porém abaixo de 20% do total que já entrou no galpão.
+  /// Saldo positivo, porém abaixo de 20% do movimento de referência (o que
+  /// entrou ou foi usado nos últimos 12 meses).
   estoqueBaixo('Estoque baixo'),
 
   /// Saldo insuficiente para cobrir aplicações já realizadas ou planejadas.
-  faltaRepor('Falta repor');
+  faltaRepor('Falta repor'),
+
+  /// Acabou e ninguém compra nem usa há mais de dois anos: não é falta, é
+  /// produto que a fazenda deixou de usar.
+  semUso('Sem uso há mais de 2 anos');
 
   /// Descrição curta em português para o usuário rural.
   final String texto;
@@ -108,12 +113,22 @@ class ResumoCalculoEstoque {
 
 /// Calcula saldo atual, saldo projetado após reservas, sugestão de reposição
 /// e a [SituacaoEstoque] de um insumo.
+///
+/// O estoque está baixo quando sobra menos de 20% de [referencia]. Quem chama
+/// passa o movimento dos últimos 12 meses; sem ela, vale tudo o que já entrou.
+/// Comparar com tudo o que já entrou só serve no primeiro ano: depois de dez
+/// anos, até um galpão cheio fica abaixo de 20% da soma de todas as compras.
+///
+/// [paradoHaMuitoTempo] diz que ninguém compra nem usa o produto há mais de
+/// dois anos. Aí a falta não pede compra (veja [SituacaoEstoque.semUso]).
 ResumoCalculoEstoque calcularSaldoEstoque({
   required double entradas,
   required bool temEntradaRegistrada,
   required double consumoRealizado,
   required double reservadoPendente,
   double fatorCompra = fatorCompraPadrao,
+  double? referencia,
+  bool paradoHaMuitoTempo = false,
 }) {
   if (!entradas.isFinite || entradas < 0) {
     throw DesperdicioException('As entradas não podem ser negativas.');
@@ -127,17 +142,22 @@ ResumoCalculoEstoque calcularSaldoEstoque({
 
   final saldoAtual = entradas - consumoRealizado;
   final saldoAposReservado = saldoAtual - reservadoPendente;
+  final semUso =
+      paradoHaMuitoTempo && reservadoPendente == 0 && saldoAtual <= 0;
   final falta = saldoAposReservado < 0 ? -saldoAposReservado : 0.0;
-  final sugestao = falta > 0
+  final sugestao = falta > 0 && !semUso
       ? quantidadeAComprar(falta, fator: fatorCompra)
       : 0.0;
+  final base = referencia ?? entradas;
 
   final SituacaoEstoque situacao;
   if (!temEntradaRegistrada && entradas == 0) {
     situacao = SituacaoEstoque.semEntradaInformada;
+  } else if (semUso) {
+    situacao = SituacaoEstoque.semUso;
   } else if (saldoAposReservado < 0) {
     situacao = SituacaoEstoque.faltaRepor;
-  } else if (entradas > 0 && saldoAposReservado <= entradas * 0.2) {
+  } else if (entradas > 0 && saldoAposReservado <= base * 0.2) {
     situacao = SituacaoEstoque.estoqueBaixo;
   } else {
     situacao = SituacaoEstoque.disponivel;

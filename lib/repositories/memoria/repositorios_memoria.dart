@@ -14,6 +14,8 @@ library;
 import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
+import 'package:caderno_fazenda/logica/calculos_calda.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -282,5 +284,92 @@ class AplicacaoRepositoryMemoria extends RepositoryMemoria<Aplicacao>
       }
     }
     return lista;
+  }
+
+  @override
+  Future<List<Aplicacao>> listarRecentes({
+    required int limite,
+    int pular = 0,
+  }) async {
+    _exigirBanco('listar aplicação');
+    final lista = _ordenados().toList()
+      ..sort((a, b) {
+        final porData = b.data.compareTo(a.data);
+        return porData != 0 ? porData : b.id!.compareTo(a.id!);
+      });
+    return lista.skip(pular).take(limite).toList();
+  }
+
+  @override
+  Future<int> contar() async {
+    _exigirBanco('contar aplicação');
+    return _ordenados().length;
+  }
+
+  @override
+  Future<List<DateTime>> listarMeses() async {
+    _exigirBanco('listar aplicação');
+    return {
+      for (final aplicacao in _ordenados())
+        DateTime(aplicacao.data.year, aplicacao.data.month),
+    }.toList()..sort();
+  }
+
+  @override
+  Future<List<SaidaDeInsumo>> somarSaidas({
+    required DateTime recentesDesde,
+  }) async {
+    _exigirBanco('somar aplicação');
+    final somas = <(int, String), SaidaDeInsumo>{};
+    for (final aplicacao in _ordenados()) {
+      final area = aplicacao.areaTotalHa;
+      final recente = !aplicacao.data.isBefore(recentesDesde);
+      for (final item in aplicacao.insumos) {
+        final insumoId = item.insumo.id;
+        if (insumoId == null) {
+          continue;
+        }
+        final chave = (insumoId, item.unidade.texto);
+        final antes =
+            somas[chave] ??
+            (
+              insumoId: insumoId,
+              unidade: item.unidade.texto,
+              consumo: 0.0,
+              consumoRecente: 0.0,
+              reservado: 0.0,
+              desperdicio: 0.0,
+              ultima: aplicacao.data,
+            );
+        final realizada = item.doseRealizada;
+        final aplicado = realizada == null
+            ? 0.0
+            : quantidadeProdutoPorHa(area, realizada);
+        somas[chave] = (
+          insumoId: insumoId,
+          unidade: item.unidade.texto,
+          consumo: antes.consumo + aplicado,
+          consumoRecente: antes.consumoRecente + (recente ? aplicado : 0),
+          reservado:
+              antes.reservado +
+              (realizada == null
+                  ? quantidadeProdutoPorHa(area, item.dosePrevista)
+                  : 0),
+          desperdicio:
+              antes.desperdicio +
+              (realizada == null
+                  ? 0
+                  : quantidadeDesperdicadaNaArea(
+                      area,
+                      item.dosePrevista,
+                      realizada,
+                    )),
+          ultima: aplicacao.data.isAfter(antes.ultima)
+              ? aplicacao.data
+              : antes.ultima,
+        );
+      }
+    }
+    return somas.values.toList();
   }
 }

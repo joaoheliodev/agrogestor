@@ -49,14 +49,21 @@ class _CampoBancoFora implements CampoRepository {
       _base.buscarLancamento(id);
 
   @override
+  Future<ContagemLancamentos> contarPorSituacao() => _base.contarPorSituacao();
+
+  @override
   Future<List<LancamentoCampo>> listarLancamentos({
     SituacaoLancamento? situacao,
     int? usuarioId,
     int limite = 200,
+    int pular = 0,
+    bool maisAntigosPrimeiro = false,
   }) => _base.listarLancamentos(
     situacao: situacao,
     usuarioId: usuarioId,
     limite: limite,
+    pular: pular,
+    maisAntigosPrimeiro: maisAntigosPrimeiro,
   );
 
   @override

@@ -145,6 +145,7 @@ const List<PecaDoBanco> pecasDoBanco = [
     'servicos_campo.sql',
     'produção por pessoa nos serviços',
   ),
+  PecaDoBanco('copia_dados', 'anos_de_uso.sql', 'cópia dos dados'),
 ];
 
 /// Resultado da conferência do banco.

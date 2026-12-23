@@ -3,7 +3,8 @@
 ///
 /// Os nomes de tabela e de coluna que entram nestas funções vêm sempre de
 /// constantes dentro dos repositórios, nunca do usuário. Todo valor digitado
-/// passa por parâmetro nomeado (`:coluna`), que o driver escapa.
+/// passa por parâmetro nomeado (`:coluna`), que o driver escapa, ou por
+/// [literalSql].
 library;
 
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
@@ -34,6 +35,19 @@ String dataSql(DateTime data) {
   final dia = data.day.toString().padLeft(2, '0');
   return '${data.year.toString().padLeft(4, '0')}-$mes-$dia';
 }
+
+/// O [valor] escrito dentro de um comando SQL: número como está, texto entre
+/// aspas com tudo protegido, e `NULL`.
+///
+/// Só para comandos com muitas linhas. O driver relê o comando inteiro a cada
+/// parâmetro, e com milhares deles isso levava mais tempo que gravar.
+String literalSql(Object? valor) => switch (valor) {
+  null => 'NULL',
+  num() => '$valor',
+  bool() => valor ? '1' : '0',
+  _ =>
+    "'${'$valor'.replaceAll(r'\', r'\\').replaceAll("'", r"\'").replaceAll('\u0000', r'\0')}'",
+};
 
 /// Insere uma linha em [tabela] e devolve o id gerado (AUTO_INCREMENT).
 ///

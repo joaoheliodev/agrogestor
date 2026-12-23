@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/item_nota.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
 
 /// Compras na tabela `nota_fiscal_item` do MySQL (script
 /// `banco/notas_fiscais.sql`).
@@ -22,7 +23,7 @@ class ComprasRepositoryMysql implements ComprasRepository {
   @override
   String get origem => 'MySQL na AWS (tabela nota_fiscal_item)';
 
-  Map<String, dynamic> _valores(ItemNota item) {
+  Map<String, Object?> _valores(ItemNota item) {
     return {
       'produto': item.produto,
       'data_compra': item.data == null ? null : dataSql(item.data!),
@@ -39,11 +40,6 @@ class ComprasRepositoryMysql implements ComprasRepository {
     };
   }
 
-  static const _insert =
-      'INSERT INTO nota_fiscal_item ($_colunas) VALUES (:produto, '
-      ':data_compra, :quantidade, :unidade, :especie, :descricao, :loja, '
-      ':numero_nf, :valor_unidade, :valor_total, :origem, :link)';
-
   @override
   Future<List<ItemNota>> listarTodos() {
     return _banco.usar('listar compras', (conexao) async {
@@ -59,14 +55,13 @@ class ComprasRepositoryMysql implements ComprasRepository {
   Future<List<ItemNota>> adicionar(List<ItemNota> itens) {
     return _banco.usar('gravar compras', (conexao) async {
       return conexao.transactional((transacao) async {
-        final gravados = <ItemNota>[];
-        for (final item in itens) {
-          final r = await transacao.execute(_insert, _valores(item));
-          gravados.add(
-            item.copiar(semId: true)..definirId(r.lastInsertID.toInt()),
-          );
-        }
-        return gravados;
+        final ids = await inserirLinhas(transacao, 'nota_fiscal_item', [
+          for (final item in itens) _valores(item),
+        ]);
+        return [
+          for (final (i, item) in itens.indexed)
+            item.copiar(semId: true)..definirId(ids[i]),
+        ];
       });
     });
   }
@@ -102,9 +97,9 @@ class ComprasRepositoryMysql implements ComprasRepository {
     return _banco.usar('trocar todas as compras', (conexao) async {
       await conexao.transactional((transacao) async {
         await transacao.execute('DELETE FROM nota_fiscal_item');
-        for (final item in itens) {
-          await transacao.execute(_insert, _valores(item));
-        }
+        await inserirLinhas(transacao, 'nota_fiscal_item', [
+          for (final item in itens) _valores(item),
+        ]);
       });
     });
   }

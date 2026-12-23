@@ -13,7 +13,7 @@ import 'package:caderno_fazenda/notas/texto_simples.dart';
 /// Quantas linhas uma lista mostra antes de perguntar se quer ver mais.
 const int _linhasPorPagina = 15;
 
-/// O menu "Folha de pagamento": as abas "Folha 2026" e "Folha 2025" dentro
+/// O menu "Folha de pagamento": a aba da folha de cada ano ("Folha 2026") dentro
 /// do Caderno, só para consulta (quem manda na folha é a contabilidade).
 ///
 /// Tem salário dos funcionários: os dados ficam só no computador ou no banco
@@ -401,11 +401,11 @@ class MenuFolha {
   Future<void> _trazer() async {
     _ui.subtitulo('Trazer a folha da planilha');
     _ui.linha(
-      '  1. Abra a aba "Folha 2026" (ou "Folha 2025") no Google Sheets.\n'
+      '  1. Abra a aba da folha do ano (ex.: "Folha 2026") no Google Sheets.\n'
       '  2. Arquivo > Fazer download > Valores separados por vírgula (.csv).\n'
       '  3. Digite abaixo onde o arquivo foi salvo.\n'
       '  Os meses que vierem no arquivo substituem os mesmos meses daqui; os\n'
-      '  outros continuam (trazer a 2025 não apaga a 2026).\n'
+      '  outros continuam (trazer um ano não apaga os outros).\n'
       '  Depois de trazer, apague o CSV baixado: ele tem salários.',
     );
     final caminho = _perguntarCaminho('Arquivo .csv (Enter = voltar)');

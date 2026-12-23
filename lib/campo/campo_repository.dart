@@ -2,6 +2,9 @@ import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
 
+/// Quantos lançamentos existem em cada situação.
+typedef ContagemLancamentos = ({int pendentes, int aprovados, int recusados});
+
 /// Onde ficam os usuários e os lançamentos do registro pelo celular.
 ///
 /// Há duas versões: [CampoRepositoryMemoria] (testes e uso sem banco) e
@@ -28,13 +31,20 @@ abstract interface class CampoRepository {
   /// Lançamento de [id], ou null.
   Future<LancamentoCampo?> buscarLancamento(int id);
 
-  /// Lançamentos, do mais novo para o mais antigo, filtrados por
-  /// [situacao] e por [usuarioId] quando informados.
+  /// Lançamentos, do mais novo para o mais antigo (ou ao contrário, com
+  /// [maisAntigosPrimeiro]), filtrados por [situacao] e por [usuarioId] quando
+  /// informados. Devolve até [limite], depois de pular os [pular] primeiros.
   Future<List<LancamentoCampo>> listarLancamentos({
     SituacaoLancamento? situacao,
     int? usuarioId,
     int limite = 200,
+    int pular = 0,
+    bool maisAntigosPrimeiro = false,
   });
+
+  /// Conta todos os lançamentos, sem o limite de [listarLancamentos]: é o que
+  /// diz quantos ainda esperam aprovação.
+  Future<ContagemLancamentos> contarPorSituacao();
 
   /// Marca o lançamento [id] como [nova] só se ele ainda estiver pendente,
   /// numa operação só (no MySQL, `UPDATE ... WHERE situacao = 'pendente'`).
@@ -106,14 +116,32 @@ class CampoRepositoryMemoria implements CampoRepository {
     SituacaoLancamento? situacao,
     int? usuarioId,
     int limite = 200,
+    int pular = 0,
+    bool maisAntigosPrimeiro = false,
   }) async {
     final lista = [
       for (final l in _lancamentos.values)
         if ((situacao == null || l.situacao == situacao) &&
             (usuarioId == null || l.usuarioId == usuarioId))
           l,
-    ]..sort((a, b) => b.id!.compareTo(a.id!));
-    return lista.take(limite).toList();
+    ];
+    lista.sort(
+      maisAntigosPrimeiro
+          ? (a, b) => a.id!.compareTo(b.id!)
+          : (a, b) => b.id!.compareTo(a.id!),
+    );
+    return lista.skip(pular).take(limite).toList();
+  }
+
+  @override
+  Future<ContagemLancamentos> contarPorSituacao() async {
+    int contar(SituacaoLancamento situacao) =>
+        _lancamentos.values.where((l) => l.situacao == situacao).length;
+    return (
+      pendentes: contar(SituacaoLancamento.pendente),
+      aprovados: contar(SituacaoLancamento.aprovado),
+      recusados: contar(SituacaoLancamento.recusado),
+    );
   }
 
   @override

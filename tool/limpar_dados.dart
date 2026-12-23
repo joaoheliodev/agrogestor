@@ -6,19 +6,20 @@ import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 
-import 'aplicar_sql.dart' show usuarioAdministrador;
+import 'aplicar_sql.dart' show lerEscondido, usuarioAdministrador;
 
 /// Deixa o banco do SystemAgro limpo para começar do zero: apaga os dados
 /// (áreas, talhões, insumos, aplicadores, compras, aplicações, lançamentos do
 /// celular, notas e despesas) e mantém a estrutura.
 ///
 /// Fica como está: as tabelas, os gatilhos, os usuários do MySQL, as contas
-/// de administrador do site, as configurações (`parametros_fazenda`), as
-/// 14 operações padrão (as aplicações e os serviços do café que o
-/// `banco/systemagro.sql` cria, ver [operacoesPadrao]) e o banco da folha, que
-/// é outro banco e nem é aberto aqui. As contas de trabalhador só saem se
-/// você responder "s" na pergunta; as que ficam voltam para a equipe
-/// (`pessoa_equipe`), para continuarem aparecendo no celular.
+/// de administrador do site, as configurações (`parametros_fazenda`), a data
+/// da última cópia dos dados (`copia_dados`), as 14 operações padrão (as
+/// aplicações e os serviços do café que o `banco/systemagro.sql` cria, ver
+/// [operacoesPadrao]) e o banco da folha, que é outro banco e nem é aberto
+/// aqui. As contas de trabalhador só saem se você responder "s" na pergunta;
+/// as que ficam voltam para a equipe (`pessoa_equipe`), para continuarem
+/// aparecendo no celular.
 ///
 /// Antes de apagar, mostra quantas linhas de cada tabela vão sair e pede que
 /// você digite o nome do banco. Tudo é apagado numa transação só: se der
@@ -68,7 +69,7 @@ Future<void> main(List<String> argumentos) async {
     }
 
     final usuario = usuarioAdministrador();
-    final senha = _lerEscondido(
+    final senha = lerEscondido(
       'Senha do usuário $usuario (não aparece ao digitar): ',
     );
     if (senha.isEmpty) {
@@ -351,6 +352,7 @@ const _tabelasTratadasAParte = {
   'usuario_campo',
   'historico_alteracoes',
   'parametros_fazenda',
+  'copia_dados',
 };
 
 /// Por que não dá para limpar o banco [nomeBanco], ou `null` se dá.
@@ -444,6 +446,7 @@ String textoDaPrevia(RetratoDoBanco retrato, {required String host}) {
       '(aplicações e serviços do café)',
     )
     ..writeln('  configurações da fazenda (parametros_fazenda)')
+    ..writeln('  quando foi baixada cada cópia dos dados (copia_dados)')
     ..writeln(
       '  tabelas, gatilhos, usuários do MySQL e o banco da folha '
       '(nem é aberto aqui)',
@@ -651,21 +654,4 @@ Future<void> _arrumarDepois(ConexaoMysql banco, RetratoDoBanco retrato) async {
     }
     stdout.writeln('  numeração recomeçando do 1');
   });
-}
-
-/// Lê uma linha no terminal sem mostrar o que é digitado.
-String _lerEscondido(String pergunta) {
-  stdout.write(pergunta);
-  final temTerminal = stdin.hasTerminal;
-  try {
-    if (temTerminal) {
-      stdin.echoMode = false;
-    }
-    return stdin.readLineSync() ?? '';
-  } finally {
-    if (temTerminal) {
-      stdin.echoMode = true;
-    }
-    stdout.writeln();
-  }
 }

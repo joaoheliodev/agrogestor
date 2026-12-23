@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -14,7 +16,7 @@ class CampoRepositoryMysql implements CampoRepository {
   CampoRepositoryMysql(this._banco);
 
   @override
-  String get origem => 'MySQL na AWS (tabela lancamento_campo)';
+  String get origem => 'MySQL (tabela lancamento_campo)';
 
   @override
   Future<UsuarioCampo> salvarUsuario(UsuarioCampo usuario) {
@@ -146,6 +148,8 @@ class CampoRepositoryMysql implements CampoRepository {
     SituacaoLancamento? situacao,
     int? usuarioId,
     int limite = 200,
+    int pular = 0,
+    bool maisAntigosPrimeiro = false,
   }) {
     return _banco.usar('listar lançamentos do celular', (conexao) async {
       final filtros = <String>[
@@ -155,7 +159,8 @@ class CampoRepositoryMysql implements CampoRepository {
       final where = filtros.isEmpty ? '' : 'WHERE ${filtros.join(' AND ')}';
       final r = await conexao.execute(
         'SELECT * FROM lancamento_campo $where '
-        'ORDER BY id_lancamento_campo DESC LIMIT ${limite.clamp(1, 1000)}',
+        'ORDER BY id_lancamento_campo ${maisAntigosPrimeiro ? 'ASC' : 'DESC'} '
+        'LIMIT ${limite.clamp(1, 1000)} OFFSET ${max(pular, 0)}',
         {'situacao': ?situacao?.codigo, 'usuario': ?usuarioId},
       );
       if (r.rows.isEmpty) {
@@ -163,6 +168,28 @@ class CampoRepositoryMysql implements CampoRepository {
       }
       final cabecalhos = [for (final linha in r.rows) linha.assoc()];
       return _carregarEmLote(conexao, cabecalhos);
+    });
+  }
+
+  @override
+  Future<ContagemLancamentos> contarPorSituacao() {
+    return _banco.usar('contar lançamentos do celular', (conexao) async {
+      final r = await conexao.execute(
+        'SELECT situacao, COUNT(*) AS quantos '
+        'FROM lancamento_campo GROUP BY situacao',
+      );
+      final contagem = {
+        for (final linha in r.rows)
+          linha.colByName('situacao').toString(): inteiro(
+            linha.colByName('quantos'),
+          ),
+      };
+      int de(SituacaoLancamento situacao) => contagem[situacao.codigo] ?? 0;
+      return (
+        pendentes: de(SituacaoLancamento.pendente),
+        aprovados: de(SituacaoLancamento.aprovado),
+        recusados: de(SituacaoLancamento.recusado),
+      );
     });
   }
 
