@@ -9,6 +9,11 @@
 #
 #   bash deploy/apk/gerar_apk.sh fazenda.duckdns.org
 #
+# Para trocar o ícone ou o endereço do app nos celulares, publique antes e
+# gere outro com um número maior; ele instala por cima do antigo:
+#
+#   APK_VERSAO=1.2.0 APK_CODIGO=3 bash deploy/apk/gerar_apk.sh fazenda.com.br
+#
 # Precisa de: Java 17 (sudo pacman -S --needed jdk17-openjdk), Node e npm
 # (sudo pacman -S --needed nodejs npm), curl, unzip e openssl.
 #
@@ -59,6 +64,14 @@ JDK=/usr/lib/jvm/java-17-openjdk
 passo "Conferindo o site https://$DOMINIO"
 curl -fsS "https://$DOMINIO/manifest.webmanifest" >/dev/null ||
   parar "o site não respondeu. O servidor precisa estar no ar com HTTPS antes do APK."
+# O APK copia os ícones do site, não os desta pasta. Se são diferentes, falta
+# publicar (ou dar git pull), e o app sairia com o ícone antigo.
+for icone in icone-512.png icone-mascara-512.png; do
+  if ! curl -fsS "https://$DOMINIO/icones/$icone" 2>/dev/null |
+    cmp -s - "$REPO/lib/painel_web/assets/icones/$icone"; then
+    parar "o ícone do site não é o desta versão ($icone). Dê git pull, publique com o deploy/publicar.sh e rode de novo; senão o app sai com o ícone antigo."
+  fi
+done
 
 mkdir -p "$PASTA"
 chmod 700 "$PASTA"

@@ -391,6 +391,8 @@ acrescentar.
   `/opt/systemagro/.env` (depois `sudo systemctl restart systemagro`). Elas
   ligam o `https://SEU-ENDERECO/.well-known/assetlinks.json`; sem ele o APK
   abre com a barra do navegador em cima. Mande o APK por WhatsApp ou cabo.
+  O APK copia o ícone do site: mudou o ícone, publique antes de gerar outro (o
+  script confere) e use um número maior (`APK_VERSAO=1.2.0 APK_CODIGO=3`).
 - Desde 30/09/2026, no Brasil, apps instalados pelas lojas (Play Store
   inclusive) precisam de desenvolvedor verificado. APK mandado como arquivo
   ainda não entra nessa regra, mas o Google planeja estender em 2027.
