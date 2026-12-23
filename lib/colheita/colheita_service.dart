@@ -221,12 +221,16 @@ class ColheitaService {
         if (m.talhaoId == nova.talhaoId && m.valeDesde.isAfter(nova.valeDesde))
           m,
     ]..sort((a, b) => a.valeDesde.compareTo(b.valeDesde));
-    final peso = nova.pesoKg == null
-        ? null
-        : depois.where((m) => m.pesoKg != null).firstOrNull;
-    final valor = nova.valor == null
-        ? null
-        : depois.where((m) => m.valor != null).firstOrNull;
+    bool outroNumero(double? novo, double? deDepois) =>
+        novo != null &&
+        deDepois != null &&
+        centesimos(novo) != centesimos(deDepois);
+    final peso = depois
+        .where((m) => outroNumero(nova.pesoKg, m.pesoKg))
+        .firstOrNull;
+    final valor = depois
+        .where((m) => outroNumero(nova.valor, m.valor))
+        .firstOrNull;
     final outra = peso ?? valor;
     if (outra != null) {
       final numero = identical(outra, peso)
@@ -297,8 +301,18 @@ class ColheitaService {
         if (p.pago) p.pessoaId: p,
     };
 
+    // Um lançamento é todo em alqueires ou todo em quilos.
+    if (pagos.values.any((p) => (p.pesoKg != null) != nova.emQuilos)) {
+      throw DadoInvalidoException(
+        'colheita',
+        'alguém já recebeu por este dia; continue na mesma medida '
+            '(${nova.emQuilos ? 'alqueires' : 'quilos'})',
+      );
+    }
+
     final pessoas = <ProducaoPessoa>[];
-    for (final MapEntry(key: id, value: quanto) in nova.porPessoa.entries) {
+    for (final MapEntry(key: id, value: digitado) in nova.porPessoa.entries) {
+      final quanto = somar([digitado]);
       final nome = nomes[id];
       if (nome == null) {
         throw DadoInvalidoException('pessoa', 'uma delas não está na equipe');

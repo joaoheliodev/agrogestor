@@ -154,6 +154,33 @@ void regrasDaColheita({
       await c.medida(c.baixada, peso: 3, confirmado: true);
       await expectLater(c.colheita.salvarMedidas([]), recusa('pelo menos um'));
     });
+
+    test('data mais velha que a última avisa até quando vale', () async {
+      await c.medida(c.baixada, peso: 30, valor: 30);
+      await c.medida(c.baixada, valor: 40, desde: c.dia(6, 15));
+
+      await expectLater(
+        c.medida(c.baixada, valor: 35, desde: c.dia(6, 1)),
+        pergunta('continua com R\$ 40,00'),
+      );
+      // O peso não mudou em 15/06, então este vale daqui para a frente.
+      await c.medida(c.baixada, peso: 32, desde: c.dia(6, 1));
+      // O mesmo número não deixa dúvida.
+      await c.medida(c.baixada, valor: 40, desde: c.dia(6, 1));
+      await c.medida(
+        c.baixada,
+        valor: 35,
+        desde: c.dia(5, 1),
+        confirmado: true,
+      );
+
+      await c.lancar({c.ana: 1}, data: c.dia(5, 20));
+      await c.lancar({c.ana: 1}, data: c.dia(6, 20));
+      expect((await c.colheita.conta(c.ana.id!)).dias.map((d) => d.valor), [
+        35,
+        40,
+      ]);
+    });
   });
 
   group('lançar', () {
@@ -256,6 +283,56 @@ void regrasDaColheita({
         c.lancar({c.ana: 10, c.bento: 5}, data: c.dia(6, 2), corrigindo: s.id),
         recusa('desfaça o acerto'),
       );
+    });
+
+    test('quem recebeu com a correção aberta na tela é avisado', () async {
+      await c.medida(c.baixada, valor: 30);
+      final s = await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));
+      await c.acertar(c.ana, [c.dia(6, 1)]);
+      Future<void> corrigir(Map<int, double> quanto, {Set<int>? jaPagas}) =>
+          c.colheita.lancar(
+            NovaColheita(
+              servicoId: s.id,
+              data: c.dia(6, 1),
+              talhaoId: c.baixada.id!,
+              operacaoId: c.manual.id!,
+              emQuilos: false,
+              porPessoa: quanto,
+              jaPagas: jaPagas ?? const {},
+            ),
+          );
+
+      // A tela aberta depois do acerto não manda o número de quem recebeu.
+      await corrigir({c.bento.id!: 5}, jaPagas: {c.ana.id!});
+      // A que já estava aberta antes manda, e não pode tirar nem mudar.
+      await expectLater(corrigir({c.bento.id!: 6}), recusa('já recebeu'));
+
+      final porPessoa = await c.repos.colheita.porPessoa(noAno());
+      expect(porPessoa[c.ana.id]!.alqueires, 10);
+      expect(porPessoa[c.bento.id]!.alqueires, 5);
+    });
+
+    test('dia pago em alqueires não vira quilos', () async {
+      await c.medida(c.baixada, peso: 30, valor: 30);
+      final s = await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));
+      await c.acertar(c.ana, [c.dia(6, 1)]);
+
+      await expectLater(
+        c.lancar(
+          {c.ana: 300, c.bento: 120},
+          data: c.dia(6, 1),
+          emQuilos: true,
+          corrigindo: s.id,
+        ),
+        recusa('mesma medida (alqueires)'),
+      );
+    });
+
+    test('guarda duas casas, como a tela mostra', () async {
+      await c.medida(c.baixada, valor: 30);
+      final s = await c.lancar({c.ana: 3.456}, data: c.dia(6, 1));
+      expect(s.pessoas.single.quantidade, 3.46);
+      expect(s.pessoas.single.valor, 103.8);
     });
 
     test('excluir só enquanto ninguém recebeu', () async {
@@ -576,6 +653,30 @@ void regrasDaColheita({
       expect(porPessoa[c.ana.id]!.dias, 3);
       expect(porPessoa[c.ana.id]!.alqueires, 13.44);
       expect(await c.repos.colheita.anos(), contains(c.ano));
+    });
+
+    test('em aberto é só o que ninguém pagou ainda', () async {
+      await c.medida(c.baixada, valor: 30);
+      await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));
+      await c.lancar({c.ana: 2}, data: c.dia(6, 2), talhao: c.morro);
+      final pago = await c.acertar(c.ana, [c.dia(6, 1)]);
+      final aberto = FiltroColheita(
+        de: c.dia(1, 1),
+        ate: c.dia(12, 31),
+        soEmAberto: true,
+      );
+
+      final porPessoa = await c.repos.colheita.porPessoa(aberto);
+      expect(porPessoa[c.ana.id]!.alqueires, 2);
+      expect(porPessoa[c.bento.id]!.valor, 120);
+      final porTalhao = await c.repos.colheita.porTalhao(aberto);
+      expect(porTalhao[c.morro.id]!.semValor, 1);
+      expect(porTalhao[c.baixada.id]!.alqueires, 4);
+
+      final linhas = await c.repos.colheita.linhas(noAno());
+      expect([
+        for (final l in linhas) (l.data.day, l.producao.pagamentoId),
+      ], unorderedEquals([(1, pago.id), (1, null), (2, null)]));
     });
 
     test(
