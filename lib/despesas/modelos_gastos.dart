@@ -53,7 +53,12 @@ class OrigemGasto {
   /// Trazido da planilha do Google: a planilha pode trocar ou tirar.
   static const OrigemGasto planilha = OrigemGasto('planilha');
 
+  /// O [tipo] do gasto lançado pelo acerto da colheita: só muda por lá.
+  static const String colheita = 'colheita';
+
   bool get daPlanilha => tipo == planilha.tipo;
+
+  bool get daColheita => tipo == colheita;
 
   @override
   bool operator ==(Object other) =>
@@ -194,26 +199,33 @@ class SaidaDoBanco {
 
   bool get explicada => explicacao.isNotEmpty;
 
-  SaidaDoBanco copiar({
+  SaidaDoBanco comId(int id) => _com(id, explicacao, explicadoPor, explicadoEm);
+
+  /// A mesma saída com a [explicacao] nova. Vazia tira a que tinha.
+  SaidaDoBanco explicadaCom(
+    String explicacao, {
+    String por = '',
+    DateTime? em,
+  }) => _com(id, explicacao, por, em);
+
+  SaidaDoBanco _com(
     int? id,
-    String? explicacao,
-    String? explicadoPor,
+    String explicacao,
+    String explicadoPor,
     DateTime? explicadoEm,
-    String? importadoPor,
-    DateTime? importadoEm,
-  }) => SaidaDoBanco(
-    id: id ?? this.id,
+  ) => SaidaDoBanco(
+    id: id,
     contaBanco: contaBanco,
     data: data,
     valor: valor,
     historico: historico,
     documento: documento,
     chave: chave,
-    explicacao: explicacao ?? this.explicacao,
-    explicadoPor: explicadoPor ?? this.explicadoPor,
-    explicadoEm: explicadoEm ?? this.explicadoEm,
-    importadoPor: importadoPor ?? this.importadoPor,
-    importadoEm: importadoEm ?? this.importadoEm,
+    explicacao: explicacao,
+    explicadoPor: explicadoPor,
+    explicadoEm: explicadoEm,
+    importadoPor: importadoPor,
+    importadoEm: importadoEm,
   );
 }
 

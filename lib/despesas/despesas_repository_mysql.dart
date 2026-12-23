@@ -256,7 +256,7 @@ class _Gravacao {
     final saidas = _juntar(
       dados.saidasDoBanco,
       await _gravar(_saidas, _saida, _idSaida, colunasDaSaida),
-      (s, id) => s.id == id ? s : s.copiar(id: id),
+      (s, id) => s.id == id ? s : s.comId(id),
     );
     final idDaSaida = {for (final s in saidas) s.chave: s.id};
     final gastos = _juntar(
@@ -418,6 +418,15 @@ class _Gravacao {
         (f) => f.id,
         (f) => {'conta': f.conta, ...colunasDoFixo(f)},
       ),
+      // Do banco, só o que alguém escreveu: as linhas já dizem quem trouxe.
+      ..._historicoDe(
+        _saida,
+        antes.saidasDoBanco,
+        depois.saidasDoBanco,
+        _saidas,
+        (s) => s.id,
+        colunasDaSaida,
+      ).where((l) => l['acao'] == 'UPDATE'),
     ];
     if (linhas.length <= _linhasNoHistorico) {
       await inserirLinhas(t, 'historico_alteracoes', linhas);

@@ -57,11 +57,7 @@ class _Numerador {
       (e) => e.id,
       (e, id) => e.comId(id),
     ),
-    saidasDoBanco: _lista(
-      d.saidasDoBanco,
-      (s) => s.id,
-      (s, id) => s.copiar(id: id),
-    ),
+    saidasDoBanco: _lista(d.saidasDoBanco, (s) => s.id, (s, id) => s.comId(id)),
     saldos: _lista(d.saldos, (s) => s.id, (s, id) => s.comId(id)),
   );
 
