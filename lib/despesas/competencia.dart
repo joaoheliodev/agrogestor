@@ -97,3 +97,14 @@ class Competencia implements Comparable<Competencia> {
   @override
   String toString() => iso;
 }
+
+/// "dezembro de 2026", "janeiro a março de 2026", "novembro de 2026 a janeiro
+/// de 2027".
+String mesesPorExtenso(Competencia de, Competencia ate) {
+  if (de == ate) {
+    return de.porExtenso;
+  }
+  return de.ano == ate.ano
+      ? '${nomesDosMeses[de.mes - 1]} a ${ate.porExtenso}'
+      : '${de.porExtenso} a ${ate.porExtenso}';
+}

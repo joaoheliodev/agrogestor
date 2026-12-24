@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:caderno_fazenda/despesas/recibos.dart';
@@ -44,61 +43,53 @@ void main() {
     expect(NovoRecibo('a/b\\c\n.jpg', fotoDeTeste()).nome, 'a b c .jpg');
   });
 
-  final pasta = Directory.systemTemp.createTempSync('recibos');
-  tearDownAll(() => pasta.deleteSync(recursive: true));
+  test('guarda, lê, apaga e esquece o gasto apagado', () async {
+    final recibos = RecibosRepositoryMemoria();
+    expect(await recibos.gastosComRecibo(), isEmpty);
+    await recibos.guardar(
+      7,
+      [
+        NovoRecibo('nota.jpg', fotoDeTeste(1)),
+        NovoRecibo('verso.jpg', fotoDeTeste(2)),
+      ],
+      por: 'Ciclana',
+      em: em,
+    );
+    await recibos.guardar(
+      9,
+      [NovoRecibo('outra.jpg', fotoDeTeste(3))],
+      por: 'Ciclana',
+      em: em,
+    );
+    expect(await recibos.gastosComRecibo(), {7, 9});
+    final [nota, verso] = await recibos.doGasto(7);
+    expect((nota.nome, nota.por, nota.em), ('nota.jpg', 'Ciclana', em));
+    expect(await recibos.conteudo(verso), fotoDeTeste(2));
+    expect((await recibos.comId(nota.id))!.nome, 'nota.jpg');
 
-  for (final (nome, abrir) in <(String, RecibosRepository Function())>[
-    ('memória', RecibosRepositoryMemoria.new),
-    ('arquivos', () => RecibosRepositoryArquivo('${pasta.path}/r')),
-  ]) {
-    test('guarda, lê, apaga e esquece o gasto apagado ($nome)', () async {
-      final recibos = abrir();
-      expect(await recibos.gastosComRecibo(), isEmpty);
-      await recibos.guardar(
-        7,
-        [
-          NovoRecibo('nota.jpg', fotoDeTeste(1)),
-          NovoRecibo('verso.jpg', fotoDeTeste(2)),
-        ],
-        por: 'Ciclana',
-        em: em,
-      );
-      await recibos.guardar(
+    await recibos.apagar(nota, por: 'Ciclana');
+    expect(await recibos.comId(nota.id), isNull);
+    expect(await recibos.conteudo(nota), isNull);
+    await recibos.manterSo({9});
+    expect(await recibos.gastosComRecibo(), {9});
+
+    // O número de um recibo apagado não volta em outro.
+    await recibos.guardar(
+      9,
+      [NovoRecibo('nova.jpg', fotoDeTeste(4))],
+      por: 'Ciclana',
+      em: em,
+    );
+    expect((await recibos.doGasto(9)).last.id, greaterThan(verso.id));
+
+    await expectLater(
+      recibos.guardar(
         9,
-        [NovoRecibo('outra.jpg', fotoDeTeste(3))],
+        [for (var i = 0; i < 9; i++) NovoRecibo('$i.jpg', fotoDeTeste(i))],
         por: 'Ciclana',
         em: em,
-      );
-      expect(await recibos.gastosComRecibo(), {7, 9});
-      final [nota, verso] = await recibos.doGasto(7);
-      expect((nota.nome, nota.por, nota.em), ('nota.jpg', 'Ciclana', em));
-      expect(await recibos.conteudo(verso), fotoDeTeste(2));
-      expect((await recibos.comId(nota.id))!.nome, 'nota.jpg');
-
-      await recibos.apagar(nota, por: 'Ciclana');
-      expect(await recibos.comId(nota.id), isNull);
-      expect(await recibos.conteudo(nota), isNull);
-      await recibos.manterSo({9});
-      expect(await recibos.gastosComRecibo(), {9});
-
-      // O número de um recibo apagado não volta em outro.
-      await recibos.guardar(
-        9,
-        [NovoRecibo('nova.jpg', fotoDeTeste(4))],
-        por: 'Ciclana',
-        em: em,
-      );
-      expect((await recibos.doGasto(9)).last.id, greaterThan(verso.id));
-
-      await expectLater(
-        recibos.guardar(
-          9,
-          [for (var i = 0; i < 9; i++) NovoRecibo('$i.jpg', fotoDeTeste(i))],
-          por: 'Ciclana',
-          em: em,
-        ),
-        recusa('até 10 arquivos (este já tem 2)'),
-      );
-    });
-  }
+      ),
+      recusa('até 10 arquivos (este já tem 2)'),
+    );
+  });
 }

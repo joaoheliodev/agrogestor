@@ -207,7 +207,7 @@ class AcertoDaPessoa extends ParteDaColheita {
     buffer.writeln('''
 <form method="post" action="/acao/colheita/acerto" class="cc-aplicar" data-acerto data-rascunho>
   <input type="hidden" name="pessoa_id" value="${_pessoa.id}">
-  <input type="hidden" name="total_visto" value="" data-total-visto>
+  <input type="hidden" name="total_visto" value="" data-total-visto data-fora-do-rascunho>
   <div class="cc-ficha">
     <section class="cc-parte" aria-labelledby="titulo-dias-acerto">
       <h2 id="titulo-dias-acerto">Dias que vai pagar</h2>''');

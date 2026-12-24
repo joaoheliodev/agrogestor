@@ -3,6 +3,7 @@ import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_ajuda.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aplicar.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aprovacoes.dart';
@@ -11,7 +12,6 @@ import 'package:caderno_fazenda/painel_web/telas/tela_consumo.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_desperdicio.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_estoque.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
@@ -35,7 +35,7 @@ const _titulos = <String, ({String titulo, String? linha})>{
   'estoque': (titulo: 'Estoque', linha: null),
   'consumo': (titulo: 'Talhão e safra', linha: null),
   'desperdicio': (titulo: 'Desperdício', linha: null),
-  'despesas': (titulo: 'Despesas', linha: null),
+  'despesas': (titulo: 'Gastos', linha: null),
   'folha': (titulo: 'Folha', linha: null),
   'cadastros': (titulo: 'Cadastros', linha: null),
   'equipe': (titulo: 'Equipe', linha: null),
@@ -170,7 +170,7 @@ void _tela(StringBuffer buffer, DadosTelaPainel dados) {
     case 'cadastros':
       renderizarAbaCadastros(buffer, dados);
     case 'despesas':
-      renderizarAbaDespesas(buffer, dados.despesas!);
+      renderizarAbaGastos(buffer, dados.gastos!);
     case 'correcoes':
       renderizarAbaCorrecoes(buffer, dados.correcoes!);
     case 'parametros':

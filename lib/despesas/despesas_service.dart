@@ -730,11 +730,11 @@ class DespesasService {
     exigirPositivo(valor, 'valor pago');
     final cheque = novo.forma == FormaPagamento.cheque;
     final numero = cheque
-        ? textoAte(novo.numeroCheque, 'nº do cheque', 20)
+        ? textoAte(novo.numeroCheque, 'número do cheque', 20)
         : '';
     if (cheque && numero.isEmpty) {
       throw DadoInvalidoException(
-        'nº do cheque',
+        'número do cheque',
         'escreva o número que está no cheque',
       );
     }

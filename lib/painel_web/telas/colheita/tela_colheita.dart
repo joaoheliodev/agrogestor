@@ -98,7 +98,7 @@ void escreverFormaDePagamento(
   String? banco,
 }) {
   buffer.writeln('''
-<fieldset class="cc-area-group" data-formas>
+<fieldset class="cc-area-group">
   <legend class="cc-area-group__legend">Como vai pagar</legend>
   <div class="cc-check-grid cc-check-grid--curto">''');
   for (final f in FormaPagamentoColheita.values) {
@@ -110,12 +110,12 @@ void escreverFormaDePagamento(
   buffer.writeln('''
   </div>
 </fieldset>
-<div class="cc-field" data-so-forma="${FormaPagamentoColheita.pix.texto}">
+<div class="cc-field" data-so-se="forma=${FormaPagamentoColheita.pix.texto}">
   <label class="cc-label" for="${id}_pix">Chave Pix de ${esc(nome)}</label>
   <input id="${id}_pix" class="cc-input" type="text" name="chave_pix" maxlength="77" autocomplete="off" value="${esc(chavePix)}" aria-describedby="${id}_pix_ajuda" data-obrigatorio>
   <p id="${id}_pix_ajuda" class="cc-ajuda-campo">${chavePix == null ? 'CPF, celular com DDD, e-mail ou chave aleatória. Fica guardada no cadastro.' : 'É a do cadastro. Se mudar aqui, muda lá também.'}</p>
 </div>
-<div data-so-forma="${FormaPagamentoColheita.cheque.texto}">
+<div data-so-se="forma=${FormaPagamentoColheita.cheque.texto}">
   <div class="cc-form-grid cc-form-grid--curto">
     <div class="cc-field">
       <label class="cc-label" for="${id}_cheque">Número do cheque</label>

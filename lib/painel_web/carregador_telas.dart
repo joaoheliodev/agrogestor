@@ -3,8 +3,6 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
-import 'package:caderno_fazenda/despesas/despesas_service.dart';
-import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
@@ -15,18 +13,17 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
+import 'package:caderno_fazenda/painel_web/carregador_gastos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aprovacoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
@@ -55,9 +52,8 @@ class CarregadorDeTelas {
   final ParametrosOperacionais Function() parametros;
   final CampoRepository campo;
   final AprovacaoService aprovacao;
-  final DespesasService despesas;
   final CarregadorColheita colheita;
-  final AcoesDespesas acoesDespesas;
+  final CarregadorGastos gastos;
   final AcoesCorrecoes acoesCorrecoes;
   final AcoesFolha acoesFolha;
   final RegistroCopias copias;
@@ -73,9 +69,8 @@ class CarregadorDeTelas {
     required this.parametros,
     required this.campo,
     required this.aprovacao,
-    required this.despesas,
     required this.colheita,
-    required this.acoesDespesas,
+    required this.gastos,
     required this.acoesCorrecoes,
     required this.acoesFolha,
     required this.copias,
@@ -111,6 +106,7 @@ class CarregadorDeTelas {
           'equipe',
           'servicos',
           'colheita',
+          'despesas',
         }.contains(aba)
         ? await _repos.pessoas.listar()
         : const <PessoaEquipe>[];
@@ -217,7 +213,9 @@ class CarregadorDeTelas {
               insumoId: insumoId,
               apenasAlertas: apenasAlertas,
             ),
-      despesas: aba == 'despesas' ? await _despesas(q, hoje) : null,
+      gastos: aba == 'despesas'
+          ? await gastos.carregar(q, equipe: pessoas, pagina: pagina)
+          : null,
       folha: aba == 'folha' ? await _folha(logado, sessao, q) : null,
       correcoes: aba == 'correcoes' ? await _correcoes(q, pagina) : null,
       parametrosTela: aba == 'parametros'
@@ -388,6 +386,7 @@ class CarregadorDeTelas {
       ),
       // Numa fazenda que acabou de começar ainda não há o que perder.
       copiaAtrasada: copia.atrasada && ultimas.isNotEmpty ? copia : null,
+      gastos: await gastos.paraResolver(),
     );
   }
 
@@ -426,31 +425,6 @@ class CarregadorDeTelas {
       pessoasPorId: porId,
       talhoesPorId: talhoes,
       pagina: pagina,
-    );
-  }
-
-  Future<DadosTelaDespesas> _despesas(
-    Map<String, String> q,
-    DateTime agora,
-  ) async {
-    final hoje = DateTime(agora.year, agora.month, agora.day);
-    final ano = int.tryParse(q['ano'] ?? '');
-    final token = q['previa'];
-    final aviso = acoesDespesas.buscarAviso(q['aviso']);
-    return DadosTelaDespesas(
-      hoje: hoje,
-      dados: await despesas.carregar(),
-      mesSelecionado: Competencia.ler(q['mes'] ?? '') ?? Competencia.de(hoje),
-      anoSelecionado: ano != null && ano >= 1900 && ano <= 2999
-          ? ano
-          : hoje.year,
-      ver: q['ver'],
-      contaParaPagar: q['pagar'],
-      previaToken: token,
-      previaImportacao: acoesDespesas.buscarPrevia(token),
-      avisoConfirmacao: aviso?.avisoConfirmacao,
-      formularioAviso: aviso?.formularioAviso,
-      valoresForm: aviso?.valoresForm ?? const {},
     );
   }
 
