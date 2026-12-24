@@ -64,7 +64,7 @@ double? cabeNaColuna(
     final minimo = (1 / pow(10, casas)).toStringAsFixed(casas);
     throw DadoInvalidoException(
       campo,
-      'número pequeno demais (o menor é ${minimo.replaceAll('.', ',')})',
+      'número pequeno demais: o menor é ${minimo.replaceAll('.', ',')}',
     );
   }
   return valor;

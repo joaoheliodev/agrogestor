@@ -53,6 +53,30 @@ const List<String> cabecalhoOcorrencias = ['Mês', 'Funcionário', 'Ocorrência'
 
 enum _Tabela { guias, ocorrencias, lancamentos }
 
+/// Quantas letras cabem em cada coluna de texto, igual a `banco/folha.sql`.
+const _letrasQueCabem = {
+  'Funcionário': 120,
+  'Cód.': 20,
+  'Cargo': 80,
+  'Vínculo': 40,
+  'Situação': 40,
+  'Holerite': 500,
+  'Holerite (PDF)': 500,
+};
+const _letrasNoLancamento = 255;
+const _letrasNaOcorrencia = 500;
+
+/// As colunas de dinheiro são DECIMAL(12,2).
+const _primeiroValorQueNaoCabe = 10000000000;
+
+/// Falta é do mês, mas quem se afastou por mais tempo pode vir somado.
+const _maximoDiasDeFalta = 999;
+
+/// O começo de [texto], para o aviso não repetir um texto enorme.
+String _comeco(String texto) => texto.runes.length <= 40
+    ? texto
+    : '${String.fromCharCodes(texto.runes.take(40))}…';
+
 /// O que saiu do CSV, com avisos das linhas que não deu para ler.
 class LeituraFolha {
   final DadosFolha dados;
@@ -115,6 +139,22 @@ LeituraFolha lerAbaFolha(String texto) {
       return j == null || j >= linha.length ? '' : linha[j].trim();
     }
 
+    // O que não cabe na coluna é avisado aqui, antes de gravar. No banco o
+    // arquivo inteiro seria recusado sem dizer em qual linha está o erro.
+    String textoQueCabe(String coluna, {int? cabem}) {
+      final bruto = campo(coluna);
+      final letras = bruto.runes;
+      final maximo = cabem ?? _letrasQueCabem[coluna]!;
+      if (letras.length <= maximo) {
+        return bruto;
+      }
+      avisos.add(
+        'Linha $numero: $coluna "${_comeco(bruto)}" tem ${letras.length} '
+        'letras e só cabem $maximo (cortei o fim).',
+      );
+      return String.fromCharCodes(letras.take(maximo)).trim();
+    }
+
     double valor(String coluna) {
       final bruto = campo(coluna);
       if (bruto.isEmpty || bruto == '–' || bruto == '-' || bruto == '—') {
@@ -122,7 +162,28 @@ LeituraFolha lerAbaFolha(String texto) {
       }
       final v = lerValorBr(bruto);
       if (v == null) {
-        avisos.add('Linha $numero: $coluna "$bruto" não é número (usei 0).');
+        avisos.add(
+          'Linha $numero: $coluna "${_comeco(bruto)}" não é número (usei 0).',
+        );
+        return 0;
+      }
+      if (v.abs() >= _primeiroValorQueNaoCabe) {
+        avisos.add(
+          'Linha $numero: $coluna "${_comeco(bruto)}" é grande demais '
+          '(usei 0).',
+        );
+        return 0;
+      }
+      return v;
+    }
+
+    int dias(String coluna) {
+      final v = valor(coluna).round();
+      if (v < 0 || v > _maximoDiasDeFalta) {
+        avisos.add(
+          'Linha $numero: $coluna "${_comeco(campo(coluna))}" precisa ficar '
+          'entre 0 e $_maximoDiasDeFalta (usei 0).',
+        );
         return 0;
       }
       return v;
@@ -136,7 +197,7 @@ LeituraFolha lerAbaFolha(String texto) {
             guiaInss: valor('Guia INSS do mês (total)'),
             fgtsMes: valor('FGTS do mês (guia)'),
             fgtsRescisorio: valor('FGTS rescisório'),
-            holerite: campo('Holerite (PDF)'),
+            holerite: textoQueCabe('Holerite (PDF)'),
           ),
         );
       case _Tabela.ocorrencias:
@@ -146,10 +207,14 @@ LeituraFolha lerAbaFolha(String texto) {
           continue;
         }
         dados.ocorrencias.add(
-          OcorrenciaFolha(mes: mes, funcionario: nome, texto: ocorrencia),
+          OcorrenciaFolha(
+            mes: mes,
+            funcionario: textoQueCabe('Funcionário'),
+            texto: textoQueCabe('Ocorrência', cabem: _letrasNaOcorrencia),
+          ),
         );
       case _Tabela.lancamentos:
-        final nome = campo('Funcionário');
+        final nome = textoQueCabe('Funcionário');
         if (nome.isEmpty) {
           avisos.add('Linha $numero: lançamento sem funcionário, pulado.');
           continue;
@@ -157,11 +222,11 @@ LeituraFolha lerAbaFolha(String texto) {
         dados.lancamentos.add(
           LancamentoFolha(
             mes: mes,
-            codigo: campo('Cód.'),
+            codigo: textoQueCabe('Cód.'),
             funcionario: nome,
-            cargo: campo('Cargo'),
-            vinculo: campo('Vínculo'),
-            situacao: campo('Situação'),
+            cargo: textoQueCabe('Cargo'),
+            vinculo: textoQueCabe('Vínculo'),
+            situacao: textoQueCabe('Situação'),
             salarioBase: valor('Salário base'),
             proventos: valor('Proventos (bruto)'),
             afastamentoInss: valor('Afastamento pago pelo INSS'),
@@ -169,13 +234,13 @@ LeituraFolha lerAbaFolha(String texto) {
             adiantamentoFerias: valor('Adiantamento de férias (já pago)'),
             inssDescontado: valor('INSS descontado'),
             faltasValor: valor('Faltas descontadas (R\$)'),
-            diasFalta: valor('Dias de falta').round(),
+            diasFalta: dias('Dias de falta'),
             totalDescontos: valor('Total de descontos'),
             liquido: valor('Líquido do holerite'),
             rescisao: valor('Rescisão (TRCT)'),
             fgts: valor('FGTS'),
-            ocorrencia: campo('Ocorrência'),
-            holerite: campo('Holerite'),
+            ocorrencia: textoQueCabe('Ocorrência', cabem: _letrasNoLancamento),
+            holerite: textoQueCabe('Holerite'),
           ),
         );
     }

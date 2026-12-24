@@ -56,7 +56,7 @@ void main() {
     test('recusa o que o banco arredondaria para zero', () {
       expect(
         mensagemDoErro(() => conferir(0.001)),
-        'Dado inválido: hectares (número pequeno demais (o menor é 0,01))',
+        'Dado inválido: hectares (número pequeno demais: o menor é 0,01)',
       );
     });
 

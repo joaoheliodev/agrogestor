@@ -775,6 +775,39 @@ void main() {
       },
     );
 
+    test(
+      'repetido: o nome aparece na conferência e nunca no endereço',
+      () async {
+        final sessao = await entrar(dono, 'senha-forte-1');
+        await abrirFolha(sessao);
+        final dados = _folhaDeTeste();
+        final repetida = DadosFolha(
+          lancamentos: [...dados.lancamentos, dados.lancamentos.first],
+        );
+        final nome = dados.lancamentos.first.funcionario;
+        var r = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/acao/folha/importar-previa'),
+          sessao: sessao,
+          multipart: _envioCsv('x.csv', escreverFolha(repetida)),
+        );
+        final token = Uri.parse(r.location!).queryParameters['previa'];
+        final previa = await tela('folha', sessao, '&previa=$token');
+        expect(previa, contains('Repetido: $nome duas vezes em'));
+
+        r = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/acao/folha/importar-confirmar'),
+          form: 'previa=$token',
+          sessao: sessao,
+        );
+        expect(_mensagem(r, 'erro'), contains('tem 1 repetição.'));
+        expect(Uri.decodeFull(r.location!), isNot(contains(nome)));
+      },
+    );
+
     test('arquivo que não é a folha é recusado sem gravar', () async {
       final sessao = await entrar(dono, 'senha-forte-1');
       await abrirFolha(sessao);
