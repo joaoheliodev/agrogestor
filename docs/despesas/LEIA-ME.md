@@ -37,9 +37,11 @@ Abre sem login, com um ano de gastos inventados.
    saldo de cada uma.
 6. **Extrato do banco em OFX.** O que bate com um pagamento lançado se liga
    sozinho: cheque pelo número e valor, o resto pelo valor e até 3 dias de
-   diferença. Na dúvida, não liga: mostra a sugestão. Trazer o mesmo período de
-   novo não duplica, e dá para desfazer um extrato inteiro. Arquivo que veio
-   pela metade é recusado.
+   diferença. Quando vários têm o mesmo valor, como numa turma da colheita, vale
+   o que tem o nome mais parecido com o do banco e depois o dia mais perto. Na
+   dúvida, não liga: mostra a sugestão. Trazer o mesmo período de novo não
+   duplica, e dá para desfazer um extrato inteiro. Arquivo que veio pela metade
+   é recusado.
 7. **O que saiu do banco e ninguém lançou** precisa de resposta: é um gasto já
    lançado, um gasto novo, ou não é gasto (foi para a poupança). Uma saída pode
    ser de vários gastos, como a fatura do cartão.

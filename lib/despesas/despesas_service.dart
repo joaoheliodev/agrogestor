@@ -230,17 +230,26 @@ class DespesasService {
   ) {
     // Um índice só para a turma toda: com anos de gastos, refazer pesa.
     final indice = dados.indice;
-    return [
-      for (final g in gastos) _acrescentarUm(dados, indice, g, por, avisos),
+    final semSaida = <Pagamento>[];
+    final novos = [
+      for (final g in gastos)
+        _acrescentarUm(dados, indice, g, por, avisos, semSaida),
     ];
+    // Todos juntos: um por vez, o Pix de um pegava a saída do banco de outro
+    // que recebeu o mesmo valor.
+    ligarSozinho(dados, pagamentos: semSaida);
+    return novos;
   }
 
+  /// Um dos gastos de [_acrescentar]. O pagamento que não diz qual é a saída
+  /// do banco vai para [semSaida].
   ContaDoMes _acrescentarUm(
     DadosDespesas dados,
     IndiceDespesas indice,
     NovoGasto gasto,
     String por,
     List<String> avisos,
+    List<Pagamento> semSaida,
   ) {
     final origem = gasto.origem;
     // Sem número, o acerto ainda vai ser gravado: é só uma conferência.
@@ -273,7 +282,11 @@ class DespesasService {
     dados.contasDoMes.add(novo);
     if (pago != null) {
       dados.pagamentos.add(pago);
-      _conferirNoBanco(dados, pago, gasto.idSaida);
+      if (gasto.idSaida case final saida?) {
+        ligarOsEscolhidos(dados, saida, [pago]);
+      } else {
+        semSaida.add(pago);
+      }
     }
     return novo;
   }
@@ -721,7 +734,11 @@ class DespesasService {
           pessoas: dividirEntre(total, gasto.pessoas.map((p) => p.idPessoa)),
         );
       }
-      _conferirNoBanco(dados, novo, pagamento.idSaida);
+      if (pagamento.idSaida case final saida?) {
+        ligarOsEscolhidos(dados, saida, [novo]);
+      } else {
+        ligarSozinho(dados, pagamentos: [novo]);
+      }
     });
     return _resultado(salvo, gasto.conta, gasto.mes, gasto.numero);
   }
@@ -772,16 +789,6 @@ class DespesasService {
       }
     });
     return salvo.pagamentos.firstWhere((p) => p.id == id);
-  }
-
-  /// Procura no extrato já trazido o pagamento que acabou de ser lançado, ou
-  /// liga na linha [idSaida] que a pessoa escolheu.
-  static void _conferirNoBanco(DadosDespesas dados, Pagamento p, int? idSaida) {
-    if (idSaida == null) {
-      ligarSozinho(dados, pagamentos: [p]);
-    } else {
-      ligarOsEscolhidos(dados, idSaida, [p]);
-    }
   }
 
   /// Tira um pagamento lançado por engano. O gasto volta a ficar por pagar.

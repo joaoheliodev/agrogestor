@@ -238,12 +238,14 @@ int? _distancia(SaidaDoBanco saida, Pagamento p, IndiceDespesas indice) {
     return null;
   }
   final mesmaForma = formaPeloTexto(saida.historico) == p.forma;
-  final mesmoNome = _temPalavraIgual(saida.historico, [
+  // O nome pesa mais que o dia, e o nome inteiro mais que um pedaço: marido e
+  // mulher recebem igual na mesma turma, e o sobrenome dos dois é um só.
+  final iguais = _palavrasIguais(saida.historico, [
     p.quemRecebeu,
     p.conta,
     indice.gastoDe(p)?.descricao ?? '',
   ]);
-  return dias * 2 + (mesmaForma ? 0 : 1) + (mesmoNome ? 0 : 100);
+  return dias * 2 + (mesmaForma ? 0 : 1) - iguais * 10;
 }
 
 /// O cheque lançado com o número [lancado] é o do extrato? O banco pode pôr
@@ -269,10 +271,12 @@ const Set<String> _palavrasComuns = {
   'CONTA', 'BANCO', 'TITULO', 'LTDA', 'DAS', 'DOS', 'PARA', 'COM',
 };
 
-bool _temPalavraIgual(String doBanco, List<String> lancado) {
-  final banco = palavras(doBanco).toSet().difference(_palavrasComuns);
-  return lancado.any((t) => palavras(t).any(banco.contains));
-}
+int _palavrasIguais(String doBanco, List<String> lancado) =>
+    palavras(doBanco)
+        .toSet()
+        .difference(_palavrasComuns)
+        .intersection({for (final t in lancado) ...palavras(t)})
+        .length;
 
 final RegExp _compraNoCartao = RegExp(
   r'\bCOMPRA\b.*\b(CARTAO|DEBITO|VISA|MASTER|ELO)\b|'

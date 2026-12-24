@@ -393,6 +393,48 @@ void main() {
     expect(await pendentes(), isEmpty);
   });
 
+  group('a turma da colheita paga no Pix, todos com o mesmo valor', () {
+    Future<Map<String, String?>> pagar(List<String> nomes) async {
+      await despesas.lancarGastos([
+        for (final (i, nome) in nomes.indexed)
+          NovoGasto(
+            conta: 'Colheita',
+            descricao: 'Colheita: $nome, 20 alqueires',
+            valor: 640,
+            data: DateTime(2026, 12, 22),
+            forma: FormaPagamento.pix,
+            quemRecebeu: nome,
+            origem: OrigemGasto('colheita', i + 1),
+          ),
+      ], por: 'Ciclana');
+      final dados = await despesas.carregar();
+      return {
+        for (final s in situacaoDasSaidas(dados))
+          s.saida.historico: s.pagamentos.singleOrNull?.quemRecebeu,
+      };
+    }
+
+    test('quem ainda não saiu no banco não pega a saída de outro', () async {
+      await trazer([
+        ('20261222', '-640.00', 'Pix - Enviado ELZA SOUZA', documento: ''),
+      ]);
+      expect(await pagar(['Bento Silva', 'Elza Souza']), {
+        'Pix - Enviado ELZA SOUZA': 'Elza Souza',
+      });
+    });
+
+    test('marido e mulher: o primeiro nome separa os dois', () async {
+      await trazer([
+        ('20261222', '-640.00', 'Pix - Enviado MARIA SOUZA', documento: '1'),
+        ('20261223', '-640.00', 'Pix - Enviado JOAO SOUZA', documento: '2'),
+      ]);
+      expect(await pagar(['João Souza', 'Maria Souza']), {
+        'Pix - Enviado MARIA SOUZA': 'Maria Souza',
+        'Pix - Enviado JOAO SOUZA': 'João Souza',
+      });
+    });
+  });
+
   test('o valor corrigido encontra a saída; o desligado não volta', () async {
     await trazer([
       ('20261210', '-512.30', 'Pagamento de Boleto', documento: ''),
