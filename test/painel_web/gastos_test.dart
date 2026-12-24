@@ -118,6 +118,13 @@ void main() {
   Future<PessoaEquipe> pessoa(String nome) =>
       repos.pessoas.salvar(PessoaEquipe(nome: nome));
 
+  /// O resumo do que a [tela] mostra, que o formulário de [acao] manda de
+  /// volta.
+  String visto(String tela, String acao) => RegExp(
+    'action="/acao/gastos/$acao".*?name="visto" value="([^"]+)"',
+    dotAll: true,
+  ).firstMatch(tela)![1]!;
+
   test('número absurdo é recusado em todos os formulários', () async {
     final alguem = await pessoa('Fulano');
     final g = await lancar(gasto(mais: {'pessoas': '${alguem.id}'}));
@@ -598,11 +605,73 @@ void main() {
       );
     });
 
-    test('apagar leva o pagamento e a foto, e fica no Histórico', () async {
-      await mandar('lancar', gasto(), arquivos: [foto('nota.png')]);
-      final id = (await despesas.carregar()).contasDoMes.single.id!;
+    test('a tela velha não desfaz o que outra pessoa mudou', () async {
+      final g = await lancar(gasto());
+      final p = (await despesas.carregar()).pagamentos.single;
+      // Os formulários da página, abertos antes de qualquer correção.
+      final tela = await ver('gasto', mais: {'id': '${g.id}'});
+      final velha = {
+        for (final acao in [
+          'mudar',
+          'apagar',
+          'mudar-pagamento',
+          'apagar-pagamento',
+        ])
+          acao: {
+            'id_gasto': '${g.id}',
+            'id_pagamento': '${p.id}',
+            'visto': visto(tela, acao),
+            'valor': '1.250,00',
+            'data_pagamento': dataIso(hoje),
+          },
+      };
+      final certo = await mandar('mudar', {
+        ...gasto(conta: 'Combustível', valor: '1.300,00'),
+        ...velha['mudar']!,
+        'valor': '1.300,00',
+      });
+      expect(certo.queryParameters['ok'], 'Correção salva.');
 
-      final foi = await mandar('apagar', {'id_gasto': '$id'});
+      for (final MapEntry(key: acao, value: campos) in velha.entries) {
+        final foi = await mandar(acao, {
+          ...gasto(conta: 'Combustível', descricao: 'Diesel'),
+          ...campos,
+        });
+        expect(
+          foi.queryParameters['erro'],
+          matches(
+            r'^(Gasto|Pagamento): alguém mudou depois que você abriu a tela, e nada '
+            r'foi feito\. Confira como está agora e faça de novo\.$',
+          ),
+          reason: acao,
+        );
+        // Volta para o gasto, que mostra o que está guardado.
+        expect(foi.queryParameters['id'], '${g.id}');
+      }
+      final dados = await despesas.carregar();
+      expect(dados.contasDoMes.single.descricao, '200 litros de diesel');
+      expect(dados.contasDoMes.single.valor, 1300);
+      expect(dados.pagamentos.single.valor, 1300);
+    });
+
+    test('apagar leva os pagamentos e a foto, e fica no Histórico', () async {
+      await mandar('lancar', gasto(forma: 'nao'), arquivos: [foto('nota.png')]);
+      final id = (await despesas.carregar()).contasDoMes.single.id!;
+      // Pago em duas vezes, com a mais nova lançada primeiro.
+      for (final (valor, dias) in [('250,00', 0), ('1.000,00', 5)]) {
+        await mandar('pagar', {
+          'id_gasto': '$id',
+          'valor': valor,
+          'data_pagamento': dataIso(atras(dias)),
+          'forma': 'Pix',
+        });
+      }
+
+      final tela = await ver('gasto', mais: {'id': '$id'});
+      final foi = await mandar('apagar', {
+        'id_gasto': '$id',
+        'visto': visto(tela, 'apagar'),
+      });
       expect(foi.queryParameters['ok'], startsWith('Gasto apagado'));
       final dados = await despesas.carregar();
       expect(dados.contasDoMes, isEmpty);
@@ -664,6 +733,15 @@ void main() {
       expect(foi.queryParameters['erro'], isNull);
     }
 
+    /// Muda o combinado, a partir de [visto], o que a tela mostrou.
+    Future<Uri> definirDeNovo({required String visto, required String valor}) =>
+        mandar('fixo-definir', {
+          'conta': 'Energia',
+          'visto': visto,
+          'valor': valor,
+          'a_partir_de': esteMes.anterior.iso,
+        });
+
     Map<String, String> energia(String valor, Competencia mes) => {
       ...gasto(descricao: '', conta: 'Energia', valor: valor),
       'mes': mes.iso,
@@ -714,6 +792,37 @@ void main() {
         'volta': 'resolver',
       });
       expect(_texto(await ver('tipos')), contains('Somam R\$ 950,00 por mês.'));
+    });
+
+    test('a lista velha não decide sobre um valor que já mudou', () async {
+      await definir();
+      await mandar('lancar', energia('950,00', esteMes.anterior));
+      final lista = await ver('resolver');
+      final combinado = visto(
+        await ver('tipos', mais: {'fixo': 'Energia'}),
+        'fixo-definir',
+      );
+      await mandar('lancar', energia('30,00', esteMes.anterior));
+      await definirDeNovo(visto: combinado, valor: '820,00');
+
+      final foi = await mandar('fixo-mudou', {
+        'conta': 'Energia',
+        'mes': esteMes.anterior.iso,
+        'visto': visto(lista, 'fixo-mudou'),
+        'volta': 'resolver',
+      });
+      expect(
+        foi.queryParameters['erro'],
+        startsWith('Gasto fixo: alguém mudou'),
+      );
+      expect(foi.queryParameters['ver'], 'resolver');
+      final deNovo = await definirDeNovo(visto: combinado, valor: '790,00');
+      expect(
+        deNovo.queryParameters['erro'],
+        startsWith('Gasto fixo: alguém mudou'),
+      );
+      expect(deNovo.queryParameters['fixo'], 'Energia');
+      expect(_texto(await ver('tipos')), contains('Somam R\$ 820,00 por mês.'));
     });
 
     test('ninguém lançou no mês passado: avisa e deixa lançar dali', () async {
@@ -881,6 +990,46 @@ void main() {
         _texto(await ver('extrato')),
         contains('Saiu do banco e não é gasto (1)'),
       );
+    });
+
+    test('a saída que outra pessoa já resolveu não muda de novo', () async {
+      final conta = await lancar(gasto(valor: '540,00', forma: 'nao'));
+      final outro = await lancar(
+        gasto(conta: 'Combustível', valor: '90,00', forma: 'Dinheiro'),
+      );
+      await trazer([(dia(3), '-540.00', 'PIX ENVIADO MERCADO', documento: '')]);
+      var dados = await despesas.carregar();
+      final saida = {'id_saida': '${dados.saidasDoBanco.single.id}'};
+      await mandar('saida-explicar', {
+        ...saida,
+        'explicacao': 'Aplicação ou poupança',
+      });
+
+      // Os botões da tela que outra pessoa abriu antes.
+      final pago = dados.pagamentos.single;
+      expect(pago.chave, outro.chave);
+      for (final (acao, campos) in [
+        ('saida-explicar', {'explicacao': 'Outra coisa'}),
+        ('saida-pagar', {'id_gasto': '${conta.id}'}),
+        ('saida-ligar', {'pagamentos': '${pago.id}'}),
+        ('lancar', gasto(descricao: 'Compra', valor: '540,00')),
+      ]) {
+        final foi = await mandar(acao, {...campos, ...saida});
+        expect(
+          foi.queryParameters['erro'],
+          'Extrato do banco: essa saída já está resolvida.',
+          reason: acao,
+        );
+        expect(
+          _texto(await painel.abrir('$foi')),
+          contains('essa saída já está resolvida'),
+          reason: acao,
+        );
+      }
+      dados = await despesas.carregar();
+      expect(dados.contasDoMes, hasLength(2));
+      expect(dados.pagamentos.single.conferidoNoBanco, isFalse);
+      expect(dados.saidasDoBanco.single.explicacao, 'Aplicação ou poupança');
     });
 
     test('desfazer o extrato devolve o cheque para a espera', () async {

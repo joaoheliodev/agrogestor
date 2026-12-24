@@ -98,6 +98,18 @@ SituacaoDaSaida saidaComId(DadosDespesas dados, int id) =>
       'não achei essa saída (talvez o extrato tenha sido tirado)',
     ));
 
+/// Como [saidaComId], mas recusa a que alguém já lançou ou explicou.
+SituacaoDaSaida saidaPorResolver(DadosDespesas dados, int id) {
+  final situacao = saidaComId(dados, id);
+  if (!situacao.pendente) {
+    throw DadoInvalidoException(
+      'extrato do banco',
+      'essa saída já está resolvida',
+    );
+  }
+  return situacao;
+}
+
 /// Liga os [pagamentos] que a pessoa escolheu à saída [idSaida]. Recusa se a
 /// soma passa do que saiu do banco.
 void ligarOsEscolhidos(
@@ -105,7 +117,7 @@ void ligarOsEscolhidos(
   int idSaida,
   List<Pagamento> pagamentos,
 ) {
-  final situacao = saidaComId(dados, idSaida);
+  final situacao = saidaPorResolver(dados, idSaida);
   final soma = pagamentos.fold(0, (s, p) => s + centavosInteiros(p.valor));
   if (soma > centavosInteiros(situacao.falta)) {
     final ja = situacao.saida.valor - situacao.falta;

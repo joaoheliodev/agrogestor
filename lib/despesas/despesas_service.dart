@@ -405,14 +405,18 @@ class DespesasService {
   ///
   /// Se o gasto tinha um pagamento só, do valor inteiro, o pagamento acompanha
   /// o valor novo.
+  ///
+  /// [visto] é o [retratoDoGasto] que a tela mostrou (ver [exigirComoVisto]).
   Future<ContaDoMes> mudarGasto(
     int id,
     NovoGasto novo, {
     required String por,
     bool confirmado = false,
+    String? visto,
   }) async {
     final salvo = await gravador.mudar(por, (dados) {
       final antigo = _gastoQuePodeMudar(dados, id);
+      exigirComoVisto(visto, retratoDoGasto(antigo), 'gasto');
       final cadastro = _contaParaLancar(dados, novo);
       final mes = novo.mes ?? Competencia.de(novo.data);
       final mesmoLugar =
@@ -481,10 +485,21 @@ class DespesasService {
   }
 
   /// Apaga um gasto com os pagamentos e os recibos dele.
-  Future<ContaDoMes> apagarGasto(int id, {required String por}) async {
+  ///
+  /// [visto] é o [retratoDoGasto] que a tela mostrou, com os pagamentos.
+  Future<ContaDoMes> apagarGasto(
+    int id, {
+    required String por,
+    String? visto,
+  }) async {
     late ContaDoMes apagado;
     await gravador.mudar(por, (dados) {
       apagado = _gastoQuePodeMudar(dados, id);
+      exigirComoVisto(
+        visto,
+        retratoDoGasto(apagado, pagamentos: dados.pagamentosDe(apagado)),
+        'gasto',
+      );
       _tirar(dados, apagado);
     });
     return apagado;
@@ -511,6 +526,13 @@ class DespesasService {
         throw DadoInvalidoException(
           'gasto',
           'este gasto já está identificado (${gasto.titulo})',
+        );
+      }
+      if (!gasto.semExplicacao && gasto.explicacao != texto) {
+        throw DadoInvalidoException(
+          'explicação',
+          'alguém já explicou este gasto: ${entreAspas(gasto.explicacao)}. '
+              'Para trocar, abra o gasto e corrija',
         );
       }
       dados.contasDoMes[dados.contasDoMes.indexOf(gasto)] = gasto.copiar(
@@ -651,14 +673,18 @@ class DespesasService {
   }
 
   /// Corrige um pagamento. [novo] traz como ele deve ficar.
+  ///
+  /// [visto] é o [retratoDoPagamento] que a tela mostrou.
   Future<Pagamento> mudarPagamento(
     int id,
     NovoPagamento novo, {
     required String por,
     bool confirmado = false,
+    String? visto,
   }) async {
     final salvo = await gravador.mudar(por, (dados) {
       final antigo = _pagamentoSolto(dados, id);
+      exigirComoVisto(visto, retratoDoPagamento(antigo), 'pagamento');
       final gasto = _gastoDoPagamento(dados, antigo);
       _gastoQuePodeMudar(dados, gasto.id!);
       final (montado, avisos) = _montarPagamento(
@@ -705,10 +731,17 @@ class DespesasService {
   }
 
   /// Tira um pagamento lançado por engano. O gasto volta a ficar por pagar.
-  Future<Pagamento> apagarPagamento(int id, {required String por}) async {
+  ///
+  /// [visto] é o [retratoDoPagamento] que a tela mostrou.
+  Future<Pagamento> apagarPagamento(
+    int id, {
+    required String por,
+    String? visto,
+  }) async {
     late Pagamento apagado;
     await gravador.mudar(por, (dados) {
       apagado = _pagamentoSolto(dados, id);
+      exigirComoVisto(visto, retratoDoPagamento(apagado), 'pagamento');
       _gastoQuePodeMudar(dados, _gastoDoPagamento(dados, apagado).id!);
       dados.pagamentos.remove(apagado);
     });

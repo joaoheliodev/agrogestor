@@ -10,6 +10,8 @@
   - **Funcionários:** quanto cada um custou além do salário, com a média por mês e o que foi pago pela colheita à parte.
   - Dois PDFs: o **da dona da fazenda**, com poucas frases, sinais em verde, amarelo e vermelho e gráficos; e o **da lista filtrada**, gasto por gasto. Pagamento que ninguém identificou aparece com a explicação ou como pendente.
   - **Histórico** diz o que mudou em palavras simples e deixa ver as mudanças mais antigas.
+  - Duas pessoas no mesmo gasto, pagamento ou gasto fixo: quem ficou com a tela aberta desde antes é avisado e vê como está agora, em vez de desfazer o que a outra mudou.
+  - O log de acesso do servidor não guarda mais o recado das telas, que podia ter nome de funcionário e valor (`deploy/Caddyfile`). Vale para o site todo.
   - A leitura dos gastos fica na memória do servidor e só é refeita quando o banco muda: com dez anos de dados, as telas passaram de 3 segundos para menos de meio segundo.
   - Manual da secretária e quatro perguntas prontas na Ajuda.
 

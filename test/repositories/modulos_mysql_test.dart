@@ -5,10 +5,12 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/despesas/banco_service.dart';
 import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/despesas/fixos_service.dart';
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
@@ -645,6 +647,9 @@ void main() {
         Future<DadosDespesas> conferir(String depoisDe) async {
           List<Object?> tudo(DadosDespesas d) => [
             dadosEmJson(d),
+            for (final g in d.contasDoMes)
+              retratoDoGasto(g, pagamentos: d.pagamentosDe(g)),
+            for (final c in d.contas) retratoDoCombinado(d, c.nome),
             for (final g in d.contasDoMes) (g.valor, g.lancadoEm, g.pessoas),
             for (final p in d.pagamentos) (p.valor, p.data, p.dataDesconto),
             for (final s in d.saidasDoBanco) (s.valor, s.importadoEm),

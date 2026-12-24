@@ -247,6 +247,7 @@ class CarregadorGastos {
       diaVencimento: atual?.diaVencimento,
       variacao: atual?.variacao ?? 0,
       jaEFixo: atual != null,
+      visto: retratoDoCombinado(a.dados, conta),
     );
   }
 

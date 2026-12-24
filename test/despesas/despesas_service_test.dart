@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
@@ -192,6 +193,11 @@ void main() {
         );
         expect(explicado.semExplicacao, isFalse);
         expect(explicado.explicadoPor, 'Bia');
+        // Quem ainda via o aviso não apaga o que a Bia escreveu.
+        await expectLater(
+          servico.explicarGasto(r.gasto.id!, 'era adubo', por: 'Ana'),
+          recusa('já explicou este gasto: "era o frete"'),
+        );
         await expectLater(
           servico.explicarGasto(1, 'outra coisa', por: 'Bia'),
           recusa('já está identificado'),
@@ -410,6 +416,41 @@ void main() {
         await servico.mudarGasto(r.gasto.id!, diesel(valor: 80), por: 'Ana');
       });
 
+      test('a tela velha não desfaz o que outra pessoa mudou', () async {
+        final r = await servico.lancarGasto(diesel(valor: 100), por: 'Ana');
+        final id = r.gasto.id!;
+        final visto = retratoDoGasto(r.gasto);
+        // Um pagamento no meio não atrapalha corrigir, mas apagar o levaria.
+        await servico.pagarGasto(
+          id,
+          const NovoPagamento(forma: FormaPagamento.pix, valor: 60),
+          por: 'Bia',
+        );
+        await expectLater(
+          servico.apagarGasto(id, por: 'Ana', visto: visto),
+          recusa('mudou depois que você abriu a tela'),
+        );
+        final mudado = await servico.mudarGasto(
+          id,
+          diesel(valor: 80),
+          por: 'Bia',
+          visto: visto,
+        );
+        await expectLater(
+          servico.mudarGasto(id, diesel(valor: 100), por: 'Ana', visto: visto),
+          recusa('mudou depois que você abriu a tela'),
+        );
+
+        final dados = await servico.carregar();
+        expect(dados.contasDoMes.single.valor, 80);
+        await servico.apagarGasto(
+          id,
+          por: 'Ana',
+          visto: retratoDoGasto(mudado, pagamentos: dados.pagamentos),
+        );
+        expect((await servico.carregar()).pagamentos, isEmpty);
+      });
+
       test('apagar leva os pagamentos; id que não existe avisa', () async {
         final r = await servico.lancarGasto(
           diesel(forma: FormaPagamento.pix),
@@ -486,7 +527,27 @@ void main() {
           ),
           recusa('passa do valor do gasto'),
         );
-        await servico.apagarPagamento(p.id!, por: 'Ana');
+        // Quem abriu a tela quando ainda era Pix confere de novo.
+        for (final naTelaVelha in [
+          () => servico.mudarPagamento(
+            p.id!,
+            pix,
+            por: 'Bia',
+            visto: retratoDoPagamento(p),
+          ),
+          () => servico.apagarPagamento(
+            p.id!,
+            por: 'Bia',
+            visto: retratoDoPagamento(p),
+          ),
+        ]) {
+          await expectLater(naTelaVelha(), recusa('mudou depois que você'));
+        }
+        await servico.apagarPagamento(
+          p.id!,
+          por: 'Ana',
+          visto: retratoDoPagamento(cheque),
+        );
         final dados = await servico.carregar();
         expect(situacaoDeTodos(dados, hoje).single.falta, 400);
       });

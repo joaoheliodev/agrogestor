@@ -15,7 +15,8 @@ class FixosService {
   /// [conta] passa a vir todo mês com [valor], a partir de [aPartirDe]. Os
   /// meses antes disso continuam comparados com o valor da época.
   ///
-  /// Com [contaNova], o tipo de gasto é criado agora.
+  /// Com [contaNova], o tipo de gasto é criado agora. [visto] é o
+  /// [retratoDoCombinado] que a tela mostrou (ver [exigirComoVisto]).
   Future<void> definir({
     required String conta,
     bool contaNova = false,
@@ -25,6 +26,7 @@ class FixosService {
     int? diaVencimento,
     double variacao = 0,
     required String por,
+    String? visto,
   }) async {
     exigirPositivo(valor, 'valor de todo mês');
     if (diaVencimento != null && (diaVencimento < 1 || diaVencimento > 31)) {
@@ -49,6 +51,7 @@ class FixosService {
         dados.contas.add(cadastro);
       } else {
         cadastro = _contaDoCadastro(dados, conta);
+        exigirComoVisto(visto, retratoDoCombinado(dados, conta), 'gasto fixo');
       }
       _trocarValor(
         dados,
@@ -63,12 +66,18 @@ class FixosService {
   }
 
   /// [conta] não vem mais todo mês a partir de [aPartirDe].
+  ///
+  /// [visto] é o [retratoDoFixo] que a tela mostrou, aqui e nos outros dois.
   Future<void> encerrar({
     required String conta,
     required Competencia aPartirDe,
     required String por,
+    String? visto,
   }) async {
     await gravador.mudar(por, (dados) {
+      if (visto != null) {
+        _fixoDoMes(dados, conta, aPartirDe, visto: visto);
+      }
       _trocarValor(
         dados,
         _contaDoCadastro(dados, conta),
@@ -84,9 +93,10 @@ class FixosService {
     required String conta,
     required Competencia mes,
     required String por,
+    String? visto,
   }) async {
     await gravador.mudar(por, (dados) {
-      final veio = _fixoDoMes(dados, conta, mes);
+      final veio = _fixoDoMes(dados, conta, mes, visto: visto);
       if (veio.vezes == 0) {
         throw DadoInvalidoException(
           'gasto fixo',
@@ -112,10 +122,11 @@ class FixosService {
     required Competencia mes,
     required String explicacao,
     required String por,
+    String? visto,
   }) async {
     final texto = textoCheioAte(explicacao, 'por que veio diferente', 255);
     await gravador.mudar(por, (dados) {
-      final veio = _fixoDoMes(dados, conta, mes);
+      final veio = _fixoDoMes(dados, conta, mes, visto: visto);
       final nova = ExplicacaoFixo(
         conta: veio.conta,
         mes: mes,
@@ -136,15 +147,24 @@ class FixosService {
     });
   }
 
-  FixoDoMes _fixoDoMes(DadosDespesas dados, String conta, Competencia mes) =>
-      GastosFixos(dados, gravador.hoje)
-          .doMes(mes)
-          .where((f) => normalizar(f.conta) == normalizar(conta))
-          .firstOrNull ??
-      (throw DadoInvalidoException(
-        'gasto fixo',
-        '"$conta" não é fixo em ${mes.porExtenso}',
-      ));
+  FixoDoMes _fixoDoMes(
+    DadosDespesas dados,
+    String conta,
+    Competencia mes, {
+    String? visto,
+  }) {
+    final fixo =
+        GastosFixos(dados, gravador.hoje)
+            .doMes(mes)
+            .where((f) => normalizar(f.conta) == normalizar(conta))
+            .firstOrNull ??
+        (throw DadoInvalidoException(
+          'gasto fixo',
+          '"$conta" não é fixo em ${mes.porExtenso}',
+        ));
+    exigirComoVisto(visto, retratoDoFixo(fixo), 'gasto fixo');
+    return fixo;
+  }
 
   static ContaDespesa _contaDoCadastro(DadosDespesas dados, String nome) =>
       dados.conta(nome) ??

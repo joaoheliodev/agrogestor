@@ -18,6 +18,9 @@ class FixoNaTela {
   /// [conta] já é um gasto fixo, e o valor dele vai mudar.
   final bool jaEFixo;
 
+  /// O [retratoDoCombinado] de [conta].
+  final String? visto;
+
   const FixoNaTela({
     this.conta,
     this.valor,
@@ -25,6 +28,7 @@ class FixoNaTela {
     this.diaVencimento,
     this.variacao = 0,
     this.jaEFixo = false,
+    this.visto,
   });
 }
 
@@ -97,7 +101,7 @@ class TiposEFixos extends ParteDosGastos {
         '<td data-rotulo="Vence">${dia == null ? '' : 'dia&nbsp;$dia'}</td>'
         '<td data-rotulo="${esc(_nomeDoMes(f.mes))}">${_comoVeio(f)}</td>'
         '<td class="cc-no-print"><div class="cc-row-actions"><a href="${_linkDoFixo(f.conta)}" aria-label="Mudar o valor de ${esc(f.conta)}">Mudar valor</a>'
-        '${acaoComAviso(abrir: 'Não vem mais', aviso: '${f.conta} sai desta lista a partir deste mês. Os meses que passaram continuam iguais.', acao: 'fixo-encerrar', botao: 'Não vem mais todo mês', campos: {'conta': f.conta, 'mes': f.mes.iso, 'volta': 'tipos'})}</div></td></tr>',
+        '${acaoComAviso(abrir: 'Não vem mais', aviso: '${f.conta} sai desta lista a partir deste mês. Os meses que passaram continuam iguais.', acao: 'fixo-encerrar', botao: 'Não vem mais todo mês', campos: {'conta': f.conta, 'mes': f.mes.iso, 'volta': 'tipos', 'visto': retratoDoFixo(f)})}</div></td></tr>',
       );
     }
     buffer.writeln('</tbody></table></div></section>');
@@ -174,7 +178,8 @@ class TiposEFixos extends ParteDosGastos {
       escreverTipo(buffer, opcoes, null, id: 'fixo');
     } else {
       buffer.writeln(
-        '<input type="hidden" name="conta" value="${esc(f.conta)}">',
+        '<input type="hidden" name="conta" value="${esc(f.conta)}">'
+        '<input type="hidden" name="visto" value="${esc(f.visto)}">',
       );
     }
     buffer.writeln('''

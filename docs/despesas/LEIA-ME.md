@@ -51,6 +51,9 @@ Abre sem login, com um ano de gastos inventados.
     repetido, valor dez vezes maior que o maior daquele tipo, data longe de hoje:
     a pessoa marca **Conferi** e salva. Ano fora de 1900 a 2100 é recusado.
 11. **Tudo fica no Histórico**, com quem fez e como era antes.
+12. **Duas pessoas no mesmo registro.** Corrigir e apagar mandam de volta um
+    resumo do que a tela mostrou (`exigirComoVisto`). Se alguém mudou no meio,
+    nada é feito e a tela mostra como está agora.
 
 ## O PDF da dona da fazenda
 

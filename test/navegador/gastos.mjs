@@ -381,6 +381,37 @@ await caso('gastos e média de um funcionário, até o gasto por gasto', async (
 
 // ------------------------------------------------------- corrigir e ajustar
 console.log('\nCORRIGIR E AJUSTAR');
+await caso('a tela velha não desfaz a correção de outra pessoa', async () => {
+  await ver('lancar');
+  const gasto = await pc.locator('main').getByRole('link', { name: 'Jogo de chaves' }).first().getAttribute('href');
+  const outra = await abrirAba({ viewport: { width: 1366, height: 900 } });
+  const abrirCorrecao = (p) => p.locator('summary', { hasText: 'Corrigir este gasto' }).click();
+  for (const p of [outra, pc]) {
+    await p.goto(BASE + gasto);
+    await abrirCorrecao(p);
+  }
+
+  // Um engano volta com o que foi escrito, e a correção segue.
+  await pc.fill('#cg_descricao', 'Jogo de chaves de fenda');
+  await pc.fill('#cg_valor', 'cento e vinte');
+  await salvar('Salvar correção');
+  await pc.waitForURL(/erro=/);
+  igual(await pc.inputValue('#cg_descricao'), 'Jogo de chaves de fenda', 'o que a pessoa escreveu');
+  await pc.fill('#cg_valor', '123,45');
+  await salvar('Salvar correção');
+  await pc.waitForURL(/ok=/);
+
+  // Quem ficou com a tela aberta não salva por cima, e vê como está agora.
+  await outra.fill('#cg_valor', '999,00');
+  await outra.locator('main').getByRole('button', { name: 'Salvar correção', exact: true }).click();
+  await outra.waitForSelector('text=mudou depois que você abriu a tela');
+  await foto(outra, 'tela-velha');
+  await abrirCorrecao(outra);
+  igual(await outra.inputValue('#cg_descricao'), 'Jogo de chaves de fenda', 'a correção da outra pessoa');
+  igual(await outra.inputValue('#cg_valor'), '123,45', 'o valor guardado');
+  await outra.context().close();
+});
+
 await caso('corrige o valor e apaga o gasto', async () => {
   await ver('lancar');
   await pc.locator('main').getByRole('link', { name: 'Jogo de chaves' }).first().click();

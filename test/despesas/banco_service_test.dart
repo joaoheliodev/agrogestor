@@ -335,6 +335,12 @@ void main() {
       );
       expect(s.explicadoPor, 'Ciclana');
       expect(await pendentes(), isEmpty);
+      // Quem ainda via a saída na lista não lança por cima.
+      await expectLater(
+        lancar(900, 10, idSaida: saida.saida.id),
+        recusa('já está resolvida'),
+      );
+      expect((await despesas.carregar()).contasDoMes, isEmpty);
       await banco.tirarExplicacao(saida.saida.id!, por: 'Ciclana');
       expect(await pendentes(), hasLength(1));
       expect((await despesas.carregar()).saidasDoBanco.single.explicadoPor, '');

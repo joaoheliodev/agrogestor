@@ -150,6 +150,73 @@ void main() {
     },
   );
 
+  test('a tela velha não decide sobre um valor que já mudou', () async {
+    await aluguelDeMil();
+    await lancar('Aluguel', nov, 1200);
+    final veio1200 = retratoDoFixo((await ver()).doMes(nov).single);
+    final combinado = retratoDoCombinado(await gastos.carregar(), 'Aluguel');
+    // No meio, alguém lança mais 50 e outro muda o combinado.
+    await lancar('Aluguel', nov, 50);
+    await fixos.definir(
+      conta: 'Aluguel',
+      valor: 1100,
+      aPartirDe: dez,
+      por: 'Bia',
+      visto: combinado,
+    );
+
+    for (final naTelaVelha in [
+      () => fixos.mudouDeVez(
+        conta: 'Aluguel',
+        mes: nov,
+        por: 'Ana',
+        visto: veio1200,
+      ),
+      () => fixos.foiSoNesteMes(
+        conta: 'Aluguel',
+        mes: nov,
+        explicacao: 'multa',
+        por: 'Ana',
+        visto: veio1200,
+      ),
+      () => fixos.encerrar(
+        conta: 'Aluguel',
+        aPartirDe: nov,
+        por: 'Ana',
+        visto: veio1200,
+      ),
+      () => fixos.definir(
+        conta: 'Aluguel',
+        valor: 1000,
+        aPartirDe: dez,
+        diaVencimento: 5,
+        por: 'Ana',
+        visto: combinado,
+      ),
+    ]) {
+      await expectLater(
+        naTelaVelha(),
+        throwsA(
+          isA<DadoInvalidoException>().having(
+            (e) => e.frase,
+            'frase',
+            contains('mudou depois que você abriu a tela'),
+          ),
+        ),
+      );
+    }
+    final f = await ver();
+    expect(f.valorEm('Aluguel', dez)!.valor, 1100);
+    expect(f.doMes(nov).single.alerta, isTrue);
+    await fixos.mudouDeVez(
+      conta: 'Aluguel',
+      mes: nov,
+      por: 'Ana',
+      visto: retratoDoFixo(f.doMes(nov).single),
+    );
+    expect((await ver()).valorEm('Aluguel', nov)!.valor, 1250);
+  });
+
   test('mês sem lançamento também se explica, ou o fixo acaba', () async {
     await aluguelDeMil();
     await lancar('Aluguel', out, 1000);

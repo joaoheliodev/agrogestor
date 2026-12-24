@@ -166,7 +166,8 @@ class ParaResolver extends ParteDosGastos {
     final escondidos =
         '${campoVolta('resolver')}'
         '<input type="hidden" name="conta" value="${esc(f.conta)}">'
-        '<input type="hidden" name="mes" value="${f.mes.iso}">';
+        '<input type="hidden" name="mes" value="${f.mes.iso}">'
+        '<input type="hidden" name="visto" value="${retratoDoFixo(f)}">';
     buffer.writeln(
       '<li><p>${esc(f.frase)}</p><div class="cc-row-actions cc-abaixo">',
     );

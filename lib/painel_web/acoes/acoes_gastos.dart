@@ -304,6 +304,10 @@ class AcoesGastos {
               ));
   }
 
+  /// Como estava o que a pessoa viu, para não salvar por cima do que outra
+  /// mudou no meio (ver `exigirComoVisto`).
+  static String? _visto(Map<String, List<String>> form) => form.texto('visto');
+
   static const _oDiaDoPagamento = 'o dia em que pagou';
   static const _oBomPara = 'o "bom para" do cheque';
 
@@ -448,6 +452,7 @@ class AcoesGastos {
       _lerGasto(form, vencimento: _vencimento(form)),
       por: por,
       confirmado: form.confirmado,
+      visto: _visto(form),
     );
     _anotar(
       'ALTERACAO',
@@ -465,6 +470,7 @@ class AcoesGastos {
     final apagado = await _despesas.apagarGasto(
       form.id('id_gasto', 'o gasto'),
       por: por,
+      visto: _visto(form),
     );
     await _tirarRecibosSoltos();
     _anotar(
@@ -556,6 +562,7 @@ class AcoesGastos {
       _lerPagamento(form),
       por: por,
       confirmado: form.confirmado,
+      visto: _visto(form),
     );
     _anotar(
       'ALTERACAO',
@@ -577,6 +584,7 @@ class AcoesGastos {
     final p = await _despesas.apagarPagamento(
       form.id('id_pagamento', 'o pagamento'),
       por: por,
+      visto: _visto(form),
     );
     _anotar(
       'EXCLUSAO',
@@ -914,7 +922,7 @@ class AcoesGastos {
     required String por,
   }) async {
     final id = _idSaida(form);
-    final saida = saidaComId(await _despesas.carregar(), id);
+    final saida = saidaPorResolver(await _despesas.carregar(), id);
     final forma = formaPeloTexto(saida.saida.historico);
     if (forma == FormaPagamento.cheque && saida.saida.documento.isEmpty) {
       throw const FormatException(
@@ -1029,6 +1037,7 @@ class AcoesGastos {
           form.numero('variacao', 'em quanto pode variar', exemplo: '50,00') ??
           0,
       por: por,
+      visto: _visto(form),
     );
     _anotar(
       'CADASTRO',
@@ -1060,7 +1069,12 @@ class AcoesGastos {
   }) async {
     final conta = _contaDoFixo(form);
     final mes = _mesDoFixo(form);
-    await _fixos.encerrar(conta: conta, aPartirDe: mes, por: por);
+    await _fixos.encerrar(
+      conta: conta,
+      aPartirDe: mes,
+      por: por,
+      visto: _visto(form),
+    );
     final oQue = '$conta não vem mais todo mês desde ${mes.porExtenso}';
     _anotarFixo(oQue, por: por);
     return _ir(_volta(form, senao: 'tipos'), ok: '$oQue.');
@@ -1072,7 +1086,12 @@ class AcoesGastos {
   }) async {
     final conta = _contaDoFixo(form);
     final mes = _mesDoFixo(form);
-    await _fixos.mudouDeVez(conta: conta, mes: mes, por: por);
+    await _fixos.mudouDeVez(
+      conta: conta,
+      mes: mes,
+      por: por,
+      visto: _visto(form),
+    );
     final oQue = 'O valor de $conta mudou desde ${mes.porExtenso}';
     _anotarFixo(oQue, por: por);
     return _ir(_volta(form, senao: 'resolver'), ok: '$oQue.');
@@ -1090,6 +1109,7 @@ class AcoesGastos {
       mes: mes,
       explicacao: explicacao,
       por: por,
+      visto: _visto(form),
     );
     _anotarFixo('$conta de ${mes.porExtenso}: $explicacao', por: por);
     return _ir(

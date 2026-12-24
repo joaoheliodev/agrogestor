@@ -4,6 +4,7 @@ library;
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/logica/retrato.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
@@ -43,6 +44,55 @@ void perguntarSeEstranho(String campo, List<String> avisos, bool confirmado) {
     throw ValorForaDoComumException(campo, avisos.join(' '));
   }
 }
+
+/// Recusa quando o registro já não é o que a tela mostrava: ir em frente
+/// desfaria, sem ninguém ver, o que outra pessoa mudou no meio.
+///
+/// [visto] é o retrato que a tela mandou de volta (null se não veio de uma
+/// tela), e [agora], o do registro como está.
+void exigirComoVisto(String? visto, String agora, String campo) {
+  if (visto != null && visto != agora) {
+    throw DadoInvalidoException(
+      campo,
+      'alguém mudou depois que você abriu a tela, e nada foi feito. Confira '
+      'como está agora e faça de novo',
+    );
+  }
+}
+
+/// O que a tela mostra de um gasto. Com [pagamentos], é o que sai junto quando
+/// ele é apagado.
+String retratoDoGasto(
+  ContaDoMes g, {
+  Iterable<Pagamento> pagamentos = const [],
+}) => retrato([
+  g.conta,
+  g.mes.iso,
+  g.descricao,
+  centavos(g.valor),
+  _dia(g.data),
+  _dia(g.vencimento),
+  ...[for (final p in g.pessoas) p.idPessoa]..sort(),
+  g.naoIdentificado,
+  g.explicacao,
+  g.observacao,
+  ...[...pagamentos.map(retratoDoPagamento)]..sort(),
+]);
+
+/// O que a tela mostra de um pagamento.
+String retratoDoPagamento(Pagamento p) => retrato([
+  p.forma.name,
+  centavos(p.valor),
+  _dia(p.data),
+  p.numeroCheque,
+  p.chequeBanco,
+  _dia(p.bomPara),
+  _dia(p.dataDesconto),
+  p.quemRecebeu,
+  p.observacao,
+]);
+
+String _dia(DateTime? dia) => dia == null ? '' : dataIso(dia);
 
 /// Um tipo de gasto novo, com o nome conferido.
 ContaDespesa tipoNovo(

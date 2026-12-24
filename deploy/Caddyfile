@@ -27,7 +27,19 @@ SEU-NOME.duckdns.org {
 			roll_keep 5
 			roll_keep_for 720h
 		}
-		format json
+		# O log guarda quem pediu o quê, mas não o que a tela disse. O recado
+		# depois de salvar vai no endereço (ok= e erro=) e pode ter nome de
+		# funcionário, valor ou o que a pessoa digitou; o texto procurado
+		# (texto=) e a pessoa da folha (func=) também. O endereço inteiro ainda
+		# se repete no Referer do pedido seguinte e no Location da resposta.
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "([?&](ok|erro|texto|func)=)[^&]*" "${1}oculto"
+				request>headers>Referer delete
+				resp_headers>Location delete
+			}
+		}
 	}
 	header {
 		# O navegador só volta a este endereço por HTTPS.

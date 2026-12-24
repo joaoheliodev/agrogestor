@@ -538,6 +538,12 @@ O `deploy/amazon-cloudwatch-agent.json` envia também o log JSON do Caddy
 CloudWatch (retenção de 30 dias), para registrar varreduras de caminhos (como
 `/.env` e `/wp-admin`) e erros 401/403.
 
+Esse log não guarda o que as telas dizem. O recado depois de salvar vai no
+endereço da página e pode ter nome de funcionário ou valor: o `deploy/Caddyfile`
+troca o recado, o texto procurado e a pessoa da Folha por `oculto` e tira o
+`Referer` e o `Location`, que repetem o endereço. Parâmetro novo com nome,
+documento ou valor entra na mesma lista.
+
 ## Quando algo dá errado
 
 | O que aparece | O que fazer |

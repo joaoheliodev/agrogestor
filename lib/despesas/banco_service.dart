@@ -75,32 +75,29 @@ class BancoService {
     required String por,
   }) async {
     final texto = textoCheioAte(explicacao, 'explicação', 255);
-    return _mudarSaida(idSaida, por, (situacao) {
-      if (!situacao.pendente) {
-        throw DadoInvalidoException(
-          'extrato do banco',
-          'essa saída já está resolvida',
-        );
-      }
-      return situacao.saida.explicadaCom(texto, por: por, em: gravador.hoje);
-    });
+    return _mudarSaida(
+      idSaida,
+      por,
+      procurar: saidaPorResolver,
+      (saida) => saida.explicadaCom(texto, por: por, em: gravador.hoje),
+    );
   }
 
   /// Volta uma saída para a lista do que falta resolver.
   Future<SaidaDoBanco> tirarExplicacao(int idSaida, {required String por}) =>
-      _mudarSaida(idSaida, por, (situacao) => situacao.saida.explicadaCom(''));
+      _mudarSaida(idSaida, por, (saida) => saida.explicadaCom(''));
 
   Future<SaidaDoBanco> _mudarSaida(
     int id,
     String por,
-    SaidaDoBanco Function(SituacaoDaSaida) mudar,
-  ) async {
+    SaidaDoBanco Function(SaidaDoBanco) mudar, {
+    SituacaoDaSaida Function(DadosDespesas, int) procurar = saidaComId,
+  }) async {
     late SaidaDoBanco mudada;
     await gravador.mudar(por, (dados) {
-      final situacao = saidaComId(dados, id);
-      mudada = mudar(situacao);
-      final i = dados.saidasDoBanco.indexOf(situacao.saida);
-      dados.saidasDoBanco[i] = mudada;
+      final saida = procurar(dados, id).saida;
+      mudada = mudar(saida);
+      dados.saidasDoBanco[dados.saidasDoBanco.indexOf(saida)] = mudada;
     });
     return mudada;
   }

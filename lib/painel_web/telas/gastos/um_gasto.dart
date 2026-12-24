@@ -1,4 +1,6 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/despesas/conferencias.dart'
+    show retratoDoGasto, retratoDoPagamento;
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/recibos.dart';
@@ -208,7 +210,11 @@ class UmGasto extends ParteDosGastos {
             aviso: 'O gasto continua lançado e volta a ficar por pagar.',
             acao: 'apagar-pagamento',
             botao: 'Apagar este pagamento',
-            campos: {'id_pagamento': p.id, 'id_gasto': _gasto.id},
+            campos: {
+              'id_pagamento': p.id,
+              'id_gasto': _gasto.id,
+              'visto': retratoDoPagamento(p),
+            },
           ),
         );
       }
@@ -224,6 +230,7 @@ class UmGasto extends ParteDosGastos {
 <form method="post" action="/acao/gastos/mudar-pagamento" data-rascunho>
   <input type="hidden" name="id_gasto" value="${_gasto.id}">
   <input type="hidden" name="id_pagamento" value="${p.id}">
+  <input type="hidden" name="visto" value="${retratoDoPagamento(p)}">
   ${_valorEDia(id, p.valor, p.data)}''');
     escreverComoPagou(
       buffer,
@@ -345,7 +352,8 @@ class UmGasto extends ParteDosGastos {
 <details class="cc-abrir"${conferindo ? ' open' : ''}>
   <summary>Corrigir este gasto</summary>
   <form method="post" action="/acao/gastos/mudar" class="cc-ficha cc-ficha--media" data-gasto data-rascunho>
-    <input type="hidden" name="id_gasto" value="${g.id}">''');
+    <input type="hidden" name="id_gasto" value="${g.id}">
+    <input type="hidden" name="visto" value="${retratoDoGasto(g)}">''');
     escreverOQueFoi(buffer, opcoes, GastoNaTela.de(g), id: 'cg');
     buffer.writeln('''
     <div class="cc-form-grid cc-form-grid--curto">
@@ -374,6 +382,7 @@ class UmGasto extends ParteDosGastos {
   <summary>Apagar este gasto</summary>
   <form method="post" action="/acao/gastos/apagar">
     <input type="hidden" name="id_gasto" value="${g.id}">
+    <input type="hidden" name="visto" value="${retratoDoGasto(g, pagamentos: pagamentos)}">
     <p class="cc-antes">O gasto sai do extrato, com ${pagamentos.isEmpty ? '' : 'o pagamento e '}as fotos dele. Quem apagou fica escrito no Histórico.</p>
     <button type="submit" class="cc-btn cc-btn--perigo">Apagar gasto</button>
   </form>

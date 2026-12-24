@@ -4,7 +4,9 @@ library;
 
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/logica/retrato.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// Quantos meses para trás os avisos olham.
 const int mesesDeAvisoDosFixos = 12;
@@ -207,3 +209,17 @@ class GastosFixos {
     );
   }
 }
+
+/// O que está combinado para [conta] a cada mês, como a tela de mudar mostra.
+String retratoDoCombinado(DadosDespesas dados, String conta) => retrato(
+  [
+    for (final f in dados.valoresFixos)
+      if (normalizar(f.conta) == normalizar(conta))
+        '${f.aPartirDe.iso} ${centavos(f.valor)} ${f.diaVencimento} '
+            '${centavos(f.variacao)}',
+  ]..sort(),
+);
+
+/// Como um gasto fixo veio no mês e o que estava combinado.
+String retratoDoFixo(FixoDoMes f) =>
+    retrato([f.mes.iso, f.vezes, centavos(f.lancado), centavos(f.fixo.valor)]);
