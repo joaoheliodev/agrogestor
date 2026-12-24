@@ -296,6 +296,41 @@ await caso('sair sem salvar avisa antes de perder a lista', async () => {
   await pc.waitForSelector('text=4 pessoas, 15,25 alqueires, R$ 457,50.');
 });
 
+await caso('corrigir com a tela velha não desfaz a correção de outra pessoa', async () => {
+  const corrigir = await pc.locator('a[aria-label^="Corrigir Chico1"]').first().getAttribute('href');
+  const outro = await abrirAba({ viewport: { width: 1366, height: 900 } });
+  await outro.goto(BASE + corrigir);
+  const numero = (p, qual) => p.locator('[data-quanto]').nth(qual);
+
+  // Número fora do comum volta para conferir com o que foi digitado.
+  await abrir(corrigir);
+  await numero(pc, 0).fill('35');
+  await pc.click('text=Salvar correção');
+  await pc.waitForSelector('text=Conferi, pode salvar');
+  igual(await numero(pc, 0).inputValue(), '35', 'número digitado');
+  await numero(pc, 0).fill('3');
+  await pc.click('text=Salvar correção');
+  await pc.waitForSelector('text=corrigida');
+
+  // A tela velha é recusada e passa a mostrar o que está guardado.
+  await numero(outro, 1).fill('9');
+  await outro.click('text=Salvar correção');
+  await outro.waitForSelector('text=mudou depois que você abriu a tela');
+  igual(await numero(outro, 0).inputValue(), '3', 'correção da outra pessoa');
+  igual(await numero(outro, 1).inputValue(), '4', 'número que não foi salvo');
+  await outro.context().close();
+});
+
+await caso('documento colado na lista de temporários não vai para o endereço', async () => {
+  await abrir('/?aba=equipe&ver=temporarios');
+  const lista = 'Nair Teste\nOtto Teste 111.444.777-35';
+  await pc.fill('#ch_nomes', lista);
+  await pc.click('#form-chegada button[type=submit]');
+  await pc.waitForSelector('text=linha 2, "Otto Teste"');
+  verdade(!pc.url().includes('777'), 'o documento foi para o endereço da página');
+  igual(await pc.inputValue('#ch_nomes'), lista, 'a lista digitada');
+});
+
 await caso('buscar um nome na lista do acerto', async () => {
   await abrir('/?aba=colheita&ver=acerto');
   await pc.fill('#busca_acerto', 'cel');

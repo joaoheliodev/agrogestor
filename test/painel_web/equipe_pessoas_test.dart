@@ -90,6 +90,20 @@ void main() {
     expect(ano.erro, contains('Confira o ano'));
   });
 
+  test('documento colado na lista não vai para o endereço da página', () async {
+    final foi = await painel.mandar('equipe/chegada', {
+      'nomes': 'Ana Teste\nBento Teste 111.444.777-35',
+      'data': dataIso(hoje),
+    });
+    expect(
+      foi.queryParameters['erro'],
+      'Nomes: escreva só o nome em cada linha, sem telefone nem documento '
+      '(linha 2, "Bento Teste").',
+    );
+    expect('$foi', isNot(contains('777')));
+    expect(await repos.pessoas.listar(), isEmpty);
+  });
+
   test('quem sai e usava o celular perde o acesso', () async {
     final login = await painel.servidor.autenticacaoCampo.criarUsuario(
       nome: 'Davi Teste',
@@ -174,13 +188,45 @@ void main() {
   test('não deixa dois cadastros com o mesmo nome', () async {
     await mandar('nova-pessoa', {'nome': 'Ana Teste', 'vinculo': 'fixo'});
     await mandar('nova-pessoa', {'nome': 'Bento Teste', 'vinculo': 'fixo'});
-    final r = await mandar('mudar-pessoa', {
-      'pessoa_id': '${(await pessoa('Bento Teste')).id}',
-      'nome': 'ana teste',
+    final bento = await pessoa('Bento Teste');
+    for (final nome in ['ana teste', 'Ana  Teste']) {
+      for (final (acao, id) in [
+        ('mudar-pessoa', '${bento.id}'),
+        ('nova-pessoa', ''),
+      ]) {
+        final r = await mandar(acao, {
+          'pessoa_id': id,
+          'nome': nome,
+          'vinculo': 'fixo',
+        });
+        expect(
+          r.erro,
+          'Já existe "Ana Teste" na equipe.',
+          reason: '$acao $nome',
+        );
+        expect(r.ver, 'pessoas');
+      }
+    }
+  });
+
+  test('a tela velha não volta a chave Pix que mudou no meio', () async {
+    final ana = await repos.pessoas.salvar(PessoaEquipe(nome: 'Ana Teste'));
+    final tela = await abrir('pessoas', '&pessoa_id=${ana.id}');
+    final campos = {
+      'pessoa_id': '${ana.id}',
+      'visto': RegExp('name="visto" value="([^"]+)"').firstMatch(tela)![1]!,
       'vinculo': 'fixo',
+    };
+    final certo = await mandar('mudar-pessoa', {
+      ...campos,
+      'nome': 'Ana Teste',
+      'chave_pix': 'ana@example.com',
     });
-    expect(r.erro, 'Já existe "Ana Teste" na equipe.');
-    expect(r.ver, 'pessoas');
+    expect(certo.ok, 'Cadastro de Ana Teste salvo.');
+
+    final velha = await mandar('mudar-pessoa', {...campos, 'nome': 'Ana Lima'});
+    expect(velha.erro, contains('mudou depois que você abriu a tela'));
+    expect((await pessoa('Ana Teste')).chavePix, 'ana@example.com');
   });
 
   test('desativar um temporário em Equipe toda é dar a saída', () async {

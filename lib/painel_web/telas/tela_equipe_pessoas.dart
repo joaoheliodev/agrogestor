@@ -2,6 +2,8 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart'
+    show retratoDoCadastro;
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show rotuloVinculo;
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
@@ -101,7 +103,8 @@ void _cadastro(StringBuffer buffer, PessoaEquipe? pessoa) {
   );
   if (pessoa != null) {
     buffer.writeln(
-      '<input type="hidden" name="pessoa_id" value="${pessoa.id}">',
+      '<input type="hidden" name="pessoa_id" value="${pessoa.id}">'
+      '<input type="hidden" name="visto" value="${retratoDoCadastro(pessoa)}">',
     );
   }
   buffer.writeln('''

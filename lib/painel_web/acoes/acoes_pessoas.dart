@@ -6,6 +6,8 @@ import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/equipe/temporarios.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/logica/retrato.dart';
+import 'package:caderno_fazenda/models/validacoes.dart' show textoObrigatorio;
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show lerDataIsoOpcional, rotuloVinculo;
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -16,6 +18,10 @@ typedef QuemMandou = ({UsuarioCampo? admin, String origem});
 
 /// O que dizer depois de gravar, e em qual parte da tela Equipe parar.
 typedef DepoisDaPessoa = ({String ok, String ver});
+
+/// O que a tela mostra do cadastro de [p] para mudar.
+String retratoDoCadastro(PessoaEquipe p) =>
+    retrato([p.nome, p.vinculo.codigo, p.dataEntrada, p.chavePix]);
 
 /// O que a tela **Equipe** grava sobre quem trabalha nos serviços: cadastro,
 /// chave Pix, chegada e saída.
@@ -68,6 +74,14 @@ class AcoesPessoas {
     QuemMandou quem,
   ) async {
     final pessoa = await _pessoa(form);
+    // A chave Pix também muda no acerto: salvar por cima voltaria a antiga.
+    final visto = _opcional(form, 'visto');
+    if (visto != null && visto != retratoDoCadastro(pessoa)) {
+      throw const FormatException(
+        'Este cadastro mudou depois que você abriu a tela e nada foi salvo. '
+        'Confira e mude de novo.',
+      );
+    }
     final nome = _nome(form);
     await _nomeLivre(nome, exceto: pessoa.id);
     final vinculo = _vinculo(form);
@@ -279,9 +293,13 @@ class AcoesPessoas {
     return pessoa;
   }
 
-  static String _nome(Map<String, List<String>> form) =>
-      _opcional(form, 'nome') ??
-      (throw const FormatException('Preencha o nome.'));
+  /// O nome como vai ser guardado, com um espaço só entre as palavras: é com
+  /// ele que se procura se a pessoa já existe.
+  static String _nome(Map<String, List<String>> form) => textoObrigatorio(
+    _opcional(form, 'nome') ??
+        (throw const FormatException('Preencha o nome.')),
+    'nome',
+  );
 
   static VinculoPessoa _vinculo(Map<String, List<String>> form) =>
       VinculoPessoa.deCodigo(_opcional(form, 'vinculo') ?? 'fixo');

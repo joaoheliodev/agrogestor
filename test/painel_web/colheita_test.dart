@@ -146,11 +146,21 @@ void main() {
       expect(tela, contains('Salvar correção'));
       expect(tela, contains('name="q_${c.ana.id}"'));
 
-      final foi = await lancar(
-        {c.ana.id!: '3,5'},
-        mais: {'servico_id': '${lancado.servicoId}'},
-      );
+      final campos = {
+        'servico_id': '${lancado.servicoId}',
+        'visto': RegExp('name="visto" value="([^"]+)"').firstMatch(tela)![1]!,
+      };
+      final foi = await lancar({c.ana.id!: '3,5'}, mais: campos);
       expect(foi.queryParameters['ok'], contains('corrigida'));
+
+      // A mesma tela, aberta antes da correção, em outro computador.
+      final velha = await lancar({c.bento.id!: '9'}, mais: campos);
+      expect(
+        velha.queryParameters['erro'],
+        'Colheita: este lançamento mudou depois que você abriu a tela e nada '
+        'foi salvo; confira os números e corrija de novo.',
+      );
+      expect(velha.queryParameters['id'], '${lancado.servicoId}');
       final total = await repos.colheita.total(_tudo);
       expect((total.pessoas, total.alqueires), (1, 3.5));
 

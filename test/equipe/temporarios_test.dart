@@ -56,10 +56,21 @@ void main() {
     });
   });
 
+  test('o aviso diz a linha e o nome, sem o telefone nem o documento', () {
+    for (final (lista, onde) in [
+      ('Ana\n\nBento 111.444.777-35', '(linha 3, "Bento"))'),
+      ('Ana\r\n35 99999-0000 Bento Lima', '(linha 2, "Bento Lima"))'),
+      ('ana@example.com', '(linha 1, "ana"))'),
+      ('Ana\n111.444.777-35', '(linha 2))'),
+    ]) {
+      expect(() => Temporarios.lerNomes(lista), recusa(onde), reason: lista);
+    }
+  });
+
   test('de um texto enorme, o aviso mostra só o começo', () {
     expect(
       () => Temporarios.lerNomes('${'Ana e Bento ' * 5000}35 99999-0000'),
-      recusa('("Ana e Bento Ana e Bento Ana e Bento Ana ..."))'),
+      recusa('(linha 1, "Ana e Bento Ana e Bento Ana e Bento Ana ..."))'),
     );
   });
 
