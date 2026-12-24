@@ -290,10 +290,10 @@ String _montar(List<String> cabecalho, List<List<String>> linhas) {
 
 String _data(DateTime? d) => d == null ? '' : dataBr(d);
 
-/// CSV da aba "Cadastro de contas".
+/// CSV da aba "Cadastro de contas", na ordem do nome.
 String escreverCadastro(DadosDespesas dados) {
   return _montar(cabecalhoCadastro, [
-    for (final c in dados.contas)
+    for (final c in dados.contasPorNome)
       [c.nome, c.tipo.texto, c.emUso ? 'TRUE' : 'FALSE', c.observacao],
   ]);
 }
@@ -302,15 +302,20 @@ String escreverCadastro(DadosDespesas dados) {
 /// (servem para conferir; na planilha elas são fórmulas).
 ///
 /// A planilha só aceita uma linha por conta e mês, então os gastos do mesmo
-/// tipo no mesmo mês saem somados.
+/// tipo no mesmo mês saem somados. Vem na ordem do mês e da conta.
 String escreverContasDoMes(DadosDespesas dados, DateTime hoje) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final grupos = <(String, Competencia), List<SituacaoConta>>{};
   for (final s in situacaoDeTodos(dados, hoje, indice: indice)) {
     (grupos[(indice.nome(s.conta.conta), s.conta.mes)] ??= []).add(s);
   }
+  final emOrdem = grupos.entries.toList()
+    ..sort((a, b) {
+      final porMes = a.key.$2.compareTo(b.key.$2);
+      return porMes != 0 ? porMes : a.key.$1.compareTo(b.key.$1);
+    });
   return _montar(cabecalhoContasDoMes, [
-    for (final grupo in grupos.values)
+    for (final MapEntry(value: grupo) in emOrdem)
       () {
         double somar(double Function(SituacaoConta) de) =>
             centavos(grupo.fold(0.0, (soma, s) => soma + de(s)));
@@ -358,9 +363,10 @@ String _observacaoDoGrupo(List<SituacaoConta> grupo) {
   return textos.length <= 250 ? textos : '${textos.substring(0, 247)}...';
 }
 
-/// CSV da aba "Pagamentos", com as colunas automáticas já calculadas.
+/// CSV da aba "Pagamentos", com as colunas automáticas já calculadas, na ordem
+/// do dia. Os que estão sem data vêm primeiro.
 String escreverPagamentos(DadosDespesas dados, DateTime hoje) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final repetidos = <String>{};
   final vistos = <String>{};
   for (final p in dados.pagamentos) {
@@ -369,8 +375,15 @@ String escreverPagamentos(DadosDespesas dados, DateTime hoje) {
       repetidos.add(n);
     }
   }
+  final emOrdem = dados.pagamentos.indexed.toList()
+    ..sort((a, b) {
+      final porDia = (a.$2.data ?? DateTime(0)).compareTo(
+        b.$2.data ?? DateTime(0),
+      );
+      return porDia != 0 ? porDia : a.$1.compareTo(b.$1);
+    });
   return _montar(cabecalhoPagamentos, [
-    for (final p in dados.pagamentos)
+    for (final (_, p) in emOrdem)
       () {
         final saiu = p.saiuDoBanco;
         final dias = diasComCheque(p, hoje);

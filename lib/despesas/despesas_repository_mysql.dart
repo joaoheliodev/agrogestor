@@ -26,6 +26,18 @@ const _idSaida = 'id_banco_lancamento';
 const _saldo = 'saldo_banco';
 const _idSaldo = 'id_saldo_banco';
 
+/// Tudo o que [DespesasRepositoryMysql.carregar] lê.
+const _tabelas = [
+  _contaDespesa,
+  _contaMes,
+  _pessoa,
+  _pagamento,
+  _fixo,
+  _explicacao,
+  _saida,
+  _saldo,
+];
+
 /// Gastos nas tabelas do MySQL (`banco/despesas.sql` e `banco/gastos.sql`).
 ///
 /// [gravar] mexe só no que mudou, dentro de uma transação: ou grava tudo, ou
@@ -34,13 +46,37 @@ const _idSaldo = 'id_saldo_banco';
 class DespesasRepositoryMysql implements DespesasRepository {
   final ConexaoMysql _banco;
 
+  /// A última leitura e a soma das tabelas naquela hora. Ler tudo de novo a
+  /// cada tela levava 3 segundos com dez anos de gastos.
+  ({String soma, DadosDespesas dados})? _lidos;
+
   DespesasRepositoryMysql(this._banco);
 
   @override
   String get origem => 'MySQL na AWS (tabelas de despesas)';
 
   @override
-  Future<DadosDespesas> carregar() => _banco.usar('ler despesas', _ler);
+  Future<DadosDespesas> carregar() =>
+      _banco.usar('ler despesas', (conexao) async {
+        final soma = await _somaDasTabelas(conexao);
+        final lidos = _lidos;
+        if (lidos != null && lidos.soma == soma) {
+          return lidos.dados;
+        }
+        final dados = await _ler(conexao);
+        _lidos = (soma: soma, dados: dados);
+        return dados;
+      });
+
+  /// Muda quando qualquer linha muda, também se quem mexeu foi outro programa
+  /// (uma cópia que voltou, por exemplo). Dentro de uma transação, vê só o que
+  /// ela vê.
+  static Future<String> _somaDasTabelas(MySQLConnection conexao) async {
+    final somas = await conexao.execute(
+      'CHECKSUM TABLE ${_tabelas.join(', ')}',
+    );
+    return [for (final l in somas.rows) l.assoc()['Checksum']].join(' ');
+  }
 
   static Future<DadosDespesas> _ler(MySQLConnection conexao) async {
     Future<List<Linha>> linhas(String sql) async => [
@@ -55,16 +91,13 @@ class DespesasRepositoryMysql implements DespesasRepository {
     }
     return DadosDespesas(
       contas: [
-        for (final l in await linhas(
-          'SELECT * FROM $_contaDespesa ORDER BY nome',
-        ))
+        for (final l in await linhas('SELECT * FROM $_contaDespesa'))
           lerConta(l),
       ],
       contasDoMes: [
         for (final l in await linhas(
           'SELECT c.nome AS conta, m.* FROM $_contaMes m '
-          'JOIN $_contaDespesa c ON c.$_idConta = m.$_idConta '
-          'ORDER BY m.mes_referencia, c.nome, m.numero',
+          'JOIN $_contaDespesa c ON c.$_idConta = m.$_idConta',
         ))
           lerGasto(l, pessoas: pessoas[inteiro(l[_idGasto])] ?? const []),
       ],
@@ -74,40 +107,31 @@ class DespesasRepositoryMysql implements DespesasRepository {
           'b.chave AS saida_do_banco, p.* FROM $_pagamento p '
           'JOIN $_contaMes m ON m.$_idGasto = p.$_idGasto '
           'JOIN $_contaDespesa c ON c.$_idConta = m.$_idConta '
-          'LEFT JOIN $_saida b ON b.$_idSaida = p.$_idSaida '
-          'ORDER BY p.data_pagamento, p.$_idPagamento',
+          'LEFT JOIN $_saida b ON b.$_idSaida = p.$_idSaida',
         ))
           lerPagamento(l),
       ],
       valoresFixos: [
         for (final l in await linhas(
           'SELECT c.nome AS conta, f.* FROM $_fixo f '
-          'JOIN $_contaDespesa c ON c.$_idConta = f.$_idConta '
-          'ORDER BY c.nome, f.a_partir_de',
+          'JOIN $_contaDespesa c ON c.$_idConta = f.$_idConta',
         ))
           lerFixo(l),
       ],
       explicacoesFixos: [
         for (final l in await linhas(
           'SELECT c.nome AS conta, e.* FROM $_explicacao e '
-          'JOIN $_contaDespesa c ON c.$_idConta = e.$_idConta '
-          'ORDER BY e.mes_referencia, c.nome',
+          'JOIN $_contaDespesa c ON c.$_idConta = e.$_idConta',
         ))
           lerExplicacao(l),
       ],
       saidasDoBanco: [
-        for (final l in await linhas(
-          'SELECT * FROM $_saida ORDER BY data_lancamento, $_idSaida',
-        ))
-          lerSaida(l),
+        for (final l in await linhas('SELECT * FROM $_saida')) lerSaida(l),
       ],
       saldos: [
-        for (final l in await linhas(
-          'SELECT * FROM $_saldo ORDER BY data_saldo, $_idSaldo',
-        ))
-          lerSaldo(l),
+        for (final l in await linhas('SELECT * FROM $_saldo')) lerSaldo(l),
       ],
-    );
+    ).paraLer();
   }
 
   @override
@@ -129,9 +153,19 @@ class DespesasRepositoryMysql implements DespesasRepository {
     }
     return _banco.usar(
       'gravar despesas',
-      (conexao) => conexao.transactional(
-        (t) async => _Gravacao(t, antes ?? await _ler(t), dados, por).fazer(),
-      ),
+      (conexao) => conexao.transactional((t) async {
+        // O resultado só serve para as próximas telas se partiu do que está no
+        // banco agora.
+        final soma = await _somaDasTabelas(t);
+        final lidos = _lidos;
+        final emDia =
+            antes == null ||
+            (identical(antes, lidos?.dados) && soma == lidos?.soma);
+        final gravacao = _Gravacao(t, antes ?? await _ler(t), dados, por);
+        final depois = (await gravacao.fazer()).paraLer();
+        _lidos = emDia ? (soma: await _somaDasTabelas(t), dados: depois) : null;
+        return depois;
+      }),
     );
   }
 }
@@ -145,8 +179,7 @@ class _Gravacao {
   final String por;
   final IndiceDespesas _nomes;
 
-  _Gravacao(this.t, this.antes, this.dados, this.por)
-    : _nomes = IndiceDespesas(dados);
+  _Gravacao(this.t, this.antes, this.dados, this.por) : _nomes = dados.indice;
 
   String _nome(String conta) => _nomes.nome(conta);
 
@@ -498,7 +531,7 @@ class _Gravacao {
 /// O que impede gravar no banco: gasto sem tipo no cadastro, pagamento sem
 /// gasto, saída do banco que não existe ou nome repetido.
 List<String> ligacoesQueFaltam(DadosDespesas dados) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final faltam = <String>[];
   void conferirConta(String conta) {
     if (indice.conta(conta) == null) {

@@ -94,7 +94,7 @@ class GastosFixos {
   final List<ContaDespesa> _contas;
 
   GastosFixos(DadosDespesas dados, this.hoje, {IndiceDespesas? indice})
-    : _indice = indice ?? IndiceDespesas(dados),
+    : _indice = indice ?? dados.indice,
       _contas = dados.contas {
     for (final f in dados.valoresFixos) {
       (_valores[_indice.nome(f.conta)] ??= []).add(f);
@@ -193,7 +193,7 @@ class GastosFixos {
   /// Quanto [conta] somou no último mês em que foi lançada, para sugerir o
   /// valor combinado.
   static double? ultimoValor(DadosDespesas dados, String conta) {
-    final indice = IndiceDespesas(dados);
+    final indice = dados.indice;
     final nome = indice.nome(conta);
     final doTipo = dados.contasDoMes.where((g) => indice.nome(g.conta) == nome);
     if (doTipo.isEmpty) {

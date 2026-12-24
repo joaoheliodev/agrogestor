@@ -168,7 +168,7 @@ class _PorMes {
   final _meses = <Competencia, Map<String, double>>{};
 
   _PorMes(DadosDespesas dados) {
-    final indice = IndiceDespesas(dados);
+    final indice = dados.indice;
     for (final g in dados.contasDoMes) {
       final nome = g.naoIdentificado
           ? 'pagamentos não identificados'

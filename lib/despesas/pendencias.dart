@@ -63,7 +63,7 @@ class PendenciasDosGastos {
 }
 
 PendenciasDosGastos pendenciasDosGastos(DadosDespesas dados, DateTime hoje) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final fixos = GastosFixos(dados, hoje, indice: indice);
   return PendenciasDosGastos(
     semExplicacao: [

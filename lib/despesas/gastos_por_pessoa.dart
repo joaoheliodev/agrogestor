@@ -109,7 +109,7 @@ GastosPorPessoa gastosPorPessoa(
   final colheita = <int, double>{};
   final tipos = <int, Map<String, double>>{};
   final meses = <int, Map<Competencia, double>>{};
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   Competencia? primeiroMes;
   for (final g in dados.contasDoMes) {
     if (g.pessoas.isEmpty) {

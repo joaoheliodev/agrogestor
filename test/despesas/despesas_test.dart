@@ -313,10 +313,10 @@ void main() {
 
     test('id de um gasto apagado não volta a ser usado', () async {
       final repo = DespesasRepositoryMemoria(_exemplo());
-      final dados = await repo.carregar();
+      final dados = (await repo.carregar()).copiar();
       final ultimo = dados.contasDoMes.removeLast().id!;
       await repo.gravar(dados);
-      final outra = (await repo.carregar())
+      final outra = (await repo.carregar()).copiar()
         ..contasDoMes.add(
           const ContaDoMes(
             conta: 'Drone',
@@ -327,10 +327,11 @@ void main() {
       expect((await repo.gravar(outra)).contasDoMes.last.id, ultimo + 1);
     });
 
-    test('memória devolve cópia (mexer na lista não grava)', () async {
+    test('o que foi lido ninguém muda; a cópia muda sem gravar', () async {
       final repo = DespesasRepositoryMemoria(_exemplo());
       final dados = await repo.carregar();
-      dados.pagamentos.clear();
+      expect(dados.pagamentos.clear, throwsUnsupportedError);
+      dados.copiar().pagamentos.clear();
       expect((await repo.carregar()).pagamentos, hasLength(5));
     });
 

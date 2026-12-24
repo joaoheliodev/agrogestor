@@ -22,9 +22,11 @@ abstract interface class DespesasRepository {
   /// De onde vêm os dados, para mostrar na tela.
   String get origem;
 
+  /// Tudo o que está guardado, só para ler ([DadosDespesas.paraLer]).
   Future<DadosDespesas> carregar();
 
-  /// Grava [dados] e devolve como ficou, com o id de cada linha nova.
+  /// Grava [dados] e devolve como ficou, com o id de cada linha nova, também
+  /// só para ler.
   ///
   /// Com [antes] (o que [carregar] devolveu), só a diferença entre os dois
   /// muda: o que outra pessoa lançou nesse meio tempo fica como está. Sem
@@ -85,24 +87,21 @@ class DespesasRepositoryMemoria implements DespesasRepository {
   late DadosDespesas _dados;
 
   DespesasRepositoryMemoria([DadosDespesas? dados]) {
-    _dados = _numerador.numerar(dados ?? DadosDespesas());
+    _dados = _numerador.numerar(dados ?? DadosDespesas()).paraLer();
   }
 
   @override
   String get origem => 'memória (some ao fechar)';
 
   @override
-  Future<DadosDespesas> carregar() async => _dados.copiar();
+  Future<DadosDespesas> carregar() async => _dados;
 
   @override
   Future<DadosDespesas> gravar(
     DadosDespesas dados, {
     DadosDespesas? antes,
     String por = '',
-  }) async {
-    _dados = _numerador.numerar(dados);
-    return _dados.copiar();
-  }
+  }) async => _dados = _numerador.numerar(dados).paraLer();
 }
 
 /// Despesas em arquivos numa pasta ([pastaPadraoDeDespesas]).
@@ -136,10 +135,10 @@ class DespesasRepositoryArquivo implements DespesasRepository {
   Future<DadosDespesas> carregar() async {
     final texto = await _lerSeExistir(_tudo);
     if (texto == null) {
-      return _numerador.numerar(await _carregarCsvs());
+      return _numerador.numerar(await _carregarCsvs()).paraLer();
     }
     try {
-      return _numerador.numerar(dadosDoJson(texto));
+      return _numerador.numerar(dadosDoJson(texto)).paraLer();
     } on FormatException catch (erro) {
       throw PersistenciaException('ler ${_tudo.path}', causa: erro.message);
     }
@@ -190,7 +189,7 @@ class DespesasRepositoryArquivo implements DespesasRepository {
     String por = '',
   }) async {
     final hoje = _agora();
-    final prontos = _numerador.numerar(dados);
+    final prontos = _numerador.numerar(dados).paraLer();
     try {
       await pasta.create(recursive: true);
       await _escrever(_cadastro, escreverCadastro(prontos));

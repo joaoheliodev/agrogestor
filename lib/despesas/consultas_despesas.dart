@@ -68,7 +68,7 @@ SituacaoConta situacaoDaConta(
   DadosDespesas dados,
   ContaDoMes conta,
   DateTime hoje,
-) => _situacao(IndiceDespesas(dados), conta, hoje);
+) => _situacao(dados.indice, conta, hoje);
 
 SituacaoConta _situacao(
   IndiceDespesas indice,
@@ -107,7 +107,7 @@ List<SituacaoConta> situacaoDeTodos(
   DateTime hoje, {
   IndiceDespesas? indice,
 }) {
-  final i = indice ?? IndiceDespesas(dados);
+  final i = indice ?? dados.indice;
   return [for (final g in dados.contasDoMes) _situacao(i, g, hoje)];
 }
 
@@ -117,7 +117,7 @@ List<SituacaoConta> despesasDoMes(
   Competencia mes,
   DateTime hoje,
 ) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final contas = [
     for (final c in dados.contasDoMes)
       if (c.mes == mes) _situacao(indice, c, hoje),
@@ -226,7 +226,7 @@ List<Vencimento> vencimentos(
   DateTime hoje, {
   int dias = 7,
 }) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final lista = <Vencimento>[];
   for (final c in dados.contasDoMes) {
     if (c.vencimento == null) {
@@ -287,7 +287,7 @@ Comparativo comparativoDoAno(DadosDespesas dados, int ano) {
     porTipo[t.texto] = LinhaComparativo(t.texto);
   }
   final total = LinhaComparativo('Total');
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   var semDesconto = 0.0;
   for (final p in dados.pagamentos) {
     final saiu = p.saiuDoBanco;
@@ -407,7 +407,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
     problemas.add(ProblemaDespesa(tipo, texto, idGasto: gasto?.id));
   }
 
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final porNumero = <String, List<Pagamento>>{};
   for (final p in dados.pagamentos) {
     final gasto = indice.gastoDe(p);

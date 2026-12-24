@@ -320,7 +320,7 @@ class DespesasService {
 
   List<String> _avisosDoGasto(DadosDespesas dados, ContaDoMes novo) {
     final avisos = <String>[];
-    final indice = IndiceDespesas(dados);
+    final indice = dados.indice;
     final conta = indice.nome(novo.conta);
     final doTipo = [
       for (final g in dados.contasDoMes)

@@ -368,6 +368,10 @@ class DadosDespesas {
   final List<SaidaDoBanco> saidasDoBanco;
   final List<SaldoDoBanco> saldos;
 
+  /// Veio de [paraLer]: nenhuma lista muda.
+  final bool _soLeitura;
+  late final _indicePronto = IndiceDespesas(this);
+
   DadosDespesas({
     List<ContaDespesa>? contas,
     List<ContaDoMes>? contasDoMes,
@@ -376,7 +380,8 @@ class DadosDespesas {
     List<ExplicacaoFixo>? explicacoesFixos,
     List<SaidaDoBanco>? saidasDoBanco,
     List<SaldoDoBanco>? saldos,
-  }) : contas = contas ?? [],
+  }) : _soLeitura = false,
+       contas = contas ?? [],
        contasDoMes = contasDoMes ?? [],
        pagamentos = pagamentos ?? [],
        valoresFixos = valoresFixos ?? [],
@@ -384,11 +389,34 @@ class DadosDespesas {
        saidasDoBanco = saidasDoBanco ?? [],
        saldos = saldos ?? [];
 
+  DadosDespesas._paraLer(DadosDespesas d)
+    : _soLeitura = true,
+      contas = _travada(d.contas, (c) => c.id),
+      contasDoMes = _travada(d.contasDoMes, (g) => g.id),
+      pagamentos = _travada(d.pagamentos, (p) => p.id),
+      valoresFixos = _travada(d.valoresFixos, (f) => f.id),
+      explicacoesFixos = _travada(d.explicacoesFixos, (e) => e.id),
+      saidasDoBanco = _travada(d.saidasDoBanco, (s) => s.id),
+      saldos = _travada(d.saldos, (s) => s.id);
+
+  static List<T> _travada<T>(List<T> linhas, int? Function(T) id) =>
+      List.unmodifiable([...linhas]..sort((a, b) => id(a)!.compareTo(id(b)!)));
+
+  /// As buscas já respondidas. No que é só para ler elas são montadas uma vez
+  /// e servem para todas as telas; no que ainda pode mudar, a cada pedido.
+  IndiceDespesas get indice =>
+      _soLeitura ? _indicePronto : IndiceDespesas(this);
+
   bool get vazio =>
       contas.isEmpty &&
       contasDoMes.isEmpty &&
       pagamentos.isEmpty &&
       saidasDoBanco.isEmpty;
+
+  /// As contas do cadastro na ordem do nome.
+  List<ContaDespesa> get contasPorNome =>
+      [...contas]
+        ..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome)));
 
   /// A conta do cadastro com esse nome (sem ligar para acento e maiúscula).
   ContaDespesa? conta(String nome) {
@@ -449,6 +477,11 @@ class DadosDespesas {
     ];
   }
 
+  /// As mesmas linhas, na ordem em que foram lançadas (a do id) e em listas
+  /// que ninguém muda. É como o repositório entrega: a mesma leitura serve
+  /// para várias telas. Para mudar, use [copiar].
+  DadosDespesas paraLer() => DadosDespesas._paraLer(this);
+
   /// Cópia independente (as listas novas podem ser alteradas à vontade).
   DadosDespesas copiar() {
     return DadosDespesas(
@@ -470,7 +503,8 @@ typedef ChaveGasto = (String conta, Competencia mes, int numero);
 /// linhas: procurando uma a uma, a tela "A pagar" levava 4 segundos com dez
 /// anos de pagamentos.
 ///
-/// É uma foto das listas. Se elas mudarem, faça outro índice.
+/// É uma foto das listas: peça por [DadosDespesas.indice], que sabe quando
+/// ela ainda vale.
 class IndiceDespesas {
   final _contas = <String, ContaDespesa>{};
   final _gastos = <ChaveGasto, ContaDoMes>{};

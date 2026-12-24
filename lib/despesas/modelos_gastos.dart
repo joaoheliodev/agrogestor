@@ -24,7 +24,7 @@ class PessoaDoGasto {
 /// Divide [valor] em partes iguais entre as [pessoas], sem perder centavo:
 /// R$ 100,00 entre três dá 33,34, 33,33 e 33,33.
 List<PessoaDoGasto> dividirEntre(double valor, Iterable<int> pessoas) {
-  final ids = pessoas.toSet().toList();
+  final ids = pessoas.toSet().toList()..sort();
   if (ids.isEmpty) {
     return const [];
   }

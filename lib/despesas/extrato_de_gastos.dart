@@ -161,7 +161,7 @@ ExtratoDeGastos montarExtrato(
   required DateTime hoje,
   Set<int> comRecibo = const {},
 }) {
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final conta = filtro.conta == null ? null : indice.nome(filtro.conta!);
   final procurado = normalizar(filtro.texto);
   final gastos = <GastoNoExtrato>[];

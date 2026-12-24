@@ -155,7 +155,7 @@ List<LigacaoComBanco> ligarSozinho(
           (so?.contains(s.saida.chave) ?? true))
         s.saida,
   ];
-  final indice = IndiceDespesas(dados);
+  final indice = dados.indice;
   final pares = <({int distancia, SaidaDoBanco saida, Pagamento pagamento})>[];
   for (final s in livres) {
     for (final p in soltos[centavosInteiros(s.valor)] ?? const []) {
@@ -370,7 +370,7 @@ ContaDoMes? _gastoDoMesmoTexto(DadosDespesas dados, SaidaDoBanco saida) {
     if (s.pagamentos.length == 1 &&
         s.saida.chave != saida.chave &&
         _semNumeros(s.saida.historico) == texto) {
-      return IndiceDespesas(dados).gastoDe(s.pagamentos.single);
+      return dados.indice.gastoDe(s.pagamentos.single);
     }
   }
   return null;

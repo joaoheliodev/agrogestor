@@ -278,11 +278,10 @@ class _Aberta {
 
   _Aberta(this.dados, this.hoje, this.q, this.equipe);
 
-  late final IndiceDespesas indice = IndiceDespesas(dados);
+  late final IndiceDespesas indice = dados.indice;
   late final GastosFixos fixos = GastosFixos(dados, hoje, indice: indice);
 
-  late final List<ContaDespesa> tipos = [...dados.contas]
-    ..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome)));
+  late final List<ContaDespesa> tipos = dados.contasPorNome;
 
   /// A equipe de hoje e quem saiu, mas teve algum gasto.
   late final List<PessoaEquipe> comGasto = () {

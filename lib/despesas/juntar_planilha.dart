@@ -40,7 +40,7 @@ PlanilhaJuntada juntarPlanilha(
   DadosDespesas atuais,
   Map<AbaDespesas, LeituraDespesas> lidas,
 ) {
-  final indice = IndiceDespesas(atuais);
+  final indice = atuais.indice;
   final mudancas = <AbaDespesas, MudancaDaAba>{};
 
   var gastos = atuais.contasDoMes;

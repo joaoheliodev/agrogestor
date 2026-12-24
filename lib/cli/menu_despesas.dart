@@ -547,7 +547,7 @@ class MenuDespesas {
       for (final l in tabela(
         ['Conta', 'Tipo', 'Em uso', 'Observação'],
         [
-          for (final c in dados.contas)
+          for (final c in dados.contasPorNome)
             [c.nome, c.tipo.texto, c.emUso ? 'sim' : 'não', c.observacao],
         ],
         larguraMaxima: {3: 30},
@@ -746,7 +746,7 @@ class MenuDespesas {
   }
 
   ContaDespesa? _escolherConta(DadosDespesas dados) {
-    final contas = dados.contas.where((c) => c.emUso).toList();
+    final contas = dados.contasPorNome.where((c) => c.emUso).toList();
     if (contas.isEmpty) {
       _ui.aviso(
         'Não há contas no cadastro. Cadastre na opção 8 ou traga a planilha.',

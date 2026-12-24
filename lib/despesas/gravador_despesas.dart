@@ -9,11 +9,17 @@ import 'package:caderno_fazenda/util/um_por_vez.dart';
 /// [GravadorDespesas]: o lançamento, os fixos e o extrato do banco.
 class GravadorDespesas {
   final DespesasRepository _repo;
-  final DateTime Function() agora;
+  final DateTime Function() _relogio;
   final _fila = UmPorVez();
 
   GravadorDespesas(this._repo, {DateTime Function()? agora})
-    : agora = agora ?? DateTime.now;
+    : _relogio = agora ?? DateTime.now;
+
+  /// Agora, sem os milissegundos: o banco guarda só até o segundo.
+  DateTime agora() {
+    final a = _relogio();
+    return DateTime(a.year, a.month, a.day, a.hour, a.minute, a.second);
+  }
 
   /// O dia de hoje, sem a hora.
   DateTime get hoje {

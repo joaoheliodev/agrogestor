@@ -22,7 +22,12 @@ class BancoService {
   /// O que vai acontecer se o [extrato] for guardado. Não grava nada.
   Future<ResultadoDoExtrato> previa(ExtratoLido extrato) async {
     final dados = await gravador.carregar();
-    return guardarExtrato(dados.copiar(), extrato, por: '', agora: _agora);
+    return guardarExtrato(
+      dados.copiar(),
+      extrato,
+      por: '',
+      agora: gravador.agora(),
+    );
   }
 
   Future<ResultadoDoExtrato> guardar(
@@ -31,15 +36,14 @@ class BancoService {
   }) async {
     late ResultadoDoExtrato resultado;
     await gravador.mudar(por, (dados) {
-      resultado = guardarExtrato(dados, extrato, por: por, agora: _agora);
+      resultado = guardarExtrato(
+        dados,
+        extrato,
+        por: por,
+        agora: gravador.agora(),
+      );
     });
     return resultado;
-  }
-
-  /// Agora, sem os milissegundos: o banco guarda só até o segundo.
-  DateTime get _agora {
-    final a = gravador.agora();
-    return DateTime(a.year, a.month, a.day, a.hour, a.minute, a.second);
   }
 
   /// Tira tudo o que veio num extrato trazido por engano. Os gastos lançados
