@@ -417,6 +417,43 @@ void main() {
       expect(csrf.status, 403);
     });
 
+    test('a correção de um não desfaz a que outro salvou no meio', () async {
+      final ex = await garantirDadosExemplo(repos);
+      Future<String> previa(String campos) async {
+        final r = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/correcoes/previa'),
+          corpoForm: 'tipo=talhao&id=${ex.chico1.id}&$campos',
+        );
+        return base.resolve(r.location!).queryParameters['previa']!;
+      }
+
+      Future<Map<String, String>> confirmar(String token) async {
+        final r = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/correcoes/confirmar'),
+          corpoForm: 'token=${Uri.encodeQueryComponent(token)}',
+        );
+        return base.resolve(r.location!).queryParameters;
+      }
+
+      final hectares = await previa('nome=Chico1&hectares=3,33');
+      final nome = await previa('nome=Chico+Grande&hectares=2,8');
+      expect(
+        (await confirmar(hectares))['ok'],
+        contains('hectares, de 2,8 para 3,33'),
+      );
+      expect(
+        (await confirmar(nome))['erro'],
+        contains('Alguém mudou este registro'),
+      );
+      final talhao = (await repos.talhoes.buscarPorId(ex.chico1.id!))!;
+      expect(talhao.nome, 'Chico1');
+      expect(talhao.hectares, 3.33);
+    });
+
     test('corrige produto, equipamento, operação e aplicação (chuva, dose e exclusão)', () async {
       final ex = await garantirDadosExemplo(repos);
 

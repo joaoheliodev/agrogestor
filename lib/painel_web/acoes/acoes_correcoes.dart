@@ -137,7 +137,12 @@ class _PreviaSalva {
   final PreviaCorrecao previa;
   final DateTime criadaEm;
 
-  const _PreviaSalva(this.previa, this.criadaEm);
+  /// O que a pessoa pediu e como o registro estava, para saber se ele mudou
+  /// entre a prévia e o "salvar".
+  final Map<String, List<String>> form;
+  final String comoEstava;
+
+  const _PreviaSalva(this.previa, this.criadaEm, this.form, this.comoEstava);
 }
 
 /// Ações da aba **Correções** (`ManutencaoService` + `TalhaoService`).
@@ -271,14 +276,7 @@ class AcoesCorrecoes {
       throw const FormatException('Tipo de registro inválido.');
     }
     final id = _inteiro(form, 'id', 'registro');
-    final previa = switch (tipo) {
-      TipoRegistroCorrecao.area => await _previaArea(id, form),
-      TipoRegistroCorrecao.talhao => await _previaTalhao(id, form),
-      TipoRegistroCorrecao.insumo => await _previaInsumo(id, form),
-      TipoRegistroCorrecao.aplicador => await _previaAplicador(id, form),
-      TipoRegistroCorrecao.operacao => await _previaOperacao(id, form),
-      TipoRegistroCorrecao.aplicacao => await _previaAplicacao(id, form),
-    };
+    final previa = await _montarPrevia(tipo, id, form);
     final reais = [
       for (final m in previa.mudancas)
         if (m.antes != m.depois) m,
@@ -300,9 +298,30 @@ class AcoesCorrecoes {
       _previas.remove(_previas.keys.first);
     }
     final token = textoAleatorio();
-    _previas[token] = _PreviaSalva(filtrada, _agora());
+    _previas[token] = _PreviaSalva(
+      filtrada,
+      _agora(),
+      form,
+      _comoEstava(previa),
+    );
     return (token: token, aviso: null);
   }
+
+  Future<PreviaCorrecao> _montarPrevia(
+    TipoRegistroCorrecao tipo,
+    int id,
+    Map<String, List<String>> form,
+  ) async => switch (tipo) {
+    TipoRegistroCorrecao.area => await _previaArea(id, form),
+    TipoRegistroCorrecao.talhao => await _previaTalhao(id, form),
+    TipoRegistroCorrecao.insumo => await _previaInsumo(id, form),
+    TipoRegistroCorrecao.aplicador => await _previaAplicador(id, form),
+    TipoRegistroCorrecao.operacao => await _previaOperacao(id, form),
+    TipoRegistroCorrecao.aplicacao => await _previaAplicacao(id, form),
+  };
+
+  static String _comoEstava(PreviaCorrecao previa) =>
+      [for (final m in previa.mudancas) '${m.campo}: ${m.antes}'].join('\n');
 
   /// Aplica uma prévia previamente mostrada ao usuário e grava na auditoria.
   Future<String> confirmarPrevia(
@@ -325,6 +344,16 @@ class AcoesCorrecoes {
         'Marque "Conferi, pode salvar" para confirmar o valor fora do comum',
       );
     }
+    // Salvar grava o registro inteiro: sem esta conferência, a correção que
+    // outra pessoa fez enquanto isso era desfeita sem ninguém ver.
+    final agora = await _montarPrevia(previa.tipo, previa.id, salva.form);
+    if (_comoEstava(agora) != salva.comoEstava) {
+      _previas.remove(token);
+      throw const FormatException(
+        'Alguém mudou este registro enquanto você conferia. Nada foi salvo: '
+        'abra o registro e confira de novo.',
+      );
+    }
     await previa._aplicar(confirmado: true);
     _previas.remove(token);
     final resumoMudancas = previa.mudancas
@@ -338,7 +367,13 @@ class AcoesCorrecoes {
       origem: _origem(por),
       dataHora: _agora(),
     );
-    return 'Correção salva: ${previa.titulo}.';
+    // O título mostra o registro como era; sem o que mudou, parecia que não
+    // salvou.
+    final mudou = [
+      for (final m in previa.mudancas)
+        '${m.campo}, de ${m.antes} para ${m.depois}',
+    ];
+    return 'Correção salva em ${previa.titulo}: ${mudou.join('; ')}.';
   }
 
   /// Confere se um registro pode ser excluído (sem apagar nada).
