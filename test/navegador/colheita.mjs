@@ -507,6 +507,13 @@ await caso('sai um recibo para cada pessoa, com o nome da fazenda', async () => 
   verdade(!(await pc.locator('text=Quanto pagar a cada pessoa').isVisible()), 'a lista foi para o papel');
   igual(await recibos.first().evaluate((e) => getComputedStyle(e).breakInside), 'avoid');
   await pc.emulateMedia({ media: 'screen' });
+  // Quem paga no terreiro, com o celular na mão, vê a mesma lista.
+  const tela = pc.viewportSize();
+  await pc.setViewportSize({ width: 360, height: 740 });
+  verdade(await pc.locator('text=Quanto pagar a cada pessoa').isVisible(), 'a lista sumiu no celular');
+  igual(await sobraDeLado(pc), 0, 'pixels a mais no celular');
+  await foto(pc, 'colheita-14-recibos-da-turma-celular');
+  await pc.setViewportSize(tela);
 });
 
 await caso('quem já recebeu sai da turma, e desfazer todos devolve', async () => {
@@ -520,6 +527,10 @@ await caso('quem já recebeu sai da turma, e desfazer todos devolve', async () =
   await pc.click('button:has-text("Desfazer 3 recibos")');
   await pc.waitForSelector('text=3 recibos desfeitos');
   igual(await daAna(), 1, 'a Ana na lista depois de desfazer');
+  await abrir(recibosDaTurma + '&novo=1');
+  igual(await pc.locator('.cc-recibo__desfeito').count(), 3, 'recibos marcados como desfeitos');
+  verdade(!(await pc.locator('main').innerText()).includes('salvo'), 'ainda diz que salvou');
+  igual(await pc.locator('text=Quanto pagar a cada pessoa').count(), 0, 'ainda manda pagar');
 });
 
 // --------------------------------------------------------- telas pequenas
