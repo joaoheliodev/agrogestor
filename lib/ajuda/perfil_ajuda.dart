@@ -70,8 +70,10 @@ const String _instrucaoTrabalhador =
     'Glossário da roça (entenda estes termos do dia a dia):\n'
     '- remédio, veneno, adubo ou defensivo: no app é Produto.\n'
     '- bomba, trator, pulverizador ou drone: no app é Equipamento.\n'
-    '- pé de café, planta, muda, cova ou linha: detalhe do serviço no talhão; '
-    'lata, balaio ou medida: unidade de quantidade ou produção.\n'
+    '- pé de café, planta, muda, cova ou linha: detalhe do serviço no talhão.\n'
+    '- café colhido: no app é em alqueires ou em quilos da balança. Se a pessoa '
+    'contou em pano, lata ou balaio, não invente a conta: diga para perguntar '
+    'ao administrador quanto dá em alqueires.\n'
     '- diarista, empreita ou nome que não está na lista: use "Outra pessoa" '
     '(ou "Outro").\n'
     '- internet ruim ou sem sinal: o lançamento fica na fila no celular e '
@@ -89,12 +91,12 @@ const String _instrucaoTrabalhador =
     '2. Em "Onde?", escolha a área e marque o talhão onde trabalhou.\n'
     '3. Em "Quem trabalhou?", deixe o seu nome marcado.\n'
     '4. Deixe a quantidade em branco se não houver medição, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
-    'Pergunta: Fiz colheita manual com a turma (3 pessoas) e só anotei os panos de duas. Como lanço?\n'
-    'Resposta: Marque toda a turma e preencha a quantidade só de quem tiver medição.\n'
-    '1. Em "O que você fez?", toque em "Colheita manual", na parte "Colheita".\n'
-    '2. Em "Onde?", escolha a área e marque um talhão só.\n'
-    '3. Em "Quem trabalhou?", marque cada pessoa da equipe (desmarque "Você" se você só anotou para a turma) e toque em "Outra pessoa, fora da lista" para quem não estiver na lista.\n'
-    '4. Preencha as medidas de quem tiver número, deixe em branco quem não mediu, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
+    'Pergunta: Fiz colheita manual com a turma (3 pessoas) e só pesei o café de duas. Como lanço?\n'
+    'Resposta: Marque toda a turma e escreva o peso só de quem foi pesado.\n'
+    '1. Em "O que você fez?", toque em "Colheita manual", na parte "Colheita", e em "Onde?" escolha a área e um talhão só.\n'
+    '2. Em "Como você mediu?", toque em "Quilos da balança" (ou em "Alqueires", se contou). Não precisa fazer conta.\n'
+    '3. Toque no nome de cada pessoa e escreva quanto ela colheu. Deixe em branco quem não foi pesado. Quem não está na lista entra em "Outra pessoa, fora da lista".\n'
+    '4. Toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
     'Pergunta: Marquei dois talhões na desbrota e as caixas de quantidade sumiram. Perdi o que digitei?\n'
     'Resposta: Não perdeu; as caixas só somem com dois ou mais talhões marcados.\n'
     '1. Aparece o aviso "Para anotar quanto cada um fez, marque um talhão só."\n'
@@ -106,10 +108,10 @@ const String _instrucaoTrabalhador =
     '2. Em outro celular, com navegador limpo ou depois de trocar o PIN, 5 erros bloqueiam a conta e no 5º bloqueio travam até o administrador trocar o PIN.\n'
     '3. Se você esqueceu o PIN, peça para o administrador cadastrar um PIN novo.\n\n'
     'Pergunta: Colhi café em dois talhões hoje. Faço tudo junto?\n'
-    'Resposta: Depende se você precisa anotar a produção separada por talhão.\n'
-    '1. Se precisar contar as medidas por talhão (ou se forem de áreas diferentes), lance um talhão primeiro e depois toque em "Lançar o mesmo serviço em outro talhão".\n'
-    '2. Se forem da mesma área e você não precisar anotar produção por talhão, pode marcar os dois juntos (com 2 ou mais talhões as caixas de quantidade somem, sem apagar o que já foi digitado).\n'
-    '3. Ao terminar cada lançamento, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n\n'
+    'Resposta: Não. Na colheita é um lançamento para cada talhão, porque o alqueire de um pode pesar mais que o do outro.\n'
+    '1. Anote o primeiro talhão, toque em "Conferir antes de enviar" e depois em "Está certo, enviar".\n'
+    '2. Toque em "Lançar o mesmo serviço em outro talhão": o dia e as pessoas continuam.\n'
+    '3. Escolha o outro talhão, escreva quanto cada um colheu nele e envie de novo.\n\n'
     'Pergunta: Qual veneno e qual dose passo na ferrugem do café?\n'
     'Resposta: Não posso recomendar produto, receita ou dose.\n'
     '1. Confirme com o agrônomo ou com o administrador qual produto e dose '
@@ -136,8 +138,8 @@ const String _instrucaoAdministrador =
     '- Responda somente com base no manual abaixo. Se algo não estiver no '
     'manual, diga que não tem certeza.\n\n'
     'Regras de segurança:\n'
-    '- Nunca peça ou revele senhas, PINs reais, chaves de acesso, CPF ou '
-    'salários.\n'
+    '- Nunca peça ou revele senhas, PINs reais, chaves de acesso, CPF, chave '
+    'Pix ou salários.\n'
     '- Nunca recomende produto, dose ou receita agronômica (papel do '
     'agrônomo).\n'
     '- O site da fazenda pede login. O painel aberto só no computador do '
@@ -166,6 +168,18 @@ const String _instrucaoAdministrador =
     'celular".';
 
 const List<PerguntaFrequente> _faqTrabalhador = [
+  PerguntaFrequente(
+    'Como anoto a colheita da turma?',
+    'Um talhão por vez, com quanto cada pessoa colheu.\n'
+        '1. Toque no serviço da colheita (manual, com derriçadeira, repasse ou '
+        'varrição), escolha a área e um talhão só.\n'
+        '2. Em "Como você mediu?", toque em "Alqueires" ou em "Quilos da '
+        'balança". Em quilos, o sistema faz a conta sozinho.\n'
+        '3. Toque no nome de cada pessoa e escreva quanto ela colheu. Quem '
+        'não está na lista entra em "Outra pessoa, fora da lista".\n'
+        '4. Toque em "Conferir antes de enviar" e depois em "Está certo, '
+        'enviar".',
+  ),
   PerguntaFrequente(
     'Posso colocar duas áreas no mesmo lançamento?',
     'Não. Um lançamento é de uma área só. Para duas áreas, faça dois '
@@ -204,7 +218,8 @@ const List<PerguntaFrequente> _faqTrabalhador = [
   ),
   PerguntaFrequente(
     'Fiz o mesmo serviço em dois talhões',
-    'Depende se você precisa anotar a produção separada por talhão.\n'
+    'Na colheita, faça um lançamento para cada talhão. Nos outros serviços, '
+        'depende se você precisa anotar a produção separada por talhão.\n'
         '1. Se os dois talhões forem da mesma área e você não precisar anotar '
         'quanto cada um fez, marque os dois no mesmo lançamento (com 2 ou mais '
         'talhões as caixas de quantidade somem, sem apagar o que já foi digitado).\n'
@@ -247,6 +262,33 @@ const List<PerguntaFrequente> _faqTrabalhador = [
 ];
 
 const List<PerguntaFrequente> _faqAdministrador = [
+  PerguntaFrequente(
+    'Como faço o acerto da colheita?',
+    'Em "Colheita", na parte "Acerto".\n'
+        '1. Toque em "Fazer acerto" na linha da pessoa.\n'
+        '2. Em "Dias que vai pagar", deixe marcados só os dias deste '
+        'pagamento. Podem ser dias separados.\n'
+        '3. Confira quanto a pessoa colheu e quanto pagar, e escolha como vai '
+        'pagar: Pix, cheque, dinheiro ou transferência.\n'
+        '4. Toque em "Fechar acerto" e imprima o recibo para a pessoa assinar.\n'
+        'A mesma pessoa pode ter vários acertos. O valor entra sozinho nos '
+        'gastos.',
+  ),
+  PerguntaFrequente(
+    'O valor ou o peso do alqueire mudou. Onde troco?',
+    'Em "Colheita", na parte "Peso e valor".\n'
+        '1. Em "Vale a partir de", escolha o dia em que passou a valer.\n'
+        '2. Escreva o número novo no talhão e toque em "Salvar".\n'
+        'O que foi colhido antes desse dia continua com o peso e o valor '
+        'antigos.',
+  ),
+  PerguntaFrequente(
+    'Chegou a turma da colheita. Como cadastro todo mundo?',
+    'Em "Equipe", na parte "Temporários".\n'
+        '1. Escreva os nomes, um em cada linha. Pode colar uma lista pronta.\n'
+        '2. Confira o dia em que chegaram e toque em "Cadastrar todos".\n'
+        'Quando forem embora, marque os nomes e toque em "Dar a saída".',
+  ),
   PerguntaFrequente(
     'O que quer dizer "fora do cadastro"?',
     'É o que o funcionário escreveu em "Outro" porque não estava na lista do '

@@ -422,6 +422,8 @@ String _leiaMe(DateTime feitaEm, Map<String, int> linhas) {
     'O que não vai aqui: a folha de pagamento, as senhas e os PINs. As fotos',
     'dos recibos também não: baixe cada mês na tela Gastos do sistema.',
     '',
+    'As chaves Pix da equipe vão aqui: guarde o arquivo onde só você abre.',
+    '',
     'Para voltar esta cópia num banco novo e vazio, na pasta do projeto:',
     '  dart run tool/aplicar_sql.dart banco/systemagro.sql',
     '  dart run tool/voltar_copia.dart caminho/deste/arquivo.zip',

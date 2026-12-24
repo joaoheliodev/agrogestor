@@ -242,6 +242,22 @@ void regrasDaColheita({
       );
     });
 
+    test('alqueires escritos como quilos perguntam', () async {
+      final emAlqueires = {c.ana: 4.5, c.bento: 6.0, c.cida: 12.0};
+      final perguntaDaMedida = pergunta('em quilos, mas parecem alqueires');
+      Future<void> pesar(Map<PessoaEquipe, double> turma, DateTime dia) =>
+          c.lancar(turma, data: dia, emQuilos: true);
+
+      // Com ou sem o peso do alqueire do talhão.
+      await expectLater(pesar(emAlqueires, c.dia(6, 1)), perguntaDaMedida);
+      await c.medida(c.baixada, peso: 30);
+      await expectLater(pesar(emAlqueires, c.dia(6, 1)), perguntaDaMedida);
+      await expectLater(pesar({c.ana: 29}, c.dia(6, 1)), perguntaDaMedida);
+
+      // Quem saiu cedo, com pouco café, não é engano.
+      await pesar({c.ana: 9, c.bento: 95, c.cida: 110}, c.dia(6, 1));
+    });
+
     test('muito acima do resto da turma pergunta: vírgula esquecida', () async {
       final dora = await c.repos.pessoas.salvar(
         PessoaEquipe(

@@ -126,6 +126,16 @@ await caso('um talhão de cada vez', async () => {
   await talhaoDoCelular('Baixada').tap();
 });
 
+await caso('alqueires escritos como quilos: o celular avisa antes de enviar', async () => {
+  await cel.tap('#medida-quilos');
+  await cel.locator('#lista-pessoas-aplicaram input[inputmode=decimal]:visible').first().fill('3,5');
+  await cel.click('text=Conferir antes de enviar');
+  await cel.waitForSelector('#tela-conferir:not([hidden])');
+  contem(await cel.innerText('#avisos-conferir'), 'mas parecem alqueires');
+  await cel.click('#voltar-corrigir');
+  await cel.tap('#medida-alqueires');
+});
+
 await caso('sem sinal fica guardado no celular e vai sozinho depois', async () => {
   await cel.locator('#lista-pessoas-aplicaram input[inputmode=decimal]:visible').first().fill('3,5');
   await cel.context().setOffline(true);
@@ -345,8 +355,10 @@ await caso('o dia pago some do acerto e entra nos gastos', async () => {
   await pc.waitForSelector('input[name=dias]');
   const faltam = await diasParaPagar();
   verdade(!faltam.some((d) => diasPagos.includes(d)), 'dia pago ainda na lista: ' + faltam);
-  await abrir('/?aba=despesas');
-  contem(await pc.innerText('main'), 'Célia Teste');
+  await abrir('/?aba=despesas&ver=extrato');
+  await pc.locator('main a', { hasText: 'Colheita: Célia Teste' }).first().click();
+  await pc.click('main a:has-text("abra o recibo na Colheita")');
+  contem(await pc.innerText('#sec-recibos'), 'Célia Teste');
 });
 
 await caso('desfazer devolve os dias e o recibo fica marcado', async () => {

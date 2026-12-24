@@ -1,5 +1,4 @@
 import 'package:caderno_fazenda/cli/leitura.dart';
-import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show lerDataIsoOpcional;
 
@@ -36,10 +35,4 @@ extension CamposDoFormulario on Map<String, List<String>> {
           'Número inválido $para: "$escrito". Escreva como $exemplo.',
         ));
   }
-}
-
-/// O erro com as palavras da tela: "Chave Pix: o CPF não confere".
-String fraseDoErro(DadoInvalidoException erro) {
-  final campo = erro.campo;
-  return '${campo[0].toUpperCase()}${campo.substring(1)}: ${erro.motivo}';
 }

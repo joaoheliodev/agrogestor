@@ -137,12 +137,12 @@ class AcoesGastos {
       return await fazer();
     } on ValorForaDoComumException catch (erro) {
       return voltar(
-        '${fraseDoErro(erro)}. Se está certo, marque "Conferi" e salve de '
+        '${erro.frase}. Se está certo, marque "Conferi" e salve de '
         'novo.',
         conferir: conferir,
       );
     } on DadoInvalidoException catch (erro) {
-      return voltar('${fraseDoErro(erro)}.');
+      return voltar('${erro.frase}.');
     } on SystemAgroException catch (erro) {
       return voltar(erro.mensagem);
     } on FormatException catch (erro) {
@@ -705,9 +705,7 @@ class AcoesGastos {
     return _ir(
       _noGasto(id),
       ok: erro == null ? 'Recibo guardado.' : null,
-      erro: erro == null
-          ? null
-          : 'Uma parte foi guardada. ${fraseDoErro(erro)}.',
+      erro: erro == null ? null : 'Uma parte foi guardada. ${erro.frase}.',
     );
   }
 

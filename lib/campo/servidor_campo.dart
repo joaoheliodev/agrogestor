@@ -1029,6 +1029,7 @@ class ServidorCampo {
           },
       ],
       'alqueiresPorDia': alqueiresPorDiaMaximoComum,
+      'kgPorAlqueireMinimo': pesoAlqueireMinimoComum,
       'operacoes': [
         for (final o in await _repos.operacoes.listarTodos())
           if (o.ativo)

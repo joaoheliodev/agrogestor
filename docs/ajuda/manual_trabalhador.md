@@ -2,6 +2,37 @@
 
 ---
 
+# Ajuda - Colheita do café
+
+Para anotar quanto cada pessoa colheu no dia. Serve para `Colheita manual`, `Colheita com derriçadeira`, `Repasse` e `Varrição`. Uma pessoa só pode anotar a turma inteira.
+
+## Passo a passo
+1. No menu de baixo, toque em **"Anotar"** e escolha o dia (**"Hoje"**, **"Ontem"** ou a data no calendário).
+2. Em **"O que você fez?"**, toque no serviço da colheita (ex.: `Colheita manual`).
+3. Em **"Onde?"**, escolha a área e **um talhão só**.
+4. Em **"Como você mediu?"**, toque em **"Alqueires"** ou em **"Quilos da balança"**. O celular lembra a sua escolha no dia seguinte.
+5. Em **"Quem colheu e quanto?"**, toque no nome da pessoa e escreva quanto ela colheu. Meio alqueire se escreve `0,5`.
+6. Toque em **"Conferir antes de enviar"**, confira nome por nome e toque em **"Está certo, enviar"**.
+
+## Alqueires ou quilos da balança?
+- **"Alqueires":** quando você contou os alqueires (ex.: `3` ou `3,5`).
+- **"Quilos da balança":** quando você pesou. Escreva o número que a balança mostrou (ex.: `116`). Não precisa fazer conta: o sistema passa para alqueires com o peso do alqueire daquele talhão.
+- Se o celular disser que o talhão **"ainda está sem o peso do alqueire"**, anote os quilos do mesmo jeito. A conta fica para o escritório.
+
+## Por que um talhão por vez?
+Porque o alqueire de um talhão pode pesar mais que o do outro. Se a turma colheu em dois talhões no mesmo dia, envie o primeiro e toque em **"Lançar o mesmo serviço em outro talhão"**: o dia e as pessoas continuam, e você escreve só os números do outro talhão.
+
+## Muita gente na lista
+- Com mais de 12 nomes aparece **"Buscar pessoa"**: escreva um pedaço do nome. Quem você já anotou continua anotado, mesmo quando some da vista. O **"Total da turma"**, embaixo, conta todo mundo.
+- Chegou gente nova e o nome não está na lista: toque em **"Outra pessoa, fora da lista"**, escreva o nome e quanto colheu. Escreva o nome sempre do mesmo jeito.
+- Na colheita, **"Você"** não vem marcado. Se você também colheu, toque no seu nome e escreva quanto.
+- Não sabe quanto a pessoa colheu? Deixe em branco e avise o administrador, porque ela só recebe pelo que está anotado.
+
+## Quanto cada um vai receber?
+O celular mostra só quanto cada um colheu. O valor e o pagamento são com o administrador.
+
+---
+
 # Ajuda - Conferir e enviar
 
 Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de enviar"**.
@@ -43,7 +74,7 @@ Guia rápido para ligar o jeito de falar na roça com os nomes do app **SystemAg
 | muda | `mudas` |
 | cova | `covas` |
 | carreira, rua | `linhas` |
-| pano, lata, balaio, medida | `medidas` / `latas` |
+| café colhido, medida, balança | `alqueires` ou **"Quilos da balança"** |
 | diarista, turma, empreita | pessoas da equipe / **"Outra pessoa"** |
 | não tem sinal, caiu a internet | fila guardada no celular + **"Enviar agora"** |
 | menu de baixo | 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"** |
@@ -62,8 +93,8 @@ Em **Equipamento**. Quando for opcional, ele fica fechado em **"Usou equipamento
 **"Fiz 12 carreiras / ruas de roçada. Coloco onde?"**
 Em `Tratos culturais` → `Roçada`, marque um talhão só e digite `12` no campo de `linhas` da pessoa.
 
-**"Colhi tantos panos / latas / balaios. Coloco onde?"**
-Em `Colheita`, marque um talhão só e coloque o número em `medidas` / `latas` da pessoa.
+**"Colhi tantos alqueires / quilos. Coloco onde?"**
+Em `Colheita`, marque um talhão só. Em **"Como você mediu?"**, escolha **"Alqueires"** ou **"Quilos da balança"**, toque no nome da pessoa e escreva o número. Se você só contou em pano, lata ou balaio, pergunte ao administrador quanto isso dá em alqueires.
 
 **"Arranquei / desbrotei tantos pés de café. Coloco onde?"**
 Em `Tratos culturais` → `Desbrota`, marque um talhão só e digite o número em `plantas`.
@@ -160,7 +191,7 @@ O menu de baixo tem 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"**. O **"Sair
 ## Passo 3 — Quem trabalhou e quanto cada um fez
 
 1. A lista mostra toda a equipe, incluindo quem não tem celular (diarista ou empreita).
-2. **"Você"** já vem marcado. Se você só lançou para a turma e não trabalhou no serviço, pode desmarcar **"Você"**.
+2. **"Você"** já vem marcado (menos na colheita). Se você só lançou para a turma e não trabalhou no serviço, pode desmarcar **"Você"**.
 3. Marque todas as pessoas que trabalharam junto.
 
 ### Várias "Outra pessoa"
@@ -197,6 +228,7 @@ A caixa de quantidade **só aparece** nos serviços que contam produção:
 
 ### Com 2 ou mais talhões marcados
 
+- Na colheita só dá para marcar um talhão por vez, porque cada talhão tem o seu peso de alqueire.
 - Se você marcar **2 ou mais talhões**, as caixas de quantidade somem.
 - Aparece o aviso: **"Para anotar quanto cada um fez, marque um talhão só."**
 - **Nada é apagado:** se você desmarcar o talhão a mais e ficar com 1 talhão só, os números que você já digitou voltam.
@@ -285,7 +317,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 3. **E se o talhão, produto, equipamento, serviço ou pessoa não estiver na lista?**
    Escolha **"Outro"** (ou **"Outra pessoa, fora da lista"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
 4. **Duas pessoas trabalharam juntas. Cada uma precisa lançar?**
-   Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar, mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
+   Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar (menos na colheita), mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
 5. **No campo de produto, coloco a dose por hectare ou o total gasto?**
    Coloque **quanto gastou no total** (na aplicação inteira) e confira a **Medida** (`L`, `mL`, `kg` ou `g`). O app calcula a dose por hectare sozinho.
 6. **Apareceu aviso de dose muito alta. Travou o envio?**
@@ -311,9 +343,13 @@ Respostas curtas para as dúvidas mais comuns na roça.
 16. **Errei a quantidade de uma pessoa. Como corrijo?**
     Antes de enviar, toque em **"Voltar e corrigir"** e mude o número. Depois de enviado, se for recusado, vá em **"Meus"** → **"Corrigir e enviar de novo"**.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
-    Se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
+    Na colheita, faça um lançamento para cada talhão. Nos outros serviços, se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
 18. **Trabalharam várias pessoas sem celular (diaristas ou empreita). Como anoto todas?**
     Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"Outra pessoa, fora da lista"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
+19. **Como anoto a colheita da turma?**
+    Em **"Anotar serviço"**, toque no serviço da colheita, escolha a área e **um talhão só**. Em **"Como você mediu?"**, toque em **"Alqueires"** ou **"Quilos da balança"**. Depois toque no nome de cada pessoa e escreva quanto ela colheu.
+20. **Pesei na balança. Preciso passar para alqueires?**
+    Não. Toque em **"Quilos da balança"** e escreva o peso. O sistema faz a conta com o peso do alqueire daquele talhão.
 
 ---
 
@@ -327,7 +363,7 @@ Os campos se ajustam ao serviço escolhido.
 1. **Dia:** use os atalhos **"Hoje"** ou **"Ontem"**, ou escolha a data no calendário.
 2. **"O que você fez?":** toque no serviço (eles aparecem separados por categoria: `Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` e `Outros`). Para mudar, toque em **"Trocar"**. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
 3. **"Onde?":** escolha a **"Área da fazenda"** e responda **"Quais talhões?"**.
-4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado, mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
+4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado (menos na colheita), mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
 5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
 6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
@@ -405,12 +441,12 @@ Enquanto houver aviso de anotação guardada no celular, **não apague os dados/
 - Primeiro você escolhe a **Área da fazenda**.
 - Só aparecem os **talhões daquela área**.
 - Se você trocar a área, os talhões marcados antes são desmarcados para evitar erro.
-- Para marcar todos os talhões da área escolhida de uma vez, toque em **Marcar todos**.
+- Para marcar todos os talhões da área escolhida de uma vez, toque em **Marcar todos**. Na colheita é um talhão por vez.
 - **Trabalhei em duas áreas diferentes:** faça **dois lançamentos separados**, um para cada área.
 
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:
-- **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar, mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
+- **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar (menos na colheita), mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
 - **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento).
 
 Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.

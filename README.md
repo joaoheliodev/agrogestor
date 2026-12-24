@@ -4,8 +4,9 @@
 
 Sistema da fazenda de café para controlar o que se gasta em insumos: aplicações
 por talhão, estoque no galpão, compras e notas fiscais, despesas e cheques e
-folha de pagamento. O trabalhador anota a aplicação no celular e o
-administrador aprova antes de entrar no estoque.
+folha de pagamento. Na colheita, controla quanto cada pessoa colheu e o que já
+recebeu. O trabalhador anota a aplicação ou a colheita no celular e o
+administrador aprova antes de entrar no sistema.
 
 Começou como Projeto Integrador (Ciência da Computação, UNIFEOB, 2026/2) e
 continua aqui. A documentação da faculdade está em
@@ -18,7 +19,7 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Despesas e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
+| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Colheita, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Gastos e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
 | **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
@@ -57,6 +58,9 @@ ver no computador como fica: `dart run test/navegador/painel_online_servidor.dar
    prevista, talhão acima de 500 ha, aplicação igual no mesmo dia) não é
    proibido, mas pede confirmação antes de gravar.
 5. **Insumo com o mesmo nome e o mesmo tipo** não é cadastrado duas vezes.
+6. **Na colheita, cada talhão tem o seu alqueire** (peso e valor), e mudar o
+   preço não muda o que já foi colhido. As outras regras da colheita estão em
+   [`docs/colheita/LEIA-ME.md`](docs/colheita/LEIA-ME.md).
 
 Os limites ficam em [`lib/logica/limites_de_bom_senso.dart`](lib/logica/limites_de_bom_senso.dart).
 
@@ -136,16 +140,18 @@ dart test                      # os testes de banco são pulados sem DB_HOST
 
 O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
-- **Com MySQL de verdade:** `dart test -t mysql` com as variáveis `DB_*`
-  exportadas. Alguns testes trocam a tabela inteira de despesas e folha: só
-  rodam com `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda.
-  Use um MySQL de teste no seu computador.
+- **Com MySQL de verdade:** `dart test -t mysql -j 1` com as variáveis `DB_*`
+  exportadas (`-j 1`: um arquivo por vez, porque todos usam o mesmo banco).
+  Alguns testes trocam a tabela inteira de despesas e folha: só rodam com
+  `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda. Use um MySQL
+  de teste no seu computador.
 - **No navegador:** 81 cenários de um trabalhador perdido no celular e do
   administrador aprovando, 28 do painel do escritório (menu, calculadora,
-  rascunho, estoque, impressão, troca de PIN, despesas, compras, correções,
-  parâmetros, tela de 360 px, página de outro site) e 22 do sistema online
-  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal).
-  Precisa de Node e Playwright, e cada servidor recém-aberto:
+  rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
+  parâmetros, tela de 360 px, página de outro site), 22 do sistema online
+  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal) e 31
+  da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
+  temporários). Precisa de Node e Playwright, e cada servidor recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -156,6 +162,9 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
   dart run test/navegador/painel_online_servidor.dart &
   node test/navegador/app_online.mjs
+
+  dart run test/navegador/colheita_servidor.dart &
+  node test/navegador/colheita.mjs
   ```
 
 ---
@@ -172,6 +181,7 @@ lib/
   campo/        registro pelo celular: login por PIN, lançamentos, aprovação, telas
   painel_web/   painel, tela inicial, login e app instalável; assets/ tem a logo, a letra e o CSS (nada vem de fora)
   notas/        NF-e XML, planilha de notas, compras
+  colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
   despesas/     contas do mês e cheques
   folha/        folha de pagamento (banco separado)
   copia/        cópia dos dados em .zip e a volta dela para um banco novo
@@ -190,6 +200,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
 |---|---|
 | Colocar no ar | [`docs/deploy/LEIA-ME.md`](docs/deploy/LEIA-ME.md) |
 | Registro pelo celular | [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md) |
+| Colheita do café | [`docs/colheita/LEIA-ME.md`](docs/colheita/LEIA-ME.md) |
 | Notas fiscais | [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md) |
 | Despesas e cheques | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
 | Folha de pagamento | [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md) |
@@ -206,6 +217,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
   tolerância de sobredose, doses sólidas por 1000 L (`g/1000L`, `kg/1000L`) e a
   capacidade do trator.
 - **Celular:** foto opcional.
+- **Colheita:** ler a planilha da balança, quando ela chegar.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
   outros e as pessoas vão na observação.
 - **Despesas e folha** gravam só o que mudou, e o painel salva uma coisa de
