@@ -149,7 +149,7 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   administrador aprovando, 28 do painel do escritório (menu, calculadora,
   rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
   parâmetros, tela de 360 px, página de outro site), 22 do sistema online
-  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal) e 30
+  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal) e 31
   da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
   temporários). Precisa de Node e Playwright, e cada servidor recém-aberto:
 

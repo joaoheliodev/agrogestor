@@ -126,6 +126,16 @@ await caso('um talhão de cada vez', async () => {
   await talhaoDoCelular('Baixada').tap();
 });
 
+await caso('alqueires escritos como quilos: o celular avisa antes de enviar', async () => {
+  await cel.tap('#medida-quilos');
+  await cel.locator('#lista-pessoas-aplicaram input[inputmode=decimal]:visible').first().fill('3,5');
+  await cel.click('text=Conferir antes de enviar');
+  await cel.waitForSelector('#tela-conferir:not([hidden])');
+  contem(await cel.innerText('#avisos-conferir'), 'mas parecem alqueires');
+  await cel.click('#voltar-corrigir');
+  await cel.tap('#medida-alqueires');
+});
+
 await caso('sem sinal fica guardado no celular e vai sozinho depois', async () => {
   await cel.locator('#lista-pessoas-aplicaram input[inputmode=decimal]:visible').first().fill('3,5');
   await cel.context().setOffline(true);

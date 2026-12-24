@@ -370,9 +370,9 @@ class ColheitaService {
   }
 
   /// Confere o que é possível, mas quase sempre é engano: dia muito antigo,
-  /// quantidade grande demais, sozinha ou perto do resto da turma, e gente que
-  /// já tem colheita naquele talhão e dia. Vale para o painel e para o que
-  /// chega do celular.
+  /// quantidade grande demais, sozinha ou perto do resto da turma, alqueires
+  /// escritos como quilos, e gente que já tem colheita naquele talhão e dia.
+  /// Vale para o painel e para o que chega do celular.
   ///
   /// [exceto] é o lançamento que está sendo corrigido.
   Future<void> conferirBomSenso({
@@ -432,6 +432,25 @@ class ColheitaService {
         );
       }
     }
+    // Num dia de colheita quase todo mundo passa de 1 alqueire. Se nem isso
+    // deu, os alqueires foram escritos como quilos, e a turma receberia uma
+    // parte pequena do que colheu.
+    final quilos = [for (final p in pessoas) ?p.pesoKg]..sort();
+    if (quilos.isNotEmpty &&
+        _doMeio(quilos) < (peso ?? pesoAlqueireMinimoComum)) {
+      throw ValorForaDoComumException(
+        'colheita',
+        'os números estão em quilos, mas parecem alqueires; confira a medida',
+      );
+    }
+  }
+
+  /// O número do meio de uma lista [emOrdem]: metade está abaixo dele.
+  static double _doMeio(List<double> emOrdem) {
+    final metade = emOrdem.length ~/ 2;
+    return emOrdem.length.isOdd
+        ? emOrdem[metade]
+        : (emOrdem[metade - 1] + emOrdem[metade]) / 2;
   }
 
   /// Vírgula esquecida (1185 em vez de 118,5) aparece perto dos outros: quem
@@ -449,10 +468,7 @@ class ColheitaService {
     if (quantos.length < 4) {
       return;
     }
-    final metade = quantos.length ~/ 2;
-    final meio = quantos.length.isOdd
-        ? quantos[metade].$2
-        : (quantos[metade - 1].$2 + quantos[metade].$2) / 2;
+    final meio = _doMeio([for (final (_, quanto) in quantos) quanto]);
     String escrito(double q) =>
         '${quantidadeBr(q, 2)} ${emQuilos ? 'kg' : 'alqueires'}';
     final longe = [

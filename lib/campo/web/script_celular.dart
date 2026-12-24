@@ -1767,7 +1767,9 @@ function avisosDaColheita(d, comNumero, unidade) {
       avisos.push(x.nome + ' está com ' + comUnidade(x.qtd, unidade) + ' num dia só. Confira o número.');
     }
   }
-  if (unidade === 'quilos' && comNumero.length && mediana(comNumero.map((x) => x.qtd)) < 10) {
+  // Num dia quase todo mundo passa de 1 alqueire.
+  const umAlqueire = peso || (cadastro && cadastro.kgPorAlqueireMinimo) || 0;
+  if (unidade === 'quilos' && comNumero.length && mediana(comNumero.map((x) => x.qtd)) < umAlqueire) {
     avisos.push('Os números estão em quilos, mas parecem alqueires. Confira em "Como você mediu?".');
   }
   return avisos;

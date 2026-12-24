@@ -45,8 +45,9 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
     nem para a descrição do gasto. Vai na cópia dos dados.
 
 Número fora do comum pede confirmação, sem proibir: mais de 60 alqueires de uma
-pessoa num dia, alguém com mais do triplo da turma, a mesma pessoa duas vezes no
-mesmo talhão e dia, peso fora de 15 a 60 kg, valor fora de R$ 5 a R$ 200,
+pessoa num dia, alguém com mais do triplo da turma, alqueires escritos como
+quilos (a turma nem chega a 1 alqueire), a mesma pessoa duas vezes no mesmo
+talhão e dia, peso fora de 15 a 60 kg, valor fora de R$ 5 a R$ 200,
 adiantamento acima de R$ 3.000 e dia com mais de 200 dias. Os limites ficam em
 [`lib/logica/limites_de_bom_senso.dart`](../../lib/logica/limites_de_bom_senso.dart).
 
@@ -77,7 +78,7 @@ continuar abrindo depois de rodar o `colheita.sql`.
   caminho do celular até o recibo.
 - `dart test -t mysql test/colheita` num MySQL de teste, com
   `CADERNO_TESTE_PODE_APAGAR=sim`.
-- `test/navegador/colheita.mjs`: 30 passos num navegador de verdade, do celular
+- `test/navegador/colheita.mjs`: 31 passos num navegador de verdade, do celular
   do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
 
 ## O que falta
