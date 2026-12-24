@@ -66,7 +66,7 @@ class MenuDespesas {
     }
     final cheques = chequesAguardando(dados, _hoje);
     if (cheques.isNotEmpty) {
-      final total = cheques.fold(0.0, (s, c) => s + c.pagamento.valor);
+      final total = cheques.fold(0.0, (s, c) => s + c.valor);
       linhas.add(
         '${_plural(cheques.length, 'cheque')} aguardando desconto '
         '(${reais(total)}).',
@@ -108,9 +108,9 @@ class MenuDespesas {
           c.pagamento.numeroCheque,
           c.pagamento.data == null ? '-' : dataBr(c.pagamento.data!),
           c.dias == null ? '-' : '${c.dias}',
-          reais(c.pagamento.valor),
+          reais(c.valor),
           c.pagamento.quemRecebeu,
-          c.pagamento.conta,
+          c.partes.map((p) => p.conta).toSet().join(', '),
         ],
     ];
     _paginar(
@@ -122,7 +122,7 @@ class MenuDespesas {
       ),
       cabecalho: 2,
     );
-    final total = cheques.fold(0.0, (s, c) => s + c.pagamento.valor);
+    final total = cheques.fold(0.0, (s, c) => s + c.valor);
     _ui.linha();
     _ui.linha('  Total aguardando: ${reais(total)} em ${cheques.length}.');
     final parados = cheques.where((c) => c.muitoTempo).length;

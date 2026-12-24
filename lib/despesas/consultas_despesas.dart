@@ -136,14 +136,51 @@ List<Competencia> mesesComContas(DadosDespesas dados) {
   return {for (final c in dados.contasDoMes) c.mes}.toList()..sort();
 }
 
+/// "000123" e "123" são o mesmo cheque: compara sem os zeros da esquerda.
+String numeroDoChequeSemZeros(String numero) {
+  final sem = numero.trim().replaceFirst(RegExp(r'^0+'), '');
+  return sem.isEmpty ? '0' : sem;
+}
+
+/// Os pagamentos feitos com a mesma folha de [cheque]: um cheque só pode pagar
+/// o diesel e a peça da mesma loja. É a mesma folha quando o número, o banco e
+/// o dia da entrega são iguais, e os dois esperam ou caíram no mesmo dia.
+List<Pagamento> partesDoCheque(
+  Iterable<Pagamento> pagamentos,
+  Pagamento cheque,
+) {
+  if (cheque.numeroCheque.trim().isEmpty) {
+    return [cheque];
+  }
+  final folha = _folha(cheque);
+  return [
+    for (final p in pagamentos)
+      if (p.eCheque &&
+          p.dataDesconto == cheque.dataDesconto &&
+          _folha(p) == folha)
+        p,
+  ];
+}
+
+(String, String, DateTime?) _folha(Pagamento cheque) => (
+  numeroDoChequeSemZeros(cheque.numeroCheque),
+  normalizar(cheque.chequeBanco),
+  cheque.data,
+);
+
 /// Um cheque que ainda não caiu, com há quantos dias foi entregue.
 class ChequeAguardando {
-  final Pagamento pagamento;
+  /// O que ele paga: quase sempre um gasto só.
+  final List<Pagamento> partes;
 
   /// Null quando o cheque está sem data de entrega.
   final int? dias;
 
-  const ChequeAguardando(this.pagamento, this.dias);
+  const ChequeAguardando(this.partes, this.dias);
+
+  Pagamento get pagamento => partes.first;
+
+  double get valor => centavos(partes.fold(0.0, (soma, p) => soma + p.valor));
 
   bool get muitoTempo => (dias ?? 0) >= diasChequeMuitoTempo;
   bool get atencao => (dias ?? 0) >= diasChequeAtencao;
@@ -151,10 +188,20 @@ class ChequeAguardando {
 
 /// Os cheques aguardando desconto, do mais antigo para o mais novo.
 List<ChequeAguardando> chequesAguardando(DadosDespesas dados, DateTime hoje) {
+  final folhas = <Object, List<Pagamento>>{};
+  for (final p in dados.pagamentos) {
+    if (p.chequeAguardando) {
+      // Sem número não dá para saber se é a mesma folha.
+      final folha = p.numeroCheque.trim().isEmpty ? p : _folha(p);
+      (folhas[folha] ??= []).add(p);
+    }
+  }
   final lista = [
-    for (final p in dados.pagamentos)
-      if (p.chequeAguardando)
-        ChequeAguardando(p, p.data == null ? null : diasEntre(p.data!, hoje)),
+    for (final partes in folhas.values)
+      ChequeAguardando(partes, switch (partes.first.data) {
+        null => null,
+        final entrega => diasEntre(entrega, hoje),
+      }),
   ];
   lista.sort((a, b) => (b.dias ?? -1).compareTo(a.dias ?? -1));
   return lista;
@@ -319,7 +366,10 @@ class ProblemaDespesa {
   final TipoProblemaDespesa tipo;
   final String texto;
 
-  const ProblemaDespesa(this.tipo, this.texto);
+  /// O gasto para abrir e corrigir, quando o problema é de um só.
+  final int? idGasto;
+
+  const ProblemaDespesa(this.tipo, this.texto, {this.idGasto});
 }
 
 String _descreverPagamento(Pagamento p) {
@@ -331,12 +381,6 @@ String _descreverPagamento(Pagamento p) {
 /// Um pagamento com data mais longe que isso no futuro é quase sempre ano
 /// digitado errado (2062 em vez de 2026). Pré-datado de até um ano passa.
 const int diasNoFuturoMaximoPagamento = 365;
-
-/// "000123" e "123" são o mesmo cheque: compara sem os zeros da esquerda.
-String numeroDoChequeSemZeros(String numero) {
-  final sem = numero.trim().replaceFirst(RegExp(r'^0+'), '');
-  return sem.isEmpty ? '0' : sem;
-}
 
 /// O que faz dois gastos parecerem o mesmo lançado duas vezes: tipo, mês, dia,
 /// valor e descrição iguais. Na planilha, que só tem uma linha por conta e
@@ -354,43 +398,64 @@ Object identidadeDoGasto(IndiceDespesas indice, ContaDoMes gasto) =>
 
 /// Procura os erros que o chat de planilhas mandava perguntar antes de lançar:
 /// número de cheque repetido, conta fora do cadastro, data faltando...
+///
+/// O que é repetido só vale para o que veio da planilha: em "Lançar gasto" a
+/// pessoa já respondeu que era outro, e o aviso nunca mais sairia da tela.
 List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
   final problemas = <ProblemaDespesa>[];
-  void achou(TipoProblemaDespesa tipo, String texto) {
-    problemas.add(ProblemaDespesa(tipo, texto));
+  void achou(TipoProblemaDespesa tipo, String texto, {ContaDoMes? gasto}) {
+    problemas.add(ProblemaDespesa(tipo, texto, idGasto: gasto?.id));
   }
 
   final indice = IndiceDespesas(dados);
   final porNumero = <String, List<Pagamento>>{};
   for (final p in dados.pagamentos) {
+    final gasto = indice.gastoDe(p);
     final numero = p.numeroCheque.trim();
     if (p.eCheque) {
       if (numero.isEmpty) {
-        achou(TipoProblemaDespesa.chequeSemNumero, _descreverPagamento(p));
-      } else {
+        achou(
+          TipoProblemaDespesa.chequeSemNumero,
+          _descreverPagamento(p),
+          gasto: gasto,
+        );
+      } else if (gasto?.lancadoEm == null) {
         porNumero.putIfAbsent(numeroDoChequeSemZeros(numero), () => []).add(p);
       }
       if (p.data != null &&
           p.dataDesconto != null &&
           diasEntre(p.data!, p.dataDesconto!) < 0) {
-        achou(TipoProblemaDespesa.descontoAntes, _descreverPagamento(p));
+        achou(
+          TipoProblemaDespesa.descontoAntes,
+          _descreverPagamento(p),
+          gasto: gasto,
+        );
       }
       final dias = diasComCheque(p, hoje);
       if (p.chequeAguardando && dias != null && dias >= diasChequeMuitoTempo) {
         achou(
           TipoProblemaDespesa.chequeParado,
           '${_descreverPagamento(p)} ($dias dias)',
+          gasto: gasto,
         );
       }
     } else if (numero.isNotEmpty) {
-      achou(TipoProblemaDespesa.numeroSemCheque, _descreverPagamento(p));
+      achou(
+        TipoProblemaDespesa.numeroSemCheque,
+        _descreverPagamento(p),
+        gasto: gasto,
+      );
     }
     if (p.data == null) {
-      achou(TipoProblemaDespesa.semData, _descreverPagamento(p));
+      achou(TipoProblemaDespesa.semData, _descreverPagamento(p), gasto: gasto);
     } else if (diasEntre(hoje, p.data!) > diasNoFuturoMaximoPagamento) {
-      achou(TipoProblemaDespesa.dataNoFuturo, _descreverPagamento(p));
+      achou(
+        TipoProblemaDespesa.dataNoFuturo,
+        _descreverPagamento(p),
+        gasto: gasto,
+      );
     }
-    if (indice.gastoDe(p) == null) {
+    if (gasto == null) {
       achou(TipoProblemaDespesa.semContaDoMes, _descreverPagamento(p));
     }
   }
@@ -406,13 +471,14 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
   final vistos = <Object>{};
   for (final c in dados.contasDoMes) {
     if (indice.conta(c.conta) == null) {
-      achou(TipoProblemaDespesa.contaForaDoCadastro, c.chave);
+      achou(TipoProblemaDespesa.contaForaDoCadastro, c.chave, gasto: c);
     }
-    if (!vistos.add(identidadeDoGasto(indice, c))) {
+    if (c.lancadoEm == null && !vistos.add(identidadeDoGasto(indice, c))) {
       achou(
         TipoProblemaDespesa.contaRepetida,
         '${c.descricao.isEmpty ? '' : '${c.descricao}: '}'
         '${c.chave}, ${reais(c.valor)}',
+        gasto: c,
       );
     }
     final s = _situacao(indice, c, hoje);
@@ -420,6 +486,7 @@ List<ProblemaDespesa> conferirDespesas(DadosDespesas dados, DateTime hoje) {
       achou(
         TipoProblemaDespesa.pagoAMais,
         '${c.chave}: conta ${reais(c.valor)}, pago ${reais(s.pago)}',
+        gasto: c,
       );
     }
   }

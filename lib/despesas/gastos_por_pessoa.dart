@@ -9,10 +9,6 @@ import 'package:caderno_fazenda/notas/numeros_br.dart';
 class ResumoDaPessoa {
   final PessoaEquipe pessoa;
 
-  /// Os meses do período em que a média faz sentido: não conta o que veio
-  /// antes de a fazenda anotar gasto de funcionário, nem mês que não chegou.
-  final int meses;
-
   /// A soma, sem os acertos da colheita.
   final double total;
 
@@ -23,15 +19,22 @@ class ResumoDaPessoa {
   /// Quanto foi em cada tipo de gasto, do maior para o menor.
   final List<({String conta, double valor})> porTipo;
 
+  /// Quanto foi em cada mês que conta para a média, do mais antigo para o mais
+  /// novo, com zero no mês sem gasto. Não conta o que veio antes de a fazenda
+  /// anotar gasto de funcionário, nem mês que não chegou, nem o tempo em que o
+  /// temporário não estava aqui.
+  final List<({Competencia mes, double valor})> porMes;
+
   const ResumoDaPessoa({
     required this.pessoa,
-    required this.meses,
     required this.total,
     required this.colheita,
     required this.porTipo,
+    required this.porMes,
   });
 
-  double get mediaPorMes => meses == 0 ? 0 : centavos(total / meses);
+  double get mediaPorMes =>
+      porMes.isEmpty ? 0 : centavos(total / porMes.length);
 }
 
 /// Os gastos de todos os funcionários num período.
@@ -66,14 +69,28 @@ class GastosPorPessoa {
       pessoas.where((p) => p.pessoa.id == id).firstOrNull;
 }
 
-int _mesesEntre(Competencia de, Competencia ate) {
-  final n = (ate.ano - de.ano) * 12 + ate.mes - de.mes + 1;
-  return n < 0 ? 0 : n;
-}
-
 Competencia _maior(Competencia a, Competencia b) => a.compareTo(b) >= 0 ? a : b;
 
 Competencia _menor(Competencia a, Competencia b) => a.compareTo(b) <= 0 ? a : b;
+
+/// Os meses, entre [inicio] e [fim], que contam para a média de [pessoa].
+List<Competencia> _mesesDaMedia(
+  PessoaEquipe pessoa,
+  Competencia inicio,
+  Competencia fim,
+  Iterable<Competencia> comGasto,
+) {
+  final chegou = pessoa.dataEntrada;
+  final saiu = pessoa.dataSaida;
+  final de = chegou == null ? inicio : _maior(inicio, Competencia.de(chegou));
+  final ate = saiu == null ? fim : _menor(fim, Competencia.de(saiu));
+  return {
+    for (var m = de; m.compareTo(ate) <= 0; m = m.seguinte) m,
+    // O gasto fora desse tempo também conta o mês dele: a safra passada de quem
+    // voltou, a conta já lançada para o mês que vem.
+    ...comGasto,
+  }.toList()..sort((a, b) => a.compareTo(b));
+}
 
 /// Soma os gastos de cada um de [pessoas] entre os meses [de] e [ate].
 GastosPorPessoa gastosPorPessoa(
@@ -86,6 +103,7 @@ GastosPorPessoa gastosPorPessoa(
   final soma = <int, double>{};
   final colheita = <int, double>{};
   final tipos = <int, Map<String, double>>{};
+  final meses = <int, Map<Competencia, double>>{};
   final indice = IndiceDespesas(dados);
   Competencia? primeiroMes;
   for (final g in dados.contasDoMes) {
@@ -108,6 +126,8 @@ GastosPorPessoa gastosPorPessoa(
       soma[p.idPessoa] = (soma[p.idPessoa] ?? 0) + p.valor;
       final t = tipos[p.idPessoa] ??= {};
       t[conta] = (t[conta] ?? 0) + p.valor;
+      final m = meses[p.idPessoa] ??= {};
+      m[g.mes] = (m[g.mes] ?? 0) + p.valor;
     }
   }
   final inicio = _maior(de, primeiroMes ?? de);
@@ -120,18 +140,20 @@ GastosPorPessoa gastosPorPessoa(
     if (total <= 0 && acertos <= 0) {
       continue;
     }
-    final meses = _mesesEntre(inicio, fim);
+    final porMes = meses[p.id] ?? const <Competencia, double>{};
     resumos.add(
       ResumoDaPessoa(
         pessoa: p,
-        // Gasto já lançado para o mês que vem ainda conta como um mês.
-        meses: meses == 0 ? 1 : meses,
         total: total,
         colheita: acertos,
         porTipo: [
           for (final e in (tipos[p.id] ?? const <String, double>{}).entries)
             (conta: e.key, valor: centavos(e.value)),
         ]..sort((a, b) => b.valor.compareTo(a.valor)),
+        porMes: [
+          for (final m in _mesesDaMedia(p, inicio, fim, porMes.keys))
+            (mes: m, valor: centavos(porMes[m] ?? 0)),
+        ],
       ),
     );
   }

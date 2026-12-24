@@ -69,15 +69,9 @@ SaldoLivre saldoLivre(DadosDespesas dados, DateTime hoje) {
     }
   }
 
+  final cheques = chequesAguardando(dados, hoje);
   var depois = 0.0;
-  var cheques = 0.0;
-  var quantos = 0;
   for (final p in dados.pagamentos) {
-    if (p.chequeAguardando) {
-      cheques += p.valor;
-      quantos++;
-      continue;
-    }
     final saiu = p.saiuDoBanco;
     if (dia != null &&
         saiu != null &&
@@ -92,8 +86,8 @@ SaldoLivre saldoLivre(DadosDespesas dados, DateTime hoje) {
     saldo: saldo == null ? null : centavos(saldo),
     dia: dia,
     saiuDepois: centavos(depois),
-    cheques: centavos(cheques),
-    quantosCheques: quantos,
+    cheques: centavos(cheques.fold(0.0, (soma, c) => soma + c.valor)),
+    quantosCheques: cheques.length,
     hoje: hoje,
   );
 }

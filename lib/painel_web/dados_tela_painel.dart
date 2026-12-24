@@ -13,9 +13,9 @@ import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
@@ -87,7 +87,7 @@ class DadosTelaPainel {
   final ContagemLancamentos contagemCampo;
   final List<UsuarioCampo> usuariosCampo;
   final bool ajudaAtiva;
-  final DadosTelaDespesas? despesas;
+  final TelaGastos? gastos;
   final DadosTelaCorrecoes? correcoes;
   final DadosTelaParametros? parametrosTela;
   final DadosTelaEquipe? equipe;
@@ -142,7 +142,7 @@ class DadosTelaPainel {
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
     this.usuariosCampo = const [],
     this.ajudaAtiva = false,
-    this.despesas,
+    this.gastos,
     this.correcoes,
     this.parametrosTela,
     this.equipe,

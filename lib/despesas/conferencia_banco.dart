@@ -122,7 +122,8 @@ void ligarOsEscolhidos(
 }
 
 /// Liga sozinho o que bate sem dúvida e devolve as ligações feitas:
-/// - cheque: o número e o valor são iguais;
+/// - cheque: o número e o valor são iguais (se o cheque pagou vários gastos,
+///   o valor é a soma deles);
 /// - Pix, boleto, transferência e débito: o valor é igual e o dia é o mesmo ou
 ///   bem perto;
 /// - cartão: só com a compra no débito, que sai na hora. A fatura paga várias
@@ -135,27 +136,32 @@ List<LigacaoComBanco> ligarSozinho(
   Iterable<SaidaDoBanco>? saidas,
   Iterable<Pagamento>? pagamentos,
 }) {
-  final soltos = <int, List<Pagamento>>{};
-  for (final p in pagamentos ?? dados.pagamentos) {
-    if (!p.conferidoNoBanco) {
-      (soltos[centavosInteiros(p.valor)] ??= []).add(p);
-    }
-  }
-  if (soltos.isEmpty) {
+  final procurados = {
+    for (final p in pagamentos ?? dados.pagamentos)
+      if (!p.conferidoNoBanco) p,
+  };
+  if (procurados.isEmpty) {
     return const [];
   }
+  final soltos = <int, List<Pagamento>>{};
+  for (final p in procurados) {
+    (soltos[centavosInteiros(p.valor)] ??= []).add(p);
+  }
   final so = saidas?.map((s) => s.chave).toSet();
+  final livres = [
+    for (final s in situacaoDasSaidas(dados))
+      if (s.pagamentos.isEmpty &&
+          !s.saida.explicada &&
+          (so?.contains(s.saida.chave) ?? true))
+        s.saida,
+  ];
   final indice = IndiceDespesas(dados);
   final pares = <({int distancia, SaidaDoBanco saida, Pagamento pagamento})>[];
-  for (final s in situacaoDasSaidas(dados)) {
-    final livre = s.pagamentos.isEmpty && !s.saida.explicada;
-    if (!livre || !(so?.contains(s.saida.chave) ?? true)) {
-      continue;
-    }
-    for (final p in soltos[centavosInteiros(s.saida.valor)] ?? const []) {
-      final distancia = _distancia(s.saida, p, indice);
+  for (final s in livres) {
+    for (final p in soltos[centavosInteiros(s.valor)] ?? const []) {
+      final distancia = _distancia(s, p, indice);
       if (distancia != null) {
-        pares.add((distancia: distancia, saida: s.saida, pagamento: p));
+        pares.add((distancia: distancia, saida: s, pagamento: p));
       }
     }
   }
@@ -166,18 +172,40 @@ List<LigacaoComBanco> ligarSozinho(
     });
   final usados = <Object>{};
   final ligacoes = <LigacaoComBanco>[];
+  void ligar(SaidaDoBanco saida, Pagamento pagamento) {
+    usados.addAll([saida.chave, pagamento]);
+    ligacoes.add((
+      saida: saida,
+      pagamento: ligarNaSaida(dados, pagamento, saida),
+    ));
+  }
+
   for (final (_, par) in emOrdem) {
-    if (usados.contains(par.saida.chave) || usados.contains(par.pagamento)) {
+    if (!usados.contains(par.saida.chave) && !usados.contains(par.pagamento)) {
+      ligar(par.saida, par.pagamento);
+    }
+  }
+  for (final s in livres) {
+    if (usados.contains(s.chave)) {
       continue;
     }
-    usados.addAll([par.saida.chave, par.pagamento]);
-    ligacoes.add((
-      saida: par.saida,
-      pagamento: ligarNaSaida(dados, par.pagamento, par.saida),
-    ));
+    final partes = _partesDoCheque(dados, s);
+    final soma = partes.fold(0, (t, p) => t + centavosInteiros(p.valor));
+    if (soma == centavosInteiros(s.valor) && partes.any(procurados.contains)) {
+      for (final p in partes) {
+        ligar(s, p);
+      }
+    }
   }
   return ligacoes;
 }
+
+/// Os pagamentos com o número do cheque que [saida] descontou, ainda soltos.
+List<Pagamento> _partesDoCheque(DadosDespesas dados, SaidaDoBanco saida) => [
+  if (saiuPorCheque(saida.historico))
+    for (final p in dados.pagamentos)
+      if (p.chequeAguardando && mesmoCheque(p.numeroCheque, saida.documento)) p,
+];
 
 /// Quanto menor, mais certeza de que é o mesmo pagamento. Null quando não é.
 int? _distancia(SaidaDoBanco saida, Pagamento p, IndiceDespesas indice) {
@@ -269,7 +297,8 @@ class SugestoesDaSaida {
   final List<ContaDoMes> aPagar;
 
   /// Pagamentos dos dias de antes, para quando a saída pagou vários (a fatura
-  /// do cartão, o dinheiro que foi sacado).
+  /// do cartão, o dinheiro que foi sacado). Se foi um cheque que saiu, só os
+  /// que têm o número dele.
   final List<Pagamento> paraSomar;
 
   /// O gasto de outra saída com o mesmo texto do banco: provavelmente é do
@@ -296,6 +325,11 @@ SugestoesDaSaida sugestoesPara(
   int maisPerto(Pagamento a, Pagamento b) =>
       longe(a.data).compareTo(longe(b.data));
 
+  final cheque = saiuPorCheque(saida.historico);
+  bool podeSerParte(Pagamento p) => cheque
+      ? p.eCheque && mesmoCheque(p.numeroCheque, saida.documento)
+      : !p.eCheque && diasEntre(p.data!, saida.data) >= -diasDeDiferencaNoBanco;
+
   final iguais = <Pagamento>[];
   final paraSomar = <Pagamento>[];
   for (final p in dados.pagamentos) {
@@ -308,9 +342,7 @@ SugestoesDaSaida sugestoesPara(
     }
     if (centavosInteiros(p.valor) == falta) {
       iguais.add(p);
-    } else if (centavosInteiros(p.valor) < falta &&
-        !p.eCheque &&
-        diasEntre(p.data!, saida.data) >= -diasDeDiferencaNoBanco) {
+    } else if (centavosInteiros(p.valor) < falta && podeSerParte(p)) {
       paraSomar.add(p);
     }
   }

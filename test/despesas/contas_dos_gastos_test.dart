@@ -56,7 +56,11 @@ void main() {
       final f = r.daPessoa(1)!;
       expect(f.total, 300);
       // De outubro, quando começou a anotação, até dezembro.
-      expect(f.meses, 3);
+      expect(f.porMes, [
+        (mes: out, valor: 150.0),
+        (mes: nov, valor: 150.0),
+        (mes: dez, valor: 0.0),
+      ]);
       expect(f.mediaPorMes, 100);
       expect(f.porTipo, [
         (conta: 'Uniforme', valor: 210.0),
@@ -71,6 +75,39 @@ void main() {
       expect((b.total, b.colheita, b.mediaPorMes), (150, 2000, 50));
       expect((r.total, r.quantosComGasto), (450, 2));
       expect(r.mediaPorFuncionario, 75);
+    });
+
+    test('o temporário só conta os meses em que estava na fazenda', () {
+      const ago = Competencia(2026, 8);
+      final temporario = PessoaEquipe(
+        id: 4,
+        nome: 'Sicrano',
+        dataEntrada: DateTime(2026, 9, 20),
+        dataSaida: DateTime(2026, 10, 5),
+      );
+      ResumoDaPessoa doTemporario(List<ContaDoMes> gastos) => gastosPorPessoa(
+        DadosDespesas(contasDoMes: gastos),
+        [temporario, fulano],
+        de: jan,
+        ate: dez,
+        hoje: hoje,
+      ).daPessoa(4)!;
+
+      // A fazenda anota desde janeiro; ele ficou em setembro e outubro.
+      final s = doTemporario([
+        gasto('Uniforme', jan, 100, [1]),
+        gasto('Uniforme', out, 80, [4]),
+      ]);
+      expect(s.porMes.map((m) => m.valor), [0, 80]);
+      expect(s.mediaPorMes, 40);
+
+      // O que foi gasto antes de ele chegar também conta o mês dele.
+      final voltou = doTemporario([
+        gasto('Uniforme', ago, 60, [4]),
+        gasto('Uniforme', out, 60, [4]),
+      ]);
+      expect(voltou.porMes.map((m) => m.mes.mes), [8, 9, 10]);
+      expect(voltou.mediaPorMes, 40);
     });
 
     test('um mês só, e mês que ainda não chegou', () {

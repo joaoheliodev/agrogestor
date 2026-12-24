@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
 import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/gravador_despesas.dart';
 import 'package:caderno_fazenda/despesas/juntar_planilha.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
@@ -150,26 +151,13 @@ class DespesasService {
     String observacao = '',
     String por = '',
   }) async {
-    final nova = _contaNova(nome, tipo, observacao);
+    late ContaDespesa nova;
     final salvo = await gravador.mudar(por, (dados) {
-      final existente = dados.conta(nova.nome);
-      if (existente != null) {
-        throw DadoInvalidoException(
-          'nome da conta',
-          'já existe a conta "${existente.nome}"',
-        );
-      }
+      nova = tipoNovo(dados, nome, tipo: tipo, observacao: observacao);
       dados.contas.add(nova);
     });
     return salvo.conta(nova.nome)!;
   }
-
-  static ContaDespesa _contaNova(String nome, TipoConta tipo, String obs) =>
-      ContaDespesa(
-        nome: textoCheioAte(nome, 'nome da conta', 80),
-        tipo: tipo,
-        observacao: textoAte(obs, 'observação', 255),
-      );
 
   /// Marca um tipo de gasto como em uso ou fora de uso.
   Future<ContaDespesa> alternarEmUsoConta({
@@ -248,7 +236,7 @@ class DespesasService {
     return _resultado(salvo, conta, mes, numero);
   }
 
-  static ResultadoGasto _resultado(
+  ResultadoGasto _resultado(
     DadosDespesas dados,
     String conta,
     Competencia mes,
@@ -257,7 +245,14 @@ class DespesasService {
     final gasto = dados
         .gastosDe(conta, mes)
         .firstWhere((g) => g.numero == numero);
-    return ResultadoGasto(gasto, dados.pagamentosDe(gasto).lastOrNull);
+    return ResultadoGasto(
+      gasto,
+      dados.pagamentosDe(gasto).lastOrNull,
+      fixoDiferente: GastosFixos(dados, _hoje)
+          .doMes(mes)
+          .where((f) => f.alerta && normalizar(f.conta) == normalizar(conta))
+          .firstOrNull,
+    );
   }
 
   /// O tipo do gasto no cadastro. Cria quando foi pedido, ou quando o gasto
@@ -270,7 +265,7 @@ class DespesasService {
     if (!gasto.contaNova && gasto.origem == null) {
       return _contaDoCadastro(dados, gasto.conta);
     }
-    final nova = _contaNova(gasto.conta, TipoConta.variavel, '');
+    final nova = tipoNovo(dados, gasto.conta);
     dados.contas.add(nova);
     return nova;
   }
@@ -633,6 +628,7 @@ class DespesasService {
     final salvo = await gravador.mudar(por, (dados) {
       final antigo = _pagamentoSolto(dados, id);
       final gasto = _gastoDoPagamento(dados, antigo);
+      _gastoQuePodeMudar(dados, gasto.id!);
       final (montado, avisos) = _montarPagamento(
         dados,
         gasto,
@@ -734,11 +730,11 @@ class DespesasService {
     exigirPositivo(valor, 'valor pago');
     final cheque = novo.forma == FormaPagamento.cheque;
     final numero = cheque
-        ? textoAte(novo.numeroCheque, 'nº do cheque', 20)
+        ? textoAte(novo.numeroCheque, 'número do cheque', 20)
         : '';
     if (cheque && numero.isEmpty) {
       throw DadoInvalidoException(
-        'nº do cheque',
+        'número do cheque',
         'escreva o número que está no cheque',
       );
     }
@@ -781,7 +777,8 @@ class DespesasService {
       if (repetidos.isNotEmpty) {
         avisos.add(
           'Já existe cheque com o nº $numero: '
-          '${repetidos.map((p) => '${reais(p.valor)} em ${p.conta}').join('; ')}.',
+          '${repetidos.map((p) => '${reais(p.valor)} em ${p.conta}').join('; ')}. '
+          'Se é a mesma folha pagando os dois, confirme.',
         );
       }
       final bomPara = pagamento.bomPara;
@@ -795,7 +792,8 @@ class DespesasService {
     return (pagamento, avisos);
   }
 
-  /// Dá baixa num cheque pelo dia em que caiu no banco.
+  /// Dá baixa num cheque pelo dia em que caiu no banco. Se a mesma folha pagou
+  /// outros gastos, eles caem junto.
   ///
   /// Avisos que exigem [confirmado]:
   /// - cheque já tem data de desconto;
@@ -813,6 +811,8 @@ class DespesasService {
     }
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
+      final partes = _partesSoltas(dados, cheque);
+      final valor = centavos(partes.fold(0.0, (s, p) => s + p.valor));
       final avisos = <String>[];
       if (cheque.dataDesconto != null) {
         avisos.add(
@@ -820,10 +820,10 @@ class DespesasService {
           'Ao confirmar, a data será trocada para ${dataBr(diaDesconto)}.',
         );
       }
-      if (valorExtrato != null && (valorExtrato - cheque.valor).abs() > 0.005) {
+      if (valorExtrato != null && (valorExtrato - valor).abs() > 0.005) {
         avisos.add(
           'O extrato (${reais(valorExtrato)}) não bate com o cheque '
-          '(${reais(cheque.valor)}). Pode ser outro cheque.',
+          '(${reais(valor)}). Pode ser outro cheque.',
         );
       }
       if (cheque.data != null && diasEntre(cheque.data!, diaDesconto) < 0) {
@@ -836,21 +836,34 @@ class DespesasService {
         avisos.add('O dia ${dataBr(diaDesconto)} ainda não chegou.');
       }
       perguntarSeEstranho('baixa de cheque', avisos, confirmado);
-      dados.pagamentos[dados.pagamentos.indexOf(cheque)] = cheque.descontadoEm(
-        diaDesconto,
-      );
+      _descontar(dados, partes, diaDesconto);
     });
     return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
   }
 
+  /// Os pagamentos da mesma folha que o extrato do banco ainda não confirmou.
+  static List<Pagamento> _partesSoltas(DadosDespesas dados, Pagamento cheque) =>
+      [
+        for (final p in partesDoCheque(dados.pagamentos, cheque))
+          if (!p.conferidoNoBanco) p,
+      ];
+
+  static void _descontar(
+    DadosDespesas dados,
+    List<Pagamento> partes,
+    DateTime? dia,
+  ) {
+    for (final p in partes) {
+      dados.pagamentos[dados.pagamentos.indexOf(p)] = p.descontadoEm(dia);
+    }
+  }
+
   /// Desfaz a baixa de um cheque marcado por engano: ele volta a ficar
-  /// esperando.
+  /// esperando, com tudo o que pagou.
   Future<Pagamento> desfazerBaixa(int idPagamento, {String por = ''}) async {
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
-      dados.pagamentos[dados.pagamentos.indexOf(cheque)] = cheque.descontadoEm(
-        null,
-      );
+      _descontar(dados, _partesSoltas(dados, cheque), null);
     });
     return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
   }

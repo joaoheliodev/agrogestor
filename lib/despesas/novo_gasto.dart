@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 
 /// Um pagamento para lançar, junto com o gasto ou depois.
@@ -115,5 +116,8 @@ class ResultadoGasto {
   final ContaDoMes gasto;
   final Pagamento? pagamento;
 
-  const ResultadoGasto(this.gasto, this.pagamento);
+  /// O gasto fixo do mês, quando o que está lançado dele não é o combinado.
+  final FixoDoMes? fixoDiferente;
+
+  const ResultadoGasto(this.gasto, this.pagamento, {this.fixoDiferente});
 }

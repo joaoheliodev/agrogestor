@@ -22,7 +22,8 @@ import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
-import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/despesas/recibos.dart';
+import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
@@ -42,16 +43,19 @@ import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
+import 'package:caderno_fazenda/painel_web/arquivos_dos_gastos.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
+import 'package:caderno_fazenda/painel_web/carregador_gastos.dart';
 import 'package:caderno_fazenda/painel_web/carregador_telas.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart'
     show ContextoMenu;
@@ -109,9 +113,9 @@ class ServidorPainel {
   /// Agente de ajuda (DeepSeek) do perfil administrador (compartilhado com
   /// `/campo/` e `/campo/aprovacoes`).
   final AgenteAjuda _agenteAjuda;
-  late final DespesasRepository _despesasRepo;
-  late final DespesasService _despesasService;
-  late final AcoesDespesas _acoesDespesas;
+  late final RecibosRepository _recibos;
+  late final AcoesGastos _acoesGastos;
+  late final ArquivosDosGastos _arquivosDosGastos;
   late final ColheitaService _colheita;
   late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
@@ -151,8 +155,8 @@ class ServidorPainel {
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
   /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
   /// registro pelo celular (`/campo/`) no mesmo servidor.
-  /// Sem [despesas], usa MySQL quando `statusBanco.conexao != null` e memória
-  /// nos demais casos.
+  /// Sem [despesas] e [recibos], usa MySQL quando `statusBanco.conexao != null`
+  /// e memória nos demais casos.
   ///
   /// [folha] é o banco da folha de pagamento: só é usado online e só pelo
   /// [dono]. Sem ele, a aba Folha explica [motivoFolhaDesligada].
@@ -162,6 +166,7 @@ class ServidorPainel {
     ParametrosRepository? parametrosRepo,
     ComprasRepository? compras,
     DespesasRepository? despesas,
+    RecibosRepository? recibos,
     CampoRepository? campo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
@@ -185,13 +190,22 @@ class ServidorPainel {
          ajustarPagina: dominios.isEmpty ? null : comAppInstalavel,
        ),
        _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
-    _despesasRepo =
-        despesas ??
-        (statusBanco.conexao != null
-            ? DespesasRepositoryMysql(statusBanco.conexao!)
-            : DespesasRepositoryMemoria());
-    _despesasService = DespesasService(_despesasRepo);
-    _acoesDespesas = AcoesDespesas(_despesasService, _repos.auditoria);
+    final conexao = statusBanco.conexao;
+    final gastos = DespesasService(
+      despesas ??
+          (conexao == null
+              ? DespesasRepositoryMemoria()
+              : DespesasRepositoryMysql(conexao)),
+      agora: _agoraBrasilia,
+    );
+    _recibos =
+        recibos ??
+        (conexao == null
+            ? RecibosRepositoryMemoria()
+            : RecibosRepositoryMysql(conexao));
+    final envios = EnviosEmEspera();
+    _acoesGastos = AcoesGastos(gastos, _recibos, envios, _repos.auditoria);
+    _arquivosDosGastos = ArquivosDosGastos(gastos, _recibos, _repos.pessoas);
     _parametrosRepo =
         parametrosRepo ??
         escolherRepositorioDeParametros(
@@ -205,10 +219,7 @@ class ServidorPainel {
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
-    _colheita = ColheitaService(
-      _repos,
-      gastos: ColheitaNosGastos(_despesasService),
-    );
+    _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
@@ -250,9 +261,8 @@ class ServidorPainel {
       parametros: () => this.parametros,
       campo: _campoRepo,
       aprovacao: _aprovacaoCampo,
-      despesas: _despesasService,
       colheita: CarregadorColheita(_repos, _colheita),
-      acoesDespesas: _acoesDespesas,
+      gastos: CarregadorGastos(gastos, _recibos, envios),
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
       copias: _copias,
@@ -441,19 +451,19 @@ class ServidorPainel {
         );
       case '/colheita/recibo':
         await _mostrarRecibo(req, admin);
-      case final caminho when caminho.startsWith('/exportar/despesas/'):
-        final planilha = await _acoesDespesas.exportarCsv(
-          caminho.substring('/exportar/despesas/'.length),
-        );
-        if (planilha == null) {
+      case '/gastos/recibo':
+        await _mostrarFotoDoRecibo(req);
+      case final caminho when caminho.startsWith('/exportar/'):
+        final arquivo = await _arquivosDosGastos.montar(caminho, q);
+        if (arquivo == null) {
           await _enviarNaoExiste(req);
           return;
         }
         await _enviarArquivo(
           req,
-          nome: planilha.nome,
-          tipo: ContentType('text', 'csv', charset: 'utf-8'),
-          bytes: utf8.encode(planilha.csv),
+          nome: arquivo.nome,
+          tipo: arquivo.tipo,
+          bytes: arquivo.bytes,
         );
       default:
         await _enviarNaoExiste(req);
@@ -517,6 +527,24 @@ class ServidorPainel {
     );
   }
 
+  /// A foto (ou o PDF) do recibo de um gasto, aberta no próprio navegador.
+  Future<void> _mostrarFotoDoRecibo(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final recibo = id == null ? null : await _recibos.comId(id);
+    final foto = recibo == null ? null : await _recibos.conteudo(recibo);
+    if (recibo == null || foto == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarArquivo(
+      req,
+      nome: 'recibo-${recibo.id}.${recibo.formato.extensao}',
+      tipo: ContentType.parse(recibo.formato.mime),
+      bytes: foto,
+      baixar: false,
+    );
+  }
+
   /// O que o menu mostra nas telas que não passam por [CarregadorDeTelas].
   Future<ContextoMenu> _menu(UsuarioCampo? admin) async => (
     usuarioLogado: admin?.nome,
@@ -528,8 +556,8 @@ class ServidorPainel {
   /// fila, para uma internet lenta não segurar quem já terminou de mandar.
   Future<void> _receber(HttpRequest req, UsuarioCampo? admin) async {
     switch (req.uri.path) {
-      case '/acao/despesas/importar-previa':
-        await _tratarUploadDespesas(req);
+      case final caminho when caminho.startsWith(_acaoDosGastos):
+        await _receberGastos(req, admin);
       case '/acao/folha/importar-previa':
         await _tratarUploadFolha(req, admin);
       case '/acao/copia':
@@ -540,13 +568,7 @@ class ServidorPainel {
         try {
           formulario = await _lerFormulario(req);
         } on _FormularioGrandeDemais {
-          await _enviarAviso(
-            req,
-            status: HttpStatus.requestEntityTooLarge,
-            titulo: 'Texto grande demais',
-            texto: 'Nada foi salvo. Volte, encurte o texto e tente de novo.',
-            link: (href: '/', texto: 'Voltar ao início'),
-          );
+          await _enviarTextoGrandeDemais(req);
           return;
         }
         await _gravacoes.fazer(
@@ -557,42 +579,36 @@ class ServidorPainel {
     }
   }
 
-  Future<void> _tratarUploadDespesas(HttpRequest req) async {
-    const parte = {'ver': 'planilha'};
+  static const _acaoDosGastos = '/acao/gastos/';
+
+  /// O que a tela Gastos grava. Com foto ou extrato, o envio chega em partes.
+  Future<void> _receberGastos(HttpRequest req, UsuarioCampo? admin) async {
+    final acao = req.uri.path.substring(_acaoDosGastos.length);
+    final FormularioEnviado envio;
     try {
-      final arquivos = await lerUploadCsv(req);
-      final res = await _acoesDespesas.prepararImportacao(arquivos);
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        extra: {...parte, 'previa': ?res.previaToken},
-        ancora: res.focoSecao,
-      );
-    } on SystemAgroException catch (erro) {
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        erro: erro.mensagem,
-        extra: parte,
-      );
+      envio = req.headers.contentType?.mimeType == 'multipart/form-data'
+          ? await _acoesGastos.lerArquivos(req, acao)
+          : (campos: await _lerFormulario(req), arquivos: const []);
+    } on _FormularioGrandeDemais {
+      await _enviarTextoGrandeDemais(req);
+      return;
     } on FormatException catch (erro) {
-      await _redirecionar(
+      await _irPara(
         req,
-        aba: 'despesas',
-        erro: erro.message,
-        extra: parte,
+        AcoesGastos.semOEnvio(acao, req.uri.queryParameters, erro.message),
       );
-    } catch (erro, pilha) {
-      RegistroErros.registrar('painel upload csv despesas', erro, pilha);
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        erro:
-            'Não deu para ler os arquivos. Confira se são os .csv baixados '
-            'da planilha.',
-        extra: parte,
-      );
+      return;
     }
+    await _irPara(
+      req,
+      await _gravacoes.fazer(
+        () => _acoesGastos.responder(
+          acao,
+          envio,
+          por: admin?.nome ?? 'painel do escritório',
+        ),
+      ),
+    );
   }
 
   /// Monta o arquivo com tudo o que está no banco e manda para baixar.
@@ -750,59 +766,6 @@ class ServidorPainel {
           parte = {'tipo': ?_campoOpcional(form, 'tipo')};
           final ok = await _acoesCorrecoes.excluir(form, por: por);
           await _redirecionar(req, aba: 'correcoes', ok: ok, extra: parte);
-
-        case '/acao/despesas/dar-baixa':
-        case '/acao/despesas/lancar-conta':
-        case '/acao/despesas/lancar-pagamento':
-        case '/acao/despesas/cadastrar-conta':
-        case '/acao/despesas/alternar-conta':
-        case '/acao/despesas/importar-confirmar':
-          abaDestino = 'despesas';
-          final mesDaConta = Competencia.ler(_campoOpcional(form, 'mes') ?? '');
-          parte = switch (caminho) {
-            '/acao/despesas/dar-baixa' => const {'ver': 'pagar'},
-            '/acao/despesas/lancar-conta' ||
-            '/acao/despesas/lancar-pagamento' => {
-              'ver': 'mes',
-              'mes': ?mesDaConta?.iso,
-            },
-            '/acao/despesas/importar-confirmar' => const {'ver': 'planilha'},
-            _ => const {'ver': 'contas'},
-          };
-          final res = await switch (caminho) {
-            '/acao/despesas/dar-baixa' => _acoesDespesas.darBaixa(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/lancar-conta' => _acoesDespesas.lancarConta(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/lancar-pagamento' => _acoesDespesas.lancarPagamento(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/cadastrar-conta' => _acoesDespesas.cadastrarConta(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/alternar-conta' => _acoesDespesas.alternarConta(
-              form,
-              por: por,
-            ),
-            _ => _acoesDespesas.confirmarImportacao(form, por: por),
-          };
-          if (res.avisoConfirmacao != null) {
-            final token = _acoesDespesas.guardarAviso(res);
-            await _redirecionar(
-              req,
-              aba: 'despesas',
-              extra: {...parte, 'aviso': token},
-              ancora: res.focoSecao,
-            );
-          } else {
-            await _redirecionar(req, aba: 'despesas', ok: res.ok, extra: parte);
-          }
 
         case '/acao/equipe/nova-pessoa':
         case '/acao/equipe/mudar-pessoa':
@@ -2164,6 +2127,14 @@ class ServidorPainel {
     jaTemApp: true,
   );
 
+  Future<void> _enviarTextoGrandeDemais(HttpRequest req) => _enviarAviso(
+    req,
+    status: HttpStatus.requestEntityTooLarge,
+    titulo: 'Texto grande demais',
+    texto: 'Nada foi salvo. Volte, encurte o texto e tente de novo.',
+    link: (href: '/', texto: 'Voltar ao início'),
+  );
+
   Future<void> _enviarNaoExiste(HttpRequest req) => _enviarAviso(
     req,
     status: HttpStatus.notFound,
@@ -2172,16 +2143,21 @@ class ServidorPainel {
     link: (href: '/', texto: 'Ir para o início'),
   );
 
+  /// Com [baixar] em `false`, o navegador abre o arquivo em vez de guardar.
   Future<void> _enviarArquivo(
     HttpRequest req, {
     required String nome,
     required ContentType tipo,
     required List<int> bytes,
+    bool baixar = true,
   }) async {
     req.response.headers
       ..contentType = tipo
       ..contentLength = bytes.length
-      ..set('Content-Disposition', 'attachment; filename="$nome"')
+      ..set(
+        'Content-Disposition',
+        '${baixar ? 'attachment' : 'inline'}; filename="$nome"',
+      )
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Cache-Control', 'no-store');
     if (req.method != 'HEAD') {

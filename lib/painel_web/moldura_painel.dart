@@ -93,7 +93,7 @@ const List<GrupoMenu> gruposDoMenu = [
   ),
   (
     titulo: 'Dinheiro',
-    itens: [(codigo: 'despesas', rotulo: 'Despesas', href: '/?aba=despesas')],
+    itens: [(codigo: 'despesas', rotulo: 'Gastos', href: '/?aba=despesas')],
   ),
   (
     titulo: 'Ajustes',
