@@ -58,28 +58,29 @@ class AplicacaoInsumo {
     _doseRealizada = null;
   }
 
-  /// Maior dose que cabe no banco (`DECIMAL(10,3)`).
-  static const double _doseMaxima = 9999999.999;
+  /// Casas decimais da dose no banco (`DECIMAL(13,6)`, `banco/dose_precisa.sql`).
+  ///
+  /// Em litros ou quilos, seis casas são 0,001 mL ou 0,001 g por hectare.
+  static const int casasNoBanco = 6;
+
+  /// Maior dose que cabe no banco.
+  static const double _doseMaxima = 9999999.999999;
 
   /// Recusa a [dose] (já em [unidade]) que o banco não consegue guardar.
   ///
-  /// O banco guarda três casas, ou seja, 1 mL ou 1 g por hectare. Uma dose
-  /// menor que a metade disso virava zero ao gravar, e as telas que leem as
-  /// aplicações deixavam de abrir. Quase sempre é a unidade errada: 0,4 mL/ha
-  /// no lugar de 0,4 L/ha. Zero de verdade (nada aplicado) continua valendo.
+  /// Uma dose menor que a última casa do banco viraria zero ao gravar, e as
+  /// telas que leem as aplicações deixariam de abrir. Zero de verdade (nada
+  /// aplicado) continua valendo.
   static void conferirSeCabeNoBanco(
     double dose,
     UnidadeDose unidade,
     String campo,
   ) {
-    if (dose > 0 && (dose * 1000).round() == 0) {
-      final (pequena, grande) = switch (unidade) {
-        UnidadeDose.litrosPorHectare => ('mL', 'litros'),
-        UnidadeDose.quilosPorHectare => ('g', 'quilos'),
-      };
+    if (dose > 0 && double.parse(dose.toStringAsFixed(casasNoBanco)) == 0) {
       throw DadoInvalidoException(
         campo,
-        'dá menos de 1 $pequena por hectare; confira se não era em $grande',
+        'número pequeno demais: o menor é 0,001 ${unidade.medidaPequena} por '
+        'hectare',
       );
     }
     if (dose > _doseMaxima) {

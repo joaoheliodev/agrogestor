@@ -205,7 +205,7 @@ Ele funciona de dois jeitos:
 - **Pelo celular do administrador**, na tela **"Aprovações do campo"** (`/campo/aprovacoes`): a mesma fila, com busca e filtro por categoria, e os cadastros do campo.
 
 ## Resumo das principais telas
-- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Se der erro, o que você digitou continua na tela.
+- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Se der erro, o que você digitou continua na tela.
 - **"Aprovações":** a fila do celular, da mais antiga para a mais nova. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
 - **"Colheita":** quanto cada pessoa colheu, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão.
@@ -264,7 +264,7 @@ Não dá para aprovar enquanto sobrar item ou pessoa sem resolver. Na colheita a
 
 ## 3. Aprovar (e "Aprovar mesmo assim")
 - Toque em **"Aprovar aplicação"** (com produto), **"Aprovar serviço"** (sem produto) ou **"Aprovar colheita"**.
-- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
+- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para a fila.
 
 ---

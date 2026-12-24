@@ -367,6 +367,44 @@ void main() {
       expect(appCorr!.motivoReaplicacao, MotivoReaplicacao.chuva);
       expect(appCorr.insumos.single.doseRealizada, 10);
 
+      // A dose do celular sai de uma divisão e tem mais de três casas. Abrir a
+      // correção e salvar sem mexer nela não pode mudar a dose.
+      appCorr.insumos.single.registrarDoseRealizada(0.075188);
+      await repos.aplicacoes.salvar(appCorr);
+      final ficha = await _req(
+        cliente,
+        'GET',
+        base.replace(
+          queryParameters: {
+            'aba': 'correcoes',
+            'tipo': 'aplicacao',
+            'id': '${app.id}',
+          },
+        ),
+      );
+      final campoDose = 'dose_${ex.orkestra.id}';
+      final escrita = RegExp('<input[^>]*name="$campoDose"[^>]*value="([^"]*)"')
+          .firstMatch(ficha.corpo)![1]!;
+      expect(escrita, '0,075188');
+
+      // Menos de 1 mL por hectare: avisa e pede a confirmação.
+      final pequena = await _req(
+        cliente,
+        'POST',
+        base.resolve('/acao/correcoes/previa'),
+        corpoForm:
+            'tipo=aplicacao&id=${app.id}&data=2026-12-11&horas_chuva=1'
+            '&$campoDose=0%2C4&unidade_${ex.orkestra.id}=mL%2Fha',
+      );
+      final previa = await _req(
+        cliente,
+        'GET',
+        base.resolve(pequena.location!),
+      );
+      expect(previa.corpo, contains('0,4 mL por hectare é muito pouco'));
+      expect(previa.corpo, contains('0,0004 L&#47;ha (0,4 mL&#47;ha)'));
+      expect(previa.corpo, contains('Conferi, pode salvar'));
+
       // Excluir aplicação apaga somente a aplicação; cadastros permanecem.
       final excApp = await _req(
         cliente,

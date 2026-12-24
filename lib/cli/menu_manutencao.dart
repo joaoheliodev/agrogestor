@@ -8,6 +8,8 @@ import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart'
+    show porQueADoseEPequena;
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 
@@ -367,23 +369,28 @@ class MenuManutencao {
       final base = item.unidade.texto;
       final atual = item.doseRealizada;
       doses[item.insumo.id!] = nova.valor;
-      final depois = '${formatarCompacto(nova.valor)} $base';
+      final depois = '${escreverDose(nova.valor)} $base';
       mudancas.add(
         _Mudanca(
           'dose realizada de ${item.insumo.nome}',
           atual == null
               ? 'ainda não informada'
-              : '${formatarCompacto(atual)} $base',
+              : '${escreverDose(atual)} $base',
           depois == nova.comoDigitada
               ? depois
               : '$depois (anotada como ${nova.comoDigitada})',
         ),
       );
+      final pequena = porQueADoseEPequena(nova.valor, item.unidade);
+      if (pequena != null) {
+        suspeita = true;
+        avisos.add('dose realizada de ${item.insumo.nome}: $pequena.');
+      }
       if (nova.valor > item.dosePrevista * 10) {
         suspeita = true;
         avisos.add(
           'a dose realizada de ${item.insumo.nome} ($depois) é mais de 10 '
-          'vezes a prevista (${formatarCompacto(item.dosePrevista)} $base). '
+          'vezes a prevista (${escreverDose(item.dosePrevista)} $base). '
           'Confira a unidade.',
         );
       }
@@ -600,7 +607,7 @@ class MenuManutencao {
     final atual = item.doseRealizada;
     final hoje = atual == null
         ? 'ainda não informada'
-        : '${formatarCompacto(atual)} $base';
+        : '${escreverDose(atual)} $base';
     final nome = item.insumo.nome;
     _ui.linha();
     if (!_ui.confirmar('Mudar a dose realizada de $nome (hoje: $hoje)?')) {
@@ -628,7 +635,7 @@ class MenuManutencao {
     final convertida = normalizarDoseInformada(digitada, unidade, 1);
     return _DoseNova(
       convertida.valor,
-      '${formatarCompacto(digitada)} $unidade',
+      '${formatarCompacto(digitada, 6)} $unidade',
     );
   }
 

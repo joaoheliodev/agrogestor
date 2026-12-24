@@ -1245,8 +1245,16 @@ function comRotulo(rotulo, campo) {
   return l;
 }
 
+// Igual a escreverDose (lib/logica/normalizacao_dose.dart): a dose pequena
+// ganha casas, para 0,4 mL não aparecer como 0.
+function escreverDose(n) {
+  return n > 0 && n < 0.1
+    ? n.toLocaleString('pt-BR', { maximumSignificantDigits: 3 })
+    : formatar(n);
+}
+
 function textoDose(d) {
-  return d && d.dosePorHa != null ? formatar(d.dosePorHa) + ' ' + d.unidade : 'marque os talhões';
+  return d && d.dosePorHa != null ? escreverDose(d.dosePorHa) + ' ' + d.unidade : 'marque os talhões';
 }
 
 function entrada(classe, valor) {

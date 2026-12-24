@@ -24,7 +24,7 @@ double? decimalOuNulo(Object? valor) => valor == null ? null : decimal(valor);
 String? textoOuNulo(Object? valor) => valor?.toString();
 
 /// Arredonda [valor] para [casas] casas decimais, no formato da coluna
-/// DECIMAL. Evita enviar `0.30000000000000004` para uma coluna `DECIMAL(10,3)`.
+/// DECIMAL. Evita enviar `0.30000000000000004` para uma coluna `DECIMAL(12,2)`.
 double arredondar(double valor, int casas) {
   return double.parse(valor.toStringAsFixed(casas));
 }

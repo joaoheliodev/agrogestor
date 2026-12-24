@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
@@ -159,12 +160,12 @@ void _dose(
   ({double pedida, double? aplicada, String unidade}) dose,
 ) {
   final u = esc(dose.unidade);
-  final pedida = formatarCompacto(dose.pedida);
+  final pedida = escreverDose(dose.pedida);
   final aplicada = dose.aplicada;
   if (aplicada != null) {
-    final texto = aplicada == dose.pedida
+    final texto = mesmaDose(dose.pedida, aplicada)
         ? '$pedida $u, como pedido'
-        : '${formatarCompacto(aplicada)} $u (pedido $pedida)';
+        : '${escreverDose(aplicada)} $u (pedido $pedida)';
     buffer.writeln(
       '<p><strong>${esc(produto)}</strong>: <span class="cc-tabular">$texto</span></p>',
     );

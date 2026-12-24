@@ -116,7 +116,8 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
         </div>
         <div class="cc-field">
           <label class="cc-label" for="unidade">Medida da dose</label>
-          <select id="unidade" class="cc-select" name="unidade" required>''');
+          <select id="unidade" class="cc-select" name="unidade" required>
+            <option value="">Escolha a medida</option>''');
   escreverOpcoes(buffer, _unidadesDaFicha, valor: (u) => u, texto: (u) => u);
   buffer.writeln('''
           </select>
@@ -168,7 +169,7 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
 
   <aside class="cc-aplicar__conta" aria-labelledby="titulo-conta">
     <h2 id="titulo-conta" class="cc-section-title">Conta desta aplicação</h2>
-    <p id="previa_vazia">Marque os talhões e escreva a dose para ver a área, a calda e quanto sai do galpão.</p>
+    <p id="previa_vazia">Marque os talhões, escolha a medida e escreva a dose para ver a área, a calda e quanto sai do galpão.</p>
     <dl id="previa_calculo_aplicar" class="cc-conta" aria-live="polite" hidden></dl>
     ${caixaConferi(mostrar: dados.pedirConferencia, texto: 'Conferi: os valores estão certos mesmo fora do comum')}
     <button type="submit" class="cc-btn cc-btn--principal">Salvar aplicação</button>

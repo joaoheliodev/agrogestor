@@ -168,8 +168,8 @@ CREATE TABLE IF NOT EXISTS aplicacao_talhao (
 CREATE TABLE IF NOT EXISTS aplicacao_insumo (
     id_aplicacao    INT           NOT NULL,
     id_insumo       INT           NOT NULL,
-    dose_prevista   DECIMAL(10,3) NOT NULL,
-    dose_realizada  DECIMAL(10,3) NULL,
+    dose_prevista   DECIMAL(13,6) NOT NULL,
+    dose_realizada  DECIMAL(13,6) NULL,
     unidade_dose    ENUM('L/ha', 'kg/ha') NOT NULL,
 
     CONSTRAINT pk_aplicacao_insumo PRIMARY KEY (id_aplicacao, id_insumo),

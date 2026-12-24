@@ -191,6 +191,46 @@ void main() {
         }
       }
 
+      test('dose de 0,4 mL/ha volta inteira do banco', () async {
+        final op = (await repos.operacoes.listarTodos()).first;
+        final r =
+            await AplicacaoService(
+              repos.operacoes,
+              repos.aplicadores,
+              repos.talhoes,
+              repos.insumos,
+              repos.aplicacoes,
+              ParametrosOperacionais(toleranciaSobredosePercentual: 10),
+            ).registrar(
+              data: DateTime(2026, 12, 2),
+              operacaoId: op.id!,
+              aplicadorId: drone.id!,
+              talhaoIds: [talhao.id!],
+              doses: [
+                DoseInformada(
+                  insumoId: insumo.id!,
+                  dosePrevista: 0.4,
+                  doseRealizada: 0.425,
+                  unidade: 'mL/ha',
+                ),
+              ],
+              taxaLitrosPorHa: 20,
+              confirmado: true,
+            );
+        final id = r.aplicacao.id!;
+        try {
+          final lida = (await repos.aplicacoes.buscarPorId(id))!.insumos.single;
+          expect(lida.dosePrevista, 0.0004);
+          expect(lida.doseRealizada, 0.000425);
+          expect(
+            (await repos.aplicacoes.listarTodos()).map((a) => a.id),
+            contains(id),
+          );
+        } finally {
+          await repos.aplicacoes.remover(id);
+        }
+      });
+
       test('dose que já está como zero no banco não fecha as telas', () async {
         final op = (await repos.operacoes.listarTodos()).first;
         final aplicacao = Aplicacao(

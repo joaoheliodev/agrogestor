@@ -150,7 +150,7 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   para ele. Só não passa o teste que cria a própria tabela, porque esse usuário
   não pode.
 - **No navegador:** 81 cenários de um trabalhador perdido no celular e do
-  administrador aprovando, 28 do painel do escritório (menu, calculadora,
+  administrador aprovando, 29 do painel do escritório (menu, calculadora,
   rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
   parâmetros, tela de 360 px, página de outro site), 22 do sistema online
   (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 31

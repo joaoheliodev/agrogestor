@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -378,7 +379,7 @@ ${_campo('cor_chuva', 'horas_chuva', 'Horas até chover (opcional)', a.horasAteC
     final dose = item.doseRealizada;
     buffer.writeln(
       '<div class="cc-form-grid">'
-      '${_campo('cor_dose_$id', 'dose_$id', 'Dose aplicada de ${item.insumo.nome}', dose == null ? '' : formatarCompacto(dose), obrigatorio: false, extra: 'inputmode="decimal" placeholder="Vazio não muda"')}',
+      '${_campo('cor_dose_$id', 'dose_$id', 'Dose aplicada de ${item.insumo.nome}', dose == null ? '' : formatarCompacto(dose, AplicacaoInsumo.casasNoBanco), obrigatorio: false, extra: 'inputmode="decimal" placeholder="Vazio não muda"')}',
     );
     _campoDeEscolha(buffer, 'cor_un_$id', 'unidade_$id', 'Medida', () {
       escreverOpcoes(buffer, medidas, valor: (u) => u, texto: (u) => u);

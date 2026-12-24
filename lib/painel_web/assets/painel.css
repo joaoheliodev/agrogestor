@@ -94,6 +94,14 @@ html.cc-sem-rolagem {
   line-height: 1.5;
 }
 
+/* A barra do topo fica por cima da página: sem este espaço, o campo que falta
+   preencher para atrás dela quando o navegador rola até ele. */
+@media (max-width: 63.99rem) {
+  html {
+    scroll-padding-top: 6rem;
+  }
+}
+
 @media (min-width: 64rem) {
   .cc-corpo {
     display: grid;
@@ -1494,7 +1502,7 @@ textarea.cc-input {
   border: 1px solid var(--linha);
   border-radius: calc(var(--raio) + 4px);
   background: var(--papel);
-  scroll-margin-top: 4.5rem;
+  scroll-margin-top: 1rem;
 }
 
 .cc-campo-card__head {

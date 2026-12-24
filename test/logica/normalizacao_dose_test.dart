@@ -3,6 +3,44 @@ import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('escreverDose: até três casas e, na dose pequena, as que faltam', () {
+    expect(
+      {
+        for (final v in [
+          0.0, 0.3, 0.345, 1.25, 2.0, 300.0, 1234.5, //
+          0.1, 0.0999, 0.075188, 0.01244, 0.001, 0.0004, 0.000425, 0.000001,
+        ])
+          v: escreverDose(v),
+      },
+      {
+        0.0: '0',
+        0.3: '0,3',
+        0.345: '0,345',
+        1.25: '1,25',
+        2.0: '2',
+        300.0: '300',
+        1234.5: '1234,5',
+        0.1: '0,1',
+        0.0999: '0,0999',
+        0.075188: '0,0752',
+        0.01244: '0,0124',
+        0.001: '0,001',
+        0.0004: '0,0004',
+        0.000425: '0,000425',
+        0.000001: '0,000001',
+      },
+    );
+  });
+
+  test('mesmaDose: só o arredondamento de quem escreveu a pedida', () {
+    // 2 L em 26,6 ha, com 0,075 L/ha no pedido.
+    expect(mesmaDose(0.075, 0.075188), isTrue);
+    expect(mesmaDose(0.3, 0.3), isTrue);
+    expect(mesmaDose(0.3, 0.302), isFalse);
+    expect(mesmaDose(0.3, 0), isFalse);
+    expect(mesmaDose(0.0004, 0.0005), isFalse);
+  });
+
   group('normalizarDoseInformada - produto liquido', () {
     test('L/ha fica como esta', () {
       var dose = normalizarDoseInformada(2, 'L/ha', 20);

@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -647,10 +648,10 @@ class MenuCaderno {
     for (final item in itens) {
       final dose = item.dose;
       final realizada = dose.doseRealizada;
-      final previstaTexto = formatarCompacto(dose.dosePrevista);
+      final previstaTexto = escreverDose(dose.dosePrevista);
       final realizadaTexto = realizada == null
           ? 'ainda não aplicada'
-          : 'realizada ${formatarCompacto(realizada)} ${dose.unidade}';
+          : 'realizada ${escreverDose(realizada)} ${dose.unidade}';
       _ui.linha(
         '   - ${item.insumo.nome}: prevista $previstaTexto ${dose.unidade}, '
         '$realizadaTexto',
@@ -752,9 +753,7 @@ class MenuCaderno {
       );
       final realizada = item.doseRealizada;
       if (realizada != null) {
-        _ui.linha(
-          '      dose realizada: ${formatarNumero(realizada, 3)} $unidade',
-        );
+        _ui.linha('      dose realizada: ${escreverDose(realizada)} $unidade');
       }
       final prevista = formatarNumero(avaliacao.quantidadePrevista, 3);
       _ui.linha('      quantidade prevista: $prevista $medida');
@@ -1020,7 +1019,7 @@ class MenuCaderno {
     var primeiro = true;
     for (final item in aplicacao.insumos) {
       final unidade = item.unidade.texto;
-      final prevista = formatarCompacto(item.dosePrevista);
+      final prevista = escreverDose(item.dosePrevista);
       if (!primeiro) {
         _ui.linha();
       }
@@ -1032,9 +1031,7 @@ class MenuCaderno {
         _ui.linha('       dose realizada: ainda não informada');
         continue;
       }
-      _ui.linha(
-        '       dose realizada: ${formatarCompacto(realizada)} $unidade',
-      );
+      _ui.linha('       dose realizada: ${escreverDose(realizada)} $unidade');
       final percentual = percentualDesperdicio(item.dosePrevista, realizada);
       final status = avaliarSobredose(
         item.dosePrevista,

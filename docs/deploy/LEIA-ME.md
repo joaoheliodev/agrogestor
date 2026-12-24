@@ -158,6 +158,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/anos_de_uso.sql
    dart run tool/aplicar_sql.dart banco/gastos.sql
    dart run tool/aplicar_sql.dart banco/colheita.sql
+   dart run tool/aplicar_sql.dart banco/dose_precisa.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -443,6 +444,22 @@ Se a versão nova trouxer script SQL, rode antes (com snapshot). Se esquecer,
 o publicar para sem trocar nada: o servidor confere o banco com a versão nova
 antes de desligar a antiga, e o site continua no ar na versão anterior.
 Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
+
+### Dose com mais precisão (dezembro de 2026)
+
+Esta versão precisa do `banco/dose_precisa.sql`, que guarda a dose da aplicação
+com seis casas em vez de três. Nenhuma dose muda, pode rodar de novo, e o site
+que está no ar continua funcionando depois dele.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/dose_precisa.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                        # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
 
 ### Colheita do café (dezembro de 2026)
 
