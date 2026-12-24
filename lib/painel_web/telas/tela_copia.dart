@@ -57,8 +57,9 @@ void renderizarAbaCopia(StringBuffer buffer, DadosTelaCopia tela) {
 </section>
 <section aria-labelledby="titulo-dentro">
   <div class="cc-table-header"><h2 id="titulo-dentro">O que vem dentro</h2></div>
-  <p class="cc-antes">Um arquivo .zip com uma planilha para cada parte do sistema: talhões, produtos, aplicações, serviços, equipe, compras, notas, despesas e o histórico de alterações.</p>
+  <p class="cc-antes">Um arquivo .zip com uma planilha para cada parte do sistema: talhões, produtos, aplicações, serviços, colheita, equipe, compras, notas, despesas e o histórico de alterações.</p>
   <p class="cc-antes">A folha de pagamento, as senhas e os PINs ficam de fora. A folha continua na planilha de onde foi trazida.</p>
+  <p class="cc-antes">As chaves Pix da equipe vão junto: guarde o arquivo onde só você abre.</p>
   <p>Se um dia for preciso, a mesma cópia volta para um sistema novo. O passo a passo está no LEIA-ME que vem junto.</p>
 </section>
 </div>''');

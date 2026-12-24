@@ -1,0 +1,87 @@
+# Colheita do café
+
+Quanto cada pessoa colheu, quanto isso vale e o que já foi pago. A secretária
+usa a tela **Colheita** do painel; na lavoura, a anotação é feita no celular e
+passa pela aprovação, como os outros serviços.
+
+O passo a passo de cada tela está no manual do administrador
+([`docs/ajuda/manual_admin.md`](../ajuda/manual_admin.md), "Colheita do café") e
+no do trabalhador ([`docs/ajuda/manual_trabalhador.md`](../ajuda/manual_trabalhador.md)).
+
+## Testar no computador (sem banco)
+
+```bash
+dart run test/navegador/colheita_servidor.dart     # http://127.0.0.1:8087/
+```
+
+Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
+`/campo/`, "Fulano Teste" (PIN `123456`).
+
+## As regras
+
+1. **O alqueire é de cada talhão.** Em **Peso e valor** fica quanto pesa e
+   quanto vale 1 alqueire de cada talhão. Um talhão pode ter 30 kg e o do lado,
+   34 kg. Por isso um lançamento é de um talhão só.
+2. **Alqueires ou quilos.** Quem mede em alqueires escreve alqueires. Quem usa a
+   balança escreve os quilos, e o sistema passa para alqueires com o peso do
+   talhão, com duas casas.
+3. **O preço vale a partir de um dia.** Mudar o peso ou o valor no meio da
+   colheita não muda o que foi colhido antes desse dia.
+4. **O que já foi pago não muda.** Nem quando o peso ou o valor muda, nem por
+   correção: para mexer num dia pago, desfaz o acerto primeiro.
+5. **Falta de peso ou valor não trava.** Dá para lançar e aprovar; a conta sai
+   quando a medida é preenchida, e a tela avisa o que falta.
+6. **Acerto por dias escolhidos.** A mesma pessoa pode ter vários acertos na
+   safra. A secretária marca os dias, seguidos ou não, vê quanto a pessoa colheu
+   e quanto pagar, e o recibo sai com esses dias.
+7. **Adiantamento** fica guardado e é descontado, todo ou em parte, num acerto.
+8. **Cada pagamento vira um gasto** do tipo Colheita, com a pessoa, a forma e o
+   cheque. Desfazer tira dos gastos. O sistema só anota: não faz o Pix.
+9. **Temporário** é o vínculo de quem veio para a colheita. Entra vários de uma
+   vez em **Equipe > Temporários**; o nome novo que vem do celular entra na
+   equipe quando a colheita é aprovada.
+10. **Chave Pix é dado pessoal.** Fica no cadastro da pessoa e no recibo. Não vai
+    para o celular do funcionário, para o histórico de alterações, para os logs
+    nem para a descrição do gasto. Vai na cópia dos dados.
+
+Número fora do comum pede confirmação, sem proibir: mais de 60 alqueires de uma
+pessoa num dia, alguém com mais do triplo da turma, a mesma pessoa duas vezes no
+mesmo talhão e dia, peso fora de 15 a 60 kg, valor fora de R$ 5 a R$ 200,
+adiantamento acima de R$ 3.000 e dia com mais de 200 dias. Os limites ficam em
+[`lib/logica/limites_de_bom_senso.dart`](../../lib/logica/limites_de_bom_senso.dart).
+
+## Onde está cada coisa
+
+| Parte | Arquivo |
+|---|---|
+| Tabelas e colunas | `banco/colheita.sql` (já está no `banco/systemagro.sql`) |
+| Regras: lançar, medidas, acerto, adiantamento, recibo | `lib/colheita/colheita_service.dart` |
+| Contas em centésimos inteiros | `lib/colheita/contas_colheita.dart` |
+| Peso e valor por data | `lib/colheita/medida_alqueire.dart` |
+| Memória e MySQL | `lib/colheita/colheita_repository.dart`, `lib/colheita/colheita_repository_mysql.dart` |
+| Ligação com os gastos | `lib/colheita/gastos_da_colheita.dart`, `lib/colheita/gastos_da_colheita_despesas.dart` |
+| Telas do painel | `lib/painel_web/telas/colheita/`, `lib/painel_web/acoes/acoes_colheita.dart` |
+| Temporários | `lib/equipe/temporarios.dart`, `lib/painel_web/telas/tela_equipe_pessoas.dart` |
+| Celular | `lib/campo/web/script_celular.dart` (anotar), `lib/campo/web/script_aprovacoes.dart` (aprovar) |
+| Aprovação do que veio do celular | `lib/campo/aprovacao_service.dart` |
+
+Um serviço é colheita quando é contado em `alqueires`. Assim, serviço novo
+cadastrado com essa medida já aparece na tela Colheita e no celular do mesmo
+jeito. Até dezembro de 2026 os serviços da colheita contavam em `medidas`: a
+troca é feita na leitura (`operacao_repository_mysql.dart`), para o site antigo
+continuar abrindo depois de rodar o `colheita.sql`.
+
+## Testes
+
+- `dart test test/colheita`: as regras, as mesmas na memória e no MySQL, e o
+  caminho do celular até o recibo.
+- `dart test -t mysql test/colheita` num MySQL de teste, com
+  `CADERNO_TESTE_PODE_APAGAR=sim`.
+- `test/navegador/colheita.mjs`: 30 passos num navegador de verdade, do celular
+  do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
+
+## O que falta
+
+- **A planilha da balança.** Quando ela chegar, a leitura entra como mais uma
+  forma de lançar: cada linha vira quilos de uma pessoa num talhão e dia, com
+  as mesmas regras de `ColheitaService.lancar`.
