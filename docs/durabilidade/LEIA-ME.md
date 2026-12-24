@@ -138,7 +138,7 @@ programa gravou e leu de volta em cada tabela nova.
 
 ```
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=caderno_fazenda DB_USER=... \
-DB_PASSWORD=... DB_SSL_ENABLED=false dart test -t mysql
+DB_PASSWORD=... DB_SSL_ENABLED=false dart test -t mysql -j 1
 ```
 
 Os testes de despesas e folha trocam a tabela inteira: só rodam com

@@ -156,6 +156,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/parametros.sql
    dart run tool/aplicar_sql.dart banco/servicos_campo.sql
    dart run tool/aplicar_sql.dart banco/anos_de_uso.sql
+   dart run tool/aplicar_sql.dart banco/gastos.sql
    dart run tool/aplicar_sql.dart banco/colheita.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
@@ -445,17 +446,19 @@ Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
 
 ### Colheita do café (dezembro de 2026)
 
-Esta versão precisa do `banco/colheita.sql` no banco que já está no ar. Ele
+Esta versão precisa de dois scripts no banco que já está no ar, em qualquer
+ordem: o `banco/gastos.sql`, da tela Gastos, e o `banco/colheita.sql`, que
 acrescenta o peso e o valor do alqueire de cada talhão, os temporários (dia em
 que chegaram e saíram), a chave Pix da equipe, os quilos da balança e os
-pagamentos da colheita. Não apaga nada, pode rodar de novo, e o site que está no
-ar continua funcionando depois dele.
+pagamentos da colheita. Nenhum dos dois apaga nada, podem rodar de novo, e o
+site que está no ar continua funcionando depois deles.
 
 1. No console do RDS, tire um snapshot manual do `systemagro-db`.
 2. Na raiz do repositório, com o `.env` do banco:
 
    ```bash
    git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/gastos.sql     # pede a senha do admin
    dart run tool/aplicar_sql.dart banco/colheita.sql   # pede a senha do admin
    dart run bin/testar_conexao.dart                    # tem que terminar com "OK"
    ```
