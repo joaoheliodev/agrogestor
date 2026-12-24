@@ -35,6 +35,8 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
    safra. A secretária marca os dias, seguidos ou não, vê quanto a pessoa colheu
    e quanto pagar, e o recibo sai com esses dias.
 7. **Adiantamento** fica guardado e é descontado, todo ou em parte, num acerto.
+   Em **Acerto** e em **Temporários**, o que falta pagar já vem sem ele. Em
+   **Colhido** o valor é o do período, com o adiantamento escrito embaixo.
 8. **Cada pagamento vira um gasto** do tipo Colheita, com a pessoa, a forma e o
    cheque. Desfazer tira dos gastos. O sistema só anota: não faz o Pix.
 9. **Temporário** é o vínculo de quem veio para a colheita. Entra vários de uma
@@ -76,7 +78,7 @@ continuar abrindo depois de rodar o `colheita.sql`.
 
 - `dart test test/colheita`: as regras, as mesmas na memória e no MySQL, e o
   caminho do celular até o recibo.
-- `dart test -t mysql test/colheita` num MySQL de teste, com
+- `dart test -t mysql -j 1 test/colheita` num MySQL de teste, com
   `CADERNO_TESTE_PODE_APAGAR=sim`.
 - `test/navegador/colheita.mjs`: 31 passos num navegador de verdade, do celular
   do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
