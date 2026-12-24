@@ -424,6 +424,22 @@ void regrasDaColheita({
       expect(recibo.dias.map((d) => d.valor), [30, 120]);
     });
 
+    test('quem é fixo na fazenda recebe igual aos temporários', () async {
+      final elias = await c.repos.pessoas.salvar(
+        PessoaEquipe(
+          nome: 'Elias${sufixo?.call() ?? ''}',
+          vinculo: VinculoPessoa.fixo,
+        ),
+      );
+      await c.lancar({c.cida: 8, elias: 8}, data: c.dia(6, 10));
+
+      for (final pessoa in [c.cida, elias]) {
+        final acerto = await c.acertar(pessoa, [c.dia(6, 10)]);
+        expect(acerto.valor, 240, reason: pessoa.nome);
+        expect(c.gastos.valores[acerto.id], 240, reason: pessoa.nome);
+      }
+    });
+
     test('o mesmo dia não é pago duas vezes', () async {
       await c.acertar(c.ana, [c.dia(6, 1)]);
       await expectLater(

@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/campo/lancamento_campo.dart'
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso;
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart' show esc;
@@ -277,6 +278,25 @@ void main() {
       expect(tela, contains('value="${dataIso(atras(3))}" checked'));
       expect(tela, isNot(contains('value="${dataIso(atras(4))}" checked')));
       expect(tela, contains('value="Banco Teste"'));
+    });
+
+    test('quem é fixo na fazenda também se lança e recebe', () async {
+      final elias = await repos.pessoas.salvar(
+        PessoaEquipe(nome: 'Elias', vinculo: VinculoPessoa.fixo),
+      );
+      expect(
+        await painel.abrir('/?aba=colheita'),
+        contains('name="q_${elias.id}"'),
+      );
+
+      await lancar({elias.id!: '8'});
+      expect(
+        await painel.abrir('/?aba=colheita&ver=acerto'),
+        contains('pessoa_id=${elias.id}"'),
+      );
+      final recibo = await painel.abrir('${await acertar(elias.id!, [1])}');
+      expect(recibo, contains('Acerto de Elias salvo'));
+      expect(recibo, contains('R\$ 240,00'));
     });
 
     test('o segundo toque no botão não paga de novo', () async {

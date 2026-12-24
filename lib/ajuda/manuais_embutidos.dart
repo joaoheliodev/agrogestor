@@ -538,7 +538,7 @@ O funcionário anota a colheita no celular e você confere em **"Aprovações"**
 Em **"Peso e valor"**, escreva o número novo e, em **"Vale a partir de"**, o dia em que passou a valer. O que foi colhido antes desse dia continua com o peso e o valor antigos, e o que já foi pago não muda.
 
 ## 4. Fazer o acerto (pagar)
-A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não aparece de novo.
+A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não aparece de novo. Vale para quem é fixo na fazenda e para quem veio só para a colheita: todos recebem pelos alqueires que colheram.
 1. Em **"Colheita"**, parte **"Acerto"**, toque em **"Fazer acerto"** na linha da pessoa.
 2. Em **"Dias que vai pagar"**, deixe marcados só os dias deste pagamento. Eles não precisam ser seguidos.
 3. A **"Conta do acerto"** mostra quanto a pessoa colheu e quanto pagar, já com o desconto do adiantamento.
