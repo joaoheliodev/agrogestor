@@ -20,6 +20,13 @@
   - No celular, a colheita pede um talhão por vez, "Como você mediu?" e quanto cada um colheu, com busca de nome. O administrador aprova no painel ou no celular, e o nome novo entra na equipe como temporário.
   - Os serviços da colheita contam em `alqueires`, e não mais em `medidas`.
 
+- **Bateria de testes e correções (24/12/2026):**
+  - Dose menor que 0,5 mL ou 0,5 g por hectare era gravada como zero, e a tela inicial, o Histórico e os alertas não abriam mais. Agora é recusada antes de gravar.
+  - Números que não cabem no banco (hectares, plantas, tanques, quantidades, parâmetros, galpão) voltam com uma frase, e não com "Erro de persistência". O mesmo para o nome que só muda no acento e para o dia que não existe (30/02).
+  - Compras: "Trocar tudo" com uma planilha vazia não apaga mais o que havia; a mesma nota escolhida duas vezes, ou gravada por duas pessoas, entra uma vez só; um arquivo ruim não atrapalha os outros.
+  - Correções: quando duas pessoas corrigem o mesmo registro, a segunda é avisada, em vez de desfazer a primeira.
+  - Folha: o que não cabe no banco aparece na conferência, com a linha do arquivo, antes de gravar.
+
 - **Menu do lado esquerdo, tela inicial, logo e anos de uso (23/12/2026):**
   - O menu saiu do alto e foi para o lado esquerdo, separado por assunto; no celular e na tela estreita ele abre pelo botão **Menu**.
   - Tela inicial em `/` com "Bem-vindo ao sistema AgroGestor" e o botão **Iniciar**, que abre o login. Os dois logins (`/campo/` e `/entrar`) têm a troca **Funcionário / Administrador**. O nome AgroGestor aparece só ali.

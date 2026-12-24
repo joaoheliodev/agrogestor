@@ -15,6 +15,24 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// Maior produção aceita para uma pessoa em um serviço.
 const double quantidadeProducaoMaxima = 1000000;
 
+/// Confere a produção de uma pessoa, na medida do serviço ou em quilos, como
+/// ela cabe no banco: com duas casas, até [quantidadeProducaoMaxima].
+void conferirProducao(double? numero, String campo) {
+  if (numero == null) {
+    return;
+  }
+  if (numero > quantidadeProducaoMaxima) {
+    throw DadoInvalidoException(
+      campo,
+      'número grande demais (máximo 1.000.000)',
+    );
+  }
+  if (!numero.isFinite || numero <= 0) {
+    throw DadoInvalidoException(campo, 'deve ser maior que zero');
+  }
+  cabeNaColuna(numero, campo, casas: 2, maximo: quantidadeProducaoMaxima);
+}
+
 /// Produção de uma pessoa da equipe em um serviço aprovado.
 class ProducaoPessoa {
   final int pessoaId;
@@ -49,23 +67,8 @@ class ProducaoPessoa {
     if (pessoaId <= 0) {
       throw DadoInvalidoException('pessoa', 'id de pessoa inválido');
     }
-    _conferir(quantidade, 'quantidade');
-    _conferir(pesoKg, 'quilos');
-  }
-
-  static void _conferir(double? numero, String campo) {
-    if (numero == null) {
-      return;
-    }
-    if (!numero.isFinite || numero <= 0) {
-      throw DadoInvalidoException(campo, 'deve ser maior que zero');
-    }
-    if (numero > quantidadeProducaoMaxima) {
-      throw DadoInvalidoException(
-        campo,
-        'número grande demais (máximo 1.000.000)',
-      );
-    }
+    conferirProducao(quantidade, 'quantidade');
+    conferirProducao(pesoKg, 'quilos');
   }
 
   /// `true` quando há produção anotada, em alqueires ou em quilos.

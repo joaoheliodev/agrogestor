@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
@@ -284,6 +285,12 @@ class ConsultaFazendaService {
         'use L, mL, kg, g ou ton para entrada de estoque',
       );
     }
+    cabeNaColuna(
+      convertida.quantidadeBase,
+      'quantidade',
+      casas: 3,
+      maximo: 999999999.999,
+    );
 
     final medida = convertida.unidadeDoseBase.split('/').first;
     final textoQuantidade = quantidade == quantidade.truncateToDouble()

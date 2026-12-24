@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/notas/item_nota.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
@@ -109,6 +110,9 @@ List<List<String>> lerCsv(String texto) {
 }
 
 /// Põe aspas no campo se ele tiver vírgula, aspas ou quebra de linha.
+String _curto(String texto) =>
+    texto.length <= 60 ? texto : '${texto.substring(0, 59)}…';
+
 String _campoCsv(String valor) {
   if (valor.contains(',') ||
       valor.contains('"') ||
@@ -205,22 +209,29 @@ LeituraPlanilha lerPlanilha(String texto) {
     }
 
     final unidade = campo(linha, 'Unidade medida');
-    itens.add(
-      ItemNota(
-        produto: produto,
-        data: data,
-        quantidade: numero('Quantidade'),
-        unidade: unidade.isEmpty ? 'Unidade' : unidade,
-        especie: campo(linha, 'Especie'),
-        descricao: campo(linha, 'Descrição'),
-        loja: campo(linha, 'Loja'),
-        numeroNf: campo(linha, 'Numero NF'),
-        valorUnidade: numero('Valor unidade'),
-        valorTotal: numero('Valor total'),
-        origem: campo(linha, 'Origem'),
-        link: campo(linha, 'Link'),
-      ),
-    );
+    try {
+      itens.add(
+        ItemNota(
+          produto: produto,
+          data: data,
+          quantidade: numero('Quantidade'),
+          unidade: unidade.isEmpty ? 'Unidade' : unidade,
+          especie: campo(linha, 'Especie'),
+          descricao: campo(linha, 'Descrição'),
+          loja: campo(linha, 'Loja'),
+          numeroNf: campo(linha, 'Numero NF'),
+          valorUnidade: numero('Valor unidade'),
+          valorTotal: numero('Valor total'),
+          origem: campo(linha, 'Origem'),
+          link: campo(linha, 'Link'),
+        ),
+      );
+    } on DadoInvalidoException catch (erro) {
+      avisos.add(
+        'Linha $numeroDaLinha (${_curto(produto)}): ficou de fora, '
+        '${erro.campo}: ${erro.motivo}.',
+      );
+    }
   }
   return LeituraPlanilha(itens, vazias, avisos);
 }

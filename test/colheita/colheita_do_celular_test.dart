@@ -193,7 +193,14 @@ void main() {
         expect(await anotar([linha(c.ana, quilos: absurdo)]), recusou);
         expect(await anotar([linha(c.ana, alqueires: absurdo)]), recusou);
       }
-      expect(await anotar([linha(c.ana, quilos: -1e308)]), respondeu(400, ''));
+      expect(
+        await anotar([linha(c.ana, quilos: -1e308)]),
+        respondeu(400, 'deve ser maior que zero'),
+      );
+      expect(
+        await anotar([linha(c.ana, quilos: 0.001)]),
+        respondeu(400, 'número pequeno demais: o menor é 0,01'),
+      );
 
       final id = await anotado([linha(c.ana, quilos: 118.5)]);
       expect(

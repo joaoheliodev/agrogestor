@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:caderno_fazenda/cli/formato.dart' show plural;
 import 'package:caderno_fazenda/folha/consultas_folha.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
@@ -126,7 +127,11 @@ class AcoesFolha {
     final token = _token();
     _previas[token] = PreviaFolha._(
       novos,
-      leitura.avisos,
+      [
+        for (final r in ligacoesDaFolhaQueFaltam(novos))
+          'Repetido: $r. Corrija na planilha, senão nada é gravado.',
+        ...leitura.avisos,
+      ],
       [
         for (final m in novos.meses)
           if (jaTem.contains(m)) m,
@@ -170,8 +175,11 @@ class AcoesFolha {
       final juntos = (await repo!.carregar()).juntar(p.novos);
       final repetidos = ligacoesDaFolhaQueFaltam(juntos);
       if (repetidos.isNotEmpty) {
+        // Sem dizer o nome: este recado vai no endereço, que fica no log do
+        // servidor. Quem repetiu aparece na conferência, dentro da página.
         throw FormatException(
-          'Nada foi gravado: o arquivo tem ${repetidos.length} repetição(ões). '
+          'Nada foi gravado: o arquivo tem ${repetidos.length} '
+          '${plural(repetidos.length, 'repetição', 'repetições')}. '
           'Corrija na planilha e mande de novo.',
         );
       }
@@ -179,8 +187,9 @@ class AcoesFolha {
       _previas.remove(token);
       aoImportar?.call(p.novos.lancamentos.length);
       final problemas = conferirFolha(juntos).length;
-      return 'Folha atualizada: agora são ${juntos.meses.length} meses. '
-          '${problemas == 0 ? 'Nada de errado na conferência.' : '$problemas ponto(s) para conferir (veja "Conferir erros").'} '
+      final meses = juntos.meses.length;
+      return 'Folha atualizada: ${plural(meses, 'agora é 1 mês', 'agora são $meses meses')}. '
+          '${problemas == 0 ? 'Nada de errado na conferência.' : '$problemas ${plural(problemas, 'ponto', 'pontos')} para conferir (veja "Conferir erros").'} '
           'Apague o CSV baixado: ele tem salários.';
     });
   }

@@ -662,6 +662,68 @@ void main() {
 
       expect(mensagem, 'Dose inválida: -5.0 mL/ha');
     });
+
+    // O banco guarda 3 casas: 0,4 mL/ha virava 0 e o Início e o Histórico
+    // deixavam de abrir.
+    test('dose que o banco arredondaria para zero', () async {
+      Future<String?> aoRegistrar(DoseInformada dose) =>
+          mensagemDoErroAsync(() => registrar(comDoses: [dose]));
+
+      expect(
+        await aoRegistrar(
+          DoseInformada(
+            insumoId: idOrkestra,
+            dosePrevista: 0.4,
+            unidade: 'mL/ha',
+          ),
+        ),
+        'Dado inválido: dose prevista (dá menos de 1 mL por hectare; confira '
+        'se não era em litros)',
+      );
+      expect(
+        await aoRegistrar(
+          DoseInformada(insumoId: idBoro, dosePrevista: 0.3, unidade: 'g/ha'),
+        ),
+        'Dado inválido: dose prevista (dá menos de 1 g por hectare; confira '
+        'se não era em quilos)',
+      );
+      expect(
+        await aoRegistrar(liquida(real: 0.4)),
+        startsWith('Dado inválido: dose aplicada (dá menos de 1 mL'),
+      );
+      expect(await aplicacoes.listarTodos(), isEmpty);
+    });
+
+    test('dose pequena que ainda cabe no banco, e zero aplicado', () async {
+      await registrar(
+        comDoses: [
+          DoseInformada(
+            insumoId: idBoro,
+            dosePrevista: 3,
+            doseRealizada: 0,
+            unidade: 'g/ha',
+          ),
+        ],
+      );
+
+      expect(await aplicacoes.listarTodos(), hasLength(1));
+    });
+
+    test('dose maior do que cabe no banco', () async {
+      final mensagem = await mensagemDoErroAsync(
+        () => registrar(
+          comDoses: [
+            DoseInformada(
+              insumoId: idOrkestra,
+              dosePrevista: 10000000,
+              unidade: 'L/ha',
+            ),
+          ],
+        ),
+      );
+
+      expect(mensagem, 'Dado inválido: dose prevista (número grande demais)');
+    });
   });
 
   group('registrar - falhas do banco', () {
