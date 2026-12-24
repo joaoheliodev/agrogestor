@@ -149,6 +149,10 @@ String nomesJuntos(List<String> nomes) => switch (nomes) {
   _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
 };
 
+/// [frase] com ponto no fim, sem dobrar o que ela já tem.
+String comPonto(String frase) =>
+    RegExp(r'[.?!]$').hasMatch(frase) ? frase : '$frase.';
+
 /// O que a pessoa escreveu, entre aspas, para ela achar o engano. De um texto
 /// enorme, colado no campo errado, vai só o começo.
 String entreAspas(String escrito) {
