@@ -205,7 +205,6 @@ class ServidorPainel {
             : RecibosRepositoryMysql(conexao));
     final envios = EnviosEmEspera();
     _acoesGastos = AcoesGastos(gastos, _recibos, envios, _repos.auditoria);
-    _arquivosDosGastos = ArquivosDosGastos(gastos, _recibos, _repos.pessoas);
     _parametrosRepo =
         parametrosRepo ??
         escolherRepositorioDeParametros(
@@ -221,6 +220,12 @@ class ServidorPainel {
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
+    _arquivosDosGastos = ArquivosDosGastos(
+      gastos,
+      _recibos,
+      _repos.pessoas,
+      _colheita,
+    );
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
       chaveAssinatura: chaveSessaoCampo ?? textoAleatorio(),
@@ -464,6 +469,8 @@ class ServidorPainel {
           nome: arquivo.nome,
           tipo: arquivo.tipo,
           bytes: arquivo.bytes,
+          // O PDF abre na tela, com o botão de imprimir e o de guardar.
+          baixar: arquivo.tipo.mimeType != 'application/pdf',
         );
       default:
         await _enviarNaoExiste(req);

@@ -87,11 +87,16 @@ Meses lerMeses(Map<String, String> q, {required Meses padrao}) {
       : (de: fim, ate: inicio);
 }
 
+/// Uma palavra procurada maior que isto não acha nada e não cabe no título.
+const int _maiorPalavra = 80;
+
 FiltroGastos lerFiltroGastos(Map<String, String> q, {required DateTime hoje}) {
   String? texto(String campo) {
     final valor = q[campo]?.trim() ?? '';
     return valor.isEmpty ? null : valor;
   }
+
+  final palavra = texto('texto') ?? '';
 
   final (:de, :ate) = lerMeses(q, padrao: periodosDoExtrato(hoje).first.meses);
   return FiltroGastos(
@@ -101,9 +106,22 @@ FiltroGastos lerFiltroGastos(Map<String, String> q, {required DateTime hoje}) {
     idPessoa: int.tryParse(q['pessoa_id'] ?? ''),
     forma: FormaPagamento.ler(q['forma'] ?? ''),
     situacao: SituacaoNoExtrato.deCodigo(q['situacao']),
-    texto: texto('texto') ?? '',
+    texto: palavra.length > _maiorPalavra
+        ? palavra.substring(0, _maiorPalavra)
+        : palavra,
   );
 }
+
+/// "Extrato de dezembro de 2026, só Combustível, de Fulano". [pessoas] são os
+/// nomes da equipe pelo número.
+String tituloDoExtrato(FiltroGastos f, Map<int, String> pessoas) => [
+  'Extrato de ${mesesPorExtenso(f.de, f.ate)}',
+  if (f.conta != null) 'só ${f.conta}',
+  if (pessoas[f.idPessoa] case final nome?) 'de $nome',
+  if (f.forma != null) 'pago em ${f.forma!.texto}',
+  if (f.situacao != null) f.situacao!.texto.toLowerCase(),
+  if (f.texto.isNotEmpty) 'com "${f.texto}"',
+].join(', ');
 
 /// O período de um [filtro].
 Meses mesesDoFiltro(FiltroGastos filtro) => (de: filtro.de, ate: filtro.ate);

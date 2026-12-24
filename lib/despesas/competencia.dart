@@ -81,6 +81,9 @@ class Competencia implements Comparable<Competencia> {
   Competencia get anterior =>
       mes == 1 ? Competencia(ano - 1, 12) : Competencia(ano, mes - 1);
 
+  /// O mesmo mês, [anos] antes.
+  Competencia menosAnos(int anos) => Competencia(ano - anos, mes);
+
   bool contem(DateTime data) => data.year == ano && data.month == mes;
 
   @override
@@ -96,6 +99,13 @@ class Competencia implements Comparable<Competencia> {
 
   @override
   String toString() => iso;
+}
+
+/// Os meses de [de] até [ate], com os dois.
+Iterable<Competencia> mesesEntre(Competencia de, Competencia ate) sync* {
+  for (var m = de; m.compareTo(ate) <= 0; m = m.seguinte) {
+    yield m;
+  }
 }
 
 /// "dezembro de 2026", "janeiro a março de 2026", "novembro de 2026 a janeiro

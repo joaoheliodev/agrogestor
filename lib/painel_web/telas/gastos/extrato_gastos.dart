@@ -180,20 +180,6 @@ class ExtratoNaTela extends ParteDosGastos {
     buffer.writeln('</select></div>');
   }
 
-  /// "Extrato de dezembro de 2026, só Combustível, de Fulano".
-  String get _titulo {
-    final f = _filtro;
-    final pessoa = pessoas.where((p) => p.id == f.idPessoa).firstOrNull;
-    return [
-      'Extrato de ${mesesPorExtenso(f.de, f.ate)}',
-      if (f.conta != null) 'só ${f.conta}',
-      if (pessoa != null) 'de ${pessoa.nome}',
-      if (f.forma != null) 'pago em ${f.forma!.texto}',
-      if (f.situacao != null) f.situacao!.texto.toLowerCase(),
-      if (f.texto.isNotEmpty) 'com "${f.texto}"',
-    ].join(', ');
-  }
-
   void _totais(StringBuffer buffer) {
     final e = extrato;
     final daPessoa = _filtro.idPessoa != null;
@@ -201,10 +187,10 @@ class ExtratoNaTela extends ParteDosGastos {
       '''
 <section aria-labelledby="titulo-extrato">
   <div class="cc-table-header cc-table-header--linha">
-    <h2 id="titulo-extrato">${esc(_titulo)}</h2>
+    <h2 id="titulo-extrato">${esc(tituloDoExtrato(_filtro, {for (final p in pessoas) p.id!: p.nome}))}</h2>
     <div class="cc-row-actions cc-no-print">
-      ${_filtro.soOPeriodo ? '<a class="cc-btn cc-btn--principal" href="${_baixar('/exportar/extrato-da-fazenda.pdf')}">PDF para a dona da fazenda</a>' : ''}
-      <a class="cc-btn cc-btn--secundario" href="${_baixar('/exportar/gastos.pdf')}">PDF desta lista</a>
+      ${_filtro.soOPeriodo ? '<a class="cc-btn cc-btn--principal" href="${_baixar('/exportar/extrato-da-fazenda.pdf')}" target="_blank" rel="noopener">PDF para a dona da fazenda</a>' : ''}
+      <a class="cc-btn cc-btn--secundario" href="${_baixar('/exportar/gastos.pdf')}" target="_blank" rel="noopener">PDF desta lista</a>
       <a class="cc-btn cc-btn--secundario" href="${_baixar('/exportar/gastos.csv')}">Planilha</a>
     </div>
   </div>

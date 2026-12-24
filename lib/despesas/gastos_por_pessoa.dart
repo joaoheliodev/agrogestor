@@ -42,12 +42,17 @@ class GastosPorPessoa {
   final Competencia de;
   final Competencia ate;
 
+  /// O primeiro mês que conta para a média. Vem depois de [de] quando a fazenda
+  /// só começou a anotar gasto de funcionário no meio do período.
+  final Competencia desde;
+
   /// Só quem teve gasto ou acerto, do que custou mais para o que custou menos.
   final List<ResumoDaPessoa> pessoas;
 
   const GastosPorPessoa({
     required this.de,
     required this.ate,
+    required this.desde,
     required this.pessoas,
   });
 
@@ -85,7 +90,7 @@ List<Competencia> _mesesDaMedia(
   final de = chegou == null ? inicio : _maior(inicio, Competencia.de(chegou));
   final ate = saiu == null ? fim : _menor(fim, Competencia.de(saiu));
   return {
-    for (var m = de; m.compareTo(ate) <= 0; m = m.seguinte) m,
+    ...mesesEntre(de, ate),
     // O gasto fora desse tempo também conta o mês dele: a safra passada de quem
     // voltou, a conta já lançada para o mês que vem.
     ...comGasto,
@@ -163,5 +168,5 @@ GastosPorPessoa gastosPorPessoa(
         ? porTotal
         : a.pessoa.nome.toLowerCase().compareTo(b.pessoa.nome.toLowerCase());
   });
-  return GastosPorPessoa(de: de, ate: ate, pessoas: resumos);
+  return GastosPorPessoa(de: de, ate: ate, desde: inicio, pessoas: resumos);
 }

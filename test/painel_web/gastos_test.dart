@@ -17,6 +17,7 @@ import 'package:test/test.dart';
 
 import '../ajuda/extrato_exemplo.dart';
 import '../ajuda/recibo_exemplo.dart';
+import '../extrato_pdf/ler_pdf.dart';
 import 'painel_de_teste.dart';
 
 final _tags = RegExp('<[^>]*>');
@@ -808,6 +809,55 @@ void main() {
       expect(
         (await painel.pedir('/exportar/nada.csv')).status,
         HttpStatus.notFound,
+      );
+    });
+
+    test('os botões abrem os dois PDFs com o filtro da tela', () async {
+      final fulano = await pessoa('Fulano de Teste');
+      await lancar(gasto(mais: {'pessoas': '${fulano.id}'}));
+      await lancar(
+        gasto(contaNova: 'Adubo', descricao: 'Ureia', valor: '10,00'),
+      );
+
+      String? endereco(String html, String botao) =>
+          RegExp('href="([^"]*)" target="_blank" rel="noopener">$botao</a>')
+              .firstMatch(html)?[1]
+              ?.replaceAll('&#47;', '/')
+              .replaceAll('&amp;', '&');
+
+      Future<String> abrir(String? link, String nome) async {
+        final r = await painel.pedir(link!);
+        expect(r.status, HttpStatus.ok);
+        expect(r.cabecalhos.contentType?.mimeType, 'application/pdf');
+        expect(
+          r.cabecalhos.value('content-disposition'),
+          'inline; filename="$nome-${esteMes.iso}.pdf"',
+        );
+        expect(r.cabecalhos.value('cache-control'), 'no-store');
+        return textoDasPaginas(r.bytes).join(' ');
+      }
+
+      const daFazenda = 'PDF para a dona da fazenda';
+      final tela = await ver('extrato');
+      final daDona = await abrir(
+        endereco(tela, daFazenda),
+        'extrato-da-fazenda',
+      );
+      expect(daDona, contains('a fazenda gastou R\$ 1.260,00'));
+      expect(daDona, contains('De Fulano de Teste'));
+
+      final soAdubo = await ver('extrato', mais: {'conta': 'Adubo'});
+      final daLista = await abrir(
+        endereco(soAdubo, 'PDF desta lista'),
+        'gastos',
+      );
+      expect(daLista, contains('Extrato de ${esteMes.porExtenso}, só Adubo'));
+      expect(daLista, contains('Ureia'));
+      expect(daLista, isNot(contains('diesel')));
+      expect(
+        endereco(soAdubo, daFazenda),
+        isNull,
+        reason: 'o da dona é sempre o da fazenda inteira',
       );
     });
 
