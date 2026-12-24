@@ -1106,6 +1106,13 @@ fieldset.cc-parte {
   text-align: right;
 }
 
+/* Peso e valor, lado a lado, cabem na tela do celular. */
+@media (max-width: 40rem) {
+  .cc-ficha--estreita .cc-input--numero {
+    width: 5.5rem;
+  }
+}
+
 textarea.cc-input {
   min-height: 5.5rem;
   resize: vertical;
@@ -1509,6 +1516,12 @@ textarea.cc-input {
 
 .cc-campo-card > .cc-aviso {
   margin-bottom: 1rem;
+}
+
+.cc-campo-card .cc-selection-summary {
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
 }
 
 .cc-dl {

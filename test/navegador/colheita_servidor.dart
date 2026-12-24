@@ -5,8 +5,8 @@
 //   dart run test/navegador/colheita_servidor.dart   (porta 8087)
 import 'dart:io';
 
-import 'package:caderno_fazenda/campo/lancamento_campo.dart'
-    show hojeEmBrasilia;
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
@@ -32,6 +32,7 @@ Future<void> main() async {
   final porta = int.tryParse(Platform.environment['PORTA'] ?? '') ?? 8087;
   final repos = Repositorios.memoria(avisoOffline: 'teste do navegador');
   final despesas = DespesasRepositoryMemoria();
+  final campo = CampoRepositoryMemoria();
   await garantirDadosExemplo(repos);
   await _colheitaNoMeio(repos, despesas);
   final servidor = ServidorPainel(
@@ -43,6 +44,7 @@ Future<void> main() async {
     ),
     chaveSessaoCampo: 'chave-de-teste-do-navegador',
     despesas: despesas,
+    campo: campo,
   );
   await servidor.autenticacaoCampo.criarUsuario(
     nome: 'Administradora Teste',
@@ -59,6 +61,7 @@ Future<void> main() async {
     usuarioCampoId: fulano.id!,
     nome: fulano.nome,
   );
+  await _anotacoesDoCelular(repos, campo, fulano.id!);
   await servidor.iniciar(porta: porta);
   stdout.writeln('Painel da colheita de teste em ${servidor.url}');
   await esperarPedidoDeEncerrar();
@@ -153,4 +156,52 @@ Future<void> _colheitaNoMeio(
     ),
     por: 'Administradora Teste',
   );
+}
+
+/// O que o Fulano anotou hoje e espera aprovação: uma colheita pesada, com
+/// gente que não está na equipe, e uma em alqueires num talhão sem peso nem
+/// valor.
+Future<void> _anotacoesDoCelular(
+  Repositorios repos,
+  CampoRepository campo,
+  int fulanoId,
+) async {
+  final servico = (await repos.operacoes.listarTodos()).firstWhere(
+    (o) => o.colheita,
+  );
+  final talhoes = {
+    for (final t in await repos.talhoes.listarTodos()) t.nome: t,
+  };
+  final pessoas = [
+    for (final nome in _temporarios)
+      (await repos.pessoas.buscarPorNome('$nome Teste'))!,
+  ];
+  Future<void> anotar(
+    String talhao,
+    List<PessoaLancamento> quem, {
+    String? observacao,
+  }) => campo.inserirLancamento(
+    LancamentoCampo(
+      codigo: 'teste-${talhao.toLowerCase()}',
+      usuarioId: fulanoId,
+      data: hojeEmBrasilia(),
+      operacaoId: servico.id,
+      areaId: talhoes[talhao]!.area.id,
+      talhaoIds: [talhoes[talhao]!.id!],
+      pessoas: quem,
+      itens: const [],
+      observacao: observacao,
+      enviadoEm: DateTime.now(),
+    ),
+  );
+  await anotar('Chico2', [
+    for (final (i, p) in pessoas.take(8).indexed)
+      PessoaLancamento(pessoaId: p.id, pesoKg: 88.5 + 11 * i),
+    PessoaLancamento(nomeOutro: 'Zeca Novo', pesoKg: 95),
+    PessoaLancamento(nomeOutro: 'Paulo', pesoKg: 102),
+  ], observacao: 'Parou às 15h por causa da chuva');
+  await anotar('Baixada', [
+    for (final (i, p) in pessoas.skip(8).indexed)
+      PessoaLancamento(pessoaId: p.id, quantidade: i == 3 ? null : 2.5 + i / 2),
+  ]);
 }

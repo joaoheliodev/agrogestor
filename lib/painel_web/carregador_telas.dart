@@ -2,6 +2,8 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
@@ -164,6 +166,7 @@ class CarregadorDeTelas {
       filtroSituacaoCampo: aprovacoes?.situacao ?? 'pendente',
       lancamentosCampo: aprovacoes?.lancamentos ?? const [],
       sugestoesCampo: aprovacoes?.sugestoes ?? const {},
+      medidasAlqueire: aprovacoes?.medidas ?? const [],
       servicosPorLancamento: aprovacoes?.servicos ?? const {},
       inicio: aba == 'inicio'
           ? await _inicio(contagem, cadastros, usuarios, pessoas, hoje)
@@ -189,6 +192,12 @@ class CarregadorDeTelas {
               agora: hoje,
               pessoas: pessoas,
               ver: q['ver'],
+              pessoaId: int.tryParse(q['pessoa_id'] ?? ''),
+              paraReceber: q['ver'] == 'temporarios'
+                  ? await _repos.colheita.porPessoa(
+                      const FiltroColheita(soEmAberto: true),
+                    )
+                  : const {},
             )
           : null,
       estoque: aba == 'estoque'
@@ -269,6 +278,7 @@ class CarregadorDeTelas {
       int pagina,
       List<LancamentoCampo> lancamentos,
       Map<int, SugestaoAprovacao> sugestoes,
+      List<MedidaAlqueire> medidas,
       Map<int, int> servicos,
     })
   >
@@ -306,6 +316,9 @@ class CarregadorDeTelas {
       for (final l in lancamentos)
         if (l.situacao == SituacaoLancamento.aprovado) ?l.id,
     ];
+    final medidas = pendentes
+        ? await _repos.colheita.listarMedidas()
+        : const <MedidaAlqueire>[];
     return (
       situacao: situacao,
       pagina: atual,
@@ -317,8 +330,10 @@ class CarregadorDeTelas {
               l,
               talhoesPorId: talhoes,
               aplicadoresPorId: aplicadores,
+              medidas: medidas,
             ),
       },
+      medidas: medidas,
       servicos: aprovados.isEmpty
           ? const <int, int>{}
           : await _repos.servicos.buscarIdsPorLancamentos(aprovados),

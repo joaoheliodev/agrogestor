@@ -47,8 +47,8 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
-import 'package:caderno_fazenda/painel_web/acoes/campos_do_formulario.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -62,6 +62,7 @@ import 'package:caderno_fazenda/painel_web/moldura_painel.dart'
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/folha_do_recibo.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -121,6 +122,7 @@ class ServidorPainel {
   late final AcoesParametros _acoesParametros;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
+  late final AcoesPessoas _acoesPessoas;
   late final AcoesFolha _acoesFolha;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
@@ -228,6 +230,12 @@ class ServidorPainel {
       _campoRepo,
       _repos.auditoria,
       dono: this.dono,
+    );
+    _acoesPessoas = AcoesPessoas(
+      _repos,
+      _campoRepo,
+      _autenticacaoCampo,
+      agora: _agoraBrasilia,
     );
     _acoesFolha = AcoesFolha(
       online ? folha : null,
@@ -690,12 +698,12 @@ class ServidorPainel {
       );
     } on ValorForaDoComumException catch (erro) {
       await voltar(
-        '${fraseDoErro(erro)}. Se está certo, marque "Conferi" e salve de '
+        '${erro.frase}. Se está certo, marque "Conferi" e salve de '
         'novo.',
         conferir: acao == 'adiantar' ? 'adiantamento' : '1',
       );
     } on DadoInvalidoException catch (erro) {
-      await voltar('${fraseDoErro(erro)}.');
+      await voltar('${erro.frase}.');
     } on SystemAgroException catch (erro) {
       await voltar(erro.mensagem);
     } on FormatException catch (erro) {
@@ -760,64 +768,43 @@ class ServidorPainel {
           await _redirecionar(req, aba: 'correcoes', ok: ok, extra: parte);
 
         case '/acao/equipe/nova-pessoa':
-          final voltar = _campoOpcional(form, 'voltar') == 'aprovacoes'
-              ? 'aprovacoes'
-              : 'equipe';
-          abaDestino = voltar;
-          if (voltar == 'equipe') {
-            parte = const {'ver': 'pessoas'};
-          }
-          final nome = _campo(form, 'nome');
-          final vinculo = VinculoPessoa.deCodigo(
-            _campoOpcional(form, 'vinculo') ?? 'fixo',
-          );
-          final existente = await _repos.pessoas.buscarPorNome(nome);
-          if (existente != null) {
-            throw FormatException('Já existe "${existente.nome}" na equipe.');
-          }
-          final salva = await _repos.pessoas.salvar(
-            PessoaEquipe(nome: nome, vinculo: vinculo),
-          );
-          _repos.auditoria.registrar(
-            tabela: 'pessoa_equipe',
-            chaveRegistro: '${salva.id}',
-            acao: 'CADASTRO',
-            resumo: 'Pessoa ${salva.nome} (${salva.vinculo.codigo})',
-            origem: por,
-          );
-          await _redirecionar(
-            req,
-            aba: voltar,
-            ok: '"${salva.nome}" entrou na equipe.',
-            extra: parte,
-          );
-
+        case '/acao/equipe/mudar-pessoa':
         case '/acao/equipe/alternar-pessoa':
-          abaDestino = 'equipe';
-          parte = const {'ver': 'pessoas'};
-          final pessoaId = _campoInteiro(form, 'pessoa_id', 'pessoa');
-          final pessoa = await _repos.pessoas.buscarPorId(pessoaId);
-          if (pessoa == null) {
-            throw const FormatException('Pessoa não encontrada.');
-          }
-          pessoa.ativo = !pessoa.ativo;
-          await _repos.pessoas.salvar(pessoa);
-          _repos.auditoria.registrar(
-            tabela: 'pessoa_equipe',
-            chaveRegistro: '${pessoa.id}',
-            acao: 'ALTERACAO',
-            resumo:
-                '${pessoa.ativo ? 'Reativada' : 'Desativada'}: ${pessoa.nome}',
-            origem: por,
-          );
+        case '/acao/equipe/chegada':
+        case '/acao/equipe/saida':
+        case '/acao/equipe/voltou':
+          // Em Aprovações dá para cadastrar quem falta sem sair da tela.
+          final deAprovacoes = _campoOpcional(form, 'voltar') == 'aprovacoes';
+          abaDestino = deAprovacoes ? 'aprovacoes' : 'equipe';
+          parte = deAprovacoes
+              ? const {}
+              : switch (caminho) {
+                  '/acao/equipe/chegada' ||
+                  '/acao/equipe/saida' ||
+                  '/acao/equipe/voltou' => const {'ver': 'temporarios'},
+                  '/acao/equipe/mudar-pessoa' => {
+                    'ver': 'pessoas',
+                    'pessoa_id': ?_campoOpcional(form, 'pessoa_id'),
+                  },
+                  _ => const {'ver': 'pessoas'},
+                };
+          final quem = (admin: admin, origem: _origemDoPedido(req));
+          final depois = await switch (caminho) {
+            '/acao/equipe/nova-pessoa' => _acoesPessoas.cadastrar(form, quem),
+            '/acao/equipe/mudar-pessoa' => _acoesPessoas.mudar(form, quem),
+            '/acao/equipe/alternar-pessoa' => _acoesPessoas.alternar(
+              form,
+              quem,
+            ),
+            '/acao/equipe/chegada' => _acoesPessoas.chegaram(form, quem),
+            '/acao/equipe/saida' => _acoesPessoas.sairam(form, quem),
+            _ => _acoesPessoas.voltou(form, quem),
+          };
           await _redirecionar(
             req,
-            aba: 'equipe',
-            ok: pessoa.ativo
-                ? '"${pessoa.nome}" voltou para a lista de quem trabalha.'
-                : '"${pessoa.nome}" saiu da lista de quem trabalha. O que já '
-                      'fez continua guardado.',
-            extra: parte,
+            aba: abaDestino,
+            ok: depois.ok,
+            extra: deAprovacoes ? const {} : {'ver': depois.ver},
           );
 
         case '/acao/equipe/alternar-trabalhador':
@@ -1247,7 +1234,8 @@ class ServidorPainel {
         req,
         aba: abaDestino,
         erro:
-            '${erro.mensagem}. Se está certo, marque "Conferi" e '
+            '${lancamento == null ? erro.mensagem : erro.frase}. Se está '
+            'certo, marque "Conferi" e '
             '${lancamento == null ? 'salve' : 'aprove'} de novo.',
         extra: {...parte, 'conferir': lancamento ?? '1'},
         ancora: lancamento == null ? null : 'lancamento-$lancamento',
@@ -1256,7 +1244,9 @@ class ServidorPainel {
       await _redirecionar(
         req,
         aba: abaDestino,
-        erro: erro.mensagem,
+        erro: erro is DadoInvalidoException && abaDestino == 'aprovacoes'
+            ? '${erro.frase}.'
+            : erro.mensagem,
         extra: parte,
       );
     } on FormatException catch (erro) {
@@ -1482,8 +1472,15 @@ class ServidorPainel {
 
     final pessoaCount =
         int.tryParse(_campoOpcional(form, 'pessoa_count') ?? '') ?? 0;
+    final colheita = operacaoEfetiva?.colheita ?? false;
+    final dia = lerDataIsoOpcional(_campoOpcional(form, 'data'));
+    if (dia == null && form.containsKey('data')) {
+      throw const FormatException('Preencha o dia.');
+    }
     List<PessoaLancamento>? pessoas;
-    if (pessoaCount > 0) {
+    if (colheita && lancamentoAtual != null && pessoaCount > 0) {
+      pessoas = await _quemColheu(form, lancamentoAtual);
+    } else if (pessoaCount > 0) {
       pessoas = <PessoaLancamento>[];
       for (var i = 0; i < pessoaCount; i++) {
         final pessoaId = int.tryParse(
@@ -1510,6 +1507,7 @@ class ServidorPainel {
       taxaLitrosPorHa: taxa,
       dosesPrevistas: previstas,
       correcao: CorrecaoLancamento(
+        data: dia,
         operacaoId: operacaoId,
         talhaoIds: talhaoIds,
         aplicadorIds: aplicadorIds,
@@ -1518,9 +1516,45 @@ class ServidorPainel {
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
-    return resultado.aplicacao != null
-        ? 'Anotação aprovada: virou a aplicação #${resultado.aplicacao!.id}.'
-        : 'Anotação aprovada: já conta em Serviços.';
+    if (resultado.aplicacao case final aplicacao?) {
+      return 'Anotação aprovada: virou a aplicação #${aplicacao.id}.';
+    }
+    return 'Anotação aprovada: já ${colheita ? 'está na Colheita' : 'conta em Serviços'}.';
+  }
+
+  /// Quanto cada um colheu, como a secretária deixou em Aprovações. Quem veio
+  /// escrito à mão segue só com o nome quando é para entrar na equipe.
+  Future<List<PessoaLancamento>> _quemColheu(
+    Map<String, List<String>> form,
+    LancamentoCampo lancamento,
+  ) async {
+    final emQuilos = _campoOpcional(form, 'em') == 'quilos';
+    final nomes = {for (final p in await _repos.pessoas.listar()) p.id: p.nome};
+    final pessoas = <PessoaLancamento>[];
+    for (final (i, veio) in lancamento.pessoas.indexed) {
+      final quem = _campoOpcional(form, 'pessoa_id_$i');
+      if (quem == QuemVeioDeFora.tirar) {
+        continue;
+      }
+      final comEsseNome = quem == QuemVeioDeFora.comEsseNome;
+      final id = comEsseNome ? null : int.tryParse(quem ?? '');
+      final nome = veio.nomeOutro ?? nomes[veio.pessoaId] ?? 'uma pessoa';
+      if (id == null && !(comEsseNome && veio.nomeOutro != null)) {
+        throw FormatException('Escolha quem é $nome.');
+      }
+      final digitado = _campoNumeroOpcional(form, 'pessoa_qtd_$i', nome);
+      // Zero é o mesmo que deixar em branco: não colheu.
+      final quanto = digitado == 0 ? null : digitado;
+      pessoas.add(
+        PessoaLancamento(
+          pessoaId: id,
+          nomeOutro: comEsseNome ? veio.nomeOutro : null,
+          quantidade: emQuilos ? null : quanto,
+          pesoKg: emQuilos ? quanto : null,
+        ),
+      );
+    }
+    return pessoas;
   }
 
   Future<String> _acaoRecusarCampo(

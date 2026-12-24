@@ -82,8 +82,8 @@ class PessoaEquipe extends Entidade {
 
   set chavePix(String? valor) => _chavePix = chavePixValida(valor);
 
-  /// A pessoa foi embora no [dia]. Continua no cadastro, com tudo o que fez.
-  void sair(DateTime dia) {
+  /// Recusa um dia de saída antes do dia em que a pessoa chegou.
+  void conferirSaida(DateTime dia) {
     final entrada = dataEntrada;
     if (entrada != null && dia.isBefore(entrada)) {
       throw DadoInvalidoException(
@@ -91,6 +91,11 @@ class PessoaEquipe extends Entidade {
         '$nome chegou depois desse dia; confira a data',
       );
     }
+  }
+
+  /// A pessoa foi embora no [dia]. Continua no cadastro, com tudo o que fez.
+  void sair(DateTime dia) {
+    conferirSaida(dia);
     dataSaida = DateTime(dia.year, dia.month, dia.day);
     ativo = false;
   }

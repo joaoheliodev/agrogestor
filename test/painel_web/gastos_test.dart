@@ -12,21 +12,12 @@ import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso;
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
-import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
-import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:test/test.dart';
 
-import '../ajuda/envio_exemplo.dart';
 import '../ajuda/extrato_exemplo.dart';
 import '../ajuda/recibo_exemplo.dart';
-
-typedef _Resposta = ({
-  int status,
-  Uint8List bytes,
-  String? location,
-  HttpHeaders cabecalhos,
-});
+import 'painel_de_teste.dart';
 
 final _tags = RegExp('<[^>]*>');
 final _espacos = RegExp(r'\s+');
@@ -46,8 +37,7 @@ void main() {
   late Repositorios repos;
   late DespesasRepositoryMemoria despesas;
   late RecibosRepositoryMemoria recibos;
-  late ServidorPainel servidor;
-  late HttpClient cliente;
+  late PainelDeTeste painel;
 
   final hoje = hojeEmBrasilia();
   final esteMes = Competencia.de(hoje);
@@ -57,95 +47,27 @@ void main() {
     repos = Repositorios.memoria();
     despesas = DespesasRepositoryMemoria();
     recibos = RecibosRepositoryMemoria();
-    servidor = ServidorPainel(
-      ResultadoInicializacaoBanco(
-        repositorios: repos,
-        modo: ModoConexaoBanco.memoriaLocal,
-        mensagemStatus: 'teste',
-      ),
+    painel = await PainelDeTeste.ligar(
+      repos,
       despesas: despesas,
       recibos: recibos,
     );
-    await servidor.iniciar(porta: 0);
-    cliente = HttpClient();
   });
 
-  tearDown(() async {
-    cliente.close(force: true);
-    await servidor.fechar();
-  });
-
-  Future<_Resposta> pedir(
-    String caminho, {
-    Map<String, Object>? formulario,
-    Uint8List? envio,
-  }) async {
-    final req = await cliente.openUrl(
-      formulario == null && envio == null ? 'GET' : 'POST',
-      Uri.parse(servidor.url!).resolve(caminho),
-    );
-    req.followRedirects = false;
-    if (envio != null) {
-      req.headers.contentType = ContentType(
-        'multipart',
-        'form-data',
-        parameters: {'boundary': divisaDeTeste},
-      );
-      req.contentLength = envio.length;
-      req.add(envio);
-    } else if (formulario != null) {
-      req.headers.contentType = ContentType(
-        'application',
-        'x-www-form-urlencoded',
-        charset: 'utf-8',
-      );
-      req.write(Uri(queryParameters: formulario).query);
-    }
-    final res = await req.close();
-    final bytes = BytesBuilder();
-    await res.forEach(bytes.add);
-    return (
-      status: res.statusCode,
-      bytes: bytes.takeBytes(),
-      location: res.headers.value(HttpHeaders.locationHeader),
-      cabecalhos: res.headers,
-    );
-  }
-
-  Future<String> abrir(String caminho) async {
-    final r = await pedir(caminho);
-    expect(r.status, HttpStatus.ok, reason: caminho);
-    return utf8.decode(r.bytes);
-  }
+  tearDown(() => painel.desligar());
 
   Future<String> ver(
     String parte, {
     Map<String, String> mais = const {},
-  }) => abrir(
+  }) => painel.abrir(
     '${Uri(path: '/', queryParameters: {'aba': 'despesas', 'ver': parte, ...mais})}',
   );
 
-  Uri paraOnde(_Resposta r) {
-    expect(r.status, HttpStatus.seeOther, reason: utf8.decode(r.bytes));
-    return Uri.parse(r.location!);
-  }
-
-  /// Manda o formulário e devolve o endereço para onde a tela foi.
-  Future<Uri> mandar(String acao, Map<String, Object> formulario) async =>
-      paraOnde(await pedir('/acao/gastos/$acao', formulario: formulario));
-
-  Future<Uri> mandarArquivos(
+  Future<Uri> mandar(
     String acao,
-    List<ArquivoEnviado> arquivos, {
-    Map<String, String> campos = const {},
-  }) async => paraOnde(
-    await pedir(
-      '/acao/gastos/$acao',
-      envio: montarEnvio({
-        for (final MapEntry(:key, :value) in campos.entries) key: [value],
-      }, arquivos),
-    ),
-  );
+    Map<String, Object> formulario, {
+    List<ArquivoEnviado>? arquivos,
+  }) => painel.mandar('gastos/$acao', formulario, arquivos: arquivos);
 
   ArquivoEnviado foto(String nome, [int marca = 0, int? tamanho]) =>
       ArquivoEnviado('recibos', nome, fotoDeTeste(marca, tamanho));
@@ -194,7 +116,7 @@ void main() {
       expect(dados.contasDoMes.single.lancadoPor, 'painel do escritório');
       expect(dados.pagamentos.single.forma, FormaPagamento.pix);
 
-      expect(_texto(await abrir('$foi')), contains('Últimos lançados'));
+      expect(_texto(await painel.abrir('$foi')), contains('Últimos lançados'));
       final extrato = _texto(await ver('extrato'));
       expect(extrato, contains('200 litros de diesel Combustível'));
       expect(extrato, contains('Pix em ${formatarData(hoje)}'));
@@ -236,7 +158,7 @@ void main() {
       final foi = await mandar('lancar', repetido);
       expect(foi.queryParameters['erro'], contains('Se está certo, marque'));
       expect((await despesas.carregar()).contasDoMes, hasLength(1));
-      expect(await abrir('$foi'), contains('Conferi, pode salvar'));
+      expect(await painel.abrir('$foi'), contains('Conferi, pode salvar'));
 
       await lancar({...repetido, 'confirmado': 'sim'});
       expect((await despesas.carregar()).contasDoMes, hasLength(2));
@@ -287,7 +209,7 @@ void main() {
       });
       expect(foi.queryParameters['ok'], 'Pagamento salvo.');
       expect(await ver('resolver'), contains('Nada para resolver'));
-      expect(_texto(await abrir('$foi')), contains('Boleto em'));
+      expect(_texto(await painel.abrir('$foi')), contains('Boleto em'));
     });
   });
 
@@ -304,7 +226,7 @@ void main() {
       var extrato = _texto(await ver('extrato'));
       expect(extrato, contains('1 pagamento que ninguém explicou'));
       expect(extrato, contains('Não identificado Ninguém explicou'));
-      final inicio = _texto(await abrir('/'));
+      final inicio = _texto(await painel.abrir('/'));
       expect(inicio, contains('1 coisa para resolver nos gastos'));
       expect(inicio, contains('1 pagamento sem explicação.'));
 
@@ -320,7 +242,10 @@ void main() {
         contains('Não identificado Explicação: Conserto da bomba'),
       );
       expect(extrato, isNot(contains('ninguém explicou')));
-      expect(_texto(await abrir('/')), isNot(contains('para resolver nos')));
+      expect(
+        _texto(await painel.abrir('/')),
+        isNot(contains('para resolver nos')),
+      );
     });
 
     test('quem escolhe esse nome como tipo também fica avisado', () async {
@@ -428,9 +353,11 @@ void main() {
 
   group('foto do recibo', () {
     test('vai junto com o gasto e abre no navegador', () async {
-      final foi = await mandarArquivos('lancar', [
-        foto('nota do posto.png'),
-      ], campos: gasto());
+      final foi = await mandar(
+        'lancar',
+        gasto(),
+        arquivos: [foto('nota do posto.png')],
+      );
       expect(foi.queryParameters['ok'], startsWith('Gasto salvo'));
       final id = (await despesas.carregar()).contasDoMes.single.id!;
       final recibo = (await recibos.doGasto(id)).single;
@@ -439,7 +366,7 @@ void main() {
       final tela = await ver('gasto', mais: {'id': '$id'});
       expect(tela, contains('/gastos/recibo?id=${recibo.id}'));
 
-      final r = await pedir('/gastos/recibo?id=${recibo.id}');
+      final r = await painel.pedir('/gastos/recibo?id=${recibo.id}');
       expect(r.status, HttpStatus.ok);
       expect(r.bytes, fotoDeTeste());
       expect(r.cabecalhos.contentType?.mimeType, 'image/png');
@@ -449,18 +376,19 @@ void main() {
     });
 
     test('não se perde quando o gasto volta para corrigir', () async {
-      final foi = await mandarArquivos('lancar', [
-        foto('nota.png'),
-      ], campos: gasto(valor: 'abc'));
+      final foi = await mandar(
+        'lancar',
+        gasto(valor: 'abc'),
+        arquivos: [foto('nota.png')],
+      );
       expect(foi.queryParameters['erro'], isNotNull);
-      final tela = await abrir('$foi');
+      final tela = await painel.abrir('$foi');
       expect(_texto(tela), contains('Já está aqui: nota.png'));
 
-      await mandarArquivos(
-        'lancar',
-        const [],
-        campos: {...gasto(), 'fotos': foi.queryParameters['fotos']!},
-      );
+      await mandar('lancar', {
+        ...gasto(),
+        'fotos': foi.queryParameters['fotos']!,
+      }, arquivos: const []);
       final id = (await despesas.carregar()).contasDoMes.single.id!;
       expect((await recibos.doGasto(id)).single.nome, 'nota.png');
     });
@@ -468,13 +396,17 @@ void main() {
     test(
       'arquivo que não é foto nem PDF não entra, e o gasto espera',
       () async {
-        final foi = await mandarArquivos('lancar', [
-          ArquivoEnviado(
-            'recibos',
-            'pagina.html',
-            utf8.encode('<script>alert(1)</script>'),
-          ),
-        ], campos: gasto());
+        final foi = await mandar(
+          'lancar',
+          gasto(),
+          arquivos: [
+            ArquivoEnviado(
+              'recibos',
+              'pagina.html',
+              utf8.encode('<script>alert(1)</script>'),
+            ),
+          ],
+        );
         expect(foi.queryParameters['erro'], contains('pagina.html'));
         expect((await despesas.carregar()).contasDoMes, isEmpty);
       },
@@ -482,10 +414,10 @@ void main() {
 
     test('dá para juntar depois e para apagar', () async {
       final g = await lancar(gasto());
-      final foi = await mandarArquivos(
+      final foi = await mandar(
         'juntar-recibo?id_gasto=${g.id}',
-        [foto('um.png', 1), foto('dois.png', 2)],
-        campos: {'id_gasto': '${g.id}'},
+        {'id_gasto': '${g.id}'},
+        arquivos: [foto('um.png', 1), foto('dois.png', 2)],
       );
       expect(foi.queryParameters['ok'], 'Recibo guardado.');
       final dois = await recibos.doGasto(g.id!);
@@ -498,17 +430,17 @@ void main() {
       expect(apagou.queryParameters['ok'], 'Recibo apagado.');
       expect(await recibos.doGasto(g.id!), hasLength(1));
       expect(
-        (await pedir('/gastos/recibo?id=${dois.first.id}')).status,
+        (await painel.pedir('/gastos/recibo?id=${dois.first.id}')).status,
         HttpStatus.notFound,
       );
     });
 
     test('foto grande demais volta para a página do gasto', () async {
       final g = await lancar(gasto());
-      final foi = await mandarArquivos(
+      final foi = await mandar(
         'juntar-recibo?id_gasto=${g.id}',
-        [foto('enorme.png', 0, 21 * 1024 * 1024)],
-        campos: {'id_gasto': '${g.id}'},
+        {'id_gasto': '${g.id}'},
+        arquivos: [foto('enorme.png', 0, 21 * 1024 * 1024)],
       );
       expect(foi.queryParameters['erro'], contains('grandes demais'));
       expect(foi.queryParameters['id'], '${g.id}');
@@ -537,11 +469,14 @@ void main() {
       final dados = await despesas.carregar();
       expect(dados.contasDoMes.single.valor, 1300);
       expect(dados.pagamentos.single.forma, FormaPagamento.dinheiro);
-      expect(_texto(await abrir('$pago')), isNot(contains('Falta pagar')));
+      expect(
+        _texto(await painel.abrir('$pago')),
+        isNot(contains('Falta pagar')),
+      );
     });
 
     test('apagar leva o pagamento e a foto, e fica no Histórico', () async {
-      await mandarArquivos('lancar', [foto('nota.png')], campos: gasto());
+      await mandar('lancar', gasto(), arquivos: [foto('nota.png')]);
       final id = (await despesas.carregar()).contasDoMes.single.id!;
 
       final foi = await mandar('apagar', {'id_gasto': '$id'});
@@ -595,7 +530,10 @@ void main() {
           'é R\$ 800,00: R\$ 150,00 a mais.',
         ),
       );
-      expect(_texto(await abrir('/')), contains('1 gasto fixo diferente'));
+      expect(
+        _texto(await painel.abrir('/')),
+        contains('1 gasto fixo diferente'),
+      );
     });
 
     test('foi só neste mês: o aviso sai e a explicação fica', () async {
@@ -632,7 +570,10 @@ void main() {
         _texto(resolver),
         contains('Energia de ${esteMes.anterior.porExtenso} não foi lançado'),
       );
-      expect(_texto(await abrir('/')), contains('1 gasto fixo sem lançar'));
+      expect(
+        _texto(await painel.abrir('/')),
+        contains('1 gasto fixo sem lançar'),
+      );
       final lancarDali = await ver(
         'lancar',
         mais: {'conta': 'Energia', 'mes': esteMes.anterior.iso},
@@ -702,7 +643,11 @@ void main() {
 
     /// Escolhe o arquivo, confere a prévia e guarda.
     Future<Uri> trazer(List<LinhaDeTeste> linhas) async {
-      final previa = await mandarArquivos('extrato-previa', [ofx(linhas)]);
+      final previa = await mandar(
+        'extrato-previa',
+        const {},
+        arquivos: [ofx(linhas)],
+      );
       expect(previa.queryParameters['erro'], isNull);
       return mandar('extrato-guardar', {
         'previa': previa.queryParameters['previa']!,
@@ -710,11 +655,15 @@ void main() {
     }
 
     test('nada é guardado antes de conferir a prévia', () async {
-      final foi = await mandarArquivos('extrato-previa', [
-        ofx([(dia(3), '-540.00', 'PIX ENVIADO MERCADO', documento: '')]),
-      ]);
+      final foi = await mandar(
+        'extrato-previa',
+        const {},
+        arquivos: [
+          ofx([(dia(3), '-540.00', 'PIX ENVIADO MERCADO', documento: '')]),
+        ],
+      );
       expect((await despesas.carregar()).saidasDoBanco, isEmpty);
-      final previa = _texto(await abrir('$foi'));
+      final previa = _texto(await painel.abrir('$foi'));
       expect(previa, contains('Nada foi guardado ainda.'));
       expect(previa, contains('1 saída nova'));
       expect(previa, contains('PIX ENVIADO MERCADO'));
@@ -798,9 +747,11 @@ void main() {
     });
 
     test('arquivo que não é extrato e prévia que passou do tempo', () async {
-      final foi = await mandarArquivos('extrato-previa', [
-        ArquivoEnviado('extrato', 'foto.png', fotoDeTeste()),
-      ]);
+      final foi = await mandar(
+        'extrato-previa',
+        const {},
+        arquivos: [ArquivoEnviado('extrato', 'foto.png', fotoDeTeste())],
+      );
       expect(foi.queryParameters['ver'], 'banco');
       expect(foi.queryParameters['erro'], isNotNull);
       final velha = await mandar('extrato-guardar', {'previa': 'nao-existe'});
@@ -844,60 +795,80 @@ void main() {
       await lancar(
         gasto(contaNova: 'Adubo', descricao: 'Ureia', valor: '10,00'),
       );
-      final r = await pedir('/exportar/gastos.csv?conta=Combust%C3%ADvel');
+      final r = await painel.pedir(
+        '/exportar/gastos.csv?conta=Combust%C3%ADvel',
+      );
       expect(r.status, HttpStatus.ok);
       expect(r.cabecalhos.value('content-disposition'), contains('gastos-'));
-      final csv = utf8.decode(r.bytes);
+      final csv = r.corpo;
       expect(csv, contains('1250,00'));
       expect(csv, isNot(contains('Ureia')));
       // Nada que o Excel possa rodar como fórmula.
       expect(csv, isNot(contains(';=1+1')));
-      expect((await pedir('/exportar/nada.csv')).status, HttpStatus.notFound);
-    });
-
-    test('a planilha antiga: prévia, confirmação e o do sistema fica', () async {
-      await lancar(gasto());
-      ArquivoEnviado csv(String nome, String conteudo) =>
-          ArquivoEnviado('arquivos', nome, utf8.encode(conteudo));
-
-      final ruim = await mandarArquivos('planilha-previa', [
-        csv('ruim.txt', 'ola'),
-      ]);
-      expect(ruim.queryParameters['erro'], isNotNull);
-
-      final previa = await mandarArquivos('planilha-previa', [
-        csv(
-          'cadastro.csv',
-          'Nome da conta,Tipo,Ainda em uso?,Observação\nÁgua,Fixa,TRUE,Poço\n',
-        ),
-      ]);
-      final tela = _texto(await abrir('$previa'));
-      expect(tela, contains('Confira o que vai mudar'));
-      expect(tela, contains('O que foi lançado aqui no sistema (1 gasto)'));
-      expect((await despesas.carregar()).contas, hasLength(1));
-
-      final foi = await mandar('planilha-confirmar', {
-        'previa': previa.queryParameters['previa']!,
-      });
-      expect(foi.queryParameters['ok'], startsWith('Planilha trazida.'));
-      final dados = await despesas.carregar();
       expect(
-        dados.contas.map((c) => c.nome),
-        containsAll(['Água', 'Combustível']),
+        (await painel.pedir('/exportar/nada.csv')).status,
+        HttpStatus.notFound,
       );
-      expect(dados.contasDoMes, hasLength(1));
-      for (final aba in ['cadastro_de_contas', 'contas_do_mes', 'pagamentos']) {
-        expect(
-          (await pedir('/exportar/despesas/$aba.csv')).status,
-          HttpStatus.ok,
-        );
-      }
     });
+
+    test(
+      'a planilha antiga: prévia, confirmação e o do sistema fica',
+      () async {
+        await lancar(gasto());
+        ArquivoEnviado csv(String nome, String conteudo) =>
+            ArquivoEnviado('arquivos', nome, utf8.encode(conteudo));
+
+        final ruim = await mandar(
+          'planilha-previa',
+          const {},
+          arquivos: [csv('ruim.txt', 'ola')],
+        );
+        expect(ruim.queryParameters['erro'], isNotNull);
+
+        final previa = await mandar(
+          'planilha-previa',
+          const {},
+          arquivos: [
+            csv(
+              'cadastro.csv',
+              'Nome da conta,Tipo,Ainda em uso?,Observação\nÁgua,Fixa,TRUE,Poço\n',
+            ),
+          ],
+        );
+        final tela = _texto(await painel.abrir('$previa'));
+        expect(tela, contains('Confira o que vai mudar'));
+        expect(tela, contains('O que foi lançado aqui no sistema (1 gasto)'));
+        expect((await despesas.carregar()).contas, hasLength(1));
+
+        final foi = await mandar('planilha-confirmar', {
+          'previa': previa.queryParameters['previa']!,
+        });
+        expect(foi.queryParameters['ok'], startsWith('Planilha trazida.'));
+        final dados = await despesas.carregar();
+        expect(
+          dados.contas.map((c) => c.nome),
+          containsAll(['Água', 'Combustível']),
+        );
+        expect(dados.contasDoMes, hasLength(1));
+        for (final aba in [
+          'cadastro_de_contas',
+          'contas_do_mes',
+          'pagamentos',
+        ]) {
+          expect(
+            (await painel.pedir('/exportar/despesas/$aba.csv')).status,
+            HttpStatus.ok,
+          );
+        }
+      },
+    );
   });
 
   test('pedido de outro site e ação que não existe', () async {
+    final cliente = HttpClient();
+    addTearDown(() => cliente.close(force: true));
     final req = await cliente.postUrl(
-      Uri.parse(servidor.url!).resolve('/acao/gastos/tipo-novo'),
+      Uri.parse(painel.servidor.url!).resolve('/acao/gastos/tipo-novo'),
     );
     req.headers
       ..set('origin', 'https://outro-site.example')
