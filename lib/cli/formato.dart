@@ -149,6 +149,16 @@ String nomesJuntos(List<String> nomes) => switch (nomes) {
   _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
 };
 
+/// O que a pessoa escreveu, entre aspas, para ela achar o engano. De um texto
+/// enorme, colado no campo errado, vai só o começo.
+String entreAspas(String escrito) {
+  const maximo = 40;
+  final letras = escrito.runes;
+  return letras.length <= maximo
+      ? '"$escrito"'
+      : '"${String.fromCharCodes(letras.take(maximo))}..."';
+}
+
 /// Um insumo em uma linha: `Orkestra SC (Fungicida)` ou, com marca,
 /// `Orkestra SC (Fungicida, BASF)`.
 String descreverInsumo(Insumo insumo) {

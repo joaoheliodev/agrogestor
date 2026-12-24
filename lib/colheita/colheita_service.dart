@@ -190,14 +190,19 @@ class ColheitaService {
     for (final m in medidas) {
       final talhao = await _repos.talhoes.exigirPorId(m.talhaoId, 'talhão');
       _conferirAno(m.valeDesde);
-      if (m.valeDesde.isAfter(_hoje.add(const Duration(days: 366)))) {
-        throw DadoInvalidoException('data', 'está longe demais no futuro');
+      final peso = m.pesoKg;
+      if (peso != null && peso < 1) {
+        // Um dia anotado em quilos poderia passar do máximo de alqueires, e
+        // as telas da colheita não abririam mais.
+        throw DadoInvalidoException(
+          'peso do alqueire',
+          'use pelo menos 1 quilo',
+        );
       }
       if (confirmado) {
         continue;
       }
       _conferirSeValeMesmo(m, anotadas, talhao);
-      final peso = m.pesoKg;
       if (peso != null &&
           (peso < pesoAlqueireMinimoComum || peso > pesoAlqueireMaximoComum)) {
         throw ValorForaDoComumException(
@@ -255,9 +260,15 @@ class ColheitaService {
     }
   }
 
-  static void _conferirAno(DateTime dia) {
+  /// Recusa o ano digitado errado (`0226`, `2062`), mesmo com "Conferi".
+  void _conferirAno(DateTime dia, [String campo = 'data']) {
     if (dia.year < anoMinimoAplicacao) {
-      throw DadoInvalidoException('data', 'confira o ano');
+      throw DadoInvalidoException(campo, 'confira o ano');
+    }
+    if (dia.isAfter(
+      _hoje.add(const Duration(days: diasNoFuturoMaximoAplicacao)),
+    )) {
+      throw DadoInvalidoException(campo, 'está longe demais no futuro');
     }
   }
 
@@ -322,11 +333,17 @@ class ColheitaService {
 
     final pessoas = <ProducaoPessoa>[];
     for (final MapEntry(key: id, value: digitado) in nova.porPessoa.entries) {
-      final quanto = somar([digitado]);
       final nome = nomes[id];
       if (nome == null) {
         throw DadoInvalidoException('pessoa', 'uma delas não está na equipe');
       }
+      if (digitado > quantidadeProducaoMaxima) {
+        throw DadoInvalidoException(
+          'colheita',
+          'o número de $nome é grande demais; confira a vírgula',
+        );
+      }
+      final quanto = somar([digitado]);
       final pago = pagos.remove(id);
       if (pago != null) {
         final antes = nova.emQuilos ? pago.pesoKg : pago.quantidade;
@@ -616,7 +633,7 @@ class ColheitaService {
             '(${formatarData(escolhidos.last.data)})',
       );
     }
-    _conferirDataDoPagamento(data, confirmado: confirmado);
+    _conferirDatas(data, como, confirmado: confirmado);
     final acerto = PagamentoColheita.acerto(
       pessoaId: pessoaId,
       data: data,
@@ -646,7 +663,6 @@ class ColheitaService {
     bool confirmado = false,
   }) async {
     final pessoa = await _exigirPessoa(pessoaId);
-    _conferirDataDoPagamento(data, confirmado: confirmado);
     final forma = como.forma;
     if (forma == null) {
       throw DadoInvalidoException(
@@ -654,6 +670,18 @@ class ColheitaService {
         'escolha Pix, cheque, dinheiro ou transferência',
       );
     }
+    // Primeiro o que não pode; depois o que só é fora do comum.
+    final adiantamento = PagamentoColheita.adiantamento(
+      pessoaId: pessoaId,
+      data: data,
+      valor: valor,
+      forma: forma,
+      chavePix: _chaveDoPix(como, pessoa),
+      cheque: como.cheque,
+      criadoPor: por,
+      criadoEm: _agora(),
+    );
+    _conferirDatas(data, como, confirmado: confirmado);
     if (!confirmado && valor > adiantamentoMaximoComum) {
       throw ValorForaDoComumException(
         'adiantamento',
@@ -680,16 +708,6 @@ class ColheitaService {
         );
       }
     }
-    final adiantamento = PagamentoColheita.adiantamento(
-      pessoaId: pessoaId,
-      data: data,
-      valor: valor,
-      forma: forma,
-      chavePix: _chaveDoPix(como, pessoa),
-      cheque: como.cheque,
-      criadoPor: por,
-      criadoEm: _agora(),
-    );
     await _guardarChave(como, pessoa, por);
     final gravado = await _colheita.gravarAdiantamento(adiantamento);
     await _lancarNosGastos(gravado, pessoa, por, confirmado);
@@ -697,11 +715,19 @@ class ColheitaService {
     return gravado;
   }
 
-  void _conferirDataDoPagamento(DateTime data, {required bool confirmado}) {
+  /// O dia do pagamento e, quando é cheque, o "bom para" combinado.
+  void _conferirDatas(
+    DateTime data,
+    ComoPagou como, {
+    required bool confirmado,
+  }) {
     if (data.isAfter(_hoje)) {
       throw DadoInvalidoException('dia do pagamento', 'ainda não chegou');
     }
     _conferirAno(data);
+    if (como.cheque?.bomPara case final dia?) {
+      _conferirAno(dia, 'bom para do cheque');
+    }
     if (!confirmado && _fazMuitoTempo(data)) {
       throw ValorForaDoComumException('dia do pagamento', _muitoVelho(data));
     }

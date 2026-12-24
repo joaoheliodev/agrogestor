@@ -75,7 +75,11 @@ void main() {
       'nomes': 'Ana Teste\nBento Teste\nana teste',
       'data': dataIso(hoje),
     });
-    expect(r.erro, contains('aparece duas vezes'));
+    expect(
+      r.erro,
+      'Nomes: "ana teste" aparece duas vezes; se são duas pessoas, escreva o '
+      'sobrenome ou o apelido de cada uma.',
+    );
     expect(r.ver, 'temporarios');
     expect(await repos.pessoas.listar(), isEmpty);
 

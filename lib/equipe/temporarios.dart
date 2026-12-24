@@ -51,14 +51,14 @@ class Temporarios {
         throw DadoInvalidoException(
           'nomes',
           'escreva só o nome em cada linha, sem telefone nem documento '
-              '("$nome")',
+              '(${entreAspas(nome)})',
         );
       }
       if (!vistos.add(normalizar(nome))) {
         throw DadoInvalidoException(
           'nomes',
-          '"$nome" aparece duas vezes; se são duas pessoas, escreva o '
-              'sobrenome ou o apelido de cada uma',
+          '${entreAspas(nome)} aparece duas vezes; se são duas pessoas, '
+              'escreva o sobrenome ou o apelido de cada uma',
         );
       }
     }

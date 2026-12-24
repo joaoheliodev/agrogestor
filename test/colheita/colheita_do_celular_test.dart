@@ -187,6 +187,22 @@ void main() {
       );
     });
 
+    test('número absurdo é recusado com uma frase, e não com erro', () async {
+      final recusou = respondeu(400, 'número grande demais (máximo 1.000.000)');
+      for (final absurdo in [1000001, 1e300, 1e308]) {
+        expect(await anotar([linha(c.ana, quilos: absurdo)]), recusou);
+        expect(await anotar([linha(c.ana, alqueires: absurdo)]), recusou);
+      }
+      expect(await anotar([linha(c.ana, quilos: -1e308)]), respondeu(400, ''));
+
+      final id = await anotado([linha(c.ana, quilos: 118.5)]);
+      expect(
+        await aprovar(id, pessoas: [linha(c.ana, quilos: 1e308)]),
+        recusou,
+      );
+      expect(await pendente(id), isTrue);
+    });
+
     test('não mistura medidas, talhões nem serviços', () async {
       final desbrota = await repos.operacoes.salvar(
         Operacao(

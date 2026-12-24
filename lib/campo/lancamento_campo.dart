@@ -187,15 +187,15 @@ class PessoaLancamento {
     if (numero == null) {
       return;
     }
-    // Com duas casas, como fica gravado: 0,001 viraria zero.
-    if (!numero.isFinite || centesimos(numero) <= 0) {
-      throw DadoInvalidoException(campo, 'deve ser maior que zero');
-    }
     if (numero > quantidadeProducaoMaxima) {
       throw DadoInvalidoException(
         campo,
         'número grande demais (máximo 1.000.000)',
       );
+    }
+    // Com duas casas, como fica gravado: 0,001 viraria zero.
+    if (centesimos(numero) <= 0) {
+      throw DadoInvalidoException(campo, 'deve ser maior que zero');
     }
   }
 
