@@ -1511,6 +1511,12 @@ textarea.cc-input {
   margin-bottom: 1rem;
 }
 
+.cc-campo-card .cc-selection-summary {
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+}
+
 .cc-dl {
   display: grid;
   grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);

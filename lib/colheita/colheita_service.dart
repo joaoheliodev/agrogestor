@@ -370,8 +370,9 @@ class ColheitaService {
   }
 
   /// Confere o que é possível, mas quase sempre é engano: dia muito antigo,
-  /// quantidade grande demais e gente que já tem colheita naquele talhão e
-  /// dia. Vale para o painel e para o que chega do celular.
+  /// quantidade grande demais, sozinha ou perto do resto da turma, e gente que
+  /// já tem colheita naquele talhão e dia. Vale para o painel e para o que
+  /// chega do celular.
   ///
   /// [exceto] é o lançamento que está sendo corrigido.
   Future<void> conferirBomSenso({
@@ -385,6 +386,7 @@ class ColheitaService {
       throw ValorForaDoComumException('dia', _muitoVelho(data));
     }
     await _conferirQuantidades(pessoas, talhao.id!, data, nomes);
+    _conferirTurma(pessoas, nomes);
     final repetidas = await _colheita.jaColheram(
       data: data,
       talhaoId: talhao.id!,
@@ -429,6 +431,41 @@ class ColheitaService {
               'fora do comum',
         );
       }
+    }
+  }
+
+  /// Vírgula esquecida (1185 em vez de 118,5) aparece perto dos outros: quem
+  /// passa de três vezes o meio da turma. Com menos de quatro pessoas não dá
+  /// para saber: quem foi embora cedo já muda a conta.
+  static void _conferirTurma(
+    List<ProducaoPessoa> pessoas,
+    Map<int, String> nomes,
+  ) {
+    final emQuilos = pessoas.any((p) => p.pesoKg != null);
+    final quantos = [
+      for (final p in pessoas)
+        if (p.pesoKg ?? p.quantidade case final quanto?) (p.pessoaId, quanto),
+    ]..sort((a, b) => a.$2.compareTo(b.$2));
+    if (quantos.length < 4) {
+      return;
+    }
+    final metade = quantos.length ~/ 2;
+    final meio = quantos.length.isOdd
+        ? quantos[metade].$2
+        : (quantos[metade - 1].$2 + quantos[metade].$2) / 2;
+    String escrito(double q) =>
+        '${quantidadeBr(q, 2)} ${emQuilos ? 'kg' : 'alqueires'}';
+    final longe = [
+      for (final (id, quanto) in quantos)
+        if (quanto > 3 * meio)
+          '${nomes[id] ?? 'uma pessoa'} com ${escrito(quanto)}',
+    ];
+    if (longe.isNotEmpty) {
+      throw ValorForaDoComumException(
+        'colheita',
+        '${nomesJuntos(longe)}, mais do que o triplo do resto da turma '
+            '(perto de ${escrito(meio)} cada um)',
+      );
     }
   }
 

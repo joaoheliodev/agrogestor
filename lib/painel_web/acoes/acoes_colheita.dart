@@ -6,7 +6,6 @@ import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/colheita/pagamento_colheita.dart';
-import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart' show quantidadeBr, reais;
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso, lerDataIsoOpcional, protegerCelulaCsv;
@@ -20,12 +19,6 @@ typedef DepoisDaColheita = ({
   Map<String, String> lugar,
   int? recibo,
 });
-
-/// O erro com as palavras da tela: "Chave Pix: o CPF não confere".
-String fraseDoErro(DadoInvalidoException erro) {
-  final campo = erro.campo;
-  return '${campo[0].toUpperCase()}${campo.substring(1)}: ${erro.motivo}';
-}
 
 /// O que a tela **Colheita** grava: lançamentos, peso e valor do alqueire,
 /// acertos, adiantamentos e recibos desfeitos.

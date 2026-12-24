@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
 
@@ -82,5 +83,17 @@ class MedidaDoDia {
       }
     }
     return MedidaDoDia(pesoKg: peso?.pesoKg, valor: valor?.valor);
+  }
+
+  /// Quantos alqueires dão [quilos], ou `null` enquanto falta o peso.
+  double? alqueiresDe(double quilos) {
+    final peso = pesoKg;
+    return peso == null ? null : alqueiresDosQuilos(quilos, peso);
+  }
+
+  /// Quanto valem [alqueires], ou `null` enquanto falta o valor.
+  double? valorDe(double alqueires) {
+    final cada = valor;
+    return cada == null ? null : valorDosAlqueires(alqueires, cada);
   }
 }

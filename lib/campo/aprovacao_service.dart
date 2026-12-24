@@ -4,12 +4,14 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/equipe/temporarios.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart';
@@ -27,6 +29,9 @@ class CorrecaoLancamento {
   final int? aplicadorId;
   final List<int>? aplicadorIds;
   final List<int>? talhaoIds;
+
+  /// Todos os que trabalharam. Na colheita, quem vem só com o nome entra na
+  /// equipe como temporário ao aprovar.
   final List<PessoaLancamento>? pessoas;
   final List<ItemLancamento>? itens;
 
@@ -268,13 +273,22 @@ class AprovacaoService {
       talhoesPorId[tid] = await _repos.talhoes.exigirPorId(tid, 'talhão');
     }
 
+    final dataEfetiva = correcao.data ?? lancamento.data;
+    if (operacao.colheita && dataEfetiva.isAfter(hojeEmBrasilia(_agora()))) {
+      throw DadoInvalidoException('dia', 'ainda não chegou');
+    }
     final equipe = {
       for (final p in await _repos.pessoas.listar())
         if (p.id != null) p.id!: p,
     };
+    var corrigidas = correcao.pessoas;
+    var chegando = const <int, String>{};
+    if (operacao.colheita && corrigidas != null) {
+      (corrigidas, chegando) = _ligarPeloNome(corrigidas, equipe, dataEfetiva);
+    }
     final pessoasEfetivas = _resolverPessoasParaServico(
       lancamento,
-      correcao,
+      corrigidas,
       equipe,
     );
     final temQuantidade = pessoasEfetivas.any((p) => p.temProducao);
@@ -294,10 +308,10 @@ class AprovacaoService {
       if (operacao.colheita) {
         if (!confirmado) {
           await ColheitaService(_repos, agora: _agora).conferirBomSenso(
-            data: correcao.data ?? lancamento.data,
+            data: dataEfetiva,
             talhao: talhoesPorId[talhaoIds.single]!,
             pessoas: pessoasEfetivas,
-            nomes: {for (final p in equipe.values) p.id!: p.nome},
+            nomes: {for (final p in equipe.entries) p.key: p.value.nome},
           );
         }
       } else if (pessoasEfetivas.any((p) => p.pesoKg != null)) {
@@ -391,7 +405,6 @@ class AprovacaoService {
     }
 
     final autor = await _campo.buscarUsuario(lancamento.usuarioId);
-    final dataEfetiva = correcao.data ?? lancamento.data;
     final obsTexto = await _observacao(lancamento, autor, aplicadores);
     ResultadoAplicacao? resultadoAplicacao;
     Aplicacao? aplicacaoEfetiva;
@@ -433,7 +446,12 @@ class AprovacaoService {
             operacao: operacao,
             data: dataEfetiva,
             talhaoIds: talhaoIds,
-            pessoas: pessoasEfetivas,
+            pessoas: await _porNaEquipe(
+              pessoasEfetivas,
+              chegando,
+              dataEfetiva,
+              'colheita do celular, lançamento #$id, por ${administrador.nome}',
+            ),
             unidadeProducao: operacao.contaProducao
                 ? operacao.unidadeProducao
                 : null,
@@ -544,19 +562,114 @@ class AprovacaoService {
     );
   }
 
+  /// Números que nenhum cadastro tem, para quem ainda vai entrar na equipe.
+  static const _primeiroProvisorio = 1 << 30;
+
+  /// Liga à [equipe] quem veio só com o nome. Devolve também quem ainda
+  /// precisa chegar (ou voltar): quem é novo fica com um número provisório,
+  /// também posto em [equipe], até [_porNaEquipe]. Assim ninguém é cadastrado
+  /// antes de o lançamento passar em todas as conferências.
+  static (List<PessoaLancamento>, Map<int, String>) _ligarPeloNome(
+    List<PessoaLancamento> pessoas,
+    Map<int, PessoaEquipe> equipe,
+    DateTime dia,
+  ) {
+    final porNome = {
+      for (final p in equipe.entries) normalizar(p.value.nome): p.key,
+    };
+    final chegando = <int, String>{};
+    int ligar(String nome) {
+      final id = porNome.putIfAbsent(normalizar(nome), () {
+        final provisorio = _primeiroProvisorio + chegando.length;
+        equipe[provisorio] = PessoaEquipe(
+          nome: nome,
+          vinculo: VinculoPessoa.temporario,
+        );
+        chegando[provisorio] = nome;
+        return provisorio;
+      });
+      if (!_estavaNoDia(equipe[id]!, dia)) {
+        chegando[id] = nome;
+      }
+      return id;
+    }
+
+    return (
+      [
+        for (final p in pessoas)
+          if (p.nomeOutro case final nome?)
+            PessoaLancamento(
+              pessoaId: ligar(nome),
+              quantidade: p.quantidade,
+              pesoKg: p.pesoKg,
+            )
+          else
+            p,
+      ],
+      chegando,
+    );
+  }
+
+  /// Põe na equipe, como temporário que chegou no [dia], cada um de
+  /// [chegando], e troca o número provisório pelo do cadastro.
+  Future<List<ProducaoPessoa>> _porNaEquipe(
+    List<ProducaoPessoa> pessoas,
+    Map<int, String> chegando,
+    DateTime dia,
+    String deOnde,
+  ) async {
+    if (chegando.isEmpty) {
+      return pessoas;
+    }
+    final chegada = await Temporarios(_repos.pessoas)
+        .chegaram([...chegando.values], dia);
+    for (final p in [...chegada.novos, ...chegada.voltaram]) {
+      _repos.auditoria.registrar(
+        tabela: 'pessoa_equipe',
+        chaveRegistro: '${p.id}',
+        acao: chegada.novos.contains(p) ? 'CADASTRO' : 'ALTERACAO',
+        resumo: 'Chegou: ${p.nome} (temporário), da $deOnde',
+      );
+    }
+    final porNome = {
+      for (final p in [
+        ...chegada.novos,
+        ...chegada.voltaram,
+        ...chegada.jaEstavam,
+      ])
+        normalizar(p.nome): p.id!,
+    };
+    return [
+      for (final p in pessoas)
+        if (chegando[p.pessoaId] case final nome?)
+          ProducaoPessoa(
+            pessoaId: porNome[normalizar(nome)]!,
+            quantidade: p.quantidade,
+            pesoKg: p.pesoKg,
+          )
+        else
+          p,
+    ];
+  }
+
+  static bool _estavaNoDia(PessoaEquipe pessoa, DateTime dia) {
+    final saida = pessoa.dataSaida;
+    return pessoa.ativo || (saida != null && !saida.isBefore(dia));
+  }
+
   static List<ProducaoPessoa> _resolverPessoasParaServico(
     LancamentoCampo lancamento,
-    CorrecaoLancamento correcao,
+    List<PessoaLancamento>? corrigidas,
     Map<int, PessoaEquipe> equipe,
   ) {
-    if (correcao.pessoas != null) {
-      if (correcao.pessoas!.isEmpty && lancamento.formatoNovo) {
+    if (corrigidas != null) {
+      if (corrigidas.isEmpty && lancamento.formatoNovo) {
         throw DadoInvalidoException('pessoas', 'marque ao menos uma pessoa');
       }
-      conferirUmaMedidaSo(correcao.pessoas!);
+      conferirUmaMedidaSo(corrigidas);
       final vistos = <int>{};
       final lista = <ProducaoPessoa>[];
-      for (final p in correcao.pessoas!) {
+      for (final p in corrigidas) {
         final pid = p.pessoaId;
         if (pid == null) {
           throw DadoInvalidoException(
@@ -567,7 +680,8 @@ class AprovacaoService {
         if (!vistos.add(pid)) {
           throw DadoInvalidoException(
             'pessoas',
-            'a mesma pessoa não pode entrar duas vezes',
+            '${equipe[pid]?.nome ?? 'a mesma pessoa'} aparece duas vezes; '
+                'some as quantidades em uma linha só',
           );
         }
         lista.add(_producao(p, pid, equipe));

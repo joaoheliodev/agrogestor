@@ -420,6 +420,8 @@ select.campo-form__entrada {
 .pessoa-outro-acoes { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .pessoa-outro-acoes select { flex: 1 1 9rem; width: auto; }
 .linha-pessoa__qtd { max-width: 8rem; }
+.cartao__pessoas td:first-child { padding-right: 0.75rem; }
+.cartao__aviso-producao { margin-bottom: 1rem; }
 
 .linha-produto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 0.75rem 0 1.25rem; border-bottom: 1px solid var(--linha); }
 .linha-produto__campo { display: block; }

@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/pagamento_colheita.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
@@ -239,6 +240,38 @@ void regrasDaColheita({
         c.lancar({}, data: c.dia(6, 1)),
         recusa('pelo menos uma pessoa'),
       );
+    });
+
+    test('muito acima do resto da turma pergunta: vírgula esquecida', () async {
+      final dora = await c.repos.pessoas.salvar(
+        PessoaEquipe(
+          nome: 'Dora${sufixo?.call() ?? ''}',
+          vinculo: VinculoPessoa.temporario,
+        ),
+      );
+      await c.medida(c.baixada, peso: 30);
+      final turma = {c.ana: 1185.0, c.bento: 110.0, c.cida: 95.5, dora: 130.0};
+
+      await expectLater(
+        c.lancar(turma, data: c.dia(6, 1), emQuilos: true),
+        pergunta('com 1.185 kg, mais do que o triplo do resto da turma'),
+      );
+      await c.lancar(
+        turma,
+        data: c.dia(6, 1),
+        emQuilos: true,
+        confirmado: true,
+      );
+
+      // Quem colheu bem mais, ou saiu cedo, não é engano.
+      await c.lancar({
+        c.ana: 9,
+        c.bento: 4,
+        c.cida: 3,
+        dora: 0.5,
+      }, data: c.dia(6, 2));
+      // Com três pessoas não dá para saber quem está errado.
+      await c.lancar({c.ana: 9, c.bento: 1, c.cida: 1}, data: c.dia(6, 3));
     });
 
     test('corrigir muda a quantidade, o dia e quem colheu', () async {

@@ -1,64 +1,31 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:caderno_fazenda/campo/lancamento_campo.dart'
     show hojeEmBrasilia;
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
-import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
-import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:test/test.dart';
 
 import '../colheita/cenario_colheita.dart';
+import 'painel_de_teste.dart';
 
 /// A tela Equipe nas partes Equipe toda e Temporários.
 void main() {
   late Repositorios repos;
-  late ServidorPainel servidor;
-  late HttpClient cliente;
+  late PainelDeTeste painel;
   final agora = hojeEmBrasilia();
   final hoje = DateTime(agora.year, agora.month, agora.day);
 
   setUp(() async {
     repos = Repositorios.memoria();
-    servidor = ServidorPainel(
-      ResultadoInicializacaoBanco(
-        repositorios: repos,
-        modo: ModoConexaoBanco.memoriaLocal,
-        mensagemStatus: 'teste',
-      ),
-    );
-    await servidor.iniciar(porta: 0);
-    cliente = HttpClient();
+    painel = await PainelDeTeste.ligar(repos);
   });
 
-  tearDown(() async {
-    cliente.close(force: true);
-    await servidor.fechar();
-  });
+  tearDown(() => painel.desligar());
 
-  Future<HttpClientResponse> pedir(String caminho, {String? corpo}) async {
-    final req = await cliente.openUrl(
-      corpo == null ? 'GET' : 'POST',
-      Uri.parse(servidor.url!).resolve(caminho),
-    );
-    req.followRedirects = false;
-    if (corpo != null) {
-      req.headers.contentType = ContentType(
-        'application',
-        'x-www-form-urlencoded',
-        charset: 'utf-8',
-      );
-      req.write(corpo);
-    }
-    return req.close();
-  }
-
-  Future<String> abrir(String ver, [String mais = '']) async =>
-      utf8.decodeStream(await pedir('/?aba=equipe&ver=$ver$mais'));
+  Future<String> abrir(String ver, [String mais = '']) =>
+      painel.abrir('/?aba=equipe&ver=$ver$mais');
 
   /// Manda o formulário e devolve o que a tela disse: `ok` ou `erro`, e a
   /// parte em que parou.
@@ -66,14 +33,8 @@ void main() {
     String acao,
     Map<String, Object> campos,
   ) async {
-    final res = await pedir(
-      '/acao/equipe/$acao',
-      corpo: Uri(queryParameters: campos).query,
-    );
-    await res.drain<void>();
-    expect(res.statusCode, HttpStatus.seeOther);
-    final q = Uri.parse(res.headers.value(HttpHeaders.locationHeader)!)
-        .queryParameters;
+    final foi = await painel.mandar('equipe/$acao', campos);
+    final q = foi.queryParameters;
     return (ok: q['ok'], erro: q['erro'], ver: q['ver']);
   }
 
@@ -126,7 +87,7 @@ void main() {
   });
 
   test('quem sai e usava o celular perde o acesso', () async {
-    final login = await servidor.autenticacaoCampo.criarUsuario(
+    final login = await painel.servidor.autenticacaoCampo.criarUsuario(
       nome: 'Davi Teste',
       papel: PapelUsuario.trabalhador,
       segredo: '123456',
@@ -145,7 +106,10 @@ void main() {
     });
 
     expect(saiu.ok, contains('Davi Teste não entra mais no celular.'));
-    expect((await servidor.campo.buscarUsuario(login.id!))!.ativo, isFalse);
+    expect(
+      (await painel.servidor.campo.buscarUsuario(login.id!))!.ativo,
+      isFalse,
+    );
     final voltou = await mandar('voltou', {'pessoa_id': '${davi.id}'});
     expect(voltou.ok, contains('reative em Usam o celular'));
   });

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:caderno_fazenda/campo/lancamento_campo.dart'
     show hojeEmBrasilia;
@@ -9,22 +8,18 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso;
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart' show esc;
-import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
-import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:test/test.dart';
 
 import '../colheita/cenario_colheita.dart';
-
-typedef _Resposta = ({int status, String corpo, String? location});
+import 'painel_de_teste.dart';
 
 /// A tela Colheita de ponta a ponta: o formulário entra pelo servidor, como o
 /// navegador manda, e a página que volta é conferida.
 void main() {
   late Repositorios repos;
   late DespesasRepositoryMemoria despesas;
-  late ServidorPainel servidor;
-  late HttpClient cliente;
+  late PainelDeTeste painel;
   late CenarioColheita c;
 
   final hoje = hojeEmBrasilia();
@@ -33,68 +28,18 @@ void main() {
   setUp(() async {
     repos = Repositorios.memoria();
     despesas = DespesasRepositoryMemoria();
-    servidor = ServidorPainel(
-      ResultadoInicializacaoBanco(
-        repositorios: repos,
-        modo: ModoConexaoBanco.memoriaLocal,
-        mensagemStatus: 'teste',
-      ),
-      despesas: despesas,
-    );
-    await servidor.iniciar(porta: 0);
-    cliente = HttpClient();
+    painel = await PainelDeTeste.ligar(repos, despesas: despesas);
     c = await CenarioColheita.criar(repos);
   });
 
-  tearDown(() async {
-    cliente.close(force: true);
-    await servidor.fechar();
-  });
-
-  Future<_Resposta> pedir(
-    String caminho, {
-    Map<String, Object>? formulario,
-  }) async {
-    final req = await cliente.openUrl(
-      formulario == null ? 'GET' : 'POST',
-      Uri.parse(servidor.url!).resolve(caminho),
-    );
-    req.followRedirects = false;
-    if (formulario != null) {
-      req.headers.contentType = ContentType(
-        'application',
-        'x-www-form-urlencoded',
-        charset: 'utf-8',
-      );
-      req.write(Uri(queryParameters: formulario).query);
-    }
-    final res = await req.close();
-    return (
-      status: res.statusCode,
-      corpo: await utf8.decodeStream(res),
-      location: res.headers.value(HttpHeaders.locationHeader),
-    );
-  }
-
-  Future<String> abrir(String caminho) async {
-    final r = await pedir(caminho);
-    expect(r.status, HttpStatus.ok, reason: caminho);
-    return r.corpo;
-  }
-
-  /// Manda o formulário e devolve o endereço para onde a tela foi.
-  Future<Uri> mandar(String acao, Map<String, Object> formulario) async {
-    final r = await pedir('/acao/colheita/$acao', formulario: formulario);
-    expect(r.status, HttpStatus.seeOther, reason: r.corpo);
-    return Uri.parse(r.location!);
-  }
+  tearDown(() => painel.desligar());
 
   Future<Uri> lancar(
     Map<int, String> quanto, {
     int diasAtras = 1,
     bool emQuilos = false,
     Map<String, String> mais = const {},
-  }) => mandar('lancar', {
+  }) => painel.mandar('colheita/lancar', {
     'data': dataIso(atras(diasAtras)),
     'talhao_id': '${c.baixada.id}',
     'operacao_id': '${c.manual.id}',
@@ -104,7 +49,7 @@ void main() {
   });
 
   Future<void> medidas({String peso = '', String valor = ''}) async {
-    final foi = await mandar('medidas', {
+    final foi = await painel.mandar('colheita/medidas', {
       'desde': dataIso(atras(60)),
       'peso_${c.baixada.id}': peso,
       'valor_${c.baixada.id}': valor,
@@ -116,7 +61,7 @@ void main() {
     int pessoaId,
     List<int> diasAtras, {
     Map<String, String> mais = const {},
-  }) => mandar('acerto', {
+  }) => painel.mandar('colheita/acerto', {
     'pessoa_id': '$pessoaId',
     'dias': [for (final d in diasAtras) dataIso(atras(d))],
     'data': dataIso(hoje),
@@ -141,7 +86,7 @@ void main() {
           'Colheita do talhão Baixada salva: 2 pessoas, 15,01 alqueires, '
           'R\$ 450,30.',
         );
-        final tela = await abrir('$foi');
+        final tela = await painel.abrir('$foi');
         expect(tela, contains('Já lançado em ${formatarData(atras(1))}'));
         expect(tela, contains('value="quilos" checked'));
         expect(tela, contains('15,01'));
@@ -153,7 +98,7 @@ void main() {
       () async {
         final foi = await lancar({c.ana.id!: '116'});
         expect(foi.queryParameters['erro'], contains('116 alqueires'));
-        expect(await abrir('$foi'), contains('Conferi, pode salvar'));
+        expect(await painel.abrir('$foi'), contains('Conferi, pode salvar'));
         expect(await repos.colheita.contarLancamentos(_tudo), 0);
 
         await lancar({c.ana.id!: '116'}, mais: {'confirmado': 'sim'});
@@ -183,7 +128,7 @@ void main() {
         foi.queryParameters['ok'],
         contains('340 kg. Falta o peso do alqueire deste talhão.'),
       );
-      final acerto = await abrir('/?aba=colheita&ver=acerto');
+      final acerto = await painel.abrir('/?aba=colheita&ver=acerto');
       expect(acerto, contains('Falta o peso ou o valor do alqueire em Baixad'));
     });
 
@@ -194,7 +139,7 @@ void main() {
         limite: 1,
       )).single;
 
-      final tela = await abrir('/?aba=colheita&id=${lancado.servicoId}');
+      final tela = await painel.abrir('/?aba=colheita&id=${lancado.servicoId}');
       expect(tela, contains('Salvar correção'));
       expect(tela, contains('name="q_${c.ana.id}"'));
 
@@ -206,7 +151,7 @@ void main() {
       final total = await repos.colheita.total(_tudo);
       expect((total.pessoas, total.alqueires), (1, 3.5));
 
-      final saiu = await mandar('excluir', {
+      final saiu = await painel.mandar('colheita/excluir', {
         'servico_id': '${lancado.servicoId}',
       });
       expect(saiu.queryParameters['ok'], contains('excluído'));
@@ -222,7 +167,7 @@ void main() {
         limite: 1,
       )).single.servicoId;
 
-      final tela = await abrir('/?aba=colheita&id=$id');
+      final tela = await painel.abrir('/?aba=colheita&id=$id');
       expect(tela, contains('Já recebeu por este dia'));
       expect(tela, isNot(contains('name="q_${c.ana.id}"')));
       expect(tela, isNot(contains('Excluir este lançamento')));
@@ -238,7 +183,7 @@ void main() {
   group('peso e valor', () {
     test('grava só o que a pessoa mudou', () async {
       await medidas(peso: '30', valor: '30');
-      final foi = await mandar('medidas', {
+      final foi = await painel.mandar('colheita/medidas', {
         'desde': dataIso(atras(2)),
         'peso_${c.baixada.id}': '30',
         'era_peso_${c.baixada.id}': '30',
@@ -256,12 +201,12 @@ void main() {
 
     test('mudar só o dia vale para os números que estão na tela', () async {
       await lancar({c.ana.id!: '3'}, diasAtras: 5);
-      await mandar('medidas', {
+      await painel.mandar('colheita/medidas', {
         'desde': dataIso(hoje),
         'valor_${c.baixada.id}': '30',
         'era_valor_${c.baixada.id}': '',
       });
-      final foi = await mandar('medidas', {
+      final foi = await painel.mandar('colheita/medidas', {
         'desde': dataIso(atras(10)),
         'valor_${c.baixada.id}': '30',
         'era_valor_${c.baixada.id}': '30',
@@ -277,10 +222,10 @@ void main() {
       await medidas(valor: '35');
       final id = (await repos.colheita.listarMedidas()).single.id;
       expect(
-        await abrir('/?aba=colheita&ver=medidas'),
+        await painel.abrir('/?aba=colheita&ver=medidas'),
         contains('name="medida_id" value="$id"'),
       );
-      await mandar('tirar-medida', {'medida_id': '$id'});
+      await painel.mandar('colheita/tirar-medida', {'medida_id': '$id'});
       expect(await repos.colheita.listarMedidas(), isEmpty);
     });
   });
@@ -307,7 +252,7 @@ void main() {
       );
       expect(foi.path, '/colheita/recibo');
 
-      final recibo = await abrir('$foi');
+      final recibo = await painel.abrir('$foi');
       expect(recibo, contains('Acerto de Ana salvo'));
       expect(recibo, contains('R\$ 180,00'));
       expect(recibo, contains('cento e oitenta reais'));
@@ -324,7 +269,7 @@ void main() {
       );
 
       // O dia que não foi marcado continua para receber, e o que foi pago não.
-      final tela = await abrir(
+      final tela = await painel.abrir(
         '/?aba=colheita&ver=acerto&pessoa_id=${c.ana.id}',
       );
       expect(tela, contains('value="${dataIso(atras(3))}" checked'));
@@ -361,26 +306,29 @@ void main() {
       );
       // Na próxima vez a chave já vem preenchida.
       expect(
-        await abrir('/?aba=colheita&ver=acerto&pessoa_id=${c.ana.id}'),
+        await painel.abrir('/?aba=colheita&ver=acerto&pessoa_id=${c.ana.id}'),
         contains('value="ana@example.com"'),
       );
       final historico = [
         for (final h in repos.auditoria.listar()) h.resumo,
-        await abrir('/?aba=historico'),
+        await painel.abrir('/?aba=historico'),
       ].join();
       expect(historico, isNot(contains('ana@example.com')));
     });
 
     test('o adiantamento é descontado no acerto', () async {
-      final adiantou = await mandar('adiantar', {
+      final adiantou = await painel.mandar('colheita/adiantar', {
         'pessoa_id': '${c.ana.id}',
         'data': dataIso(atras(3)),
         'valor': '100,00',
         'forma': 'Dinheiro',
       });
-      expect(await abrir('$adiantou'), contains('Recibo de adiantamento'));
+      expect(
+        await painel.abrir('$adiantou'),
+        contains('Recibo de adiantamento'),
+      );
 
-      final lista = await abrir('/?aba=colheita&ver=acerto');
+      final lista = await painel.abrir('/?aba=colheita&ver=acerto');
       expect(lista, contains('R\$ 100,00'));
       // 9 alqueires a R$ 30,00, menos o que já recebeu.
       expect(lista, contains('R\$ 170,00'));
@@ -390,7 +338,7 @@ void main() {
         [4, 3, 2],
         mais: {'desconto': '100,00'},
       );
-      final recibo = await abrir('$foi');
+      final recibo = await painel.abrir('$foi');
       expect(recibo, contains('Adiantamento descontado'));
       expect(recibo, contains('cento e setenta reais'));
       expect((await despesas.carregar()).contasDoMes.map((g) => g.valor), [
@@ -402,13 +350,13 @@ void main() {
     test(
       'adiantamento alto demais pede para conferir no lugar certo',
       () async {
-        final foi = await mandar('adiantar', {
+        final foi = await painel.mandar('colheita/adiantar', {
           'pessoa_id': '${c.ana.id}',
           'data': dataIso(hoje),
           'valor': '100000',
           'forma': 'Dinheiro',
         });
-        final tela = await abrir('$foi');
+        final tela = await painel.abrir('$foi');
         expect('Conferi'.allMatches(tela), isNotEmpty);
         expect(tela, contains('id="sec-adiantamento" open'));
         expect(tela, isNot(contains('Conferi, pode fechar')));
@@ -418,12 +366,14 @@ void main() {
     test('desfazer devolve os dias e o recibo fica como desfeito', () async {
       final foi = await acertar(c.ana.id!, [4, 2]);
       final id = foi.queryParameters['id']!;
-      final depois = await mandar('desfazer', {'pagamento_id': id});
+      final depois = await painel.mandar('colheita/desfazer', {
+        'pagamento_id': id,
+      });
       expect(depois.queryParameters['ok'], contains('voltaram para o acerto'));
 
-      expect(await abrir('$depois'), contains('Desfeito'));
+      expect(await painel.abrir('$depois'), contains('Desfeito'));
       expect(
-        await abrir('/colheita/recibo?id=$id'),
+        await painel.abrir('/colheita/recibo?id=$id'),
         contains('este recibo não vale'),
       );
       expect((await repos.colheita.total(_tudo)).pago, 0);
@@ -432,7 +382,7 @@ void main() {
 
     test('a planilha traz uma linha por pessoa e por dia', () async {
       final foi = await acertar(c.ana.id!, [4]);
-      final r = await pedir(
+      final r = await painel.pedir(
         '/exportar/colheita.csv?de=${dataIso(atras(9))}&ate=${dataIso(hoje)}',
       );
       final linhas = const LineSplitter().convert(r.corpo);
@@ -450,11 +400,11 @@ void main() {
 
   test('tudo abre vazio, e diz por onde começar', () async {
     for (final parte in ['lancar', 'acerto', 'colhido', 'recibos', 'medidas']) {
-      final tela = await abrir('/?aba=colheita&ver=$parte');
+      final tela = await painel.abrir('/?aba=colheita&ver=$parte');
       expect(tela, contains('aria-current="page"'), reason: parte);
     }
     expect(
-      await abrir('/?aba=colheita&ver=acerto'),
+      await painel.abrir('/?aba=colheita&ver=acerto'),
       contains('Ninguém tem colheita para receber'),
     );
   });
@@ -473,15 +423,15 @@ void main() {
       '${await acertar(esperto.id!, [1])}',
       '/?aba=colheita&ver=recibos',
     ]) {
-      final corpo = await abrir(tela);
+      final corpo = await painel.abrir(tela);
       expect(corpo, isNot(contains('<b>Cida')), reason: tela);
       expect(corpo, contains('&lt;b&gt;Cida'), reason: tela);
     }
   });
 
   test('recibo que não existe', () async {
-    expect((await pedir('/colheita/recibo?id=99')).status, 404);
-    expect((await pedir('/colheita/recibo')).status, 404);
+    expect((await painel.pedir('/colheita/recibo?id=99')).status, 404);
+    expect((await painel.pedir('/colheita/recibo')).status, 404);
   });
 }
 

@@ -260,7 +260,9 @@ class ServidorCampo {
     } on ValorForaDoComumException catch (e) {
       // 409: dá para gravar assim mesmo, mandando de novo com
       // "confirmado": true. A tela pergunta antes.
-      return RespostaCampo(409, json: {'erro': e.mensagem, 'confirmar': true});
+      return RespostaCampo(409, json: {'erro': e.frase, 'confirmar': true});
+    } on DadoInvalidoException catch (e) {
+      return RespostaCampo.erro(400, e.frase);
     } on PersistenciaException catch (e) {
       if (falhaDeConexaoComBanco(e)) {
         // 503: o celular guarda o lançamento na fila e manda sozinho

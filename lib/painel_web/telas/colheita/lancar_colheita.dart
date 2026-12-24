@@ -8,6 +8,7 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/campos_da_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
 
@@ -95,7 +96,7 @@ class LancarColheita extends ParteDaColheita {
     final jaPagos = servico?.pessoas.any((p) => p.pago) ?? false;
     buffer.writeln(
       '<form method="post" action="/acao/colheita/lancar" class="cc-aplicar" '
-      'id="form-colheita" data-colheita data-rascunho>',
+      'id="form-colheita" data-colheita data-avisa-ao-sair data-rascunho>',
     );
     if (servico != null) {
       buffer.writeln(
@@ -111,7 +112,7 @@ class LancarColheita extends ParteDaColheita {
     <h2 id="titulo-total-colheita" class="cc-section-title">Total</h2>
     <p data-conta-vazia>Escreva quanto cada um colheu para ver a soma.</p>
     <dl class="cc-conta" data-conta aria-live="polite" hidden></dl>
-    <p class="cc-abaixo" data-falta-medida hidden>Falta o <span data-o-que-falta></span> do alqueire deste talhão. Pode salvar assim: a conta sai quando você preencher em <a href="${linkDaColheita('medidas')}">Peso e valor</a>.</p>
+    ${faltaMedidaHtml('Pode salvar assim')}
     ${caixaConferi(mostrar: pedirConferencia, texto: 'Conferi, pode salvar')}
     <button type="submit" class="cc-btn cc-btn--principal">${servico == null ? 'Salvar colheita' : 'Salvar correção'}</button>
   </aside>
@@ -137,7 +138,8 @@ class LancarColheita extends ParteDaColheita {
         '<a href="${linkDaColheita('recibos')}">Recibos</a>.</p>',
       );
     }
-    buffer.writeln('''
+    buffer.writeln(
+      '''
 <div class="cc-form-grid">
   <div class="cc-field">
     <label class="cc-label" for="col_dia">Dia</label>
@@ -145,7 +147,8 @@ class LancarColheita extends ParteDaColheita {
   </div>
   <div class="cc-field">
     <label class="cc-label" for="col_talhao">Talhão</label>
-    <select id="col_talhao" class="cc-select" name="talhao_id" required>''');
+    <select id="col_talhao" class="cc-select" name="talhao_id" data-talhao-colheita required>''',
+    );
     final opcoes = [
       for (final t in talhoes)
         if (!travado || t.id == escolhido) t,
@@ -154,10 +157,7 @@ class LancarColheita extends ParteDaColheita {
       buffer.writeln('<option value="">Escolha</option>');
     }
     for (final t in opcoes) {
-      buffer.writeln(
-        '<option value="${t.id}"${t.id == escolhido ? ' selected' : ''} '
-        'data-medidas="${_medidasDe(t)}">${esc(t.nome)} (${esc(t.area.nome)})</option>',
-      );
+      buffer.writeln(opcaoDeTalhao(t, medidas, escolhido: t.id == escolhido));
     }
     buffer.writeln('</select></div>');
     _servico(buffer, travado: travado);
@@ -167,18 +167,9 @@ class LancarColheita extends ParteDaColheita {
         '<input type="hidden" name="em" value="${emQuilos ? 'quilos' : 'alqueires'}">',
       );
     } else {
-      buffer.writeln('''
-<fieldset class="cc-area-group">
-  <legend class="cc-area-group__legend">Os números são</legend>
-  <div class="cc-check-grid cc-check-grid--curto">
-    <label class="cc-check-card"><input type="radio" name="em" value="alqueires"${emQuilos ? '' : ' checked'}><span>Alqueires</span></label>
-    <label class="cc-check-card"><input type="radio" name="em" value="quilos"${emQuilos ? ' checked' : ''}><span>Quilos da balança</span></label>
-  </div>
-</fieldset>''');
+      escreverEmQueMedida(buffer, emQuilos: emQuilos);
     }
-    buffer.writeln(
-      '<p class="cc-selection-summary" data-medida-do-dia hidden></p></section>',
-    );
+    buffer.writeln('${medidaDoTalhaoHtml(const MedidaDoDia())}</section>');
   }
 
   /// O serviço só aparece quando há mais de um para escolher.
@@ -209,14 +200,6 @@ class LancarColheita extends ParteDaColheita {
     buffer.writeln('</select></div>');
   }
 
-  /// Peso e valor do alqueire do talhão, para a conta ao vivo:
-  /// `dia:peso:valor`, do mais novo para o mais antigo.
-  String _medidasDe(Talhao talhao) => [
-    for (final m in medidas)
-      if (m.talhaoId == talhao.id)
-        '${dataIso(m.valeDesde)}:${m.pesoKg ?? ''}:${m.valor ?? ''}',
-  ].join(' ');
-
   void _quemColheu(StringBuffer buffer, List<PessoaEquipe> lista) {
     final anotado = _anotado;
     buffer.writeln(
@@ -235,7 +218,7 @@ class LancarColheita extends ParteDaColheita {
     buffer.writeln(
       '''
   <table class="cc-tabela cc-tabela--linhas cc-tabela--curta" id="tabela_colheita">
-    <thead><tr><th>Pessoa</th><th class="cc-num" data-titulo-medida>${emQuilos ? 'Quilos' : 'Alqueires'}</th></tr></thead><tbody>''',
+    <thead><tr><th>Pessoa</th><th class="cc-num" data-titulo-medida>${nomeDaMedida(emQuilos: emQuilos)}</th></tr></thead><tbody>''',
     );
     for (final p in lista) {
       final tem = anotado[p.id];
@@ -253,10 +236,7 @@ class LancarColheita extends ParteDaColheita {
       final quanto = emQuilos ? tem?.pesoKg : tem?.quantidade;
       buffer.writeln(
         '<td><label for="q_${p.id}"><strong>${esc(p.nome)}</strong></label></td>'
-        '<td class="cc-num"><input id="q_${p.id}" class="cc-input cc-input--numero" '
-        'type="text" inputmode="decimal" name="q_${p.id}" autocomplete="off" '
-        'value="${quanto == null ? '' : quantidadeBr(quanto, 2)}" data-quanto>'
-        '<small data-em-alqueires hidden></small></td></tr>',
+        '<td class="cc-num">${campoDoQuanto('q_${p.id}', nome: 'q_${p.id}', quanto: quanto)}</td></tr>',
       );
     }
     buffer.writeln('''

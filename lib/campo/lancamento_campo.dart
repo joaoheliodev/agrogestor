@@ -539,12 +539,17 @@ class LancamentoCampo extends Entidade {
   /// cadastro antes de aprovar. No formato antigo, quem aplicou junto não
   /// entra (vai na observação). No formato novo, "Outra pessoa" entra.
   List<String> get foraDoCadastro => [
+    ...itensForaDoCadastro,
+    for (final p in pessoas)
+      if (p.pessoaId == null) 'pessoa "${p.nomeOutro}"',
+  ];
+
+  /// O mesmo que [foraDoCadastro], sem as pessoas.
+  List<String> get itensForaDoCadastro => [
     if (areaOutro != null) 'área "$areaOutro"',
     if (talhaoOutro != null) 'talhão "$talhaoOutro"',
     if (operacaoOutro != null) 'trabalho "$operacaoOutro"',
     if (aplicadorOutro != null) 'equipamento "$aplicadorOutro"',
-    for (final p in pessoas)
-      if (p.pessoaId == null) 'pessoa "${p.nomeOutro}"',
     for (final i in itens)
       if (i.insumoId == null) 'produto "${i.produtoOutro}"',
   ];
