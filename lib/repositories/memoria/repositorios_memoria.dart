@@ -23,6 +23,7 @@ import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -32,9 +33,9 @@ import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
 
 /// Compara dois textos sem diferenciar maiúsculas de minúsculas, como o
-/// MySQL faz nas colunas de texto.
+/// MySQL faz nas colunas de texto, e com um espaço só entre as palavras.
 bool _mesmoTexto(String a, String b) {
-  return a.trim().toLowerCase() == b.trim().toLowerCase();
+  return umEspacoSo(a).toLowerCase() == umEspacoSo(b).toLowerCase();
 }
 
 /// Repositório genérico em memória: serve de base para os de cada entidade.
