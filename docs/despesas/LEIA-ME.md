@@ -140,7 +140,7 @@ carrega os dados recebe uma leitura que não pode ser mudada: para mudar, use
 - `dart test -t mysql -j 1 test/repositories/modulos_mysql_test.dart` num MySQL
   de teste, com `CADERNO_TESTE_PODE_APAGAR=sim`. Troca a tabela inteira de
   gastos: **nunca** no banco da fazenda.
-- `test/navegador/gastos.mjs`: 30 passos num navegador de verdade. Como rodar
+- `test/navegador/gastos.mjs`: 31 passos num navegador de verdade. Como rodar
   está no começo do arquivo.
 
 ## O que falta

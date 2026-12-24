@@ -145,14 +145,17 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   exportadas (`-j 1`: um arquivo por vez, porque todos usam o mesmo banco).
   Alguns testes trocam a tabela inteira de despesas e folha: só rodam com
   `CADERNO_TESTE_PODE_APAGAR=sim`, **nunca** no banco da fazenda. Use um MySQL
-  de teste no seu computador.
+  de teste no seu computador. Rode também com o usuário do site
+  (`banco/roles.sql`), e não só com o `root`: o banco pode responder diferente
+  para ele. Só não passa o teste que cria a própria tabela, porque esse usuário
+  não pode.
 - **No navegador:** 81 cenários de um trabalhador perdido no celular e do
   administrador aprovando, 28 do painel do escritório (menu, calculadora,
   rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
   parâmetros, tela de 360 px, página de outro site), 22 do sistema online
   (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 31
   da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
-  temporários) e 30 dos gastos (lançar com foto, cheque, extrato do banco, para
+  temporários) e 31 dos gastos (lançar com foto, cheque, extrato do banco, para
   resolver, funcionários, PDFs). Precisa de Node e Playwright, e cada servidor
   recém-aberto:
 

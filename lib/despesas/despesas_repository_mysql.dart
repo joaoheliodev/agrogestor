@@ -171,28 +171,16 @@ class DespesasRepositoryMysql implements DespesasRepository {
           return depois;
         });
       } on MySQLServerException catch (erro) {
-        final paraArrumar = _oQueArrumar(erro.message);
-        if (paraArrumar != null) {
-          throw paraArrumar;
+        if (erro.message.contains('uq_conta_despesa_nome')) {
+          throw DadoInvalidoException(
+            'tipo de gasto',
+            'já existe um com esse nome. Escolha na lista ou escreva outro nome',
+          );
         }
         rethrow;
       }
     });
   }
-
-  /// A recusa do banco que quem está lançando consegue arrumar. Null quando é
-  /// defeito, e não algo que a pessoa escreveu.
-  static DadoInvalidoException? _oQueArrumar(String recusa) => switch (recusa) {
-    _ when recusa.contains('uq_conta_despesa_nome') => DadoInvalidoException(
-      'tipo de gasto',
-      'já existe um com esse nome. Escolha na lista ou escreva outro nome',
-    ),
-    _ when recusa.contains('fk_cmpessoa_pessoa') => DadoInvalidoException(
-      'funcionário',
-      'um dos marcados não está mais na equipe. Marque de novo',
-    ),
-    _ => null,
-  };
 }
 
 /// Uma gravação: compara o que estava no banco com os dados novos e manda só
@@ -427,10 +415,23 @@ class _Gravacao {
       for (final g in mudaram)
         if (antigas.containsKey(g.id)) g.id!,
     ]);
-    await inserirLinhas(t, _pessoa, [
-      for (final g in mudaram)
-        for (final p in g.pessoas) {_idGasto: g.id, ...colunasDaPessoa(p)},
-    ]);
+    try {
+      await inserirLinhas(t, _pessoa, [
+        for (final g in mudaram)
+          for (final p in g.pessoas) {_idGasto: g.id, ...colunasDaPessoa(p)},
+      ]);
+    } on MySQLServerException catch (erro) {
+      // O gasto já está gravado nesta transação: quem falta é o funcionário.
+      // Vai pelo número do erro porque, conforme a versão e as permissões do
+      // usuário, o MySQL não diz o nome da regra (1216, e não 1452).
+      if (erro.errorCode case 1452 || 1216) {
+        throw DadoInvalidoException(
+          'funcionário',
+          'um dos marcados não está mais na equipe. Marque de novo',
+        );
+      }
+      rethrow;
+    }
   }
 
   // -------------------------------------------------------------------------
