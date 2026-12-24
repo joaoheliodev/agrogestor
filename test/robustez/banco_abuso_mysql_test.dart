@@ -9,12 +9,15 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
+import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/drone.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/unidade_dose.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -187,6 +190,44 @@ void main() {
           return e;
         }
       }
+
+      test('dose que já está como zero no banco não fecha as telas', () async {
+        final op = (await repos.operacoes.listarTodos()).first;
+        final aplicacao = Aplicacao(
+          data: DateTime(2026, 12, 3),
+          operacao: op,
+          aplicador: drone,
+          talhoes: [talhao],
+          insumos: [
+            AplicacaoInsumo(
+              insumo: insumo,
+              unidade: UnidadeDose.litrosPorHectare,
+              dosePrevista: 0.3,
+              doseRealizada: 0,
+            ),
+          ],
+        );
+        await repos.aplicacoes.salvar(aplicacao);
+        final id = aplicacao.id!;
+        try {
+          await banco.usar(
+            'dose zero',
+            (c) => c.execute(
+              'UPDATE aplicacao_insumo SET dose_prevista = 0 '
+              'WHERE id_aplicacao = :id',
+              {'id': id},
+            ),
+          );
+          final lida = (await repos.aplicacoes.buscarPorId(id))!;
+          expect(lida.insumos.single.dosePrevista, 0.001);
+          expect(
+            (await repos.aplicacoes.listarTodos()).map((a) => a.id),
+            contains(id),
+          );
+        } finally {
+          await repos.aplicacoes.remover(id);
+        }
+      });
 
       test('observação de 255 letras cabe', () async {
         expect(
