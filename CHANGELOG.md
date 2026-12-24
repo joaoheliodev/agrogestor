@@ -2,6 +2,17 @@
 
 ### Adicionado
 
+- **Gastos, cheques e extrato da fazenda (24/12/2026):** guia em `docs/despesas/LEIA-ME.md`. Precisa de `banco/gastos.sql`, que não apaga nada: o site antigo continua abrindo o banco.
+  - A tela **Despesas** virou **Gastos**, em sete partes: Lançar gasto, Para resolver, Extrato, Cheques, Banco, Funcionários e Tipos e fixos. Cada gasto é uma linha, com o que foi, o dia, como pagou, de quem é e a foto do recibo.
+  - **Gasto que vem todo mês** tem valor combinado, com a data em que passou a valer. O mês que veio diferente, ou que ninguém lançou, avisa em Para resolver e no Início até alguém explicar.
+  - **Cheque** é lançado sem o dia de cair. A tela mostra quanto do saldo do banco já está comprometido com cheques em aberto, e avisa quando um está parado há mais de 60 dias.
+  - **Conferir com o banco:** a secretária traz o extrato em OFX. O que bate se liga sozinho, o cheque que caiu ganha a data, e o que saiu da conta sem ninguém lançar fica para resolver.
+  - **Funcionários:** quanto cada um custou além do salário, com a média por mês e o que foi pago pela colheita à parte.
+  - Dois PDFs: o **da dona da fazenda**, com poucas frases, sinais em verde, amarelo e vermelho e gráficos; e o **da lista filtrada**, gasto por gasto. Pagamento que ninguém identificou aparece com a explicação ou como pendente.
+  - **Histórico** diz o que mudou em palavras simples e deixa ver as mudanças mais antigas.
+  - A leitura dos gastos fica na memória do servidor e só é refeita quando o banco muda: com dez anos de dados, as telas passaram de 3 segundos para menos de meio segundo.
+  - Manual da secretária e quatro perguntas prontas na Ajuda.
+
 - **Colheita do café (24/12/2026):** guia em `docs/colheita/LEIA-ME.md`. Precisa de `banco/colheita.sql`, que só acrescenta: o site antigo continua abrindo o banco.
   - Tela **Colheita** no painel (`/?aba=colheita`): lançar o que cada pessoa colheu num talhão e dia, em alqueires ou em quilos da balança; peso e valor do alqueire por talhão, guardados por data; acerto por dias escolhidos, com vários acertos por pessoa; adiantamento; recibo para imprimir; e o colhido por talhão e por pessoa, com planilha.
   - O pagamento diz como foi feito (Pix com a chave da pessoa, cheque com número e banco, dinheiro ou transferência) e vira um gasto do tipo Colheita sozinho. Desfazer tira dos gastos.

@@ -4,7 +4,8 @@
 
 | Quando | O quê |
 |---|---|
-| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. |
+| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. As fotos dos recibos não vão nela: guardar os recibos de papel. |
+| Todo mês | Em **Gastos > Banco**, trazer o extrato do mês e resolver o que ninguém lançou. |
 | Todo ano, em janeiro | Domínio: ver o vencimento no Registro.br e pagar. Dá para pagar vários anos de uma vez. Vencido, ele para depois de duas semanas. |
 | Todo ano, em janeiro | Publicar de novo, mesmo sem novidade: o instalador atualiza o certificado do RDS, as faixas da Cloudflare e o Caddyfile. |
 | Todo ano, em janeiro | Depois de publicar, `aws login` e `bash deploy/so_pela_cloudflare.sh fechar SEU-DOMINIO`: troca no firewall da AWS as faixas de IP que a Cloudflare mudou. Publicar não faz isso, e quem chega por uma faixa que falta vê o erro 522. |
@@ -40,6 +41,18 @@ depois das mudanças, no mesmo computador:
 | Despesas | 4,48 s, 869 KB | 0,45 s, 116 KB |
 | Compras, notas | 0,70 s, 7.105 KB | 0,29 s, 19 KB |
 | Salvar uma conta | 8,23 s | 0,91 s |
+
+Em 24/12/2026 a tela Despesas virou **Gastos**, com uma linha para cada gasto, e
+foi medida de novo com 36.000 gastos, 36.000 pagamentos e 32.400 linhas do banco
+(dez anos com 300 gastos por mês):
+
+- Cada parte da tela: de 3,0 a 3,9 s para 0,19 a 0,40 s.
+- A primeira vez depois de ligar o servidor, ou de mudar o banco por fora,
+  continua lenta: 2,6 a 3,0 s.
+- Salvar um gasto leva 0,95 s (não foi medido antes da mudança).
+
+Lá a leitura inteira fica na memória do servidor, e só é refeita quando a soma
+das tabelas (`CHECKSUM TABLE`) muda no banco. A memória do painel foi a 128 MB.
 
 O que mudou para isso:
 
@@ -106,10 +119,10 @@ programa gravou e leu de volta em cada tabela nova.
    fechar. O aviso aparece, mas é fácil não ler. Sugestão: no modo offline,
    não deixar cadastrar aplicação (só consultar), ou guardar numa fila local
    que sobe quando o banco voltar.
-2. **Notas, despesas e folha gravadas no CSV com o banco fora do ar não sobem
-   sozinhas** para o MySQL quando ele volta. Hoje é preciso "Salvar uma cópia"
-   e "Trazer a planilha" de novo.
-3. **Painel e terminal salvando despesas no mesmo instante** ainda podem se
+2. **Notas, gastos e folha gravados em arquivo com o banco fora do ar não sobem
+   sozinhos** para o MySQL quando ele volta. Hoje é preciso lançar de novo, ou
+   trazer a planilha (notas e folha).
+3. **Painel e terminal salvando gastos no mesmo instante** ainda podem se
    atropelar. Pelo painel, que faz uma coisa de cada vez, não acontece.
 4. **Estoque sem "ajuste de inventário".** O saldo é tudo o que entrou menos
    tudo o que foi aplicado, desde sempre. Com os anos, vazamento e perda fazem

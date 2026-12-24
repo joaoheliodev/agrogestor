@@ -3,9 +3,10 @@
 # SystemAgro · Caderno de Campo da fazenda
 
 Sistema da fazenda de café para controlar o que se gasta em insumos: aplicações
-por talhão, estoque no galpão, compras e notas fiscais, despesas e cheques e
-folha de pagamento. Na colheita, controla quanto cada pessoa colheu e o que já
-recebeu. O trabalhador anota a aplicação ou a colheita no celular e o
+por talhão, estoque no galpão, compras e notas fiscais e folha de pagamento. A
+secretária lança cada gasto e cada cheque, confere com o banco e tira um PDF
+simples para a dona da fazenda. Na colheita, controla quanto cada pessoa colheu
+e o que já recebeu. O trabalhador anota a aplicação ou a colheita no celular e o
 administrador aprova antes de entrar no sistema.
 
 Começou como Projeto Integrador (Ciência da Computação, UNIFEOB, 2026/2) e
@@ -149,9 +150,11 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   administrador aprovando, 28 do painel do escritório (menu, calculadora,
   rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
   parâmetros, tela de 360 px, página de outro site), 22 do sistema online
-  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal) e 31
+  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 31
   da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
-  temporários). Precisa de Node e Playwright, e cada servidor recém-aberto:
+  temporários) e 30 dos gastos (lançar com foto, cheque, extrato do banco, para
+  resolver, funcionários, PDFs). Precisa de Node e Playwright, e cada servidor
+  recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -165,6 +168,9 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
   dart run test/navegador/colheita_servidor.dart &
   node test/navegador/colheita.mjs
+
+  dart run test/navegador/gastos_servidor.dart &
+  node test/navegador/gastos.mjs
   ```
 
 ---
@@ -182,7 +188,8 @@ lib/
   painel_web/   painel, tela inicial, login e app instalável; assets/ tem a logo, a letra e o CSS (nada vem de fora)
   notas/        NF-e XML, planilha de notas, compras
   colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
-  despesas/     contas do mês e cheques
+  despesas/     gastos, cheques, o que vem todo mês, recibos e extrato do banco
+  extrato_pdf/  os PDFs dos gastos: o da dona da fazenda e o da lista filtrada
   folha/        folha de pagamento (banco separado)
   copia/        cópia dos dados em .zip e a volta dela para um banco novo
   cli/          menus do terminal
@@ -202,7 +209,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
 | Registro pelo celular | [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md) |
 | Colheita do café | [`docs/colheita/LEIA-ME.md`](docs/colheita/LEIA-ME.md) |
 | Notas fiscais | [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md) |
-| Despesas e cheques | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
+| Gastos, cheques e banco | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
 | Folha de pagamento | [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md) |
 | Banco de dados | [`banco/README.md`](banco/README.md), [`docs/banco/porque_de_cada_script.md`](docs/banco/porque_de_cada_script.md) |
 | Anos de uso: o que foi medido e o que fazer todo mês e todo ano | [`docs/durabilidade/LEIA-ME.md`](docs/durabilidade/LEIA-ME.md) |
@@ -218,6 +225,8 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
   capacidade do trator.
 - **Celular:** foto opcional.
 - **Colheita:** ler a planilha da balança, quando ela chegar.
+- **Gastos:** conferir a leitura do extrato com um arquivo OFX de verdade do
+  banco da fazenda.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
   outros e as pessoas vão na observação.
 - **Despesas e folha** gravam só o que mudou, e o painel salva uma coisa de
