@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
@@ -55,5 +56,34 @@ class AplicacaoInsumo {
   /// em caso de falha de persistência).
   void limparDoseRealizada() {
     _doseRealizada = null;
+  }
+
+  /// Maior dose que cabe no banco (`DECIMAL(10,3)`).
+  static const double _doseMaxima = 9999999.999;
+
+  /// Recusa a [dose] (já em [unidade]) que o banco não consegue guardar.
+  ///
+  /// O banco guarda três casas, ou seja, 1 mL ou 1 g por hectare. Uma dose
+  /// menor que a metade disso virava zero ao gravar, e as telas que leem as
+  /// aplicações deixavam de abrir. Quase sempre é a unidade errada: 0,4 mL/ha
+  /// no lugar de 0,4 L/ha. Zero de verdade (nada aplicado) continua valendo.
+  static void conferirSeCabeNoBanco(
+    double dose,
+    UnidadeDose unidade,
+    String campo,
+  ) {
+    if (dose > 0 && (dose * 1000).round() == 0) {
+      final (pequena, grande) = switch (unidade) {
+        UnidadeDose.litrosPorHectare => ('mL', 'litros'),
+        UnidadeDose.quilosPorHectare => ('g', 'quilos'),
+      };
+      throw DadoInvalidoException(
+        campo,
+        'dá menos de 1 $pequena por hectare; confira se não era em $grande',
+      );
+    }
+    if (dose > _doseMaxima) {
+      throw DadoInvalidoException(campo, 'número grande demais');
+    }
   }
 }

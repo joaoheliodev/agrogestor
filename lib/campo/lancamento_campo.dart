@@ -3,8 +3,7 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
-import 'package:caderno_fazenda/servicos/servico.dart'
-    show quantidadeProducaoMaxima;
+import 'package:caderno_fazenda/servicos/servico.dart' show conferirProducao;
 
 /// Situação de um lançamento que veio do celular.
 enum SituacaoLancamento {
@@ -118,9 +117,7 @@ class ItemLancamento {
     if (!quantidade.isFinite || quantidade <= 0) {
       throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
     }
-    if (quantidade > quantidadeMaxima) {
-      throw DadoInvalidoException('quantidade', 'número grande demais');
-    }
+    cabeNaColuna(quantidade, 'quantidade', casas: 3, maximo: quantidadeMaxima);
     if ((this.produtoOutro?.length ?? 0) > 80) {
       throw DadoInvalidoException('nome do produto', 'use até 80 letras');
     }
@@ -179,24 +176,8 @@ class PessoaLancamento {
     if ((this.nomeOutro?.length ?? 0) > 80) {
       throw DadoInvalidoException('nome da pessoa', 'use até 80 letras');
     }
-    _conferir(quantidade, 'quantidade');
-    _conferir(pesoKg, 'quilos');
-  }
-
-  static void _conferir(double? numero, String campo) {
-    if (numero == null) {
-      return;
-    }
-    if (numero > quantidadeProducaoMaxima) {
-      throw DadoInvalidoException(
-        campo,
-        'número grande demais (máximo 1.000.000)',
-      );
-    }
-    // Com duas casas, como fica gravado: 0,001 viraria zero.
-    if (centesimos(numero) <= 0) {
-      throw DadoInvalidoException(campo, 'deve ser maior que zero');
-    }
+    conferirProducao(quantidade, 'quantidade');
+    conferirProducao(pesoKg, 'quilos');
   }
 
   /// `true` quando há produção anotada, na medida do serviço ou em quilos.
@@ -429,9 +410,7 @@ class LancamentoCampo extends Entidade {
     if (tanques != null && (!tanques!.isFinite || tanques! <= 0)) {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
     }
-    if (tanques != null && tanques! > 999999.99) {
-      throw DadoInvalidoException('tanques', 'número grande demais');
-    }
+    cabeNaColuna(tanques, 'tanques', casas: 2, maximo: 999999.99);
     if (horasAteChuva != null &&
         (!horasAteChuva!.isFinite || horasAteChuva! < 0)) {
       throw DadoInvalidoException('horas até a chuva', 'não pode ser negativa');

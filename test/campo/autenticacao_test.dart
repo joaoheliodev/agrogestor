@@ -161,6 +161,27 @@ void main() {
     );
   });
 
+  test('nome que só muda no acento ou no espaço também é o mesmo', () async {
+    Future<void> criar(String nome) => a.auth.criarUsuario(
+      nome: nome,
+      papel: PapelUsuario.trabalhador,
+      segredo: '654321',
+    );
+    await criar('São José');
+    for (final nome in ['Sao Jose', 'SÃO  JOSÉ', ' são josé ']) {
+      await expectLater(
+        criar(nome),
+        throwsA(
+          isA<DadoInvalidoException>().having(
+            (e) => e.motivo,
+            'motivo',
+            'já existe "São José"',
+          ),
+        ),
+      );
+    }
+  });
+
   Future<void> errar5() async {
     for (var i = 0; i < 5; i++) {
       await expectLater(

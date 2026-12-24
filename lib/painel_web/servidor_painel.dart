@@ -1289,9 +1289,7 @@ class ServidorPainel {
     }
 
     final dataTexto = _campoOpcional(form, 'data');
-    final data = dataTexto == null
-        ? _agoraBrasilia()
-        : DateTime.parse(dataTexto);
+    final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
     final taxa = _campoNumero(form, 'taxa', 'taxa de calda');
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
@@ -2183,7 +2181,7 @@ class ServidorPainel {
         ...extra,
         'aba': aba,
         'ok': ?ok,
-        'erro': ?erro,
+        'erro': ?_curta(erro),
       },
       fragment: ancora,
     );
@@ -2195,6 +2193,11 @@ class ServidorPainel {
     req.response.headers.set(HttpHeaders.locationHeader, endereco);
     await req.response.close();
   }
+
+  /// A frase de erro repete o que foi digitado: um texto colado por engano não
+  /// pode ir inteiro no endereço da página.
+  static String? _curta(String? erro) =>
+      erro == null || erro.length <= 500 ? erro : '${erro.substring(0, 499)}…';
 
   /// Os filtros e a página da lista de onde o pedido saiu, para a pessoa
   /// voltar ao mesmo lugar depois de salvar.

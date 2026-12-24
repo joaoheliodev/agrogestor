@@ -277,9 +277,22 @@ class AplicacaoService {
     if (informada != null) {
       realizado = _normalizar(informada, dose.unidade, taxa).valor;
     }
+    final unidade = UnidadeDose.deTexto(previsto.unidade);
+    AplicacaoInsumo.conferirSeCabeNoBanco(
+      previsto.valor,
+      unidade,
+      'dose prevista',
+    );
+    if (realizado != null) {
+      AplicacaoInsumo.conferirSeCabeNoBanco(
+        realizado,
+        unidade,
+        'dose aplicada',
+      );
+    }
     return AplicacaoInsumo(
       insumo: insumo,
-      unidade: UnidadeDose.deTexto(previsto.unidade),
+      unidade: unidade,
       dosePrevista: previsto.valor,
       doseRealizada: realizado,
     );

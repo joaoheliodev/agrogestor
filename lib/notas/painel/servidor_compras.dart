@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
@@ -291,7 +292,7 @@ class ServidorCompras {
       case '/api/xml/previa':
         return _previaXml(corpo, todos);
       case '/api/xml/gravar':
-        return _gravarLinhas(corpo);
+        return _gravarLinhas(corpo, todos);
       case '/api/planilha/previa':
         return _previaPlanilha(corpo, todos);
       case '/api/planilha/gravar':
@@ -472,12 +473,17 @@ class ServidorCompras {
   Object _previaXml(String corpo, List<ItemNota> todos) {
     final arquivos = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
     final historico = HistoricoCompras(todos);
+    final escolhidas = <String>{};
     return [
       for (final a in arquivos)
         () {
           try {
             final nota = lerNotaXml(a['conteudo'].toString());
             final linhas = linhasDaNota(nota, historico);
+            // O mesmo arquivo baixado duas vezes: "nota.xml" e "nota (1).xml".
+            final repetida =
+                linhas.isNotEmpty &&
+                !escolhidas.add(linhas.first.item.chaveNota);
             return {
               'arquivo': a['nome'],
               'numero': nota.numero,
@@ -486,6 +492,7 @@ class ServidorCompras {
               'valorNota': nota.valorNota,
               'avisos': nota.avisos,
               'jaExiste': linhas.isNotEmpty && linhas.first.notaJaExiste,
+              'repetida': repetida,
               'linhas': [
                 for (final l in linhas)
                   {
@@ -498,14 +505,28 @@ class ServidorCompras {
             };
           } on NotaInvalidaException catch (erro) {
             return {'arquivo': a['nome'], 'erro': erro.mensagem};
+          } on DadoInvalidoException catch (erro) {
+            return {'arquivo': a['nome'], 'erro': erro.mensagem};
           }
         }(),
     ];
   }
 
-  Future<Object> _gravarLinhas(String corpo) async {
+  Future<Object> _gravarLinhas(String corpo, List<ItemNota> todos) async {
     final linhas = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
     final itens = [for (final l in linhas) _deJson(l)];
+    // Entre a prévia e o botão, outra pessoa pode ter guardado a mesma nota, ou
+    // a internet caiu depois de gravar e a pessoa apertou de novo.
+    final guardadas = {for (final i in todos) i.chaveNota};
+    for (final (n, item) in itens.indexed) {
+      if (linhas[n]['jaExiste'] != true && guardadas.contains(item.chaveNota)) {
+        throw _ErroDoPedido(
+          'A nota ${item.numeroNf} de ${item.loja} já foi guardada. '
+          'Escolha o arquivo de novo para conferir.',
+          status: HttpStatus.conflict,
+        );
+      }
+    }
     await compras.adicionar(itens);
     return {'gravadas': itens.length};
   }
@@ -517,6 +538,7 @@ class ServidorCompras {
     } on FormatException catch (erro) {
       throw _ErroDoPedido(erro.message);
     }
+    _recusarVazia(leitura);
     final (limpos, repetidas) = semDuplicadas(leitura.itens);
     final existentes = {for (final i in todos) i.chaveDuplicata};
     return {
@@ -532,9 +554,21 @@ class ServidorCompras {
     };
   }
 
+  /// Uma planilha só com o cabeçalho, em "Trocar tudo", apagava todas as
+  /// compras.
+  static void _recusarVazia(LeituraPlanilha leitura) {
+    if (leitura.itens.isEmpty) {
+      throw _ErroDoPedido(
+        'A planilha não tem nenhuma compra. Nada foi mudado.'
+        '${leitura.avisos.isEmpty ? '' : ' ${leitura.avisos.first}'}',
+      );
+    }
+  }
+
   Future<Object> _gravarPlanilha(String corpo, List<ItemNota> todos) async {
     final pedido = jsonDecode(corpo) as Map<String, dynamic>;
     final leitura = lerPlanilha(pedido['csv'].toString());
+    _recusarVazia(leitura);
     final (limpos, _) = semDuplicadas(leitura.itens);
     if (pedido['modo'] == 'trocar') {
       await compras.substituirTudo(limpos);

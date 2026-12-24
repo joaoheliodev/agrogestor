@@ -623,6 +623,37 @@ void main() {
     expect(await repos.aplicacoes.listarTodos(), hasLength(1));
   });
 
+  test(
+    'data que não existe e texto gigante voltam com uma frase curta',
+    () async {
+      final base = Uri.parse(servidor.url!);
+      await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/exemplo'),
+        corpoForm: '',
+      );
+      Future<String> aplicar(String data, {String motivo = ''}) async {
+        final r = await _requisitar(
+          cliente,
+          'POST',
+          base.resolve('/acao/aplicar'),
+          corpoForm:
+              'operacao_id=1&aplicador_ids=1&talhao_ids=1&data=$data&taxa=200'
+              '&insumo_id=1&unidade=L%2Fha&dose_prevista=1&motivo=$motivo',
+        );
+        return Uri.decodeQueryComponent(r.location!);
+      }
+
+      expect(await aplicar('2026-02-30'), contains('2026-02-30 não existe'));
+      expect(await aplicar('abc'), contains('use o formato AAAA-MM-DD'));
+      final gigante = await aplicar('2026-12-14', motivo: 'x' * 70000);
+      expect(gigante, contains('erro='));
+      expect(gigante.length, lessThan(1000));
+      expect(await repos.aplicacoes.listarTodos(), isEmpty);
+    },
+  );
+
   test('aba cadastros lista produtos, equipamentos, operacoes e troca PIN do trabalhador', () async {
     final base = Uri.parse(servidor.url!);
     await _requisitar(
