@@ -7,7 +7,6 @@ import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/equipe/temporarios.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logica/retrato.dart';
-import 'package:caderno_fazenda/models/validacoes.dart' show textoObrigatorio;
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show lerDataIsoOpcional, rotuloVinculo;
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -293,13 +292,9 @@ class AcoesPessoas {
     return pessoa;
   }
 
-  /// O nome como vai ser guardado, com um espaço só entre as palavras: é com
-  /// ele que se procura se a pessoa já existe.
-  static String _nome(Map<String, List<String>> form) => textoObrigatorio(
-    _opcional(form, 'nome') ??
-        (throw const FormatException('Preencha o nome.')),
-    'nome',
-  );
+  static String _nome(Map<String, List<String>> form) =>
+      _opcional(form, 'nome') ??
+      (throw const FormatException('Preencha o nome.'));
 
   static VinculoPessoa _vinculo(Map<String, List<String>> form) =>
       VinculoPessoa.deCodigo(_opcional(form, 'vinculo') ?? 'fixo');

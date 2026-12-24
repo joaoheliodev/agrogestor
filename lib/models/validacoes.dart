@@ -4,6 +4,11 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 
 final RegExp _espacos = RegExp(r'\s+');
 
+/// [texto] sem espaço nas pontas e com um só entre as palavras, que é como os
+/// nomes são gravados ([textoObrigatorio]). Quem procura um nome digitado
+/// passa por aqui, senão "Sede  Nova" não acha a "Sede Nova" que já existe.
+String umEspacoSo(String texto) => texto.trim().replaceAll(_espacos, ' ');
+
 /// Tira os espaços das pontas de [valor], deixa um só entre as palavras e
 /// recusa texto nulo ou vazio.
 ///
@@ -12,7 +17,7 @@ final RegExp _espacos = RegExp(r'\s+');
 ///
 /// Lança [DadoInvalidoException] com o nome do [campo] quando não sobra nada.
 String textoObrigatorio(String? valor, String campo) {
-  final texto = valor?.trim().replaceAll(_espacos, ' ') ?? '';
+  final texto = umEspacoSo(valor ?? '');
   if (texto.isEmpty) {
     throw DadoInvalidoException(campo, 'não pode ser vazio');
   }

@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/models/validacoes.dart' show umEspacoSo;
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// O que aconteceu com cada nome da lista de quem chegou.
@@ -34,13 +35,7 @@ class Temporarios {
   static List<String> lerNomes(String texto) {
     final linhas = [
       for (final (i, linha) in texto.split(_fimDaLinha).indexed)
-        (
-          numero: i + 1,
-          nome: linha
-              .replaceFirst(_marcador, '')
-              .replaceAll(_espacos, ' ')
-              .trim(),
-        ),
+        (numero: i + 1, nome: umEspacoSo(linha.replaceFirst(_marcador, ''))),
     ]..removeWhere((linha) => linha.nome.isEmpty);
     if (linhas.isEmpty) {
       throw DadoInvalidoException('nomes', 'escreva pelo menos um');
@@ -84,7 +79,6 @@ class Temporarios {
   static final _fimDaLinha = RegExp(r'\r\n?|\n');
   static final _soONome = RegExp(r"\p{L}{2}[\p{L}\s']*", unicode: true);
   static final _marcador = RegExp(r'^\s*(?:\d{1,3}\b\s*[.):ºª–-]*|[-•*–])\s*');
-  static final _espacos = RegExp(r'\s+');
   static final _letra = RegExp(r'\p{L}', unicode: true);
 
   /// Sinal de outra coluna colada junto. "Zé 2" pode: é o segundo Zé.

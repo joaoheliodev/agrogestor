@@ -190,7 +190,7 @@ class PessoaEquipeRepositoryMemoria implements PessoaEquipeRepository {
   @override
   Future<PessoaEquipe?> buscarPorNome(String nome) async {
     _exigirBanco('buscar pessoa');
-    final alvo = nome.trim().toLowerCase();
+    final alvo = umEspacoSo(nome).toLowerCase();
     for (final p in _registros.values) {
       if (p.nome.trim().toLowerCase() == alvo) {
         return p;
@@ -277,7 +277,7 @@ class PessoaEquipeRepositoryMysql implements PessoaEquipeRepository {
   Future<PessoaEquipe?> buscarPorNome(String nome) {
     return _banco.usar('buscar pessoa da equipe', (conexao) async {
       final r = await conexao.execute('$_selecao WHERE nome = :nome', {
-        'nome': nome.trim(),
+        'nome': umEspacoSo(nome),
       });
       return r.rows.isEmpty ? null : _paraPessoa(r.rows.first.assoc());
     });
