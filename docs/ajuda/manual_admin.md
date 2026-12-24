@@ -115,6 +115,74 @@ Um lançamento que ainda não foi aprovado, ou que foi recusado, **não entra** 
 
 ---
 
+# Admin Ajuda - Gastos, cheques e banco
+
+A tela **"Gastos"** fica no menu, em **"Dinheiro"**. Ela guarda tudo o que a fazenda gasta: o que foi, de quem é, como foi pago e a foto do recibo. Tem sete partes: **"Lançar gasto"**, **"Para resolver"**, **"Extrato"**, **"Cheques"**, **"Banco"**, **"Funcionários"** e **"Tipos e fixos"**.
+
+O sistema só anota. Ele não paga conta, não faz Pix e não entra no banco.
+
+## 1. Lançar um gasto
+1. Em **"Lançar gasto"**, escreva em **"O que foi"** o que foi comprado ou pago e escolha o **"Tipo de gasto"**. Se o tipo não existe, escolha **"Criar um tipo novo"**.
+2. Escreva o **"Valor"** e o **"Dia"**.
+3. Em **"Como pagou"**, escolha a forma. Se ainda não pagou, escolha **"Ainda não pagou"** e escreva o dia em que vence.
+4. Em **"Foto do recibo (se tiver)"**, junte a foto ou o PDF. Pelo celular dá para tirar a foto na hora.
+5. Se o gasto foi com um funcionário (remédio, uniforme, passagem), abra **"É de algum funcionário?"** e marque o nome. Se for de mais de um, o valor é dividido em partes iguais.
+6. Toque em **"Salvar gasto"**.
+
+- **Ninguém sabe o que foi:** marque **"Não sei o que foi"** e salve assim mesmo. Fica em **"Para resolver"** e aparece no extrato como não identificado até alguém explicar.
+- **É de outro mês** (a luz de novembro paga em dezembro): escreva em **"De qual mês é"**, dentro de **"Mais detalhes"**.
+- **Pagou a conta que estava esperando:** abra o gasto e diga como pagou.
+- **Corrigir, juntar a foto ou apagar:** toque no gasto, em **"Últimos lançados"** ou no **"Extrato"**. Lá estão **"Corrigir este gasto"**, **"Guardar foto"** e **"Apagar este gasto"**.
+
+## 2. Cheque
+- **Lançar:** em **"Como pagou"**, escolha **"Cheque"** e escreva o número, o banco e quem recebeu. Não precisa saber o dia em que vai cair.
+- **Um cheque que pagou duas coisas:** lance os dois gastos com o mesmo número. O sistema pergunta se é a mesma folha: confira, marque **"Conferi"** e salve.
+- **Quando cair na conta:** em **"Cheques"**, na linha dele, escolha o dia e toque em **"Caiu"**. Se você traz o extrato em **"Banco"**, isso é feito sozinho.
+- **Marcou o cheque errado:** abra **"Cheques que já caíram"** e toque em **"Desfazer"**.
+- **Quanto ainda dá para gastar:** em **"Cheques"**, o sistema tira do dinheiro do banco os cheques que ainda vão cair e mostra a **"Sobra de verdade"**. Para acertar a conta, escreva em **"Quanto tem no banco hoje"** e toque em **"Salvar saldo"**.
+- **Cheque parado:** depois de 60 dias sem ninguém descontar, ele aparece em **"Para resolver"**.
+
+## 3. Gasto que vem todo mês
+1. Em **"Tipos e fixos"**, parte **"Um gasto que vem todo mês"**, escolha o tipo e escreva **"Quanto é por mês"**.
+2. Se tiver dia certo, escreva em **"Vence no dia (se tiver)"**. Para a conta que nunca vem igual, como a energia, escreva quanto pode mudar em **"Pode variar até"**.
+3. Toque em **"Salvar gasto fixo"**.
+
+Todo mês o sistema confere. Se veio diferente do combinado, ou se o mês passou e ninguém lançou, aparece um aviso em **"Para resolver"**. Escolha o que aconteceu:
+- **"Mudou de vez"**: o valor novo passa a ser o normal.
+- **"Foi só neste mês"** ou **"Não teve neste mês"**: escreva por quê. A dona da fazenda vê a explicação no extrato.
+- **"Lançar agora"**: abre o lançamento já preenchido.
+- **"Acabou, não vem mais"**: sai da lista do que vem todo mês.
+
+## 4. Conferir com o banco
+1. No site do banco, pelo computador, abra o extrato da conta e baixe o arquivo em **OFX** (às vezes o nome é "Money 2000"). O extrato em PDF não serve.
+2. Em **"Banco"**, escolha o arquivo e toque em **"Conferir o extrato"**. O sistema mostra o que vai mudar antes de guardar.
+3. Toque em **"Guardar extrato"**. Os cheques que caíram ficam marcados sozinhos.
+4. O que saiu da conta e ninguém lançou aparece em **"Saiu do banco e ninguém lançou"**. Toque em **"Resolver"** e diga o que foi: um gasto que já está lançado, um gasto novo ou uma coisa que não é gasto (dinheiro que foi para a poupança).
+
+Pode trazer o mesmo período de novo: nada fica em dobro. Se trouxe o arquivo errado, abra **"Extratos que você já trouxe"** e toque em **"Desfazer este extrato"**. Os gastos lançados continuam.
+
+## 5. Para resolver
+Junta num lugar só tudo o que espera uma resposta: gasto sem explicação, dinheiro que saiu do banco e ninguém lançou, gasto fixo diferente, conta para pagar e cheque parado. O número ao lado do nome diz quantos são, e o **"Início"** também avisa. Resolva um por um: cada resposta tira a linha da lista.
+
+## 6. Extrato e PDF para a dona da fazenda
+- Em **"Extrato"**, escolha **"Este mês"**, **"Mês passado"**, **"Este ano"** ou abra **"Outro período, tipo, funcionário ou pagamento"** para filtrar. A lista mostra gasto por gasto e a soma.
+- **"PDF para a dona da fazenda"**: começa com poucas frases simples e as cores verde (tudo certo), amarelo (olhar) e vermelho (resolver). Depois vêm os gráficos e a lista. O que ninguém explicou aparece escrito.
+- **"PDF desta lista"**: o extrato detalhado, só com o que você filtrou.
+- **"Planilha"**: leva a lista para o Excel ou o Google Planilhas.
+
+Antes de fazer o PDF da dona, passe por **"Para resolver"**: o que estiver lá vai aparecer no PDF como pendente.
+
+## 7. Quanto foi gasto com cada funcionário
+Em **"Funcionários"** aparecem o total e a **"Média por mês"** de cada pessoa, além do salário, que não entra aqui. O que foi pago pela colheita aparece à parte. Toque no nome para ver gasto por gasto, ou abra **"Escolher um funcionário ou outro período"**.
+
+## 8. Dúvidas comuns
+- **O pagamento da colheita** entra sozinho nos gastos: não lance de novo. Para desfazer, vá em **"Colheita"**, parte **"Recibos"**.
+- **"Conferi"** aparece quando parece engano: um gasto igual já lançado, um número de cheque repetido, um valor muito acima do costume ou uma data longe. Confira e, se estiver certo, marque a caixa e salve de novo.
+- **Quem lançou, mudou ou apagou:** no **"Histórico"**, abra **"Últimas alterações registradas no sistema"**.
+- **Quem ainda anota no Google Planilhas:** em **"Tipos e fixos"**, abra **"Planilha de despesas"**. O sistema mostra o que vai mudar antes de trazer.
+
+---
+
 # Admin Ajuda - Painel do escritório
 
 O painel é o sistema completo do administrador. O menu fica do lado esquerdo; no celular e em tela pequena, ele abre pelo botão **"Menu"**, no alto.
@@ -128,7 +196,7 @@ Ele funciona de dois jeitos:
 - **"Campo"**: "Nova aplicação", "Serviços", "Colheita" e "Histórico".
 - **"Galpão"**: "Estoque" e "Compras e notas".
 - **"Relatórios"**: "Talhão e safra" e "Desperdício".
-- **"Dinheiro"**: "Despesas" e "Folha" (a folha só aparece para o dono, pela internet).
+- **"Dinheiro"**: "Gastos" e "Folha" (a folha só aparece para o dono, pela internet).
 - **"Ajustes"**: "Cadastros", "Equipe", "Correções", "Parâmetros" e "Cópia dos dados".
 - No fim: **"Ajuda"** e, no pé do menu, o seu nome e o botão **"Sair"**.
 
@@ -143,8 +211,9 @@ Ele funciona de dois jeitos:
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
 - **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado.
-- **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema.
+- **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
 - **"Compras e notas":** compras, notas fiscais (XML da NF-e), preços e gastos.
+- **"Gastos":** cada gasto da fazenda com a foto do recibo, os cheques, a conferência com o banco, o que vem todo mês, quanto foi com cada funcionário e o PDF para a dona da fazenda.
 - As telas de consulta têm o botão **"Imprimir"**, que sai limpo para o galpão ou para o agrônomo.
 
 Veja o mapa completo de todas as abas e o guia de serviços do café, equipe e produção.
@@ -317,7 +386,7 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 
 | Tela | Para que serve |
 |---|---|
-| `Início` | Abre em **"Hoje na fazenda"**: anotações para conferir, serviços da semana, o que falta no galpão, últimas aplicações e, quando já passou de um mês, o lembrete de guardar uma cópia dos dados. |
+| `Início` | Abre em **"Hoje na fazenda"**: anotações para conferir, o que falta resolver nos gastos, serviços da semana, o que falta no galpão, últimas aplicações e, quando já passou de um mês, o lembrete de guardar uma cópia dos dados. |
 | `Aprovações` | O que veio do celular: aprovar, corrigir antes de aprovar ou recusar com motivo. |
 | `Nova aplicação` | Anotar uma aplicação pelo escritório, com a conta de área, calda e produto aparecendo enquanto você digita. |
 | `Serviços` | O que já foi aprovado, por talhão, por pessoa e por semana, com **"Baixar planilha"** e **"Imprimir"**. |
@@ -327,7 +396,7 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 | `Compras e notas` | Compras, notas fiscais (XML da NF-e), gastos e preços por período. **"Trazer nota"** lê o XML. |
 | `Talhão e safra` | Quanto de produto foi para cada talhão em cada safra. |
 | `Desperdício` | A diferença entre o que foi pedido e o que foi aplicado, por produto, talhão e equipamento. |
-| `Despesas` | Contas do mês, cheques esperando cair, o que vence nos próximos 7 dias e o resumo do ano. Traz e leva a planilha (arquivos .csv). |
+| `Gastos` | Lançar cada gasto com a foto do recibo, o que falta resolver, o extrato com o PDF para a dona da fazenda, os cheques, a conferência com o banco, os gastos de cada funcionário e o que vem todo mês. |
 | `Folha` | **Só pela internet e só para o dono.** Pede a senha de novo ao abrir e fecha sozinha depois de **10 minutos** parada. **Nunca escreva salário para o ajudante.** |
 | `Cadastros` | Áreas, talhões, produtos, equipamentos e serviços. |
 | `Equipe` | Quem usa o celular (PIN, desativar, reativar), a equipe toda, os temporários da colheita, administradores e **"Minha senha"**. |
@@ -341,4 +410,4 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 ## 4. Cuidados
 - **Nunca** escreva para o ajudante: senha, PIN, CPF, chave Pix, salário ou chave de acesso.
 - Ao trocar a senha ou desativar alguém em **"Equipe"**, a pessoa sai de todos os aparelhos na hora.
-- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas e os PINs não vão nela. As chaves Pix da equipe vão: guarde onde só você abre.
+- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas, os PINs e as fotos dos recibos não vão nela: guarde os recibos de papel. As chaves Pix da equipe vão: guarde onde só você abre.

@@ -263,6 +263,42 @@ const List<PerguntaFrequente> _faqTrabalhador = [
 
 const List<PerguntaFrequente> _faqAdministrador = [
   PerguntaFrequente(
+    'Como lanço um gasto da fazenda?',
+    'Em "Gastos", na parte "Lançar gasto".\n'
+        '1. Escreva o que foi, escolha o tipo e preencha o valor e o dia.\n'
+        '2. Em "Como pagou", escolha a forma. Se ainda não pagou, escolha '
+        '"Ainda não pagou".\n'
+        '3. Junte a foto do recibo, se tiver, e toque em "Salvar gasto".\n'
+        'Se ninguém sabe o que foi, marque "Não sei o que foi": o gasto fica '
+        'em "Para resolver" até alguém explicar.',
+  ),
+  PerguntaFrequente(
+    'Paguei com cheque e não sei quando vai cair. Como lanço?',
+    'Lance no dia em que entregou: o dia em que cai na conta fica para '
+        'depois.\n'
+        '1. Em "Lançar gasto", escolha "Cheque" e escreva o número e o banco.\n'
+        '2. Quando ele cair, vá em "Cheques", escolha o dia na linha dele e '
+        'toque em "Caiu".\n'
+        'Se você traz o extrato em "Banco", ele é marcado sozinho.',
+  ),
+  PerguntaFrequente(
+    'Como confiro os gastos com o banco?',
+    'Em "Gastos", na parte "Banco", com o extrato que o site do banco salva em '
+        'OFX.\n'
+        '1. Escolha o arquivo e toque em "Conferir o extrato".\n'
+        '2. Veja o que vai mudar e toque em "Guardar extrato".\n'
+        '3. Em "Saiu do banco e ninguém lançou", toque em "Resolver" e diga o '
+        'que foi cada saída.',
+  ),
+  PerguntaFrequente(
+    'Como faço o extrato para a dona da fazenda?',
+    'Em "Gastos", na parte "Extrato".\n'
+        '1. Passe antes por "Para resolver": o que estiver lá sai no papel como '
+        'pendente.\n'
+        '2. Escolha o mês.\n'
+        '3. Toque em "PDF para a dona da fazenda" e imprima ou mande o arquivo.',
+  ),
+  PerguntaFrequente(
     'Como faço o acerto da colheita?',
     'Em "Colheita", na parte "Acerto".\n'
         '1. Toque em "Fazer acerto" na linha da pessoa.\n'
@@ -351,6 +387,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
         '1. Toque em "Baixar cópia" e espere o arquivo.\n'
         '2. Guarde fora do computador da fazenda: no Google Drive, num '
         'pendrive ou nos dois.\n'
-        'Uma por mês basta. A folha, as senhas e os PINs não vão nela.',
+        'Uma por mês basta. A folha, as senhas, os PINs e as fotos dos recibos '
+        'não vão nela.',
   ),
 ];
