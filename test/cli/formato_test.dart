@@ -284,4 +284,16 @@ void main() {
       },
     );
   });
+
+  group('entreAspas', () {
+    test('mostra o que a pessoa escreveu', () {
+      expect(entreAspas('dez'), '"dez"');
+      expect(entreAspas('9' * 40), '"${'9' * 40}"');
+    });
+
+    test('de um texto enorme mostra só o começo, sem quebrar um emoji', () {
+      expect(entreAspas('9' * 41), '"${'9' * 40}..."');
+      expect(entreAspas('☕🌱' * 5000), '"${'☕🌱' * 20}..."');
+    });
+  });
 }

@@ -1251,7 +1251,9 @@ class ServidorPainel {
       await _redirecionar(
         req,
         aba: abaDestino,
-        erro: erro is DadoInvalidoException && abaDestino == 'aprovacoes'
+        erro:
+            erro is DadoInvalidoException &&
+                const {'aprovacoes', 'equipe'}.contains(abaDestino)
             ? '${erro.frase}.'
             : erro.mensagem,
         extra: parte,

@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show lerDataIsoOpcional;
@@ -41,7 +42,8 @@ extension CamposDoFormulario on Map<String, List<String>> {
     }
     return lerNumero(escrito.replaceAll(RegExp(r'^R\$\s*'), '')) ??
         (throw FormatException(
-          'Número inválido $para: "$escrito". Escreva como $exemplo.',
+          'Número inválido $para: ${entreAspas(escrito)}. Escreva como '
+          '$exemplo.',
         ));
   }
 }

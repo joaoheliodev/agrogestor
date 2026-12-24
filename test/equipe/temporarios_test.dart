@@ -56,6 +56,13 @@ void main() {
     });
   });
 
+  test('de um texto enorme, o aviso mostra só o começo', () {
+    expect(
+      () => Temporarios.lerNomes('${'Ana e Bento ' * 5000}35 99999-0000'),
+      recusa('("Ana e Bento Ana e Bento Ana e Bento Ana ..."))'),
+    );
+  });
+
   group('chegada e saída', () {
     late PessoaEquipeRepositoryMemoria pessoas;
     late Temporarios temporarios;

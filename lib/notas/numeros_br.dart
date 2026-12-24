@@ -132,13 +132,14 @@ String _milhares(String inteiro) {
 
 /// Dinheiro como se escreve no Brasil: `R$ 1.234,56`, `-R$ 10,00`.
 String reais(double valor) {
-  if (!valor.isFinite) {
-    // Conta que deu errado (divisão por zero): mostra um traço em vez de
-    // derrubar a tela.
+  final vezesCem = valor.abs() * 100;
+  if (!vezesCem.isFinite) {
+    // Conta que deu errado (divisão por zero) ou número absurdo: mostra um
+    // traço em vez de derrubar a tela.
     return 'R\$ —';
   }
   final negativo = valor < 0;
-  final centavos = (valor.abs() * 100).round();
+  final centavos = vezesCem.round();
   final inteiro = _milhares((centavos ~/ 100).toString());
   final resto = (centavos % 100).toString().padLeft(2, '0');
   return '${negativo ? '-' : ''}R\$ $inteiro,$resto';

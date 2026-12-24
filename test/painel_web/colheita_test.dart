@@ -475,6 +475,56 @@ void main() {
     );
   });
 
+  test('número enorme é recusado com uma frase, em qualquer campo', () async {
+    await medidas(peso: '34', valor: '30');
+    await lancar({c.ana.id!: '3'});
+    final enorme = '1${'0' * 307}';
+    final daAna = {
+      'pessoa_id': '${c.ana.id}',
+      'data': dataIso(hoje),
+      'forma': 'Dinheiro',
+    };
+    final lancou = await lancar({c.bento.id!: enorme});
+    expect(
+      lancou.queryParameters['erro'],
+      'Colheita: o número de Bento é grande demais; confira a vírgula.',
+    );
+    for (final (acao, campos) in [
+      ('medidas', {'desde': dataIso(hoje), 'peso_${c.baixada.id}': enorme}),
+      ('medidas', {'desde': dataIso(hoje), 'valor_${c.baixada.id}': enorme}),
+      ('adiantar', {...daAna, 'valor': enorme}),
+      ('acerto', {...daAna, 'dias': dataIso(atras(1)), 'desconto': enorme}),
+    ]) {
+      final foi = await painel.mandar('colheita/$acao', campos);
+      expect(
+        foi.queryParameters['erro'],
+        contains('grande demais'),
+        reason: acao,
+      );
+    }
+    expect(await repos.colheita.contarLancamentos(_tudo), 1);
+    expect(await repos.colheita.contarPagamentos(), 0);
+  });
+
+  test('texto enorme colado num campo não volta inteiro no endereço', () async {
+    final colado = 'lista da turma ' * 5000;
+    for (final foi in [
+      await lancar({c.ana.id!: colado}),
+      await painel.mandar('colheita/medidas', {
+        'desde': dataIso(hoje),
+        'valor_${c.baixada.id}': colado,
+      }),
+    ]) {
+      expect(
+        foi.queryParameters['erro'],
+        allOf(
+          contains('"lista da turma lista da turma lista da t..."'),
+          endsWith('Escreva como 3,5.'),
+        ),
+      );
+    }
+  });
+
   test('nome com sinal de HTML não vira página', () async {
     await medidas(valor: '30');
     final esperto = await repos.pessoas.salvar(

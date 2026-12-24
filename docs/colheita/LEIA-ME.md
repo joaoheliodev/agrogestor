@@ -54,6 +54,10 @@ talhão e dia, peso fora de 15 a 60 kg, valor fora de R$ 5 a R$ 200,
 adiantamento acima de R$ 3.000 e dia com mais de 200 dias. Os limites ficam em
 [`lib/logica/limites_de_bom_senso.dart`](../../lib/logica/limites_de_bom_senso.dart).
 
+Nem com a confirmação passa o que só pode ser engano: alqueire com menos de 1
+quilo, mais de 1.000.000 de alqueires ou quilos de uma pessoa, e data antes de
+2000 ou mais de um ano à frente, também no "bom para" do cheque.
+
 ## Onde está cada coisa
 
 | Parte | Arquivo |

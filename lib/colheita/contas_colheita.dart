@@ -3,8 +3,17 @@
 /// faltar centavo. O banco usa DECIMAL e chega no mesmo resultado.
 library;
 
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+
 /// [valor] em centésimos inteiros (12,34 vira 1234).
-int centesimos(double valor) => (valor * 100).round();
+int centesimos(double valor) {
+  final vezesCem = valor * 100;
+  if (!vezesCem.isFinite) {
+    // Trezentos zeros digitados: vezes cem já não cabe num double.
+    throw DadoInvalidoException('número', 'grande demais');
+  }
+  return vezesCem.round();
+}
 
 /// Soma valores de até duas casas (reais, alqueires, quilos) sem erro.
 double somar(Iterable<double> valores) {

@@ -156,6 +156,24 @@ void regrasDaColheita({
       await expectLater(c.colheita.salvarMedidas([]), recusa('pelo menos um'));
     });
 
+    test('nem com Conferi o peso deixa a conta passar do máximo', () async {
+      await expectLater(
+        c.medida(c.baixada, peso: 0.34, confirmado: true),
+        recusa('pelo menos 1 quilo'),
+      );
+      // O pior caso que passa: tem que gravar e continuar abrindo.
+      await c.lancar(
+        {c.ana: 1000000},
+        data: c.dia(6, 1),
+        emQuilos: true,
+        confirmado: true,
+      );
+      await c.medida(c.baixada, peso: 1, valor: 99999999, confirmado: true);
+      final dia = (await c.colheita.conta(c.ana.id!)).dias.single;
+      expect(dia.alqueires, 1000000);
+      expect(dia.valor, 99999999000000);
+    });
+
     test('data mais velha que a última avisa até quando vale', () async {
       await c.medida(c.baixada, peso: 30, valor: 30);
       await c.medida(c.baixada, valor: 40, desde: c.dia(6, 15));
@@ -558,6 +576,31 @@ void regrasDaColheita({
       expect(lido.data, c.dia(7, 20));
     });
 
+    test('"bom para" com o ano errado não passa nem com Conferi', () async {
+      Future<void> acertar(DateTime bomPara) => c.acertar(
+        c.ana,
+        [c.dia(6, 1)],
+        como: ComoPagou(
+          forma: FormaPagamentoColheita.cheque,
+          cheque: ChequeColheita(
+            numero: '000123',
+            banco: 'Banco do Brasil',
+            bomPara: bomPara,
+          ),
+        ),
+        confirmado: true,
+      );
+      await expectLater(
+        acertar(DateTime(226, 8, 10)),
+        recusa('bom para do cheque (confira o ano)'),
+      );
+      await expectLater(
+        acertar(DateTime(c.ano + 2, 8, 10)),
+        recusa('bom para do cheque (está longe demais no futuro)'),
+      );
+      expect(await c.repos.colheita.contarPagamentos(pessoaId: c.ana.id), 0);
+    });
+
     test('sem forma de pagamento ou com data errada não fecha', () async {
       await expectLater(
         c.acertar(c.ana, [c.dia(6, 1)], como: const ComoPagou()),
@@ -679,6 +722,7 @@ void regrasDaColheita({
       await expectLater(c.adiantar(c.ana, 20000), pergunta('20.000,00'));
       expect((await c.colheita.conta(c.ana.id!)).adiantamento, 600);
       await expectLater(c.adiantar(c.ana, 0), recusa('maior que zero'));
+      await expectLater(c.adiantar(c.ana, 1e300), recusa('grande demais'));
     });
 
     test('desfeito não conta mais', () async {
