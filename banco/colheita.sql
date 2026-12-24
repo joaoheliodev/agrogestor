@@ -2,9 +2,11 @@
 -- banco/colheita.sql
 -- Atualiza um banco SystemAgro já existente (MySQL 8.4) para a
 -- colheita do café: peso e valor do alqueire de cada talhão,
--- temporários, o que cada pessoa colheu e o que já foi pago.
+-- temporários, o que cada pessoa colheu, o que já foi pago e o
+-- nome da fazenda que sai no recibo.
 --
--- Precisa do banco/servicos_campo.sql rodado antes.
+-- Precisa do banco/parametros.sql e do banco/servicos_campo.sql
+-- rodados antes.
 --
 -- 100% idempotente: pode rodar mais de uma vez sem duplicar nem
 -- apagar dados. Só acrescenta: a versão do site que já está no ar
@@ -229,6 +231,23 @@ SET @sql = (
         ),
         'SELECT 1',
         'ALTER TABLE servico_pessoa ADD COLUMN id_pagamento_colheita INT NULL, ADD CONSTRAINT fk_serpessoa_pagamento FOREIGN KEY (id_pagamento_colheita) REFERENCES pagamento_colheita (id_pagamento_colheita)'
+    )
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ------------------------------------------------------------
+-- 6. PARAMETROS_FAZENDA: o nome da fazenda, que sai no recibo
+-- ------------------------------------------------------------
+SET @sql = (
+    SELECT IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE()
+               AND table_name = 'parametros_fazenda'
+               AND column_name = 'nome_fazenda'
+        ),
+        'SELECT 1',
+        'ALTER TABLE parametros_fazenda ADD COLUMN nome_fazenda VARCHAR(80) NULL'
     )
 );
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;

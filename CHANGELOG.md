@@ -4,6 +4,7 @@
 
 - **Colheita do café (24/12/2026):** guia em `docs/colheita/LEIA-ME.md`. Precisa de `banco/colheita.sql`, que só acrescenta: o site antigo continua abrindo o banco.
   - Tela **Colheita** no painel (`/?aba=colheita`): lançar o que cada pessoa colheu num talhão e dia, em alqueires ou em quilos da balança; peso e valor do alqueire por talhão, guardados por data; acerto por dias escolhidos, com vários acertos por pessoa; adiantamento; recibo para imprimir; e o colhido por talhão e por pessoa, com planilha.
+  - **Acertar a turma toda** fecha de uma vez o acerto de quem está marcado, nos dias escolhidos: entram todos, ou nenhum. Cada pessoa fica com o seu recibo, e todos saem em uma impressão só. O nome da fazenda, em **Parâmetros**, sai impresso no recibo.
   - O pagamento diz como foi feito (Pix com a chave da pessoa, cheque com número e banco, dinheiro ou transferência) e vira um gasto do tipo Colheita sozinho. Desfazer tira dos gastos.
   - **Equipe > Temporários**: cadastra a turma inteira de uma vez, dá a saída, e mostra quem ainda tem para receber. A pessoa da equipe ganhou chave Pix.
   - No celular, a colheita pede um talhão por vez, "Como você mediu?" e quanto cada um colheu, com busca de nome. O administrador aprova no painel ou no celular, e o nome novo entra na equipe como temporário.

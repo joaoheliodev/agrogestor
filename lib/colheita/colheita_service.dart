@@ -121,7 +121,75 @@ class ContaDaPessoa {
     required this.dias,
     required this.adiantamento,
   });
+
+  /// A mesma conta, só com os dias em que [entra] responde sim.
+  ContaDaPessoa soDos(bool Function(DateTime dia) entra) => ContaDaPessoa(
+    pessoa: pessoa,
+    dias: [
+      for (final d in dias)
+        if (entra(d.data)) d,
+    ],
+    adiantamento: adiantamento,
+  );
+
+  /// As [contas] só com os dias de [de] a [ate], sem quem não tem nenhum.
+  static List<ContaDaPessoa> doPeriodo(
+    Iterable<ContaDaPessoa> contas,
+    DateTime de,
+    DateTime ate,
+  ) => [
+    for (final c in contas)
+      if (c.soDos((dia) => !dia.isBefore(de) && !dia.isAfter(ate))
+          case final conta when conta.dias.isNotEmpty)
+        conta,
+  ];
+
+  double get alqueires => somar([for (final d in dias) d.alqueires]);
+
+  /// Quanto valem os dias que já têm o peso e o valor do alqueire.
+  double get colheita => somar([for (final d in dias) d.valor ?? 0]);
+
+  /// O primeiro dia em que falta o peso ou o valor do alqueire.
+  DiaColhido? get diaSemValor => dias.where((d) => d.valor == null).firstOrNull;
+
+  /// Quanto do adiantamento cabe descontar da [colheita].
+  double get desconto => min(adiantamento, colheita);
+
+  double get aPagar => faltaPagar(colheita, adiantamento);
 }
+
+/// O que a tela de acertar a turma mostra de uma pessoa: os dias, quanto vale
+/// cada um, quanto vai descontar e a chave Pix.
+String retratoDaConta(ContaDaPessoa conta) => retrato([
+  for (final d in conta.dias)
+    '${formatarData(d.data)} ${centesimos(d.alqueires)} '
+        '${centesimos(d.valor ?? 0)}',
+  centesimos(conta.desconto),
+  conta.pessoa.chavePix,
+]);
+
+/// Quem vai receber no acerto da turma.
+class PessoaDaTurma {
+  final int pessoaId;
+
+  /// O [retratoDaConta] que a tela mostrou.
+  final String? visto;
+  final ComoPagou como;
+
+  const PessoaDaTurma({
+    required this.pessoaId,
+    required this.visto,
+    required this.como,
+  });
+}
+
+/// Um pagamento montado e conferido, pronto para gravar. No acerto, com os
+/// dias que ele paga.
+typedef _Pronto = ({
+  PagamentoColheita pagamento,
+  PessoaEquipe pessoa,
+  List<DiaColhido> dias,
+});
 
 /// Um recibo para imprimir: o pagamento, quem recebeu e os dias pagos.
 class ReciboColheita {
@@ -606,6 +674,26 @@ class ColheitaService {
     );
   }
 
+  /// A conta de cada pessoa que tem dia colhido e não pago.
+  Future<List<ContaDaPessoa>> contasEmAberto() async {
+    final porPessoa = <int, List<LinhaColheita>>{};
+    for (final l in await _colheita.linhas(
+      const FiltroColheita(soEmAberto: true),
+    )) {
+      porPessoa.putIfAbsent(l.producao.pessoaId, () => []).add(l);
+    }
+    final saldos = await _colheita.saldosDeAdiantamento();
+    return [
+      for (final p in await _repos.pessoas.listar())
+        if (porPessoa[p.id] case final linhas?)
+          ContaDaPessoa(
+            pessoa: p,
+            dias: DiaColhido.agrupar(linhas),
+            adiantamento: saldos[p.id] ?? 0,
+          ),
+    ];
+  }
+
   Future<PessoaEquipe> _exigirPessoa(int id) async {
     final pessoa = await _repos.pessoas.buscarPorId(id);
     if (pessoa == null) {
@@ -632,54 +720,144 @@ class ColheitaService {
     if (dias.isEmpty) {
       throw DadoInvalidoException('dias', 'marque pelo menos um');
     }
-    final aberta = await conta(pessoaId);
-    final escolhidos = [
-      for (final d in aberta.dias)
-        if (dias.contains(d.data)) d,
-    ];
-    if (escolhidos.length != dias.length) {
+    final escolhida = (await conta(pessoaId)).soDos(dias.contains);
+    if (escolhida.dias.length != dias.length) {
       throw somaMudou();
     }
-    final semValor = escolhidos.where((d) => d.valor == null).firstOrNull;
-    if (semValor != null) {
-      throw DadoInvalidoException(
-        'dia ${formatarData(semValor.data)}',
-        'falta o peso ou o valor do alqueire do talhão; preencha em Peso e '
-            'valor',
-      );
-    }
-    final bruto = somar([for (final d in escolhidos) d.valor!]);
-    if (totalVisto != null && centesimos(totalVisto) != centesimos(bruto)) {
-      throw somaMudou();
-    }
-    if (centesimos(desconto) > centesimos(aberta.adiantamento)) {
-      throw saldoMenor();
-    }
-    if (!confirmado && data.isBefore(escolhidos.last.data)) {
-      throw ValorForaDoComumException(
-        'dia do pagamento',
-        '${formatarData(data)} é antes do último dia marcado '
-            '(${formatarData(escolhidos.last.data)})',
-      );
-    }
-    _conferirDatas(data, como, confirmado: confirmado);
-    final acerto = PagamentoColheita.acerto(
-      pessoaId: pessoaId,
-      data: data,
-      alqueires: somar([for (final d in escolhidos) d.alqueires]),
-      valorColheita: bruto,
+    final acerto = _montarAcerto(
+      escolhida,
       desconto: desconto,
-      forma: como.forma,
-      chavePix: _chaveDoPix(como, aberta.pessoa),
-      cheque: como.cheque,
-      criadoPor: por,
-      criadoEm: _agora(),
+      data: data,
+      como: como,
+      por: por,
     );
-    await _guardarChave(como, aberta.pessoa, por);
-    final gravado = await _colheita.gravarAcerto(acerto, dias);
-    await _lancarNosGastos(gravado, aberta.pessoa, por, confirmado);
-    _auditar(gravado, aberta.pessoa, 'CADASTRO', por);
-    return gravado;
+    if (totalVisto != null &&
+        centesimos(totalVisto) != centesimos(escolhida.colheita)) {
+      throw somaMudou();
+    }
+    final fechados = await _fechar([acerto], por: por, confirmado: confirmado);
+    return fechados.single;
+  }
+
+  /// Fecha de uma vez o acerto de cada pessoa da [turma], de todos os dias de
+  /// [de] a [ate] que ela ainda não recebeu, já sem o adiantamento. Cada uma
+  /// fica com o seu pagamento. Fecham todos, ou nenhum.
+  Future<List<PagamentoColheita>> fecharTurma(
+    List<PessoaDaTurma> turma, {
+    required DateTime de,
+    required DateTime ate,
+    required DateTime data,
+    required String por,
+    bool confirmado = false,
+  }) async {
+    if (turma.isEmpty) {
+      throw DadoInvalidoException('turma', 'marque pelo menos uma pessoa');
+    }
+    final contas = {
+      for (final c in ContaDaPessoa.doPeriodo(await contasEmAberto(), de, ate))
+        c.pessoa.id: c,
+    };
+    final mudaram = {
+      for (final p in turma)
+        if (contas[p.pessoaId] == null ||
+            retratoDaConta(contas[p.pessoaId]!) != p.visto)
+          p.pessoaId,
+    };
+    if (mudaram.isNotEmpty) {
+      final nomes = [
+        for (final p in await _repos.pessoas.listar())
+          if (mudaram.contains(p.id)) p.nome,
+      ];
+      throw DadoInvalidoException(
+        'acerto',
+        'a conta de ${nomesJuntos(nomes)} mudou enquanto você conferia e nada '
+            'foi salvo; confira e feche de novo',
+      );
+    }
+    return _fechar(
+      [
+        for (final p in turma)
+          _montarAcerto(
+            contas[p.pessoaId]!,
+            desconto: contas[p.pessoaId]!.desconto,
+            data: data,
+            como: p.como,
+            por: por,
+          ),
+      ],
+      por: por,
+      confirmado: confirmado,
+    );
+  }
+
+  /// O acerto dos dias da [conta], ou o recado do que falta, com o nome.
+  _Pronto _montarAcerto(
+    ContaDaPessoa conta, {
+    required double desconto,
+    required DateTime data,
+    required ComoPagou como,
+    required String por,
+  }) {
+    final pessoa = conta.pessoa;
+    try {
+      if (conta.diaSemValor case final dia?) {
+        throw DadoInvalidoException(
+          'dia ${formatarData(dia.data)}',
+          'falta o peso ou o valor do alqueire do talhão; preencha em Peso e '
+              'valor',
+        );
+      }
+      if (centesimos(desconto) > centesimos(conta.adiantamento)) {
+        throw saldoMenor();
+      }
+      return (
+        pagamento: PagamentoColheita.acerto(
+          pessoaId: pessoa.id!,
+          data: data,
+          alqueires: conta.alqueires,
+          valorColheita: conta.colheita,
+          desconto: desconto,
+          forma: como.forma,
+          chavePix: _chaveDoPix(como, pessoa),
+          cheque: como.cheque,
+          criadoPor: por,
+          criadoEm: _agora(),
+        ),
+        pessoa: pessoa,
+        dias: conta.dias,
+      );
+    } on DadoInvalidoException catch (e) {
+      throw DadoInvalidoException('${e.campo} de ${pessoa.nome}', e.motivo);
+    }
+  }
+
+  Future<List<PagamentoColheita>> _fechar(
+    List<_Pronto> acertos, {
+    required String por,
+    required bool confirmado,
+  }) async {
+    var ultimo = acertos.first.dias.last.data;
+    for (final a in acertos) {
+      _conferirDatas(a.pagamento);
+      final dia = a.dias.last.data;
+      ultimo = dia.isAfter(ultimo) ? dia : ultimo;
+    }
+    final data = acertos.first.pagamento.data;
+    await _pagar(
+      acertos,
+      avisos: [
+        if (data.isBefore(ultimo))
+          'O dia do pagamento (${formatarData(data)}) é antes do último dia '
+              'colhido neste acerto (${formatarData(ultimo)})',
+      ],
+      por: por,
+      confirmado: confirmado,
+      gravar: () => _colheita.gravarAcertos([
+        for (final a in acertos)
+          (acerto: a.pagamento, dias: {for (final d in a.dias) d.data}),
+      ]),
+    );
+    return [for (final a in acertos) a.pagamento];
   }
 
   /// Registra dinheiro entregue antes do acerto.
@@ -710,55 +888,45 @@ class ColheitaService {
       criadoPor: por,
       criadoEm: _agora(),
     );
-    _conferirDatas(data, como, confirmado: confirmado);
-    if (!confirmado && valor > adiantamentoMaximoComum) {
-      throw ValorForaDoComumException(
-        'adiantamento',
-        '${reais(valor)} é fora do comum',
-      );
-    }
-    if (!confirmado) {
-      final ultimos = await _colheita.pagamentos(
-        pessoaId: pessoaId,
-        limite: 20,
-      );
-      final repetido = ultimos.any(
-        (p) =>
-            !p.desfeito &&
-            !p.acerto &&
-            p.data == data &&
-            centesimos(p.valor) == centesimos(valor),
-      );
-      if (repetido) {
-        throw ValorForaDoComumException(
-          'adiantamento',
-          '${pessoa.nome} já tem um de ${reais(valor)} em '
+    _conferirDatas(adiantamento);
+    await _pagar(
+      [(pagamento: adiantamento, pessoa: pessoa, dias: const [])],
+      avisos: [
+        if (valor > adiantamentoMaximoComum)
+          'O adiantamento de ${reais(valor)} é fora do comum',
+        if (await _jaAdiantou(adiantamento))
+          '${pessoa.nome} já tem um adiantamento de ${reais(valor)} em '
               '${formatarData(data)}; confirme só se for outro',
-        );
-      }
-    }
-    await _guardarChave(como, pessoa, por);
-    final gravado = await _colheita.gravarAdiantamento(adiantamento);
-    await _lancarNosGastos(gravado, pessoa, por, confirmado);
-    _auditar(gravado, pessoa, 'CADASTRO', por);
-    return gravado;
+      ],
+      por: por,
+      confirmado: confirmado,
+      gravar: () => _colheita.gravarAdiantamento(adiantamento),
+    );
+    return adiantamento;
+  }
+
+  Future<bool> _jaAdiantou(PagamentoColheita novo) async {
+    final ultimos = await _colheita.pagamentos(
+      pessoaId: novo.pessoaId,
+      limite: 20,
+    );
+    return ultimos.any(
+      (p) =>
+          !p.desfeito &&
+          !p.acerto &&
+          p.data == novo.data &&
+          centesimos(p.valor) == centesimos(novo.valor),
+    );
   }
 
   /// O dia do pagamento e, quando é cheque, o "bom para" combinado.
-  void _conferirDatas(
-    DateTime data,
-    ComoPagou como, {
-    required bool confirmado,
-  }) {
-    if (data.isAfter(_hoje)) {
+  void _conferirDatas(PagamentoColheita p) {
+    if (p.data.isAfter(_hoje)) {
       throw DadoInvalidoException('dia do pagamento', 'ainda não chegou');
     }
-    _conferirAno(data);
-    if (como.cheque?.bomPara case final dia?) {
+    _conferirAno(p.data);
+    if (p.cheque?.bomPara case final dia?) {
       _conferirAno(dia, 'bom para do cheque');
-    }
-    if (!confirmado && _fazMuitoTempo(data)) {
-      throw ValorForaDoComumException('dia do pagamento', _muitoVelho(data));
     }
   }
 
@@ -774,13 +942,57 @@ class ColheitaService {
       ? chavePixValida(como.chavePix) ?? pessoa.chavePix
       : null;
 
+  /// Pergunta se está certo o que parece engano, grava os pagamentos com
+  /// [gravar] e lança nos gastos. Entram todos, ou nenhum.
+  Future<void> _pagar(
+    List<_Pronto> prontos, {
+    required List<String> avisos,
+    required String por,
+    required bool confirmado,
+    required Future<void> Function() gravar,
+  }) async {
+    if (!confirmado) {
+      final data = prontos.first.pagamento.data;
+      _perguntar({
+        if (_fazMuitoTempo(data)) 'No dia do pagamento, ${_muitoVelho(data)}',
+        ...avisos,
+        ...?await gastos?.conferir(_paraOsGastos(prontos)),
+      });
+    }
+    for (final p in prontos) {
+      await _guardarChave(p.pagamento.chavePix, p.pessoa, por);
+    }
+    await gravar();
+    await _lancarNosGastos(prontos, por: por, confirmado: confirmado);
+    for (final p in prontos) {
+      _auditar(p.pagamento, p.pessoa, 'CADASTRO', por);
+    }
+  }
+
+  /// Todos os [avisos] em uma pergunta só, porque "Conferi" vale para todos.
+  static void _perguntar(Set<String> avisos) {
+    if (avisos.isEmpty) {
+      return;
+    }
+    const cabem = 3;
+    final outros = avisos.length - cabem;
+    throw ValorForaDoComumException(
+      'confira',
+      [
+        ...avisos.take(cabem).map(comPonto),
+        if (outros > 0)
+          'E mais $outros ${plural(outros, 'aviso', 'avisos')} como '
+              '${plural(outros, 'esse', 'esses')}.',
+      ].join(' '),
+    );
+  }
+
   /// Uma chave nova digitada no pagamento passa a ser a do cadastro.
   Future<void> _guardarChave(
-    ComoPagou como,
+    String? chave,
     PessoaEquipe pessoa,
     String por,
   ) async {
-    final chave = _chaveDoPix(como, pessoa);
     if (chave == null || chave == pessoa.chavePix) {
       return;
     }
@@ -795,35 +1007,28 @@ class ColheitaService {
     );
   }
 
-  /// Lança o pagamento nos gastos. Se não der, tira o que acabou de gravar:
-  /// ou fica nos dois lugares, ou em nenhum.
+  /// Lança os pagamentos nos gastos. Se não der, tira o que acabou de gravar:
+  /// ou ficam nos dois lugares, ou em nenhum.
   Future<void> _lancarNosGastos(
-    PagamentoColheita pagamento,
-    PessoaEquipe pessoa,
-    String por,
-    bool confirmado,
-  ) async {
-    final ligados = gastos;
-    if (ligados == null || pagamento.valor == 0) {
+    List<_Pronto> prontos, {
+    required String por,
+    required bool confirmado,
+  }) async {
+    final novos = _paraOsGastos(prontos);
+    if (novos.isEmpty) {
       return;
     }
     try {
-      await ligados.lancar(
-        pagamento,
-        descricao: await _descricao(pagamento, pessoa),
-        quemRecebeu: pessoa.nome,
-        por: por,
-        confirmado: confirmado,
-      );
+      await gastos?.lancar(novos, por: por, confirmado: confirmado);
     } catch (_) {
+      final ids = [for (final p in prontos) p.pagamento.id!];
       try {
-        await _colheita.cancelarGravacao(pagamento.id!);
+        await _colheita.cancelarGravacao(ids);
       } catch (erro, pilha) {
-        // Fica pago na colheita e fora dos gastos: a tela Recibos mostra o
+        // Ficam pagos na colheita e fora dos gastos: a tela Recibos mostra o
         // aviso e deixa lançar de novo.
         RegistroErros.registrar(
-          'tirar o pagamento da colheita #${pagamento.id} que não entrou nos '
-          'gastos',
+          'tirar os pagamentos da colheita $ids que não entraram nos gastos',
           erro,
           pilha,
         );
@@ -832,17 +1037,29 @@ class ColheitaService {
     }
   }
 
-  Future<String> _descricao(PagamentoColheita p, PessoaEquipe pessoa) async {
-    if (!p.acerto) {
+  /// O que o adiantamento cobriu inteiro não tirou dinheiro da fazenda.
+  static List<GastoDaColheita> _paraOsGastos(List<_Pronto> prontos) => [
+    for (final p in prontos)
+      if (p.pagamento.valor > 0)
+        (
+          pagamento: p.pagamento,
+          descricao: _descricao(p),
+          quemRecebeu: p.pessoa.nome,
+        ),
+  ];
+
+  static String _descricao(_Pronto pronto) {
+    final (:pagamento, :pessoa, :dias) = pronto;
+    if (!pagamento.acerto) {
       return 'Adiantamento da colheita: ${pessoa.nome}';
     }
-    final dias = DiaColhido.agrupar(await _colheita.linhasDoPagamento(p.id!));
+    final alqueires = pagamento.alqueires!;
     final periodo = dias.length == 1
         ? formatarData(dias.single.data)
         : '${dias.length} dias, de ${formatarData(dias.first.data)} a '
               '${formatarData(dias.last.data)}';
-    return 'Colheita: ${pessoa.nome}, ${quantidadeBr(p.alqueires!, 2)} '
-        '${p.alqueires == 1 ? 'alqueire' : 'alqueires'} ($periodo)';
+    return 'Colheita: ${pessoa.nome}, ${quantidadeBr(alqueires, 2)} '
+        '${alqueires == 1 ? 'alqueire' : 'alqueires'} ($periodo)';
   }
 
   void _auditar(
@@ -866,23 +1083,43 @@ class ColheitaService {
 
   // ---------------------------------------------------------------- recibos
 
-  /// Desfaz um pagamento errado: sai dos gastos e os dias voltam a ficar em
-  /// aberto.
-  Future<PagamentoColheita> desfazer(int id, {required String por}) async {
-    final pagamento = await _exigirPagamento(id);
-    if (pagamento.desfeito) {
-      throw DadoInvalidoException('recibo', 'o número $id já foi desfeito');
+  /// Desfaz pagamentos errados, todos ou nenhum: saem dos gastos e os dias
+  /// voltam a ficar em aberto. Devolve os que desfez, sem os que já estavam
+  /// desfeitos.
+  Future<List<PagamentoColheita>> desfazer(
+    Iterable<int> ids, {
+    required String por,
+  }) async {
+    final pagamentos = [for (final id in ids) await _exigirPagamento(id)];
+    final valendo = [
+      for (final p in pagamentos)
+        if (!p.desfeito) p,
+    ];
+    if (valendo.isEmpty) {
+      throw DadoInvalidoException(
+        'recibo',
+        ids.length == 1
+            ? 'o número ${ids.single} já foi desfeito'
+            : 'todos já foram desfeitos',
+      );
     }
-    if (!pagamento.acerto) {
-      final saldos = await _colheita.saldosDeAdiantamento();
-      if (pagamento.valor > (saldos[pagamento.pessoaId] ?? 0)) {
+    // Antes de mexer nos gastos: depois, a recusa deixaria só eles desfeitos.
+    final saldos = await _colheita.saldosDeAdiantamento();
+    for (final p in valendo.where((p) => !p.acerto)) {
+      final sobra = centesimos(saldos[p.pessoaId] ?? 0) - centesimos(p.valor);
+      if (sobra < 0) {
         throw adiantamentoDescontado();
       }
+      saldos[p.pessoaId] = sobra / 100;
     }
-    await gastos?.cancelar(id, por: por);
-    final desfeito = await _colheita.desfazer(id, por: por, quando: _agora());
-    _auditar(desfeito, await _exigirPessoa(desfeito.pessoaId), 'EXCLUSAO', por);
-    return desfeito;
+    final quais = [for (final p in valendo) p.id!];
+    final agora = _agora();
+    await gastos?.cancelar(quais, por: por);
+    await _colheita.desfazer(quais, por: por, quando: agora);
+    for (final p in valendo) {
+      _auditar(p, await _exigirPessoa(p.pessoaId), 'EXCLUSAO', por);
+    }
+    return [for (final p in valendo) p.desfeitoPorAlguem(por, agora)];
   }
 
   /// Lança de novo nos gastos um pagamento que ficou fora deles.
@@ -899,11 +1136,14 @@ class ColheitaService {
     if ((await ligados.lancados()).contains(id)) {
       return;
     }
-    final pessoa = await _exigirPessoa(pagamento.pessoaId);
     await ligados.lancar(
-      pagamento,
-      descricao: await _descricao(pagamento, pessoa),
-      quemRecebeu: pessoa.nome,
+      _paraOsGastos([
+        (
+          pagamento: pagamento,
+          pessoa: await _exigirPessoa(pagamento.pessoaId),
+          dias: DiaColhido.agrupar(await _colheita.linhasDoPagamento(id)),
+        ),
+      ]),
       por: por,
       confirmado: confirmado,
     );
@@ -930,16 +1170,15 @@ class ColheitaService {
     return pagamento;
   }
 
-  /// O recibo do pagamento [id], ou `null` se ele não existe.
-  Future<ReciboColheita?> recibo(int id) async {
-    final pagamento = await _colheita.buscarPagamento(id);
-    if (pagamento == null) {
-      return null;
-    }
-    return ReciboColheita(
-      pagamento: pagamento,
-      pessoa: await _exigirPessoa(pagamento.pessoaId),
-      dias: DiaColhido.agrupar(await _colheita.linhasDoPagamento(id)),
-    );
-  }
+  /// Os recibos dos pagamentos [ids], na mesma ordem. O que não existe fica de
+  /// fora.
+  Future<List<ReciboColheita>> recibos(Iterable<int> ids) async => [
+    for (final id in ids)
+      if (await _colheita.buscarPagamento(id) case final pagamento?)
+        ReciboColheita(
+          pagamento: pagamento,
+          pessoa: await _exigirPessoa(pagamento.pessoaId),
+          dias: DiaColhido.agrupar(await _colheita.linhasDoPagamento(id)),
+        ),
+  ];
 }

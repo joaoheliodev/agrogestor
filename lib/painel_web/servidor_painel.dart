@@ -64,6 +64,8 @@ import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/folha_do_recibo.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart'
+    show linkDosRecibos;
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -450,7 +452,7 @@ class ServidorPainel {
           bytes: utf8.encode(await _planilhaDaColheita(q)),
         );
       case '/colheita/recibo':
-        await _mostrarRecibo(req, admin);
+        await _mostrarRecibosDaColheita(req, admin);
       case '/gastos/recibo':
         await _mostrarFotoDoRecibo(req);
       case final caminho when caminho.startsWith('/exportar/'):
@@ -508,20 +510,25 @@ class ServidorPainel {
     );
   }
 
-  Future<void> _mostrarRecibo(HttpRequest req, UsuarioCampo? admin) async {
+  Future<void> _mostrarRecibosDaColheita(
+    HttpRequest req,
+    UsuarioCampo? admin,
+  ) async {
     final q = req.uri.queryParameters;
-    final id = int.tryParse(q['id'] ?? '');
-    final recibo = id == null ? null : await _colheita.recibo(id);
-    if (recibo == null) {
+    final recibos = await _colheita.recibos({
+      for (final id in (q['id'] ?? '').split(',')) ?int.tryParse(id),
+    });
+    if (recibos.isEmpty) {
       await _enviarNaoExiste(req);
       return;
     }
     await _enviarHtml(
       req,
-      renderizarRecibo(
-        recibo,
+      renderizarRecibos(
+        recibos,
         talhoes: {for (final t in await _repos.talhoes.listarTodos()) t.id!: t},
         menu: await _menu(admin),
+        fazenda: parametros.nomeFazenda,
         acabouDeFechar: q['novo'] == '1',
       ),
     );
@@ -685,9 +692,8 @@ class ServidorPainel {
         await _redirecionar(req, aba: 'colheita');
         return;
       }
-      final recibo = depois.recibo;
-      if (recibo != null) {
-        await _irPara(req, '/colheita/recibo?id=$recibo&novo=1');
+      if (depois.recibos.isNotEmpty) {
+        await _irPara(req, '${linkDosRecibos(depois.recibos)}&novo=1');
         return;
       }
       await _redirecionar(

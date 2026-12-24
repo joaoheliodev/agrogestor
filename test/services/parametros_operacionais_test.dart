@@ -46,6 +46,18 @@ void main() {
       }
     });
 
+    test('o nome da fazenda sai limpo, e pode faltar', () {
+      ParametrosOperacionais com(String? nome) => ParametrosOperacionais(
+        toleranciaSobredosePercentual: 10,
+        nomeFazenda: nome,
+      );
+      expect(com('  Fazenda Teste ').nomeFazenda, 'Fazenda Teste');
+      expect(com('   ').nomeFazenda, isNull);
+      expect(com(null).nomeFazenda, isNull);
+      expect(com('F' * 80).nomeFazenda, hasLength(80));
+      expect(() => com('F' * 81), recusa);
+    });
+
     test('recusa numero que nao cabe no banco', () {
       expect(
         () => ParametrosOperacionais(toleranciaSobredosePercentual: 1e6),

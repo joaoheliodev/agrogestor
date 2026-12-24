@@ -201,6 +201,12 @@ const List<PecaDoBanco> pecasDoBanco = [
     coluna: 'id_pagamento_colheita',
   ),
   PecaDoBanco(
+    'parametros_fazenda',
+    'colheita.sql',
+    'nome da fazenda no recibo da colheita',
+    coluna: 'nome_fazenda',
+  ),
+  PecaDoBanco(
     'conta_mes',
     'gastos.sql',
     'vários gastos do mesmo tipo no mês',

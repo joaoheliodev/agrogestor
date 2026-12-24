@@ -14,11 +14,11 @@ import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
 
 /// O que dizer e para onde ir depois de gravar: uma parte da tela Colheita
-/// ([lugar]) ou o recibo que acabou de sair.
+/// ([lugar]) ou os [recibos] que acabaram de sair.
 typedef DepoisDaColheita = ({
   String? ok,
   Map<String, String> lugar,
-  int? recibo,
+  List<int> recibos,
 });
 
 /// O que a tela **Colheita** grava: lançamentos, peso e valor do alqueire,
@@ -43,6 +43,11 @@ class AcoesColheita {
     },
     'acerto' ||
     'adiantar' => {'ver': 'acerto', 'pessoa_id': ?form.texto('pessoa_id')},
+    'turma' => {
+      'ver': 'turma',
+      'de': ?form.texto('de'),
+      'ate': ?form.texto('ate'),
+    },
     'medidas' || 'tirar-medida' => const {'ver': 'medidas'},
     _ => const {'ver': 'recibos'},
   };
@@ -59,6 +64,7 @@ class AcoesColheita {
     'medidas' => await _salvarMedidas(form, por: por),
     'tirar-medida' => await _tirarMedida(form, por: por),
     'acerto' => await _acertar(form, por: por),
+    'turma' => await _acertarTurma(form, por: por),
     'adiantar' => await _adiantar(form, por: por),
     'desfazer' => await _desfazer(form, por: por),
     'relancar' => await _relancar(form, por: por),
@@ -128,7 +134,7 @@ class AcoesColheita {
             'Colheita do talhão $talhao em ${formatarData(salvo.data)} '
             'corrigida.',
         lugar: const {'ver': 'colhido'},
-        recibo: null,
+        recibos: const <int>[],
       );
     }
     return (
@@ -139,7 +145,7 @@ class AcoesColheita {
         'dia': dataIso(data),
         'em': emQuilos ? 'quilos' : 'alqueires',
       },
-      recibo: null,
+      recibos: const <int>[],
     );
   }
 
@@ -187,7 +193,7 @@ class AcoesColheita {
           'Lançamento do talhão $talhao em $dia excluído.'
           '${doCelular == null ? '' : ' A anotação do celular voltou para Aprovações.'}',
       lugar: const {'ver': 'colhido'},
-      recibo: null,
+      recibos: const <int>[],
     );
   }
 
@@ -254,7 +260,7 @@ class AcoesColheita {
     return (
       ok: 'Peso e valor salvos em $onde.${_contaRefeita(refeitas)}',
       lugar: const {'ver': 'medidas'},
-      recibo: null,
+      recibos: const <int>[],
     );
   }
 
@@ -292,7 +298,7 @@ class AcoesColheita {
     return (
       ok: 'Tirado.${_contaRefeita(refeitas)}',
       lugar: const {'ver': 'medidas'},
-      recibo: null,
+      recibos: const <int>[],
     );
   }
 
@@ -317,7 +323,7 @@ class AcoesColheita {
       por: por,
       confirmado: form.confirmado,
     );
-    return (ok: null, lugar: const <String, String>{}, recibo: pago.id);
+    return _abrirRecibos([pago]);
   }
 
   Future<DepoisDaColheita> _adiantar(
@@ -336,19 +342,59 @@ class AcoesColheita {
       por: por,
       confirmado: form.confirmado,
     );
-    return (ok: null, lugar: const <String, String>{}, recibo: pago.id);
+    return _abrirRecibos([pago]);
   }
 
-  static ComoPagou _comoPagou(Map<String, List<String>> form) {
+  /// Fecha o acerto de quem está marcado. A forma de pagamento, o banco e o
+  /// "bom para" são os mesmos para todos; a chave Pix e o número do cheque são
+  /// de cada um.
+  Future<DepoisDaColheita> _acertarTurma(
+    Map<String, List<String>> form, {
+    required String por,
+  }) async {
+    final pagos = await _colheita.fecharTurma(
+      [
+        for (final marcada in form['pessoa_id'] ?? const <String>[])
+          if (int.tryParse(marcada) case final id?)
+            PessoaDaTurma(
+              pessoaId: id,
+              visto: form.texto('visto_$id'),
+              como: _comoPagou(form, chave: 'chave_$id', cheque: 'cheque_$id'),
+            ),
+      ],
+      de: form.data('de', 'o primeiro dia do período'),
+      ate: form.data('ate', 'o último dia do período'),
+      data: form.data('data', 'o dia do pagamento'),
+      por: por,
+      confirmado: form.confirmado,
+    );
+    return _abrirRecibos(pagos);
+  }
+
+  static DepoisDaColheita _abrirRecibos(List<PagamentoColheita> pagos) =>
+      (ok: null, lugar: const {}, recibos: [for (final p in pagos) p.id!]);
+
+  /// Lê a forma de pagamento. [chave] e [cheque] são os campos da chave Pix e
+  /// do número do cheque.
+  ///
+  /// A chave que está como a tela mostrou não vale como nova: se o cadastro
+  /// mudou no meio, vale a de lá.
+  static ComoPagou _comoPagou(
+    Map<String, List<String>> form, {
+    String chave = 'chave_pix',
+    String cheque = 'cheque_numero',
+  }) {
     final texto = form.texto('forma');
     final forma = texto == null ? null : FormaPagamentoColheita.deTexto(texto);
+    final escrita = form.texto(chave);
+    final numero = form.texto(cheque);
     return ComoPagou(
       forma: forma,
-      chavePix: form.texto('chave_pix'),
-      cheque: forma != FormaPagamentoColheita.cheque
+      chavePix: escrita == form.texto('era_$chave') ? null : escrita,
+      cheque: forma != FormaPagamentoColheita.cheque || numero == null
           ? null
           : ChequeColheita(
-              numero: form.texto('cheque_numero') ?? '',
+              numero: numero,
               banco: form.texto('cheque_banco') ?? '',
               bomPara: form.texto('cheque_bom_para') == null
                   ? null
@@ -363,20 +409,26 @@ class AcoesColheita {
     Map<String, List<String>> form, {
     required String por,
   }) async {
-    final p = await _colheita.desfazer(
-      form.id('pagamento_id', 'o recibo'),
-      por: por,
-    );
-    final nome = (await _repos.pessoas.buscarPorId(p.pessoaId))?.nome ?? '';
+    final desfeitos = await _colheita.desfazer([
+      for (final id in form['pagamento_id'] ?? const [''])
+        int.tryParse(id) ?? (throw const FormatException('Escolha o recibo.')),
+    ], por: por);
     return (
-      ok: p.acerto
-          ? 'Recibo nº ${p.id} desfeito. Os dias voltaram para o acerto de '
-                '$nome.'
-          : 'Recibo nº ${p.id} desfeito. O adiantamento de $nome não vale '
-                'mais.',
+      ok: desfeitos.length == 1
+          ? await _umDesfeito(desfeitos.single)
+          : '${desfeitos.length} recibos desfeitos. Os dias voltaram para o '
+                'acerto.',
       lugar: const {'ver': 'recibos'},
-      recibo: null,
+      recibos: const <int>[],
     );
+  }
+
+  Future<String> _umDesfeito(PagamentoColheita p) async {
+    final nome = (await _repos.pessoas.buscarPorId(p.pessoaId))?.nome ?? '';
+    return p.acerto
+        ? 'Recibo nº ${p.id} desfeito. Os dias voltaram para o acerto de '
+              '$nome.'
+        : 'Recibo nº ${p.id} desfeito. O adiantamento de $nome não vale mais.';
   }
 
   Future<DepoisDaColheita> _relancar(
@@ -392,7 +444,7 @@ class AcoesColheita {
     return (
       ok: 'Recibo nº $id lançado nos gastos.',
       lugar: const {'ver': 'recibos'},
-      recibo: null,
+      recibos: const <int>[],
     );
   }
 

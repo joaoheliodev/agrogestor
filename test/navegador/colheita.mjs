@@ -410,6 +410,118 @@ await caso('desfazer devolve os dias e o recibo fica marcado', async () => {
   verdade(diasPagos.every((d) => voltaram.includes(d)), 'os dias não voltaram: ' + voltaram);
 });
 
+// ------------------------------------------------ painel: a turma toda
+console.log('\nPAINEL: ACERTAR A TURMA TODA');
+const diaIso = (atras) => new Date(Date.now() - atras * 864e5 - 3 * 36e5).toISOString().slice(0, 10);
+const naLista = pc.locator('#tabela_turma tbody tr');
+const naLinha = (nome) => naLista.filter({ hasText: nome });
+const chequeDe = (nome) => pc.getByLabel(`Cheque nº de ${nome}`);
+let recibosDaTurma = '';
+
+await caso('todo mundo vem marcado, e a conta é de quem fica', async () => {
+  await abrir('/?aba=parametros');
+  await pc.fill('#par_nome', 'Fazenda Teste');
+  await pc.click('text=Salvar parâmetros');
+  await pc.waitForSelector('text=Parâmetros atualizados');
+  await abrir('/?aba=colheita&ver=acerto');
+  await pc.click('text=Acertar a turma toda');
+  const pessoas = await naLista.count();
+  igual(await naLista.locator('input[name=pessoa_id]:checked').count(), pessoas, 'pessoas marcadas');
+  contem(await conta(), `Pessoas ${pessoas}`);
+  const antes = await conta();
+  await naLinha('Bento Teste').locator('input[name=pessoa_id]').uncheck();
+  contem(await conta(), `Pessoas ${pessoas - 1}`);
+  verdade(await conta() !== antes, 'a conta não mudou');
+});
+
+await caso('com outros dias escolhidos, só fecha depois de Mostrar', async () => {
+  const fechar = pc.locator('button', { hasText: 'Fechar acerto da turma' });
+  await pc.fill('#tu_de', diaIso(6));
+  await pc.fill('#tu_ate', diaIso(1));
+  verdade(await fechar.isDisabled(), 'deixou fechar com a lista dos outros dias');
+  verdade(await pc.locator('[data-mudou-os-dias]').isVisible(), 'não disse o que fazer');
+  await pc.click('text=Mostrar');
+  await pc.waitForURL(/ate=/);
+  verdade(await fechar.isEnabled(), 'não deixa fechar');
+  contem(await pc.innerText('#titulo-quem-recebe + p'), 'de ' + diaIso(6).split('-').reverse().join('/'));
+});
+
+await caso('Pix: Enter anda nas chaves que faltam e não fecha sozinho', async () => {
+  await pc.check('input[name=forma][value=Pix]');
+  const chaves = pc.locator('input[name^=chave_]:visible');
+  const quantas = await chaves.count();
+  verdade(quantas > 1, 'chaves para escrever: ' + quantas);
+  await chaves.first().focus();
+  for (let i = 0; i < quantas; i++) await pc.keyboard.press('Enter');
+  igual(limpo(await pc.evaluate(() => document.activeElement.textContent)), 'Fechar acerto da turma', 'onde o Enter parou');
+  contem(pc.url(), 'ver=turma');
+  // Quem sai da lista não precisa da chave.
+  const daGilda = pc.getByLabel('Chave Pix de Gilda Teste');
+  verdade(await daGilda.isEnabled(), 'não pede a chave da Gilda');
+  await naLinha('Gilda Teste').locator('input[name=pessoa_id]').uncheck();
+  verdade(await daGilda.isDisabled(), 'ainda pede a chave da Gilda');
+  await foto(pc, 'colheita-11-turma-pix');
+  await pc.click('text=Marcar todos');
+  verdade(await daGilda.isEnabled(), 'marcar todos não pediu a chave da Gilda');
+});
+
+await caso('folha de cheque repetida pergunta, e nada do que foi escrito se perde', async () => {
+  await pc.check('input[name=forma][value=Cheque]');
+  await pc.click('text=Desmarcar todos');
+  contem(await pc.innerText('[data-conta-vazia]'), 'Marque pelo menos uma pessoa');
+  for (const nome of ['Ana Teste', 'Davi Teste', 'Elza Teste']) {
+    await naLinha(nome).locator('input[name=pessoa_id]').check();
+  }
+  await pc.fill('#tu_banco', 'Banco Teste');
+  await chequeDe('Ana Teste').fill('000301');
+  await chequeDe('Davi Teste').fill('000302');
+  await chequeDe('Elza Teste').fill('000302');
+  await pc.click('text=Fechar acerto da turma');
+  await pc.waitForSelector('text=Conferi, pode fechar');
+  contem(await aviso(), 'Já existe cheque com o nº 000302');
+  igual(await naLista.locator('input[name=pessoa_id]:checked').count(), 3, 'pessoas marcadas');
+  igual(await chequeDe('Ana Teste').inputValue(), '000301', 'número do cheque da Ana');
+  igual(await chequeDe('Elza Teste').inputValue(), '000302', 'número do cheque da Elza');
+  contem(await conta(), 'Pessoas 3');
+  await chequeDe('Elza Teste').fill('000303');
+  await foto(pc, 'colheita-12-turma-cheque');
+  await pc.click('text=Fechar acerto da turma');
+  await pc.waitForSelector('.cc-recibo');
+});
+
+await caso('sai um recibo para cada pessoa, com o nome da fazenda', async () => {
+  recibosDaTurma = new URL(pc.url()).pathname + '?id=' + new URL(pc.url()).searchParams.get('id');
+  contem(await aviso(), 'Acerto de 3 pessoas salvo');
+  const recibos = pc.locator('.cc-recibo');
+  igual(await recibos.count(), 3, 'recibos');
+  for (const [i, nome, cheque] of [[0, 'Ana Teste', '000301'], [1, 'Davi Teste', '000302'], [2, 'Elza Teste', '000303']]) {
+    const texto = limpo(await recibos.nth(i).innerText());
+    contem(texto, 'Recebi de Fazenda Teste a quantia de');
+    contem(texto, nome);
+    contem(texto, `Cheque nº ${cheque}, Banco Teste`);
+  }
+  await foto(pc, 'colheita-13-recibos-da-turma');
+  // No papel saem só os recibos, e o da pessoa não se parte entre duas folhas.
+  await pc.emulateMedia({ media: 'print' });
+  verdade(!(await pc.locator('#menu-painel').isVisible()), 'o menu foi para o papel');
+  verdade(!(await pc.locator('text=Quanto pagar a cada pessoa').isVisible()), 'a lista foi para o papel');
+  igual(await recibos.first().evaluate((e) => getComputedStyle(e).breakInside), 'avoid');
+  await pc.emulateMedia({ media: 'screen' });
+});
+
+await caso('quem já recebeu sai da turma, e desfazer todos devolve', async () => {
+  const daAna = async () => {
+    await abrir(`/?aba=colheita&ver=turma&de=${diaIso(6)}&ate=${diaIso(1)}`);
+    return naLinha('Ana Teste').count();
+  };
+  igual(await daAna(), 0, 'a Ana na lista depois de receber');
+  await abrir(recibosDaTurma + '&novo=1');
+  await pc.click('text=Saiu errado? Desfazer todos');
+  await pc.click('button:has-text("Desfazer 3 recibos")');
+  await pc.waitForSelector('text=3 recibos desfeitos');
+  igual(await daAna(), 1, 'a Ana na lista depois de desfazer');
+});
+
 // --------------------------------------------------------- telas pequenas
 console.log('\nPAINEL NO CELULAR (360 px)');
 const mini = await abrirAba({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
@@ -417,6 +529,8 @@ for (const [nome, caminho] of [
   ['Aprovações', '/?aba=aprovacoes'],
   ['Lançar', '/?aba=colheita'],
   ['Acerto', '/?aba=colheita&ver=acerto'],
+  ['Acertar a turma', '/?aba=colheita&ver=turma'],
+  ['Recibos da turma', recibosDaTurma + '&novo=1'],
   ['Colhido', '/?aba=colheita&ver=colhido'],
   ['Recibos', '/?aba=colheita&ver=recibos'],
   ['Peso e valor', '/?aba=colheita&ver=medidas'],

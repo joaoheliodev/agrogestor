@@ -9,13 +9,18 @@ class DadosTelaParametros {
   const DadosTelaParametros({required this.parametros});
 }
 
-/// **Parâmetros** (`/?aba=parametros`): os três números que mudam os avisos e
-/// a sugestão de compra, com o efeito de cada um.
+/// **Parâmetros** (`/?aba=parametros`): o nome da fazenda e os três números que
+/// mudam os avisos e a sugestão de compra, com o efeito de cada um.
 void renderizarAbaParametros(StringBuffer buffer, DadosTelaParametros tela) {
   final p = tela.parametros;
   buffer.writeln('''
 <section class="cc-ficha cc-ficha--estreita" aria-label="Parâmetros da fazenda">
   <form method="post" action="/acao/parametros/salvar" data-rascunho>
+    <div class="cc-field">
+      <label class="cc-label" for="par_nome">Nome da fazenda</label>
+      <input id="par_nome" class="cc-input" type="text" name="nome_fazenda" maxlength="80" autocomplete="organization" value="${esc(p.nomeFazenda)}" aria-describedby="par_nome_ajuda">
+      <p id="par_nome_ajuda" class="cc-ajuda-campo">Sai no recibo da colheita. Sem ele, o recibo vem com uma linha para escrever à mão.</p>
+    </div>
     <div class="cc-field">
       <label class="cc-label" for="par_tolerancia">Quanto a dose pode passar do pedido (%)</label>
       <input id="par_tolerancia" class="cc-input cc-input--curto" type="text" name="tolerancia" inputmode="decimal" value="${esc(formatarCompacto(p.toleranciaSobredosePercentual))}" aria-describedby="par_tolerancia_ajuda" required>

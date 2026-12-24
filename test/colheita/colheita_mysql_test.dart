@@ -16,15 +16,14 @@ import 'cenario_colheita.dart';
 import 'regras_da_colheita.dart';
 
 /// As mesmas regras da memória num MySQL de verdade, e as contas dos dois
-/// comparadas com números sorteados. Cada teste usa um ano só dele, então não
-/// mexe no que outros testes gravaram.
+/// comparadas com números sorteados. O banco guarda o que os outros testes
+/// gravaram, então cada um usa um ano só dele.
 void main() {
   final amb = Platform.environment;
   final pode =
       (amb['DB_HOST'] ?? '').isNotEmpty &&
       amb['CADERNO_TESTE_PODE_APAGAR'] == 'sim';
   final sorteio = Random();
-  int ano() => 2100 + sorteio.nextInt(7000);
   String sufixo() => ' ${DateTime.now().microsecondsSinceEpoch}';
 
   group(
@@ -38,9 +37,23 @@ void main() {
       });
       tearDownAll(() => banco.fechar());
 
+      Future<int> anoSemColheita() async {
+        while (true) {
+          final ano = 2100 + sorteio.nextInt(7000);
+          final doAno = FiltroColheita(
+            de: DateTime(ano),
+            ate: DateTime(ano, 12, 31),
+          );
+          final colheita = Repositorios.mysql(banco).colheita;
+          if (await colheita.contarLancamentos(doAno) == 0) {
+            return ano;
+          }
+        }
+      }
+
       regrasDaColheita(
         novos: () => Repositorios.mysql(banco),
-        ano: ano,
+        ano: anoSemColheita,
         sufixo: sufixo,
       );
 
@@ -73,7 +86,7 @@ void main() {
       );
 
       test('soma igual à da memória, com números quebrados', () async {
-        final a = ano();
+        final a = await anoSemColheita();
         final lados = [
           await CenarioColheita.criar(Repositorios.memoria(), ano: a),
           await CenarioColheita.criar(

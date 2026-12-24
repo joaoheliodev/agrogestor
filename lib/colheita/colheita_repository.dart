@@ -109,6 +109,9 @@ class LinhaColheita {
   });
 }
 
+/// Um acerto para gravar e os dias que ele paga.
+typedef AcertoDeDias = ({PagamentoColheita acerto, Set<DateTime> dias});
+
 /// Onde ficam o peso e o valor dos alqueires e os pagamentos da colheita.
 ///
 /// O que cada pessoa colheu mora nos serviços aprovados
@@ -164,24 +167,23 @@ abstract interface class ColheitaRepository {
   /// Adiantamento ainda não descontado de cada pessoa (só quem tem).
   Future<Map<int, double>> saldosDeAdiantamento();
 
-  /// Grava o [acerto] e marca como pago o que a pessoa colheu nos [dias].
+  /// Grava os [acertos] e marca como pago o que cada pessoa colheu nos dias
+  /// do seu. Entram todos, ou nenhum.
   ///
-  /// Refaz a soma na hora de gravar: se ela não bater com a do [acerto]
+  /// Refaz as somas na hora de gravar: se uma não bater com a do acerto
   /// (entrou ou saiu colheita enquanto a tela estava aberta), nada é gravado.
-  Future<PagamentoColheita> gravarAcerto(
-    PagamentoColheita acerto,
-    Set<DateTime> dias,
-  );
+  Future<void> gravarAcertos(List<AcertoDeDias> acertos);
 
-  Future<PagamentoColheita> gravarAdiantamento(PagamentoColheita adiantamento);
+  Future<void> gravarAdiantamento(PagamentoColheita adiantamento);
 
-  /// Apaga um pagamento recém-gravado que não pôde ser concluído.
-  Future<void> cancelarGravacao(int pagamentoId);
+  /// Apaga pagamentos recém-gravados que não puderam ser concluídos.
+  Future<void> cancelarGravacao(Iterable<int> pagamentoIds);
 
-  /// Desfaz o pagamento: ele continua na lista, os dias voltam a ficar em
-  /// aberto e o adiantamento descontado volta para o saldo da pessoa.
-  Future<PagamentoColheita> desfazer(
-    int pagamentoId, {
+  /// Desfaz os pagamentos, todos ou nenhum: eles continuam na lista, os dias
+  /// voltam a ficar em aberto e o adiantamento descontado volta para o saldo
+  /// da pessoa.
+  Future<void> desfazer(
+    Iterable<int> pagamentoIds, {
     required String por,
     required DateTime quando,
   });
@@ -527,11 +529,24 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
       (await saldosDeAdiantamento())[pessoaId] ?? 0;
 
   @override
-  Future<PagamentoColheita> gravarAcerto(
+  Future<void> gravarAcertos(List<AcertoDeDias> acertos) async {
+    _exigirBanco('gravar o acerto');
+    final gravados = <int>[];
+    try {
+      for (final (:acerto, :dias) in acertos) {
+        await _gravarAcerto(acerto, dias);
+        gravados.add(acerto.id!);
+      }
+    } catch (_) {
+      await cancelarGravacao(gravados);
+      rethrow;
+    }
+  }
+
+  Future<void> _gravarAcerto(
     PagamentoColheita acerto,
     Set<DateTime> dias,
   ) async {
-    _exigirBanco('gravar o acerto');
     final linhas = [
       for (final l in await _linhas(
         FiltroColheita(pessoaId: acerto.pessoaId, soEmAberto: true),
@@ -552,7 +567,6 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
     await _marcar({for (final l in linhas) l.servicoId}, acerto.pessoaId, (p) {
       return p.pago ? p : p.paga(acerto.id);
     });
-    return acerto;
   }
 
   Future<void> _marcar(
@@ -579,43 +593,51 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
   }
 
   @override
-  Future<PagamentoColheita> gravarAdiantamento(
-    PagamentoColheita adiantamento,
-  ) async {
+  Future<void> gravarAdiantamento(PagamentoColheita adiantamento) async {
     _exigirBanco('gravar o adiantamento');
     adiantamento.definirId(_proximoPagamento++);
-    return _pagamentos[adiantamento.id!] = adiantamento;
+    _pagamentos[adiantamento.id!] = adiantamento;
   }
 
   @override
-  Future<void> cancelarGravacao(int pagamentoId) async {
+  Future<void> cancelarGravacao(Iterable<int> pagamentoIds) async {
     _exigirBanco('cancelar o pagamento');
-    final pagamento = _pagamentos[pagamentoId];
-    if (pagamento != null) {
-      await _soltar(pagamento);
-      _pagamentos.remove(pagamentoId);
+    for (final id in pagamentoIds) {
+      if (_pagamentos[id] case final pagamento?) {
+        await _soltar(pagamento);
+        _pagamentos.remove(id);
+      }
     }
   }
 
   @override
-  Future<PagamentoColheita> desfazer(
-    int pagamentoId, {
+  Future<void> desfazer(
+    Iterable<int> pagamentoIds, {
     required String por,
     required DateTime quando,
   }) async {
     _exigirBanco('desfazer o pagamento');
-    final p = _pagamentos[pagamentoId];
-    if (p == null) {
-      throw RegistroNaoEncontradoException('pagamento', pagamentoId);
+    final antes = {..._pagamentos};
+    try {
+      for (final id in pagamentoIds) {
+        final p =
+            _pagamentos[id] ??
+            (throw RegistroNaoEncontradoException('pagamento', id));
+        if (p.desfeito) {
+          continue;
+        }
+        if (!p.acerto && p.valor > await _saldo(p.pessoaId)) {
+          throw adiantamentoDescontado();
+        }
+        _pagamentos[id] = p.desfeitoPorAlguem(por, quando);
+      }
+    } catch (_) {
+      _pagamentos.addAll(antes);
+      rethrow;
     }
-    if (p.desfeito) {
-      return p;
+    for (final id in pagamentoIds) {
+      await _soltar(_pagamentos[id]!);
     }
-    if (!p.acerto && p.valor > await _saldo(p.pessoaId)) {
-      throw adiantamentoDescontado();
-    }
-    await _soltar(p);
-    return _pagamentos[pagamentoId] = p.desfeitoPorAlguem(por, quando);
   }
 
   @override

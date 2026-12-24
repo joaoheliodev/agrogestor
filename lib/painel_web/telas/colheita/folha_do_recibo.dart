@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/valor_por_extenso.dart';
@@ -8,25 +9,37 @@ import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
 
-/// O recibo de um pagamento da colheita, para imprimir e a pessoa assinar.
-String renderizarRecibo(
-  ReciboColheita recibo, {
+/// Os [recibos] de pagamentos da colheita, para imprimir e cada pessoa assinar.
+///
+/// [fazenda] é o nome que sai no recibo. Sem ele, fica uma linha para escrever
+/// à mão.
+String renderizarRecibos(
+  List<ReciboColheita> recibos, {
   required Map<int, Talhao> talhoes,
   required ContextoMenu menu,
+  String? fazenda,
   bool acabouDeFechar = false,
 }) {
-  final p = recibo.pagamento;
-  final nome = esc(recibo.pessoa.nome);
-  final buffer = StringBuffer();
-  buffer.writeln('<div class="cc-no-print">');
-  if (acabouDeFechar) {
+  final varios = recibos.length > 1;
+  // Voltando ao endereço depois de desfazer, não há mais o que comemorar.
+  final salvou = acabouDeFechar && recibos.any((r) => !r.pagamento.desfeito);
+  final titulo = varios
+      ? '${recibos.length} recibos'
+      : 'Recibo nº ${recibos.single.pagamento.id}';
+  final buffer = StringBuffer('<div class="cc-no-print">');
+  if (varios) {
+    buffer.writeln('<h1 class="cc-antes">$titulo</h1>');
+  }
+  if (salvou) {
     buffer.writeln('<div class="cc-avisos">');
     escreverAviso(
       buffer,
       tom: Tom.certo,
-      titulo:
-          '${p.acerto ? 'Acerto' : 'Adiantamento'} de ${recibo.pessoa.nome} salvo',
-      detalheHtml: p.valor > 0
+      titulo: varios
+          ? 'Acerto de ${recibos.length} pessoas salvo'
+          : '${recibos.single.pagamento.acerto ? 'Acerto' : 'Adiantamento'} de '
+                '${recibos.single.pessoa.nome} salvo',
+      detalheHtml: recibos.any((r) => r.pagamento.valor > 0)
           ? 'O sistema só anota o pagamento: o dinheiro quem entrega é você.'
           : '',
     );
@@ -34,14 +47,82 @@ String renderizarRecibo(
   }
   buffer.writeln('''
   <div class="cc-actions-row cc-antes">
-    <button type="button" class="cc-btn cc-btn--principal" data-imprimir-pagina>Imprimir recibo</button>
+    <button type="button" class="cc-btn cc-btn--principal" data-imprimir-pagina>${varios ? 'Imprimir os $titulo' : 'Imprimir recibo'}</button>
     <a class="cc-btn cc-btn--secundario" href="${linkDaColheita('acerto')}">Fazer outro acerto</a>
     <a class="cc-btn cc-btn--texto" href="${linkDaColheita('recibos')}">Ver todos os recibos</a>
-  </div>
-</div>
-<article class="cc-recibo">
+  </div>''');
+  if (fazenda == null) {
+    buffer.writeln(
+      '<p class="cc-antes">Para o nome da fazenda já sair impresso, escreva em '
+      '<a href="${linkDaAba('parametros')}">Parâmetros</a>.</p>',
+    );
+  }
+  if (varios && salvou) {
+    _quantoPagar(buffer, recibos);
+  }
+  buffer.writeln('</div>');
+  for (final r in recibos) {
+    _recibo(buffer, r, talhoes, fazenda: fazenda, titulo: varios ? 'h2' : 'h1');
+  }
+  return emoldurarPagina(
+    titulo: titulo,
+    abaAtiva: 'colheita',
+    conteudo: buffer.toString(),
+    menu: menu,
+  );
+}
+
+/// Logo depois do acerto da turma: quem recebe, como e quanto, para pagar um
+/// por um, e o botão que desfaz todos de uma vez.
+void _quantoPagar(StringBuffer buffer, List<ReciboColheita> recibos) {
+  final valendo = [
+    for (final r in recibos)
+      if (!r.pagamento.desfeito) r.pagamento,
+  ];
+  buffer.writeln(
+    '''
+<section class="cc-abaixo cc-antes" aria-labelledby="titulo-quanto-pagar">
+  <div class="cc-table-header"><h2 id="titulo-quanto-pagar">Quanto pagar a cada pessoa</h2></div>
+  <div class="cc-table-scroll"><table class="cc-tabela cc-tabela--fichas"><thead><tr>
+    <th>Pessoa</th><th>Como</th><th class="cc-num">Valor</th></tr></thead><tbody>''',
+  );
+  for (final r in recibos) {
+    final p = r.pagamento;
+    buffer.writeln(
+      '<tr><td><a href="#recibo-${p.id}">${esc(r.pessoa.nome)}</a>'
+      '${p.desfeito ? ' ${etiqueta('Desfeito', Tom.erro)}' : ''}</td>'
+      '<td>${esc(descreverForma(p))}</td>'
+      '<td class="cc-num">${esc(reais(p.valor))}</td></tr>',
+    );
+  }
+  buffer.writeln('''
+  </tbody><tfoot><tr><td colspan="2">Total</td><td class="cc-num">${esc(reais(somar([for (final p in valendo) p.valor])))}</td></tr></tfoot></table></div>
+  <details class="cc-abrir">
+    <summary>Saiu errado? Desfazer todos</summary>
+    <form method="post" action="/acao/colheita/desfazer">
+      ${[for (final p in valendo) '<input type="hidden" name="pagamento_id" value="${p.id}">'].join()}
+      <p class="cc-antes">Os dias voltam para o acerto e os valores saem dos gastos. Os recibos continuam na lista, como desfeitos.</p>
+      <button type="submit" class="cc-btn cc-btn--perigo">Desfazer ${contar(valendo.length, 'recibo', 'recibos')}</button>
+    </form>
+  </details>
+</section>''');
+}
+
+void _recibo(
+  StringBuffer buffer,
+  ReciboColheita recibo,
+  Map<int, Talhao> talhoes, {
+  required String? fazenda,
+  required String titulo,
+}) {
+  final p = recibo.pagamento;
+  final deQuem = fazenda == null
+      ? '<span class="cc-recibo__linha" aria-label="nome da fazenda, para escrever à mão"></span>'
+      : '<strong>${esc(fazenda)}</strong>';
+  buffer.writeln('''
+<article class="cc-recibo" id="recibo-${p.id}">
   <header class="cc-recibo__cabeca">
-    <h1>Recibo${p.acerto ? ' da colheita' : ' de adiantamento'}</h1>
+    <$titulo>Recibo${p.acerto ? ' da colheita' : ' de adiantamento'}</$titulo>
     <p>Nº ${p.id}</p>
   </header>''');
   if (p.desfeito) {
@@ -51,27 +132,23 @@ String renderizarRecibo(
   }
   buffer.writeln(
     '''
-  <p class="cc-recibo__texto">Recebi de <span class="cc-recibo__linha" aria-label="nome da fazenda, para escrever à mão"></span> a quantia de <strong>${esc(reais(p.valor))}</strong> (${esc(valorPorExtenso(p.valor))}), ${p.acerto ? 'pela colheita de café dos dias abaixo' : 'como adiantamento da colheita de café, para descontar no próximo acerto'}.</p>''',
+  <p class="cc-recibo__texto">Recebi de $deQuem a quantia de <strong>${esc(reais(p.valor))}</strong> (${esc(valorPorExtenso(p.valor))}), ${p.acerto ? 'pela colheita de café dos dias abaixo' : 'como adiantamento da colheita de café, para descontar no próximo acerto'}.</p>''',
   );
   if (p.acerto) {
     _dias(buffer, recibo, talhoes);
   }
   buffer.writeln('''
   <div class="cc-recibo__fim">
-    <p>Pagamento: ${esc(descreverForma(p))}.</p>
-    <p><span class="cc-recibo__linha" aria-label="cidade, para escrever à mão"></span>, ${_dia(p.data)}</p>
+    <div class="cc-recibo__pagamento">
+      <p>Pagamento: ${esc(descreverForma(p))}.</p>
+      <p>${_dia(p.data)}</p>
+    </div>
     <div class="cc-recibo__assinatura">
-      <p>$nome</p>
+      <p>${esc(recibo.pessoa.nome)}</p>
       <p>CPF: <span class="cc-recibo__linha" aria-label="para escrever à mão"></span></p>
     </div>
   </div>
 </article>''');
-  return emoldurarPagina(
-    titulo: 'Recibo nº ${p.id}',
-    abaAtiva: 'colheita',
-    conteudo: buffer.toString(),
-    menu: menu,
-  );
 }
 
 /// "23 de dezembro de 2026".

@@ -275,6 +275,17 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'gastos.',
   ),
   PerguntaFrequente(
+    'Dá para acertar a turma toda de uma vez?',
+    'Sim. Em "Colheita", na parte "Acerto", toque em "Acertar a turma toda".\n'
+        '1. Escolha os dias e toque em "Mostrar".\n'
+        '2. Escolha o dia do pagamento e como vai pagar, um jeito só para '
+        'todos.\n'
+        '3. Desmarque quem não vai receber agora. No Pix, escreva a chave de '
+        'quem ainda não tem; no cheque, o número da folha de cada pessoa.\n'
+        '4. Toque em "Fechar acerto da turma" e imprima: sai um recibo para '
+        'cada pessoa.',
+  ),
+  PerguntaFrequente(
     'O valor ou o peso do alqueire mudou. Onde troco?',
     'Em "Colheita", na parte "Peso e valor".\n'
         '1. Em "Vale a partir de", escolha o dia em que passou a valer.\n'

@@ -14,32 +14,41 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 class GastosFalsos implements GastosDaColheita {
   final descricoes = <int, String>{};
   final valores = <int, double>{};
+
+  /// O que eles perguntam antes de lançar.
+  List<String> avisos = const [];
   Exception? erroAoLancar;
   bool conferidoNoExtrato = false;
 
   @override
+  Future<List<String>> conferir(List<GastoDaColheita> gastos) async => avisos;
+
+  @override
   Future<void> lancar(
-    PagamentoColheita pagamento, {
-    required String descricao,
-    required String quemRecebeu,
+    List<GastoDaColheita> gastos, {
     required String por,
     bool confirmado = false,
   }) async {
-    final erro = erroAoLancar;
-    if (erro != null) {
+    if (erroAoLancar case final erro?) {
       throw erro;
     }
-    descricoes[pagamento.id!] = descricao;
-    valores[pagamento.id!] = pagamento.valor;
+    for (final g in gastos) {
+      descricoes[g.pagamento.id!] = g.descricao;
+      valores[g.pagamento.id!] = g.pagamento.valor;
+    }
   }
 
   @override
-  Future<void> cancelar(int pagamentoId, {required String por}) async {
+  Future<void> cancelar(
+    Iterable<int> pagamentoIds, {
+    required String por,
+  }) async {
     if (conferidoNoExtrato) {
       throw DadoInvalidoException('gasto', 'já foi conferido no extrato');
     }
-    descricoes.remove(pagamentoId);
-    valores.remove(pagamentoId);
+    pagamentoIds
+      ..forEach(descricoes.remove)
+      ..forEach(valores.remove);
   }
 
   @override
@@ -169,6 +178,46 @@ class CenarioColheita {
     totalVisto: totalVisto,
     confirmado: confirmado,
   );
+
+  /// O que a tela de acertar a turma manda, com o que ela mostra agora de cada
+  /// pessoa no ano inteiro ou de [de] a [ate].
+  Future<List<PessoaDaTurma>> turma(
+    Map<PessoaEquipe, ComoPagou> como, {
+    DateTime? de,
+    DateTime? ate,
+  }) async => [
+    for (final conta in ContaDaPessoa.doPeriodo(
+      await colheita.contasEmAberto(),
+      de ?? dia(1, 1),
+      ate ?? dia(12, 31),
+    ))
+      for (final MapEntry(key: pessoa, value: como) in como.entries)
+        if (conta.pessoa.id == pessoa.id)
+          PessoaDaTurma(
+            pessoaId: pessoa.id!,
+            visto: retratoDaConta(conta),
+            como: como,
+          ),
+  ];
+
+  Future<List<PagamentoColheita>> acertarTurma(
+    List<PessoaDaTurma> turma, {
+    DateTime? de,
+    DateTime? ate,
+    DateTime? data,
+    bool confirmado = false,
+  }) => colheita.fecharTurma(
+    turma,
+    de: de ?? dia(1, 1),
+    ate: ate ?? dia(12, 31),
+    data: data ?? dia(7, 20),
+    por: 'Secretária',
+    confirmado: confirmado,
+  );
+
+  /// O recibo do [pagamento], lido de novo.
+  Future<ReciboColheita> recibo(PagamentoColheita pagamento) async =>
+      (await colheita.recibos([pagamento.id!])).single;
 
   Future<PagamentoColheita> adiantar(
     PessoaEquipe pessoa,

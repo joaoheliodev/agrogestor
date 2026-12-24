@@ -28,7 +28,7 @@ Matcher pergunta(String trecho) => throwsA(
 /// com o seu [novos]. Cada teste usa um cenário (e um [ano]) só dele.
 void regrasDaColheita({
   required Repositorios Function() novos,
-  int Function()? ano,
+  Future<int> Function()? ano,
   String Function()? sufixo,
 }) {
   late CenarioColheita c;
@@ -36,7 +36,7 @@ void regrasDaColheita({
   setUp(() async {
     c = await CenarioColheita.criar(
       novos(),
-      ano: ano?.call() ?? 2026,
+      ano: await ano?.call() ?? 2026,
       sufixo: sufixo?.call() ?? '',
     );
   });
@@ -442,7 +442,7 @@ void regrasDaColheita({
       final pago = await c.acertar(c.ana, [c.dia(6, 1)]);
       await expectLater(c.colheita.excluir(s.id!), recusa('já recebeu'));
 
-      await c.colheita.desfazer(pago.id!, por: 'Secretária');
+      await c.colheita.desfazer([pago.id!], por: 'Secretária');
       await c.colheita.excluir(s.id!);
 
       expect((await c.repos.colheita.total(noAno())).vazio, isTrue);
@@ -470,7 +470,7 @@ void regrasDaColheita({
 
       final outro = await c.acertar(c.ana, [c.dia(6, 2)]);
       expect(outro.valor, 60);
-      final recibo = (await c.colheita.recibo(acerto.id!))!;
+      final recibo = await c.recibo(acerto);
       expect(recibo.pessoa.nome, c.ana.nome);
       expect(recibo.dias.map((d) => d.data.day), [1, 4]);
       expect(recibo.dias.map((d) => d.valor), [30, 120]);
@@ -519,7 +519,9 @@ void regrasDaColheita({
         forma: FormaPagamentoColheita.dinheiro,
       );
       await expectLater(
-        repo.gravarAcerto(errado, {c.dia(6, 1)}),
+        repo.gravarAcertos([
+          (acerto: errado, dias: {c.dia(6, 1)}),
+        ]),
         recusa('mudou enquanto você conferia'),
       );
       expect(await repo.contarPagamentos(pessoaId: c.ana.id), 0);
@@ -677,7 +679,7 @@ void regrasDaColheita({
       expect(c.gastos.valores, {adiantado.id: 100, parte.id: 70});
 
       await expectLater(
-        c.colheita.desfazer(adiantado.id!, por: 'Secretária'),
+        c.colheita.desfazer([adiantado.id!], por: 'Secretária'),
         recusa('já foi descontado'),
       );
     });
@@ -706,13 +708,13 @@ void regrasDaColheita({
 
       c.gastos.conferidoNoExtrato = true;
       await expectLater(
-        c.colheita.desfazer(acerto.id!, por: 'Dona'),
+        c.colheita.desfazer([acerto.id!], por: 'Dona'),
         recusa('conferido no extrato'),
       );
       expect((await c.colheita.conta(c.ana.id!)).dias, hasLength(2));
 
       c.gastos.conferidoNoExtrato = false;
-      final desfeito = await c.colheita.desfazer(acerto.id!, por: 'Dona');
+      final [desfeito] = await c.colheita.desfazer([acerto.id!], por: 'Dona');
       expect(desfeito.desfeito, isTrue);
       expect(desfeito.desfeitoPor, 'Dona');
       expect(c.gastos.valores, isEmpty);
@@ -724,9 +726,9 @@ void regrasDaColheita({
         limite: 10,
       );
       expect(lista.single.desfeito, isTrue);
-      expect((await c.colheita.recibo(acerto.id!))!.dias, isEmpty);
+      expect((await c.recibo(acerto)).dias, isEmpty);
       await expectLater(
-        c.colheita.desfazer(acerto.id!, por: 'Dona'),
+        c.colheita.desfazer([acerto.id!], por: 'Dona'),
         recusa('já foi desfeito'),
       );
     });
@@ -747,6 +749,265 @@ void regrasDaColheita({
     );
   });
 
+  group('acerto da turma', () {
+    const emDinheiro = ComoPagou(forma: FormaPagamentoColheita.dinheiro);
+    const pix = ComoPagou(forma: FormaPagamentoColheita.pix);
+
+    ComoPagou cheque(String numero) => ComoPagou(
+      forma: FormaPagamentoColheita.cheque,
+      cheque: ChequeColheita(numero: numero, banco: 'Banco Teste'),
+    );
+
+    Future<List<int>> emAberto(PessoaEquipe pessoa) async => [
+      for (final d in (await c.colheita.conta(pessoa.id!)).dias) d.data.day,
+    ];
+
+    Future<void> ninguemRecebeu() async {
+      for (final pessoa in [c.ana, c.bento, c.cida]) {
+        expect(
+          await c.repos.colheita.contarPagamentos(pessoaId: pessoa.id),
+          0,
+          reason: pessoa.nome,
+        );
+      }
+      expect(await emAberto(c.ana), [1, 2, 3]);
+      expect(await emAberto(c.bento), [1, 2, 3]);
+      expect(await emAberto(c.cida), [1, 2]);
+      expect(c.gastos.valores, isEmpty);
+    }
+
+    setUp(() async {
+      await c.medida(c.baixada, peso: 30, valor: 30);
+      for (final d in [1, 2, 3]) {
+        await c.lancar({
+          c.ana: 10.0 * d,
+          c.bento: 4,
+          if (d < 3) c.cida: 2,
+        }, data: c.dia(6, d));
+      }
+    });
+
+    test('cada pessoa fica com o seu recibo, já sem o adiantamento', () async {
+      final daAna = await c.adiantar(c.ana, 100);
+      final daCida = await c.adiantar(c.cida, 500);
+
+      final pagos = await c.acertarTurma(
+        await c.turma({
+          c.ana: emDinheiro,
+          c.bento: emDinheiro,
+          c.cida: emDinheiro,
+        }),
+      );
+
+      expect(pagos.map((p) => p.id).toSet(), hasLength(3));
+      PagamentoColheita de(PessoaEquipe pessoa) =>
+          pagos.singleWhere((p) => p.pessoaId == pessoa.id);
+      final recibo = await c.recibo(de(c.ana));
+      expect(recibo.pessoa.nome, c.ana.nome);
+      expect(recibo.dias.map((d) => d.valor), [300, 600, 900]);
+      expect(recibo.pagamento.valorColheita, 1800);
+      expect(recibo.pagamento.desconto, 100);
+      expect(recibo.pagamento.valor, 1700);
+      expect(de(c.bento).valor, 360);
+      // O adiantamento cobriu tudo: não sai dinheiro nem gasto.
+      expect(de(c.cida).desconto, 120);
+      expect(de(c.cida).valor, 0);
+      expect(de(c.cida).forma, isNull);
+      expect((await c.colheita.conta(c.cida.id!)).adiantamento, 380);
+      expect(c.gastos.valores, {
+        daAna.id: 100,
+        daCida.id: 500,
+        de(c.ana).id: 1700,
+        de(c.bento).id: 360,
+      });
+      for (final pessoa in [c.ana, c.bento, c.cida]) {
+        expect(await emAberto(pessoa), isEmpty, reason: pessoa.nome);
+      }
+    });
+
+    test('paga só o período escolhido e só quem foi marcado', () async {
+      final (de, ate) = (c.dia(6, 2), c.dia(6, 3));
+      final [bento] = await c.acertarTurma(
+        await c.turma({c.bento: emDinheiro}, de: de, ate: ate),
+        de: de,
+        ate: ate,
+      );
+
+      expect(bento.valor, 240);
+      expect(await emAberto(c.bento), [1]);
+      expect(await emAberto(c.ana), [1, 2, 3]);
+    });
+
+    test('Pix usa a chave de cada cadastro e guarda a que faltava', () async {
+      c.bento.chavePix = 'bento@exemplo.com';
+      await c.repos.pessoas.salvar(c.bento);
+
+      await expectLater(
+        c.acertarTurma(await c.turma({c.ana: pix, c.bento: pix})),
+        recusa('chave Pix de ${c.ana.nome}'),
+      );
+      await ninguemRecebeu();
+
+      final pagos = await c.acertarTurma(
+        await c.turma({
+          c.ana: const ComoPagou(
+            forma: FormaPagamentoColheita.pix,
+            chavePix: 'ana@exemplo.com',
+          ),
+          c.bento: pix,
+        }),
+      );
+      expect(
+        {for (final p in pagos) p.pessoaId: p.chavePix},
+        {c.ana.id: 'ana@exemplo.com', c.bento.id: 'bento@exemplo.com'},
+      );
+      final ana = await c.repos.pessoas.buscarPorId(c.ana.id!);
+      expect(ana!.chavePix, 'ana@exemplo.com');
+    });
+
+    test('diz de quem é o que falta, e não fecha ninguém', () async {
+      await expectLater(
+        c.acertarTurma(
+          await c.turma({
+            c.ana: cheque('000101'),
+            c.bento: const ComoPagou(forma: FormaPagamentoColheita.cheque),
+          }),
+        ),
+        recusa('cheque de ${c.bento.nome}'),
+      );
+      await expectLater(c.acertarTurma([]), recusa('pelo menos uma pessoa'));
+      await ninguemRecebeu();
+
+      await c.lancar({c.cida: 1}, data: c.dia(6, 5), talhao: c.morro);
+      await expectLater(
+        c.acertarTurma(await c.turma({c.ana: emDinheiro, c.cida: emDinheiro})),
+        recusa('de ${c.cida.nome} (falta o peso ou o valor'),
+      );
+      expect(await emAberto(c.ana), [1, 2, 3]);
+    });
+
+    test('conta que mudou no meio não fecha, e diz de quem', () async {
+      final naTela = await c.turma({c.ana: emDinheiro, c.bento: emDinheiro});
+      await c.lancar({c.bento: 2}, data: c.dia(6, 4));
+
+      await expectLater(
+        c.acertarTurma(naTela),
+        recusa('a conta de ${c.bento.nome} mudou'),
+      );
+      // Uma lista de outros dias também não serve.
+      await expectLater(
+        c.acertarTurma(naTela, de: c.dia(5, 1), ate: c.dia(5, 31)),
+        recusa('a conta de ${c.ana.nome} e ${c.bento.nome} mudou'),
+      );
+      expect(await emAberto(c.ana), [1, 2, 3]);
+      expect(await emAberto(c.bento), [1, 2, 3, 4]);
+
+      // A tela aberta duas vezes: a segunda não paga de novo.
+      final certa = await c.turma({c.ana: emDinheiro, c.bento: emDinheiro});
+      await c.acertarTurma(certa);
+      await expectLater(
+        c.acertarTurma(certa),
+        recusa('a conta de ${c.ana.nome} e ${c.bento.nome} mudou'),
+      );
+      expect(await c.repos.colheita.contarPagamentos(pessoaId: c.ana.id), 1);
+    });
+
+    test('se um acerto não entra, nenhum fica', () async {
+      final repo = c.repos.colheita;
+      PagamentoColheita acerto(PessoaEquipe pessoa, double alqueires) =>
+          PagamentoColheita.acerto(
+            pessoaId: pessoa.id!,
+            data: c.dia(7, 20),
+            alqueires: alqueires,
+            valorColheita: alqueires * 30,
+            forma: FormaPagamentoColheita.dinheiro,
+          );
+      final dia1 = {c.dia(6, 1)};
+      await expectLater(
+        repo.gravarAcertos([
+          (acerto: acerto(c.ana, 10), dias: dia1),
+          (acerto: acerto(c.bento, 5), dias: dia1),
+        ]),
+        recusa('mudou enquanto você conferia'),
+      );
+      await ninguemRecebeu();
+
+      c.gastos.erroAoLancar = PersistenciaException('gravar despesas');
+      final turma = await c.turma({c.ana: emDinheiro, c.bento: emDinheiro});
+      await expectLater(
+        c.acertarTurma(turma),
+        throwsA(isA<PersistenciaException>()),
+      );
+      await ninguemRecebeu();
+    });
+
+    test('o que parece engano vem em uma pergunta só, antes de gravar', () async {
+      c.gastos.avisos = [
+        for (final n in [1, 2, 3, 4]) 'O cheque $n já foi usado.',
+      ];
+      final turma = await c.turma({c.ana: emDinheiro, c.bento: emDinheiro});
+      await expectLater(
+        c.acertarTurma(turma, data: c.dia(6, 2)),
+        pergunta(
+          'O dia do pagamento (02/06/${c.ano}) é antes do último dia colhido '
+          'neste acerto (03/06/${c.ano}). O cheque 1 já foi usado. O cheque 2 '
+          'já foi usado. E mais 2 avisos como esses.',
+        ),
+      );
+      await ninguemRecebeu();
+
+      final pagos = await c.acertarTurma(
+        turma,
+        data: c.dia(6, 2),
+        confirmado: true,
+      );
+      expect(pagos, hasLength(2));
+    });
+
+    test('desfazer a turma devolve os dias de todo mundo', () async {
+      await c.adiantar(c.ana, 100);
+      final pagos = await c.acertarTurma(
+        await c.turma({
+          c.ana: emDinheiro,
+          c.bento: emDinheiro,
+          c.cida: emDinheiro,
+        }),
+      );
+      final ids = [for (final p in pagos) p.id!];
+      await c.colheita.desfazer([ids.first], por: 'Secretária');
+
+      final desfeitos = await c.colheita.desfazer(ids, por: 'Secretária');
+
+      expect(desfeitos.map((p) => p.id), ids.skip(1));
+      expect(desfeitos.every((p) => p.desfeito), isTrue);
+      expect(await emAberto(c.ana), [1, 2, 3]);
+      expect(await emAberto(c.bento), [1, 2, 3]);
+      expect(await emAberto(c.cida), [1, 2]);
+      expect((await c.colheita.conta(c.ana.id!)).adiantamento, 100);
+      expect(c.gastos.valores.values, [100]);
+      await expectLater(
+        c.colheita.desfazer(ids, por: 'Secretária'),
+        recusa('todos já foram desfeitos'),
+      );
+    });
+
+    test('adiantamento já descontado não deixa desfazer nenhum', () async {
+      final adiantado = await c.adiantar(c.bento, 50);
+      final pagos = await c.acertarTurma(
+        await c.turma({c.ana: emDinheiro, c.bento: emDinheiro}),
+      );
+      final [ana, _] = pagos;
+
+      await expectLater(
+        c.colheita.desfazer([ana.id!, adiantado.id!], por: 'Secretária'),
+        recusa('já foi descontado'),
+      );
+      expect((await c.recibo(ana)).pagamento.desfeito, isFalse);
+      expect(await emAberto(c.ana), isEmpty);
+      expect(c.gastos.valores[ana.id], 1800);
+    });
+  });
+
   group('adiantamento', () {
     test('repetido ou alto demais pergunta', () async {
       await c.adiantar(c.ana, 200);
@@ -761,7 +1022,7 @@ void regrasDaColheita({
 
     test('desfeito não conta mais', () async {
       final a = await c.adiantar(c.ana, 200);
-      await c.colheita.desfazer(a.id!, por: 'Secretária');
+      await c.colheita.desfazer([a.id!], por: 'Secretária');
       expect((await c.colheita.conta(c.ana.id!)).adiantamento, 0);
       expect(c.gastos.valores, isEmpty);
     });

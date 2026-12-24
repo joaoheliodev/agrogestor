@@ -515,6 +515,7 @@ A tela **"Colheita"**, no menu, cuida da colheita inteira: quanto cada pessoa co
 1. **Peso e valor do alqueire:** em **"Colheita"**, parte **"Peso e valor"**, escreva quanto pesa (em quilos) e quanto vale 1 alqueire de cada talhão. Cada talhão tem o seu. Se o valor for igual em todos, escreva em **"Mesmo valor em todos"** e toque em **"Repetir em todos"**.
 2. **A turma que chegou:** em **"Equipe"**, parte **"Temporários"**, escreva os nomes, um em cada linha, confira o dia em que chegaram e toque em **"Cadastrar todos"**. Pode colar uma lista pronta.
 3. **Chave Pix de quem recebe por Pix:** em **"Equipe"**, na linha da pessoa, toque em **"Mudar"** e preencha **"Chave Pix (se tiver)"**. Também dá para escrever na hora do acerto.
+4. **Nome da fazenda no recibo:** em **"Parâmetros"**, preencha **"Nome da fazenda"**. Sem ele, o recibo vem com uma linha para escrever à mão.
 
 Dá para lançar a colheita sem o peso e o valor. As contas saem quando você preencher.
 
@@ -547,11 +548,23 @@ A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não
 
 O sistema só anota o pagamento: o dinheiro quem entrega é você. O valor entra sozinho nos gastos da fazenda, então não lance de novo.
 
+### A turma toda de uma vez
+1. Em **"Acerto"**, toque em **"Acertar a turma toda"**.
+2. Em **"Pagar os dias de"** e **"até"**, escolha os dias e toque em **"Mostrar"**.
+3. Escolha o **"Dia do pagamento"** e, em **"Como vai pagar"**, um jeito só para todos. Se uma parte recebe por Pix e outra em cheque, faça uma vez para cada parte.
+4. Em **"Quem vai receber"**, todos já vêm marcados: desmarque quem não vai receber agora. No Pix, escreva a chave de quem ainda não tem. No cheque, escreva o número da folha de cada pessoa. A tecla Enter passa para a próxima.
+5. Confira a **"Conta do acerto"** e toque em **"Fechar acerto da turma"**.
+6. A tela mostra **"Quanto pagar a cada pessoa"** e os recibos, um para cada uma. Imprima todos de uma vez no botão de cima.
+
+Cada pessoa recebe tudo o que colheu nesses dias, já sem o adiantamento. Para pagar só alguns dias, ou descontar só uma parte do adiantamento, faça o acerto dessa pessoa sozinha.
+
 ## 5. Dar adiantamento
 Em **"Acerto"**, escolha a pessoa em **"Dar adiantamento"** e toque em **"Continuar"**. Escreva o valor, escolha como vai pagar e toque em **"Salvar adiantamento"**. No próximo acerto o valor já vem para descontar, e você pode descontar só uma parte.
 
 ## 6. Errei um acerto ou um adiantamento
 Em **"Colheita"**, parte **"Recibos"**, toque em **"Desfazer"** na linha dele. Os dias voltam para o acerto e o valor sai dos gastos. O recibo continua na lista como **"Desfeito"**. Se o papel já foi assinado, rasgue.
+
+Se errou a turma toda, use **"Saiu errado? Desfazer todos"**, na tela que abre depois de fechar.
 
 Para corrigir a colheita de um dia que já foi pago, desfaça primeiro o acerto.
 
@@ -811,7 +824,7 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 | `Cadastros` | Áreas, talhões, produtos, equipamentos e serviços. |
 | `Equipe` | Quem usa o celular (PIN, desativar, reativar), a equipe toda, os temporários da colheita, administradores e **"Minha senha"**. |
 | `Correções` | Corrigir um registro vendo o antes e o depois, ou excluir o que não está em uso. |
-| `Parâmetros` | Quanto a dose pode passar do pedido, chuva que obriga a reaplicar e fator de compra. Vale na hora. |
+| `Parâmetros` | O nome da fazenda, que sai no recibo da colheita, quanto a dose pode passar do pedido, chuva que obriga a reaplicar e fator de compra. Vale na hora. |
 | `Cópia dos dados` | **"Baixar cópia"**: um arquivo com tudo o que está no sistema, para guardar fora dele. Uma por mês basta. |
 | `Ajuda` | Perguntas comuns e o ajudante. |
 
