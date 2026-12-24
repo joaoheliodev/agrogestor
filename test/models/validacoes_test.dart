@@ -12,6 +12,10 @@ void main() {
       expect(textoObrigatorio('  Sede  ', 'nome'), 'Sede');
     });
 
+    test('deixa um espaco so entre as palavras', () {
+      expect(textoObrigatorio('São \t  José', 'nome'), 'São José');
+    });
+
     test('recusa nulo, vazio e so espacos', () {
       for (var valor in [null, '', '   ']) {
         expect(() => textoObrigatorio(valor, 'nome'), recusa);
@@ -34,6 +38,33 @@ void main() {
       expect(textoOpcional(null), isNull);
       expect(textoOpcional(''), isNull);
       expect(textoOpcional('   '), isNull);
+    });
+  });
+
+  group('cabeNaColuna', () {
+    double? conferir(double? valor) =>
+        cabeNaColuna(valor, 'hectares', casas: 2, maximo: 999.99);
+
+    test('devolve o que cabe, e deixa passar nulo e zero', () {
+      expect(conferir(2.8), 2.8);
+      expect(conferir(0.005), 0.005);
+      expect(conferir(999.99), 999.99);
+      expect(conferir(0), 0);
+      expect(conferir(null), isNull);
+    });
+
+    test('recusa o que o banco arredondaria para zero', () {
+      expect(
+        mensagemDoErro(() => conferir(0.001)),
+        'Dado inválido: hectares (número pequeno demais (o menor é 0,01))',
+      );
+    });
+
+    test('recusa o que passa do maximo', () {
+      expect(
+        mensagemDoErro(() => conferir(1000)),
+        'Dado inválido: hectares (número grande demais)',
+      );
     });
   });
 

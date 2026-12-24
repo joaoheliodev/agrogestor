@@ -32,6 +32,20 @@ String normalizar(String? texto) {
       .trim();
 }
 
+String _semAcentoNemEspacoSobrando(String texto) => texto
+    .trim()
+    .toLowerCase()
+    .split('')
+    .map((letra) => _semAcento[letra] ?? letra)
+    .join()
+    .replaceAll(_espacos, ' ');
+
+/// Se dois nomes são o mesmo para o banco, que não diferencia acento nem
+/// maiúscula: `São José` e `SAO JOSE`. A pontuação conta, ao contrário de
+/// [normalizar].
+bool mesmoNome(String a, String b) =>
+    _semAcentoNemEspacoSobrando(a) == _semAcentoNemEspacoSobrando(b);
+
 /// As palavras que servem para comparar: três letras ou mais, sem número
 /// puro (`ROCADEIRA 2 FACAS STIHL` dá `ROCADEIRA`, `FACAS`, `STIHL`).
 List<String> palavras(String? texto) {

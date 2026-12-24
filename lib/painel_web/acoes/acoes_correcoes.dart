@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/exceptions/exclusao_negada_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
@@ -668,10 +669,7 @@ class AcoesCorrecoes {
   ) async {
     final app = await _repos.aplicacoes.exigirPorId(id, 'aplicação');
     final dataTexto = _obrigatorio(form, 'data', 'data da aplicação');
-    final data = DateTime.tryParse(dataTexto);
-    if (data == null) {
-      throw const FormatException('Data inválida.');
-    }
+    final data = lerDataIso(dataTexto);
     final observacao = _opcional(form, 'observacao');
     final horas = _numeroOpcional(form, 'horas_chuva', 'horas até a chuva');
     if (horas != null && horas < 0) {

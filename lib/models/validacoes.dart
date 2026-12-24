@@ -1,10 +1,18 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 
-/// Tira os espaços das pontas de [valor] e recusa texto nulo ou vazio.
+final RegExp _espacos = RegExp(r'\s+');
+
+/// Tira os espaços das pontas de [valor], deixa um só entre as palavras e
+/// recusa texto nulo ou vazio.
+///
+/// Dois espaços seguidos não aparecem na tela: "São  José" virava um segundo
+/// cadastro igual a "São José" para quem olha.
 ///
 /// Lança [DadoInvalidoException] com o nome do [campo] quando não sobra nada.
 String textoObrigatorio(String? valor, String campo) {
-  final texto = valor?.trim() ?? '';
+  final texto = valor?.trim().replaceAll(_espacos, ' ') ?? '';
   if (texto.isEmpty) {
     throw DadoInvalidoException(campo, 'não pode ser vazio');
   }
@@ -30,6 +38,34 @@ double? positivoOuNulo(double? valor, String campo) {
   }
   if (!valor.isFinite || valor <= 0) {
     throw DadoInvalidoException(campo, 'deve ser maior que zero');
+  }
+  return valor;
+}
+
+/// Recusa o [valor] que não cabe na coluna do banco, que guarda [casas] casas
+/// decimais e vai até [maximo].
+///
+/// Sem isto, 0,001 numa coluna de duas casas virava zero e o MySQL recusava
+/// com um "Erro de persistência" que não diz o porquê. Zero e null passam:
+/// quem não aceita zero confere antes. Devolve o próprio [valor].
+double? cabeNaColuna(
+  double? valor,
+  String campo, {
+  required int casas,
+  required double maximo,
+}) {
+  if (valor == null) {
+    return null;
+  }
+  if (valor > maximo) {
+    throw DadoInvalidoException(campo, 'número grande demais');
+  }
+  if (valor > 0 && (valor * pow(10, casas)).round() == 0) {
+    final minimo = (1 / pow(10, casas)).toStringAsFixed(casas);
+    throw DadoInvalidoException(
+      campo,
+      'número pequeno demais (o menor é ${minimo.replaceAll('.', ',')})',
+    );
   }
   return valor;
 }

@@ -117,9 +117,7 @@ class ItemLancamento {
     if (!quantidade.isFinite || quantidade <= 0) {
       throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
     }
-    if (quantidade > quantidadeMaxima) {
-      throw DadoInvalidoException('quantidade', 'número grande demais');
-    }
+    cabeNaColuna(quantidade, 'quantidade', casas: 3, maximo: quantidadeMaxima);
     if ((this.produtoOutro?.length ?? 0) > 80) {
       throw DadoInvalidoException('nome do produto', 'use até 80 letras');
     }
@@ -179,6 +177,12 @@ class PessoaLancamento {
           'número grande demais (máximo 1.000.000)',
         );
       }
+      cabeNaColuna(
+        quantidade,
+        'quantidade',
+        casas: 2,
+        maximo: quantidadeProducaoMaxima,
+      );
     }
   }
 }
@@ -396,9 +400,7 @@ class LancamentoCampo extends Entidade {
     if (tanques != null && (!tanques!.isFinite || tanques! <= 0)) {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
     }
-    if (tanques != null && tanques! > 999999.99) {
-      throw DadoInvalidoException('tanques', 'número grande demais');
-    }
+    cabeNaColuna(tanques, 'tanques', casas: 2, maximo: 999999.99);
     if (horasAteChuva != null &&
         (!horasAteChuva!.isFinite || horasAteChuva! < 0)) {
       throw DadoInvalidoException('horas até a chuva', 'não pode ser negativa');
