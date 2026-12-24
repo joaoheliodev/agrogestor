@@ -104,8 +104,8 @@ class LeitorConsultaMysql {
     });
   }
 
-  /// Lê as últimas alterações registradas pelos triggers na tabela
-  /// `historico_alteracoes`.
+  /// Lê as últimas linhas de `historico_alteracoes`: as que os triggers
+  /// escrevem e as que os gastos escrevem com o nome de quem fez.
   Future<List<EventoAuditoria>> lerHistoricoAlteracoes({
     int limite = 30,
   }) async {
@@ -116,7 +116,10 @@ class LeitorConsultaMysql {
       ) async {
         final resultado = await conexao.execute(
           'SELECT id_historico, tabela_afetada, chave_registro, acao, '
-          'usuario, data_hora '
+          // CAST porque o driver entrega texto tirado de JSON como bytes.
+          'usuario, data_hora, CAST(JSON_UNQUOTE(JSON_EXTRACT('
+          "COALESCE(dados_novos, dados_anteriores), '\$.conta')) AS CHAR(100)) "
+          'AS conta '
           'FROM historico_alteracoes ORDER BY id_historico DESC LIMIT :limite',
           {'limite': seguro},
         );
@@ -126,6 +129,19 @@ class LeitorConsultaMysql {
       return const [];
     }
   }
+
+  /// Como cada tabela do histórico aparece na tela.
+  static const _registros = {
+    'aplicacao': 'Aplicação',
+    'aplicacao_insumo': 'Produto da aplicação',
+    'aplicacao_talhao': 'Talhão da aplicação',
+    'insumo': 'Produto',
+    'conta_mes': 'Gasto',
+    'pagamento_despesa': 'Pagamento',
+    'conta_fixa_valor': 'Gasto fixo',
+    'banco_lancamento': 'Saída do banco',
+    'gasto_anexo': 'Recibo',
+  };
 
   EventoAuditoria _paraEvento(Map<String, dynamic> linha) {
     final tabela = linha['tabela_afetada'].toString();
@@ -137,13 +153,19 @@ class LeitorConsultaMysql {
       'DELETE' => 'EXCLUSÃO',
       _ => acaoBruta,
     };
+    final registro = _registros[tabela] ?? tabela;
     return EventoAuditoria(
       id: inteiro(linha['id_historico']),
       dataHora: DateTime.parse(linha['data_hora'].toString()),
       tabela: tabela,
       chaveRegistro: chave,
       acao: acao,
-      resumo: '$acao em $tabela (registro $chave)',
+      resumo: [
+        int.tryParse(chave) == null
+            ? '$registro ($chave)'
+            : '$registro nº $chave',
+        if (linha['conta'] case final String conta) conta,
+      ].join(': '),
       origem: linha['usuario'].toString(),
     );
   }
