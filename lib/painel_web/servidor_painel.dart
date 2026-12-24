@@ -705,12 +705,12 @@ class ServidorPainel {
       );
     } on ValorForaDoComumException catch (erro) {
       await voltar(
-        '${erro.frase}. Se está certo, marque "Conferi" e salve de '
+        '${comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
         'novo.',
         conferir: acao == 'adiantar' ? 'adiantamento' : '1',
       );
     } on DadoInvalidoException catch (erro) {
-      await voltar('${erro.frase}.');
+      await voltar(comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
       await voltar(erro.mensagem);
     } on FormatException catch (erro) {

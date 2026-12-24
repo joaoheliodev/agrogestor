@@ -349,7 +349,9 @@ class AcoesColheita {
           : ChequeColheita(
               numero: form.texto('cheque_numero') ?? '',
               banco: form.texto('cheque_banco') ?? '',
-              bomPara: lerDataIsoOpcional(form.texto('cheque_bom_para')),
+              bomPara: form.texto('cheque_bom_para') == null
+                  ? null
+                  : form.data('cheque_bom_para', 'o "bom para" do cheque'),
             ),
     );
   }

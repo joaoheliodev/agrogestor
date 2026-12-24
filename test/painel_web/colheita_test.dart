@@ -313,6 +313,52 @@ void main() {
       expect(await repos.colheita.contarPagamentos(), 0);
     });
 
+    test('a mesma folha de cheque para duas pessoas pede Conferi', () async {
+      Future<Uri> comCheque(
+        int pessoaId, [
+        Map<String, String> mais = const {},
+      ]) => acertar(
+        pessoaId,
+        [4],
+        mais: {
+          'forma': 'Cheque',
+          'cheque_numero': '000123',
+          'cheque_banco': 'Banco Teste',
+          ...mais,
+        },
+      );
+      await comCheque(c.ana.id!);
+
+      final repetiu = await comCheque(c.bento.id!);
+      expect(
+        repetiu.queryParameters['erro'],
+        allOf(
+          contains('Já existe cheque com o nº 000123'),
+          endsWith('Se está certo, marque "Conferi" e salve de novo.'),
+          isNot(contains('..')),
+        ),
+      );
+      expect(await repos.colheita.contarPagamentos(), 1);
+
+      final foi = await comCheque(c.bento.id!, {'confirmado': 'sim'});
+      expect(foi.path, '/colheita/recibo');
+    });
+
+    test('data do cheque que não existe avisa, em vez de sumir', () async {
+      final foi = await acertar(
+        c.ana.id!,
+        [4],
+        mais: {
+          'forma': 'Cheque',
+          'cheque_numero': '000123',
+          'cheque_banco': 'Banco Teste',
+          'cheque_bom_para': '31/02/2027',
+        },
+      );
+      expect(foi.queryParameters['erro'], contains('"bom para" do cheque'));
+      expect(await repos.colheita.contarPagamentos(), 0);
+    });
+
     test('a chave Pix fica no cadastro, e não no histórico', () async {
       final sem = await acertar(c.ana.id!, [4], mais: {'forma': 'Pix'});
       expect(sem.queryParameters['erro'], contains('Pix'));
