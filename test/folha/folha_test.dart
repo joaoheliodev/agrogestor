@@ -75,6 +75,64 @@ void main() {
       expect(l.avisos.single, contains('INSS descontado "abc"'));
     });
 
+    test('avisa na prévia o que não cabe no banco, em vez de falhar depois', () {
+      String csv(Map<String, String> troca, {String guia = '1,00'}) {
+        final campos = {
+          'Mês': '03/2020',
+          'Cód.': '1',
+          'Funcionário': 'Fulano Inventado',
+          'Líquido do holerite': '10,00',
+          ...troca,
+        };
+        return '${cabecalhoGuias.join(',')}\n'
+            '03/2020,"$guia","1,00","1,00",\n\n'
+            '${cabecalhoLancamentos.join(',')}\n'
+            '${cabecalhoLancamentos.map((c) => '"${campos[c] ?? ''}"').join(',')}\n';
+      }
+
+      LeituraFolha ler(Map<String, String> troca) => lerAbaFolha(csv(troca));
+      expect(ler({}).avisos, isEmpty);
+
+      final nome = ler({'Funcionário': 'N' * 300});
+      expect(nome.avisos.single, contains('tem 300 letras e só cabem 120'));
+      expect(nome.avisos.single.length, lessThan(150));
+      expect(nome.dados.lancamentos.single.funcionario, 'N' * 120);
+
+      for (final (coluna, letras) in [
+        ('Cód.', 20),
+        ('Cargo', 80),
+        ('Vínculo', 40),
+        ('Situação', 40),
+        ('Ocorrência', 255),
+        ('Holerite', 500),
+      ]) {
+        expect(ler({coluna: 'x' * letras}).avisos, isEmpty, reason: coluna);
+        expect(
+          ler({coluna: 'x' * (letras + 1)}).avisos.single,
+          contains('só cabem $letras'),
+          reason: coluna,
+        );
+      }
+
+      for (final enorme in ['9999999999999,00', '9' * 320]) {
+        final l = ler({'Salário base': enorme});
+        expect(l.avisos.single, contains('Salário base'));
+        expect(l.avisos.single, contains('grande demais (usei 0)'));
+        expect(l.avisos.single.length, lessThan(120));
+        expect(l.dados.lancamentos.single.salarioBase, 0);
+        final g = lerAbaFolha(csv({}, guia: enorme));
+        expect(g.avisos.single, contains('grande demais (usei 0)'));
+        expect(g.dados.guias.single.guiaInss, 0);
+      }
+      expect(ler({'Salário base': '9999999999,99'}).avisos, isEmpty);
+
+      for (final dias in ['-3', '1000', '9' * 320]) {
+        final l = ler({'Dias de falta': dias});
+        expect(l.avisos.single, contains('Dias de falta'));
+        expect(l.dados.lancamentos.single.diasFalta, 0);
+      }
+    });
+
     test('o que o programa escreve ele lê de volta igual', () {
       final d = _ler().dados;
       final volta = lerAbaFolha(escreverFolha(d)).dados;

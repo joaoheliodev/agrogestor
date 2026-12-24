@@ -394,6 +394,23 @@ void main() {
       expect(gravada?.insumos.first.doseRealizada, 0.345);
     });
 
+    test('dose que o banco arredondaria para zero e recusada', () async {
+      final aplicacao = await registrar(real: 310);
+
+      final mensagem = await mensagemDoErroAsync(
+        () => corrigir(
+          aplicacao.id!,
+          data: DateTime(2026, 11, 7),
+          dosesRealizadas: {orkestra.id!: 0.0003},
+        ),
+      );
+
+      expect(mensagem, startsWith('Dado inválido: dose aplicada (dá menos'));
+      final gravada = await aplicacoes.buscarPorId(aplicacao.id!);
+      expect(gravada?.data, DateTime(2026, 11, 6));
+      expect(gravada?.insumos.first.doseRealizada, closeTo(0.31, 1e-9));
+    });
+
     test('sem doses novas, as doses ficam como estao', () async {
       var aplicacao = await registrar(real: 310);
 

@@ -46,6 +46,19 @@ void main() {
       }
     });
 
+    test('recusa numero que nao cabe no banco', () {
+      expect(
+        () => ParametrosOperacionais(toleranciaSobredosePercentual: 1e6),
+        recusa,
+      );
+      for (var limite in [0.001, 10000.0]) {
+        expect(() => criar(limite: limite), recusa);
+      }
+      for (var fator in [0.00001, 100.0]) {
+        expect(() => criar(fator: fator), recusa);
+      }
+    });
+
     test('recusa limite da chuva zero, negativo ou invalido', () {
       for (var valor in [0.0, -3.0, double.nan]) {
         expect(() => criar(limite: valor), recusa);

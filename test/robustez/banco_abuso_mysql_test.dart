@@ -3,16 +3,21 @@ library;
 
 import 'dart:io';
 
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
+import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/drone.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
+import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/unidade_dose.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -91,6 +96,44 @@ void main() {
         });
       }
 
+      test('nome com dois espaços acha o cadastro que já existe', () async {
+        final marca = 'Dois ${DateTime.now().microsecondsSinceEpoch}';
+        final digitado = '  ${marca.replaceFirst(' ', '   ')} ';
+        final area = await repos.areas.salvar(Area(nome: marca));
+        areasCriadas.add(area.id!);
+        final outroTalhao = await repos.talhoes.salvar(
+          Talhao(area: talhao.area, nome: marca, hectares: 1),
+        );
+        final servico = await repos.operacoes.salvar(
+          Operacao(descricao: marca),
+        );
+        final pessoa = await repos.pessoas.salvar(PessoaEquipe(nome: marca));
+
+        expect((await repos.areas.buscarPorNome(digitado))?.id, area.id);
+        expect(
+          (await repos.talhoes.buscarPorAreaENome(
+            talhao.area.id!,
+            digitado,
+          ))?.id,
+          outroTalhao.id,
+        );
+        expect(
+          (await repos.operacoes.buscarPorDescricao(digitado))?.id,
+          servico.id,
+        );
+        expect((await repos.pessoas.buscarPorNome(digitado))?.id, pessoa.id);
+
+        await repos.talhoes.remover(outroTalhao.id!);
+        await repos.operacoes.remover(servico.id!);
+        await banco.usar(
+          'limpar pessoa do teste',
+          (c) => c.execute(
+            'DELETE FROM pessoa_equipe WHERE id_pessoa_equipe = :id',
+            {'id': pessoa.id},
+          ),
+        );
+      });
+
       test('nome maior que a coluna é recusado com frase, não "Erro de persistência"', () async {
         Object? erro;
         try {
@@ -147,6 +190,44 @@ void main() {
           return e;
         }
       }
+
+      test('dose que já está como zero no banco não fecha as telas', () async {
+        final op = (await repos.operacoes.listarTodos()).first;
+        final aplicacao = Aplicacao(
+          data: DateTime(2026, 12, 3),
+          operacao: op,
+          aplicador: drone,
+          talhoes: [talhao],
+          insumos: [
+            AplicacaoInsumo(
+              insumo: insumo,
+              unidade: UnidadeDose.litrosPorHectare,
+              dosePrevista: 0.3,
+              doseRealizada: 0,
+            ),
+          ],
+        );
+        await repos.aplicacoes.salvar(aplicacao);
+        final id = aplicacao.id!;
+        try {
+          await banco.usar(
+            'dose zero',
+            (c) => c.execute(
+              'UPDATE aplicacao_insumo SET dose_prevista = 0 '
+              'WHERE id_aplicacao = :id',
+              {'id': id},
+            ),
+          );
+          final lida = (await repos.aplicacoes.buscarPorId(id))!;
+          expect(lida.insumos.single.dosePrevista, 0.001);
+          expect(
+            (await repos.aplicacoes.listarTodos()).map((a) => a.id),
+            contains(id),
+          );
+        } finally {
+          await repos.aplicacoes.remover(id);
+        }
+      });
 
       test('observação de 255 letras cabe', () async {
         expect(

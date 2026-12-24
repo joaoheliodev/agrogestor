@@ -166,7 +166,7 @@ void main() {
     var recusa = throwsA(isA<DadoInvalidoException>());
 
     test('capacidade zero, negativa ou invalida e recusada', () {
-      for (var valor in [0.0, -1.0, double.nan, double.infinity]) {
+      for (var valor in [0.0, -1.0, 0.001, 1e9, double.nan, double.infinity]) {
         expect(() => Drone(capacidadeMaximaL: valor), recusa);
         expect(() => Trator(capacidadeMaximaKg: valor), recusa);
       }

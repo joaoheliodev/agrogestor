@@ -34,6 +34,12 @@ class ProducaoPessoa {
           'número grande demais (máximo 1.000.000)',
         );
       }
+      cabeNaColuna(
+        quantidade,
+        'quantidade',
+        casas: 2,
+        maximo: quantidadeProducaoMaxima,
+      );
     }
   }
 }
