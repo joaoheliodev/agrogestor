@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/item_nota.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
 import 'package:caderno_fazenda/repositories/mysql/insumo_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -512,6 +513,21 @@ void main() {
           'UPDATE pagamento_despesa',
           'UPDATE banco_lancamento',
         ]);
+        final naTela = await LeitorConsultaMysql(banco)
+            .lerHistoricoAlteracoes(limite: 200);
+        expect(
+          [
+            for (final e in naTela.reversed)
+              if (e.origem == marca)
+                '${e.acao}: ${e.resumo.replaceAll(RegExp(r'\d+'), 'N')}',
+          ],
+          [
+            'CADASTRO: Gasto nº N: Adubo',
+            'CADASTRO: Pagamento nº N: Adubo',
+            'ALTERAÇÃO: Pagamento nº N: Adubo',
+            'ALTERAÇÃO: Saída do banco nº N',
+          ],
+        );
 
         await extrato.desfazer(extratosTrazidos(dados).single.em, por: marca);
         dados = await despesas.carregar();

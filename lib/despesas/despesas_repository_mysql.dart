@@ -433,7 +433,7 @@ class _Gravacao {
       return;
     }
     await inserirLinhas(t, 'historico_alteracoes', [
-      _linhaDoHistorico(_contaMes, 'várias', 'UPDATE', null, {
+      _linhaDoHistorico(_contaMes, 'vários', 'UPDATE', null, {
         'linhas_mudadas': linhas.length,
       }),
     ]);
