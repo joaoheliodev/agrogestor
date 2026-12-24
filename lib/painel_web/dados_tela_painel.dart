@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -11,9 +12,10 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
@@ -58,6 +60,9 @@ class DadosTelaPainel {
   final int? filtroAplicacaoId;
   final bool filtroApenasAlertas;
 
+  /// O Histórico mostra as mudanças que vieram antes desta.
+  final int? mudancasAntesDe;
+
   /// Página da lista (a primeira é 1).
   final int pagina;
 
@@ -79,16 +84,22 @@ class DadosTelaPainel {
   final String filtroSituacaoCampo;
   final List<LancamentoCampo> lancamentosCampo;
   final Map<int, SugestaoAprovacao> sugestoesCampo;
+
+  /// Peso e valor do alqueire de cada talhão, para aprovar a colheita.
+  final List<MedidaAlqueire> medidasAlqueire;
   final ContagemLancamentos contagemCampo;
   final List<UsuarioCampo> usuariosCampo;
   final bool ajudaAtiva;
-  final DadosTelaDespesas? despesas;
+  final TelaGastos? gastos;
   final DadosTelaCorrecoes? correcoes;
   final DadosTelaParametros? parametrosTela;
   final DadosTelaEquipe? equipe;
   final DadosTelaFolha? folha;
   final DadosTelaInicio? inicio;
   final DadosTelaServicos? servicosTela;
+
+  /// A parte aberta da tela Colheita.
+  final ParteDaColheita? colheita;
   final DadosTelaCopia? copia;
   final List<PessoaEquipe> pessoasEquipe;
   final Map<int, int> servicosPorLancamento;
@@ -119,6 +130,7 @@ class DadosTelaPainel {
     this.filtroInsumoId,
     this.filtroAplicacaoId,
     this.filtroApenasAlertas = false,
+    this.mudancasAntesDe,
     this.pagina = 1,
     this.ver,
     this.pedirConferencia = false,
@@ -130,16 +142,18 @@ class DadosTelaPainel {
     this.filtroSituacaoCampo = 'pendente',
     this.lancamentosCampo = const [],
     this.sugestoesCampo = const {},
+    this.medidasAlqueire = const [],
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
     this.usuariosCampo = const [],
     this.ajudaAtiva = false,
-    this.despesas,
+    this.gastos,
     this.correcoes,
     this.parametrosTela,
     this.equipe,
     this.folha,
     this.inicio,
     this.servicosTela,
+    this.colheita,
     this.copia,
     this.pessoasEquipe = const [],
     this.servicosPorLancamento = const {},

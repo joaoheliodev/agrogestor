@@ -79,6 +79,14 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
    O nome de pessoa sem cadastro não precisa ser resolvido: vai para a
    observação.
 
+4. **Colheita é um talhão por vez.** O serviço contado em `alqueires` é
+   colheita: a pessoa escolhe entre **Alqueires** e **Quilos da balança**, toca
+   em cada nome e escreve quanto colheu. O celular recebe o peso do alqueire de
+   cada talhão para mostrar perto de quantos alqueires dá, e nunca o valor em
+   reais nem a chave Pix. Na aprovação, nome que não está na equipe entra como
+   temporário. As regras estão em
+   [`docs/colheita/LEIA-ME.md`](../colheita/LEIA-ME.md).
+
 ### Pensado para quem se perde
 
 - Antes de enviar, a tela **Confira antes de enviar** mostra tudo por extenso
@@ -144,6 +152,8 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - `test/navegador/painel_no_navegador.mjs`: 28 cenários do painel do
   escritório (aprovações vindas do celular, calculadora, rascunho, estoque,
   impressão, troca de PIN e página de outro site tentando mexer no painel).
+- `test/navegador/colheita.mjs`: 30 passos da colheita, do celular do
+  funcionário até o recibo.
 
 ## Sem sinal
 

@@ -3,9 +3,19 @@ library;
 
 import 'dart:io';
 
+import 'package:caderno_fazenda/despesas/banco_service.dart';
+import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
+import 'package:caderno_fazenda/despesas/conferencias.dart';
+import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
+import 'package:caderno_fazenda/despesas/despesas_service.dart';
+import 'package:caderno_fazenda/despesas/fixos_service.dart';
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/despesas/recibos.dart';
+import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
@@ -13,6 +23,7 @@ import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/item_nota.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
 import 'package:caderno_fazenda/repositories/mysql/insumo_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -20,6 +31,10 @@ import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/parametros_repository_mysql.dart';
 import 'package:test/test.dart';
+
+import '../ajuda/extrato_exemplo.dart';
+import '../ajuda/gastos_exemplo.dart';
+import '../ajuda/recibo_exemplo.dart';
 
 /// Confere que o código Dart e os scripts `banco/*.sql` combinam: grava e lê
 /// de volta em cada tabela nova (notas, entradas no galpão, despesas, folha)
@@ -317,7 +332,7 @@ void main() {
         expect(antes.map((t) => t.length), [40, 40, 41]);
 
         // Baixa num cheque, valor de uma conta e nada mais.
-        final dados = await repo.carregar();
+        final dados = (await repo.carregar()).copiar();
         final cheque = dados.pagamentos.indexWhere(
           (p) => p.numeroCheque == '7',
         );
@@ -366,18 +381,480 @@ void main() {
       },
     );
 
+    test(
+      'despesas: um gasto de cada tipo volta igual, com histórico de quem fez',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        Future<List<Map<String, Object?>>> historico() =>
+            banco.usar('ler histórico', (c) async {
+              final r = await c.execute(
+                'SELECT tabela_afetada, chave_registro, acao, '
+                'dados_anteriores, dados_novos FROM historico_alteracoes '
+                'WHERE usuario = :por ORDER BY id_historico',
+                {'por': marca},
+              );
+              return [for (final l in r.rows) l.assoc()];
+            });
+        final pessoas = await banco.usar('criar pessoas', (c) async {
+          final ids = <int>[];
+          for (final nome in ['Fulano', 'Beltrano']) {
+            final r = await c.execute(
+              'INSERT INTO pessoa_equipe (nome) VALUES (:nome)',
+              {'nome': '$nome de $marca'},
+            );
+            ids.add(r.lastInsertID.toInt());
+          }
+          return ids;
+        });
+        try {
+          await repo.gravar(DadosDespesas());
+          final dados = gastosDeTodoTipo(pessoas: pessoas);
+          final gravado = await repo.gravar(dados, por: marca);
+          final lido = await repo.carregar();
+          expect(dadosEmJson(lido), dadosEmJson(gravado));
+          // Fora os ids, é igual ao que foi pedido.
+          expect(lido.contasDoMes[1].pessoas, dados.contasDoMes[1].pessoas);
+          expect(lido.contasDoMes[1].origem, const OrigemGasto('colheita', 41));
+          expect(lido.pagamentos.first.saidaDoBanco, 'a' * 40);
+          expect(lido.pagamentos.first.bomPara, DateTime(2026, 12, 15));
+          expect(lido.saldos.single.valor, -15.3);
+          expect(lido.valoresFixos.single.variacao, 50.5);
+          expect(lido.saidasDoBanco.single.historico, contains(r"D'água \"));
+          // 3 gastos, 2 pagamentos e 1 valor fixo.
+          expect(await historico(), hasLength(6));
+
+          // Gravar o que já está lá não muda nada nem enche o histórico.
+          await repo.gravar(lido, antes: lido, por: marca);
+          expect(await historico(), hasLength(6));
+
+          // Muda a pessoa de um gasto e apaga outro com o pagamento dele.
+          final antes = await repo.carregar();
+          final depois = antes.copiar();
+          depois.contasDoMes[1] = depois.contasDoMes[1].copiar(
+            pessoas: [PessoaDoGasto(pessoas.last, 100.01)],
+          );
+          final some = depois.contasDoMes.removeAt(0);
+          antes.pagamentosDe(some).forEach(depois.pagamentos.remove);
+          await repo.gravar(depois, antes: antes, por: marca);
+          final fim = await repo.carregar();
+          expect(dadosEmJson(fim), dadosEmJson(depois));
+          final novas = (await historico()).skip(6);
+          expect(
+            [for (final h in novas) '${h['acao']} ${h['tabela_afetada']}'],
+            unorderedEquals([
+              'UPDATE conta_mes',
+              'DELETE conta_mes',
+              'DELETE pagamento_despesa',
+            ]),
+          );
+          final mudou = novas.firstWhere((h) => h['acao'] == 'UPDATE');
+          expect((mudou['dados_anteriores']! as Map)['pessoas'], hasLength(2));
+          expect((mudou['dados_novos']! as Map)['pessoas'], hasLength(1));
+          expect(mudou['chave_registro'], '${antes.contasDoMes[1].id}');
+        } finally {
+          await repo.gravar(DadosDespesas());
+          await banco.usar('apagar pessoas', (c) async {
+            await c.execute('DELETE FROM pessoa_equipe WHERE nome LIKE :nome', {
+              'nome': '%$marca',
+            });
+          });
+        }
+      },
+    );
+
+    test(
+      'extrato do banco: guarda, liga, explica, com histórico, e desfaz',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final despesas = DespesasService(
+          repo,
+          agora: () => DateTime(2026, 12, 23, 10, 15, 30, 999),
+        );
+        final extrato = BancoService(despesas.gravador);
+        await despesas.lancarGasto(
+          NovoGasto(
+            conta: 'Adubo',
+            contaNova: true,
+            descricao: 'adubo',
+            valor: 500,
+            data: DateTime(2026, 12, 1),
+            forma: FormaPagamento.cheque,
+            numeroCheque: '850125',
+          ),
+          por: marca,
+        );
+        final lido = extrato.ler(
+          extratoDeTeste([
+            ('20261204', '-500.00', 'Cheque Compensado', documento: '850125'),
+            ('20261205', '-90.00', "Pix D'água \\ 1", documento: ''),
+          ]),
+        );
+        await extrato.guardar(lido, por: marca);
+        expect((await extrato.guardar(lido, por: marca)).novas, isEmpty);
+
+        var dados = await despesas.carregar();
+        expect(dados.saidasDoBanco, hasLength(2));
+        expect(dados.pagamentos.single.dataDesconto, DateTime(2026, 12, 4));
+        final pendente = saidasPendentes(dados).single.saida;
+        await extrato.explicar(pendente.id!, 'poupança', por: marca);
+        final historico = await banco.usar('ler histórico', (c) async {
+          final r = await c.execute(
+            'SELECT acao, tabela_afetada FROM historico_alteracoes '
+            'WHERE usuario = :por ORDER BY id_historico',
+            {'por': marca},
+          );
+          return [for (final l in r.rows) l.assoc().values.join(' ')];
+        });
+        expect(historico, [
+          'INSERT conta_mes',
+          'INSERT pagamento_despesa',
+          'UPDATE pagamento_despesa',
+          'UPDATE banco_lancamento',
+        ]);
+        final leitor = LeitorConsultaMysql(banco);
+        final naTela = [
+          for (final e in await leitor.lerHistoricoAlteracoes(limite: 200))
+            if (e.origem == marca) e,
+        ];
+        expect(
+          [
+            for (final e in naTela.reversed)
+              '${e.acao}: ${e.resumo.replaceAll(RegExp(r'nº \d+'), 'nº N')}',
+          ],
+          [
+            'CADASTRO: Gasto nº N: adubo, R\$ 500,00',
+            'CADASTRO: Pagamento nº N: Adubo, R\$ 500,00',
+            'ALTERAÇÃO: Pagamento nº N: Adubo, R\$ 500,00',
+            "ALTERAÇÃO: Saída do banco nº N: Pix D'água \\ 1, R\$ 90,00",
+          ],
+        );
+        final antes = await leitor.lerHistoricoAlteracoes(
+          limite: 1,
+          antesDe: naTela.first.id,
+        );
+        expect(antes.single.id, naTela[1].id);
+
+        await extrato.desfazer(extratosTrazidos(dados).single.em, por: marca);
+        dados = await despesas.carregar();
+        expect(dados.saidasDoBanco, isEmpty);
+        expect(dados.saldos, isEmpty);
+        expect(dados.pagamentos.single.chequeAguardando, isTrue);
+      },
+    );
+
+    test(
+      'despesas: o que o banco não aceita volta explicado, sem gravar nada',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final despesas = DespesasService(
+          repo,
+          agora: () => DateTime(2026, 12, 23, 10, 15),
+        );
+        final extrato = BancoService(despesas.gravador);
+        Future<void> lancar(String conta, {List<int> pessoas = const []}) =>
+            despesas.lancarGasto(
+              NovoGasto(
+                conta: conta,
+                contaNova: true,
+                descricao: 'adubo',
+                valor: 500,
+                data: DateTime(2026, 12, 1),
+                pessoas: pessoas,
+              ),
+              por: 'Fulana',
+            );
+        Matcher recusa(String frase) => throwsA(
+          isA<DadoInvalidoException>().having(
+            (e) => e.frase,
+            'frase',
+            contains(frase),
+          ),
+        );
+
+        await lancar('Adubo 1ª parcela');
+        // Para o MySQL, "1ª" e "1a" são iguais.
+        await expectLater(
+          lancar('Adubo 1a parcela'),
+          recusa('Tipo de gasto: já existe um com esse nome'),
+        );
+        await expectLater(
+          lancar('Uniforme', pessoas: [2147483647]),
+          recusa('Funcionário: um dos marcados não está mais na equipe'),
+        );
+        for (final (conta, valor) in [
+          ('Cooperativa São José', 900.0),
+          ('COOPERATIVA SAO JOSE', 950.0),
+        ]) {
+          await extrato.anotarSaldoDeHoje(
+            contaBanco: conta,
+            valor: valor,
+            por: 'Fulana',
+          );
+        }
+        await lancar('Diesel');
+
+        final dados = await despesas.carregar();
+        expect(dados.contas.map((c) => c.nome), ['Adubo 1ª parcela', 'Diesel']);
+        expect(dados.contasDoMes, hasLength(2));
+        expect(dados.saldos.single.valor, 950);
+        expect(
+          dadosEmJson(await DespesasRepositoryMysql(banco).carregar()),
+          dadosEmJson(dados),
+        );
+      },
+    );
+
+    test(
+      'despesas: a leitura guardada na memória é sempre igual ao banco',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final outroPrograma = await ConexaoMysql.abrir(
+          ConfiguracaoBanco.doAmbiente(),
+        );
+        addTearDown(outroPrograma.fechar);
+        final marca = 'Teste ${DateTime.now().microsecondsSinceEpoch}';
+        Future<int> pessoa(String nome) =>
+            banco.usar('criar pessoa', (c) async {
+              final r = await c.execute(
+                'INSERT INTO pessoa_equipe (nome) VALUES (:nome)',
+                {'nome': '$nome $marca'},
+              );
+              return r.lastInsertID.toInt();
+            });
+        final repo = DespesasRepositoryMysql(banco);
+        await repo.gravar(DadosDespesas());
+        addTearDown(() async {
+          await repo.gravar(DadosDespesas());
+          await banco.usar(
+            'apagar pessoas',
+            (c) => c.execute(
+              'DELETE FROM pessoa_equipe WHERE nome LIKE :nome',
+              {'nome': '%$marca'},
+            ),
+          );
+        });
+
+        /// Compara com o que outro repositório, sem nada guardado, lê agora.
+        Future<DadosDespesas> conferir(String depoisDe) async {
+          List<Object?> tudo(DadosDespesas d) => [
+            dadosEmJson(d),
+            for (final g in d.contasDoMes)
+              retratoDoGasto(g, pagamentos: d.pagamentosDe(g)),
+            for (final c in d.contas) retratoDoCombinado(d, c.nome),
+            for (final g in d.contasDoMes) (g.valor, g.lancadoEm, g.pessoas),
+            for (final p in d.pagamentos) (p.valor, p.data, p.dataDesconto),
+            for (final s in d.saidasDoBanco) (s.valor, s.importadoEm),
+          ].map((v) => '$v').toList();
+          final lido = await repo.carregar();
+          final doZero = await DespesasRepositoryMysql(outroPrograma)
+              .carregar();
+          expect(tudo(lido), tudo(doZero), reason: 'depois de $depoisDe');
+          expect(
+            identical(await repo.carregar(), lido),
+            isTrue,
+            reason: 'nada mudou depois de $depoisDe: não lê de novo',
+          );
+          return lido;
+        }
+
+        final despesas = DespesasService(
+          repo,
+          agora: () => DateTime(2026, 12, 23, 10, 15, 30, 999),
+        );
+        final fixos = FixosService(despesas.gravador);
+        final extrato = BancoService(despesas.gravador);
+        final (ana, bia) = (await pessoa('Ana'), await pessoa('Bia'));
+
+        final bota = await despesas.lancarGasto(
+          NovoGasto(
+            conta: 'Uniforme',
+            contaNova: true,
+            descricao: 'Bota',
+            valor: 100.01,
+            data: DateTime(2026, 12, 2),
+            pessoas: [bia, ana],
+            forma: FormaPagamento.cheque,
+            numeroCheque: '850125',
+          ),
+          por: 'Fulana',
+        );
+        await conferir('lançar com cheque e duas pessoas');
+        final semNome = await despesas.lancarGasto(
+          NovoGasto(
+            conta: 'Não identificado',
+            contaNova: true,
+            valor: 77.7,
+            data: DateTime(2026, 11, 2),
+            naoIdentificado: true,
+            forma: FormaPagamento.pix,
+          ),
+          por: 'Fulana',
+        );
+        await conferir('lançar sem saber o que foi, num mês anterior');
+        await despesas.explicarGasto(
+          semNome.gasto.id!,
+          'Lâmpadas',
+          por: 'Fulana',
+        );
+        await conferir('explicar');
+        await fixos.definir(
+          conta: 'Energia',
+          contaNova: true,
+          valor: 800.5,
+          aPartirDe: const Competencia(2026, 10),
+          diaVencimento: 10,
+          por: 'Fulana',
+        );
+        await fixos.foiSoNesteMes(
+          conta: 'Energia',
+          mes: const Competencia(2026, 11),
+          explicacao: 'Não veio',
+          por: 'Fulana',
+        );
+        await conferir('gasto fixo');
+        await extrato.guardar(
+          extrato.ler(
+            extratoDeTeste([
+              ('20261204', '-100.01', 'Cheque', documento: '850125'),
+              ('20261205', '-90.00', 'Pix', documento: ''),
+            ]),
+          ),
+          por: 'Fulana',
+        );
+        var dados = await conferir('trazer o extrato do banco');
+        expect(dados.pagamentos.first.dataDesconto, DateTime(2026, 12, 4));
+        await extrato.explicar(
+          dados.saidasDoBanco.last.id!,
+          'Aplicação',
+          por: 'Fulana',
+        );
+        await conferir('explicar a saída');
+        await extrato.desligar(bota.pagamento!.id!, por: 'Fulana');
+        await despesas.mudarGasto(
+          bota.gasto.id!,
+          NovoGasto(
+            conta: 'Uniforme',
+            descricao: 'Bota nova',
+            valor: 120,
+            data: DateTime(2026, 10, 2),
+            pessoas: [ana],
+          ),
+          por: 'Fulana',
+        );
+        await conferir('corrigir o valor, o mês e a pessoa');
+        await despesas.apagarGasto(semNome.gasto.id!, por: 'Fulana');
+        await conferir('apagar');
+
+        // O que deu errado no meio não fica na memória.
+        final antes = await repo.carregar();
+        await expectLater(
+          repo.gravar(
+            antes.copiar()
+              ..contas.add(const ContaDespesa(nome: 'Só metade'))
+              ..contasDoMes.add(
+                const ContaDoMes(
+                  conta: 'Só metade',
+                  mes: Competencia(2026, 12),
+                  valor: -1,
+                ),
+              ),
+            antes: antes,
+          ),
+          throwsA(isA<PersistenciaException>()),
+        );
+        dados = await conferir('uma gravação que o banco recusou');
+        expect(dados.conta('Só metade'), isNull);
+
+        // Outro programa mexe no banco: a próxima leitura já vê.
+        Future<void> porFora(String sql) =>
+            outroPrograma.usar('mexer por fora', (c) => c.execute(sql));
+        await porFora("UPDATE conta_mes SET descricao = 'Mudou por fora'");
+        dados = await conferir('outro programa corrigir');
+        expect(dados.contasDoMes.single.descricao, 'Mudou por fora');
+
+        // E mexe entre a leitura e a gravação: nada dele se perde nem some.
+        await porFora(
+          'INSERT INTO saldo_banco (conta_banco, data_saldo, valor) '
+          "VALUES ('Por fora', '2026-12-01', 5)",
+        );
+        await repo.gravar(
+          dados.copiar()..contas.add(const ContaDespesa(nome: 'Água')),
+          antes: dados,
+        );
+        dados = await conferir('gravar em cima de uma leitura velha');
+        expect(dados.conta('Água'), isNotNull);
+        expect(dados.saldos.map((s) => s.contaBanco), contains('Por fora'));
+      },
+    );
+
+    test(
+      'recibo: guarda a foto, lê inteira, apaga, e some com o gasto',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        final recibos = RecibosRepositoryMysql(banco);
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final gravado = await repo.gravar(gastosDeTodoTipo(pessoas: const []));
+        final gasto = gravado.contasDoMes.first.id!;
+        final foto = fotoDeTeste(7, 300 * 1024 + 11);
+        await recibos.guardar(
+          gasto,
+          [NovoRecibo("d'água.png", foto), NovoRecibo('b.png', fotoDeTeste())],
+          por: 'Ciclana',
+          em: DateTime(2026, 12, 23, 9, 30),
+        );
+        expect(await recibos.gastosComRecibo(), {gasto});
+        final [grande, pequena] = await recibos.doGasto(gasto);
+        expect(grande.nome, "d'água.png");
+        expect(grande.em, DateTime(2026, 12, 23, 9, 30));
+        expect(await recibos.conteudo(grande), foto);
+        expect(await recibos.conteudo(pequena), fotoDeTeste());
+        await recibos.apagar(pequena, por: 'Ciclana');
+        expect(await recibos.conteudo(pequena), isNull);
+
+        // Como fica depois de voltar uma cópia dos dados.
+        expect(grande.temFoto, isTrue);
+        await banco.usar(
+          'tirar a foto',
+          (c) => c.execute('DELETE FROM gasto_anexo_conteudo'),
+        );
+        expect((await recibos.doGasto(gasto)).single.temFoto, isFalse);
+        expect(await recibos.gastosComRecibo(), isEmpty);
+
+        final dados = (await repo.carregar()).copiar();
+        dados
+            .pagamentosDe(dados.gastoComId(gasto)!)
+            .forEach(dados.pagamentos.remove);
+        dados.contasDoMes.removeWhere((g) => g.id == gasto);
+        await repo.gravar(dados);
+        expect(await recibos.comId(grande.id), isNull);
+      },
+    );
+
     test('parametros_fazenda: grava e atualiza linha única', () async {
       final repo = ParametrosRepositoryMysql(banco);
       final p1 = ParametrosOperacionais(
         toleranciaSobredosePercentual: 12.5,
         limiteChuvaHoras: 4,
         fatorCompra: 0.91,
+        nomeFazenda: 'Fazenda São João "do Café"',
       );
       await repo.gravar(p1);
       final l1 = await repo.carregar();
       expect(l1.toleranciaSobredosePercentual, 12.5);
       expect(l1.limiteChuvaHoras, 4);
       expect(l1.fatorCompra, 0.91);
+      expect(l1.nomeFazenda, 'Fazenda São João "do Café"');
 
       final p2 = ParametrosOperacionais(
         toleranciaSobredosePercentual: 10,
@@ -389,6 +866,7 @@ void main() {
       expect(l2.toleranciaSobredosePercentual, 10);
       expect(l2.limiteChuvaHoras, 3);
       expect(l2.fatorCompra, 0.95);
+      expect(l2.nomeFazenda, isNull);
       await banco.usar('contar linhas de parametros_fazenda', (c) async {
         final r = await c.execute('SELECT COUNT(*) FROM parametros_fazenda');
         expect(int.parse(r.rows.first.colAt(0) ?? '0'), 1);

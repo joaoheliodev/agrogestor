@@ -99,6 +99,25 @@ void main() {
           'papel': 'trabalhador',
           'segredo_hash': 'não pode sair na cópia',
         });
+        final tipo = await inserirLinha(c, 'conta_despesa', {
+          'nome': 'Tipo do teste',
+          'tipo': 'Variável',
+        });
+        final gasto = await inserirLinha(c, 'conta_mes', {
+          'id_conta_despesa': tipo,
+          'mes_referencia': '2026-12-01',
+          'valor': 10,
+        });
+        final recibo = await inserirLinha(c, 'gasto_anexo', {
+          'id_conta_mes': gasto,
+          'nome': 'nota.jpg',
+          'tipo': 'image/jpeg',
+          'tamanho': 4,
+          'enviado_em': '2026-12-01 10:00:00',
+        });
+        await c.execute(
+          'INSERT INTO gasto_anexo_conteudo VALUES ($recibo, 0xFFD8FFE0)',
+        );
       });
       const notas =
           'SELECT CONCAT_WS("|", id_nota_fiscal_item, produto, '
@@ -112,6 +131,8 @@ void main() {
       expect(copia.nome, 'systemagro-2026-12-23.zip');
       expect(copia.linhasPorTabela['nota_fiscal_item'], _dificeis.length);
       final arquivos = lerZip(copia.zip);
+      expect(copia.linhasPorTabela['gasto_anexo'], 1);
+      expect(arquivos.keys, isNot(contains('gasto_anexo_conteudo.csv')));
       expect(
         arquivos.values.map((a) => utf8.decode(a, allowMalformed: true)),
         everyElement(isNot(contains('não pode sair na cópia'))),

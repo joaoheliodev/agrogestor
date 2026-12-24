@@ -262,6 +262,13 @@ void main() {
       );
     });
 
+    test('produção que o banco arredondaria para zero é recusada', () {
+      final recusa = throwsA(isA<DadoInvalidoException>());
+      expect(() => ProducaoPessoa(pessoaId: 1, quantidade: 0.004), recusa);
+      expect(() => PessoaLancamento(pessoaId: 1, quantidade: 0.004), recusa);
+      expect(ProducaoPessoa(pessoaId: 1, quantidade: 0.01).quantidade, 0.01);
+    });
+
     test(
       'Servico.totalProducao retorna null quando ninguém informou quantidade',
       () {

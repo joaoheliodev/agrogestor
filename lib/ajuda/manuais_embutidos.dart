@@ -11,6 +11,37 @@ const String manualTrabalhador = r'''
 
 ---
 
+# Ajuda - Colheita do café
+
+Para anotar quanto cada pessoa colheu no dia. Serve para `Colheita manual`, `Colheita com derriçadeira`, `Repasse` e `Varrição`. Uma pessoa só pode anotar a turma inteira.
+
+## Passo a passo
+1. No menu de baixo, toque em **"Anotar"** e escolha o dia (**"Hoje"**, **"Ontem"** ou a data no calendário).
+2. Em **"O que você fez?"**, toque no serviço da colheita (ex.: `Colheita manual`).
+3. Em **"Onde?"**, escolha a área e **um talhão só**.
+4. Em **"Como você mediu?"**, toque em **"Alqueires"** ou em **"Quilos da balança"**. O celular lembra a sua escolha no dia seguinte.
+5. Em **"Quem colheu e quanto?"**, toque no nome da pessoa e escreva quanto ela colheu. Meio alqueire se escreve `0,5`.
+6. Toque em **"Conferir antes de enviar"**, confira nome por nome e toque em **"Está certo, enviar"**.
+
+## Alqueires ou quilos da balança?
+- **"Alqueires":** quando você contou os alqueires (ex.: `3` ou `3,5`).
+- **"Quilos da balança":** quando você pesou. Escreva o número que a balança mostrou (ex.: `116`). Não precisa fazer conta: o sistema passa para alqueires com o peso do alqueire daquele talhão.
+- Se o celular disser que o talhão **"ainda está sem o peso do alqueire"**, anote os quilos do mesmo jeito. A conta fica para o escritório.
+
+## Por que um talhão por vez?
+Porque o alqueire de um talhão pode pesar mais que o do outro. Se a turma colheu em dois talhões no mesmo dia, envie o primeiro e toque em **"Lançar o mesmo serviço em outro talhão"**: o dia e as pessoas continuam, e você escreve só os números do outro talhão.
+
+## Muita gente na lista
+- Com mais de 12 nomes aparece **"Buscar pessoa"**: escreva um pedaço do nome. Quem você já anotou continua anotado, mesmo quando some da vista. O **"Total da turma"**, embaixo, conta todo mundo.
+- Chegou gente nova e o nome não está na lista: toque em **"Outra pessoa, fora da lista"**, escreva o nome e quanto colheu. Escreva o nome sempre do mesmo jeito.
+- Na colheita, **"Você"** não vem marcado. Se você também colheu, toque no seu nome e escreva quanto.
+- Não sabe quanto a pessoa colheu? Deixe em branco e avise o administrador, porque ela só recebe pelo que está anotado.
+
+## Quanto cada um vai receber?
+O celular mostra só quanto cada um colheu. O valor e o pagamento são com o administrador.
+
+---
+
 # Ajuda - Conferir e enviar
 
 Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de enviar"**.
@@ -52,7 +83,7 @@ Guia rápido para ligar o jeito de falar na roça com os nomes do app **SystemAg
 | muda | `mudas` |
 | cova | `covas` |
 | carreira, rua | `linhas` |
-| pano, lata, balaio, medida | `medidas` / `latas` |
+| café colhido, medida, balança | `alqueires` ou **"Quilos da balança"** |
 | diarista, turma, empreita | pessoas da equipe / **"Outra pessoa"** |
 | não tem sinal, caiu a internet | fila guardada no celular + **"Enviar agora"** |
 | menu de baixo | 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"** |
@@ -71,8 +102,8 @@ Em **Equipamento**. Quando for opcional, ele fica fechado em **"Usou equipamento
 **"Fiz 12 carreiras / ruas de roçada. Coloco onde?"**
 Em `Tratos culturais` → `Roçada`, marque um talhão só e digite `12` no campo de `linhas` da pessoa.
 
-**"Colhi tantos panos / latas / balaios. Coloco onde?"**
-Em `Colheita`, marque um talhão só e coloque o número em `medidas` / `latas` da pessoa.
+**"Colhi tantos alqueires / quilos. Coloco onde?"**
+Em `Colheita`, marque um talhão só. Em **"Como você mediu?"**, escolha **"Alqueires"** ou **"Quilos da balança"**, toque no nome da pessoa e escreva o número. Se você só contou em pano, lata ou balaio, pergunte ao administrador quanto isso dá em alqueires.
 
 **"Arranquei / desbrotei tantos pés de café. Coloco onde?"**
 Em `Tratos culturais` → `Desbrota`, marque um talhão só e digite o número em `plantas`.
@@ -169,7 +200,7 @@ O menu de baixo tem 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"**. O **"Sair
 ## Passo 3 — Quem trabalhou e quanto cada um fez
 
 1. A lista mostra toda a equipe, incluindo quem não tem celular (diarista ou empreita).
-2. **"Você"** já vem marcado. Se você só lançou para a turma e não trabalhou no serviço, pode desmarcar **"Você"**.
+2. **"Você"** já vem marcado (menos na colheita). Se você só lançou para a turma e não trabalhou no serviço, pode desmarcar **"Você"**.
 3. Marque todas as pessoas que trabalharam junto.
 
 ### Várias "Outra pessoa"
@@ -195,10 +226,10 @@ A caixa de quantidade **só aparece** nos serviços que contam produção:
 | Roçada | `Tratos culturais` | `linhas` |
 | Plantio e replantio | `Plantio` | `mudas` |
 | Arruação | `Colheita` | `linhas` |
-| Colheita manual | `Colheita` | `medidas` |
-| Colheita com derriçadeira | `Colheita` | `medidas` |
-| Repasse | `Colheita` | `medidas` |
-| Varrição | `Colheita` | `medidas` |
+| Colheita manual | `Colheita` | `alqueires` |
+| Colheita com derriçadeira | `Colheita` | `alqueires` |
+| Repasse | `Colheita` | `alqueires` |
+| Varrição | `Colheita` | `alqueires` |
 | Terreiro | `Pós-colheita` | `horas` |
 
 - **NÃO é obrigatória:** se você não souber o número, pode deixar em branco e enviar mesmo assim.
@@ -206,6 +237,7 @@ A caixa de quantidade **só aparece** nos serviços que contam produção:
 
 ### Com 2 ou mais talhões marcados
 
+- Na colheita só dá para marcar um talhão por vez, porque cada talhão tem o seu peso de alqueire.
 - Se você marcar **2 ou mais talhões**, as caixas de quantidade somem.
 - Aparece o aviso: **"Para anotar quanto cada um fez, marque um talhão só."**
 - **Nada é apagado:** se você desmarcar o talhão a mais e ficar com 1 talhão só, os números que você já digitou voltam.
@@ -294,7 +326,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 3. **E se o talhão, produto, equipamento, serviço ou pessoa não estiver na lista?**
    Escolha **"Outro"** (ou **"Outra pessoa, fora da lista"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
 4. **Duas pessoas trabalharam juntas. Cada uma precisa lançar?**
-   Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar, mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
+   Não. Basta uma pessoa lançar e marcar todos em **"Quem trabalhou"**. **"Você"** já vem marcado para facilitar (menos na colheita), mas pode ser desmarcado se você só anotou para a turma e não trabalhou no serviço.
 5. **No campo de produto, coloco a dose por hectare ou o total gasto?**
    Coloque **quanto gastou no total** (na aplicação inteira) e confira a **Medida** (`L`, `mL`, `kg` ou `g`). O app calcula a dose por hectare sozinho.
 6. **Apareceu aviso de dose muito alta. Travou o envio?**
@@ -320,9 +352,13 @@ Respostas curtas para as dúvidas mais comuns na roça.
 16. **Errei a quantidade de uma pessoa. Como corrijo?**
     Antes de enviar, toque em **"Voltar e corrigir"** e mude o número. Depois de enviado, se for recusado, vá em **"Meus"** → **"Corrigir e enviar de novo"**.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
-    Se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
+    Na colheita, faça um lançamento para cada talhão. Nos outros serviços, se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
 18. **Trabalharam várias pessoas sem celular (diaristas ou empreita). Como anoto todas?**
     Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"Outra pessoa, fora da lista"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
+19. **Como anoto a colheita da turma?**
+    Em **"Anotar serviço"**, toque no serviço da colheita, escolha a área e **um talhão só**. Em **"Como você mediu?"**, toque em **"Alqueires"** ou **"Quilos da balança"**. Depois toque no nome de cada pessoa e escreva quanto ela colheu.
+20. **Pesei na balança. Preciso passar para alqueires?**
+    Não. Toque em **"Quilos da balança"** e escreva o peso. O sistema faz a conta com o peso do alqueire daquele talhão.
 
 ---
 
@@ -336,7 +372,7 @@ Os campos se ajustam ao serviço escolhido.
 1. **Dia:** use os atalhos **"Hoje"** ou **"Ontem"**, ou escolha a data no calendário.
 2. **"O que você fez?":** toque no serviço (eles aparecem separados por categoria: `Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` e `Outros`). Para mudar, toque em **"Trocar"**. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
 3. **"Onde?":** escolha a **"Área da fazenda"** e responda **"Quais talhões?"**.
-4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado, mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
+4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado (menos na colheita), mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
 5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
 6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
@@ -414,12 +450,12 @@ Enquanto houver aviso de anotação guardada no celular, **não apague os dados/
 - Primeiro você escolhe a **Área da fazenda**.
 - Só aparecem os **talhões daquela área**.
 - Se você trocar a área, os talhões marcados antes são desmarcados para evitar erro.
-- Para marcar todos os talhões da área escolhida de uma vez, toque em **Marcar todos**.
+- Para marcar todos os talhões da área escolhida de uma vez, toque em **Marcar todos**. Na colheita é um talhão por vez.
 - **Trabalhei em duas áreas diferentes:** faça **dois lançamentos separados**, um para cada área.
 
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:
-- **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar, mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
+- **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar (menos na colheita), mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
 - **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento).
 
 Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.
@@ -471,6 +507,83 @@ Os cadastros ficam em dois lugares e valem para os dois: no painel, em **"Cadast
 
 ---
 
+# Admin Ajuda - Colheita do café
+
+A tela **"Colheita"**, no menu, cuida da colheita inteira: quanto cada pessoa colheu, quanto isso vale e o que já foi pago. Ela tem cinco partes: **"Lançar"**, **"Acerto"**, **"Colhido"**, **"Recibos"** e **"Peso e valor"**.
+
+## 1. Antes de começar a colheita
+1. **Peso e valor do alqueire:** em **"Colheita"**, parte **"Peso e valor"**, escreva quanto pesa (em quilos) e quanto vale 1 alqueire de cada talhão. Cada talhão tem o seu. Se o valor for igual em todos, escreva em **"Mesmo valor em todos"** e toque em **"Repetir em todos"**.
+2. **A turma que chegou:** em **"Equipe"**, parte **"Temporários"**, escreva os nomes, um em cada linha, confira o dia em que chegaram e toque em **"Cadastrar todos"**. Pode colar uma lista pronta.
+3. **Chave Pix de quem recebe por Pix:** em **"Equipe"**, na linha da pessoa, toque em **"Mudar"** e preencha **"Chave Pix (se tiver)"**. Também dá para escrever na hora do acerto.
+4. **Nome da fazenda no recibo:** em **"Parâmetros"**, preencha **"Nome da fazenda"**. Sem ele, o recibo vem com uma linha para escrever à mão.
+
+Dá para lançar a colheita sem o peso e o valor. As contas saem quando você preencher.
+
+## 2. Lançar o que cada um colheu
+
+### Pelo escritório
+1. Em **"Colheita"**, parte **"Lançar"**, escolha o dia e o talhão.
+2. Em **"Os números são"**, marque **"Alqueires"** ou **"Quilos da balança"**. Em quilos, o sistema passa para alqueires com o peso do alqueire do talhão.
+3. Escreva quanto cada pessoa colheu e deixe em branco quem não colheu. A tecla Enter passa para a próxima pessoa.
+4. Confira a soma em **"Total"** e toque em **"Salvar colheita"**.
+
+Outro talhão no mesmo dia é outro lançamento. Para arrumar um número ou excluir, toque em **"Corrigir"** na linha do lançamento, que aparece em **"Lançar"** (o dia escolhido) e em **"Colhido"** (todos).
+
+### Pelo celular
+O funcionário anota a colheita no celular e você confere em **"Aprovações"**. Quanto cada um colheu já vem escrito: compare com o papel, arrume se precisar e toque em **"Aprovar colheita"**.
+- **Nome que não está na equipe:** se for **"Pessoa nova"**, ela entra em Temporários quando você aprovar. Se já tem cadastro com outro nome, escolha o nome certo na lista. Para deixar de fora, escolha **"Tirar da lista"**.
+- Dia, talhão ou medida errados: abra **"Corrigir o dia, o talhão ou a medida"** antes de aprovar.
+- Só depois de aprovada a colheita entra nas contas e no acerto.
+
+## 3. O valor ou o peso mudou no meio da colheita
+Em **"Peso e valor"**, escreva o número novo e, em **"Vale a partir de"**, o dia em que passou a valer. O que foi colhido antes desse dia continua com o peso e o valor antigos, e o que já foi pago não muda.
+
+## 4. Fazer o acerto (pagar)
+A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não aparece de novo. Vale para quem é fixo na fazenda e para quem veio só para a colheita: todos recebem pelos alqueires que colheram.
+1. Em **"Colheita"**, parte **"Acerto"**, toque em **"Fazer acerto"** na linha da pessoa.
+2. Em **"Dias que vai pagar"**, deixe marcados só os dias deste pagamento. Eles não precisam ser seguidos.
+3. A **"Conta do acerto"** mostra quanto a pessoa colheu e quanto pagar, já com o desconto do adiantamento.
+4. Em **"Como vai pagar"**, escolha **Pix** (com a chave da pessoa), **Cheque** (com número e banco), **Dinheiro** ou **Transferência**.
+5. Toque em **"Fechar acerto"**. Abre o recibo dos dias escolhidos: toque em **"Imprimir recibo"** para a pessoa assinar.
+
+O sistema só anota o pagamento: o dinheiro quem entrega é você. O valor entra sozinho nos gastos da fazenda, então não lance de novo.
+
+### A turma toda de uma vez
+1. Em **"Acerto"**, toque em **"Acertar a turma toda"**.
+2. Em **"Pagar os dias de"** e **"até"**, escolha os dias e toque em **"Mostrar"**.
+3. Escolha o **"Dia do pagamento"** e, em **"Como vai pagar"**, um jeito só para todos. Se uma parte recebe por Pix e outra em cheque, faça uma vez para cada parte.
+4. Em **"Quem vai receber"**, todos já vêm marcados: desmarque quem não vai receber agora. No Pix, escreva a chave de quem ainda não tem. No cheque, escreva o número da folha de cada pessoa. A tecla Enter passa para a próxima.
+5. Confira a **"Conta do acerto"** e toque em **"Fechar acerto da turma"**.
+6. A tela mostra **"Quanto pagar a cada pessoa"** e os recibos, um para cada uma. Imprima todos de uma vez no botão de cima.
+
+Cada pessoa recebe tudo o que colheu nesses dias, já sem o adiantamento. Para pagar só alguns dias, ou descontar só uma parte do adiantamento, faça o acerto dessa pessoa sozinha.
+
+## 5. Dar adiantamento
+Em **"Acerto"**, escolha a pessoa em **"Dar adiantamento"** e toque em **"Continuar"**. Escreva o valor, escolha como vai pagar e toque em **"Salvar adiantamento"**. No próximo acerto o valor já vem para descontar, e você pode descontar só uma parte.
+
+## 6. Errei um acerto ou um adiantamento
+Em **"Colheita"**, parte **"Recibos"**, toque em **"Desfazer"** na linha dele. Os dias voltam para o acerto e o valor sai dos gastos. O recibo continua na lista como **"Desfeito"**. Se o papel já foi assinado, rasgue.
+
+Se errou a turma toda, use **"Saiu errado? Desfazer todos"**, na tela que abre depois de fechar.
+
+Para corrigir a colheita de um dia que já foi pago, desfaça primeiro o acerto.
+
+## 7. A turma foi embora
+1. Veja em **"Equipe"**, parte **"Temporários"**, a coluna **"Falta pagar"**, já com o adiantamento descontado. Toque no valor para fazer o acerto.
+2. Marque quem foi embora, confira o **"Dia da saída"** e toque em **"Dar a saída"**. A pessoa sai das listas e o que ela fez continua guardado.
+3. Se alguém sair sem receber, continua aparecendo em **"Acerto"**.
+4. Quem voltar no ano que vem: abra a lista dos que já saíram e toque em **"Voltou"**.
+
+## 8. Quanto a fazenda colheu
+Em **"Colhido"**, escolha **"Esta semana"**, **"Este mês"** ou a colheita do ano. Mostra os alqueires, o valor e o que falta acertar, **"Por talhão"** e **"Por pessoa"**. **"Baixar planilha"** leva os números para o Excel ou o Google Planilhas.
+
+## 9. Avisos
+- **"Falta o valor"** ou **"A soma ainda não está completa"**: algum talhão está sem o peso ou o valor do alqueire. Preencha em **"Peso e valor"**.
+- **"Conferi"**: aparece quando um número está fora do comum (alguém com alqueires demais num dia, peso ou valor do alqueire muito diferente). Confira e, se estiver certo, marque a caixa e salve de novo.
+- **"Não entrou nos gastos"**, em **"Recibos"**: toque em **"Lançar nos gastos"**.
+
+---
+
 # Admin Ajuda - Entrar e fila de aprovações
 
 ## Como entrar
@@ -494,6 +607,74 @@ Um lançamento que ainda não foi aprovado, ou que foi recusado, **não entra** 
 
 ---
 
+# Admin Ajuda - Gastos, cheques e banco
+
+A tela **"Gastos"** fica no menu, em **"Dinheiro"**. Ela guarda tudo o que a fazenda gasta: o que foi, de quem é, como foi pago e a foto do recibo. Tem sete partes: **"Lançar gasto"**, **"Para resolver"**, **"Extrato"**, **"Cheques"**, **"Banco"**, **"Funcionários"** e **"Tipos e fixos"**.
+
+O sistema só anota. Ele não paga conta, não faz Pix e não entra no banco.
+
+## 1. Lançar um gasto
+1. Em **"Lançar gasto"**, escreva em **"O que foi"** o que foi comprado ou pago e escolha o **"Tipo de gasto"**. Se o tipo não existe, escolha **"Criar um tipo novo"**.
+2. Escreva o **"Valor"** e o **"Dia"**.
+3. Em **"Como pagou"**, escolha a forma. Se ainda não pagou, escolha **"Ainda não pagou"** e escreva o dia em que vence.
+4. Em **"Foto do recibo (se tiver)"**, junte a foto ou o PDF. Pelo celular dá para tirar a foto na hora.
+5. Se o gasto foi com um funcionário (remédio, uniforme, passagem), abra **"É de algum funcionário?"** e marque o nome. Se for de mais de um, o valor é dividido em partes iguais.
+6. Toque em **"Salvar gasto"**.
+
+- **Ninguém sabe o que foi:** marque **"Não sei o que foi"** e salve assim mesmo. Fica em **"Para resolver"** e aparece no extrato como não identificado até alguém explicar.
+- **É de outro mês** (a luz de novembro paga em dezembro): escreva em **"De qual mês é"**, dentro de **"Mais detalhes"**.
+- **Pagou a conta que estava esperando:** abra o gasto e diga como pagou.
+- **Corrigir, juntar a foto ou apagar:** toque no gasto, em **"Últimos lançados"** ou no **"Extrato"**. Lá estão **"Corrigir este gasto"**, **"Guardar foto"** e **"Apagar este gasto"**.
+
+## 2. Cheque
+- **Lançar:** em **"Como pagou"**, escolha **"Cheque"** e escreva o número, o banco e quem recebeu. Não precisa saber o dia em que vai cair.
+- **Um cheque que pagou duas coisas:** lance os dois gastos com o mesmo número. O sistema pergunta se é a mesma folha: confira, marque **"Conferi"** e salve.
+- **Quando cair na conta:** em **"Cheques"**, na linha dele, escolha o dia e toque em **"Caiu"**. Se você traz o extrato em **"Banco"**, isso é feito sozinho.
+- **Marcou o cheque errado:** abra **"Cheques que já caíram"** e toque em **"Desfazer"**.
+- **Quanto ainda dá para gastar:** em **"Cheques"**, o sistema tira do dinheiro do banco os cheques que ainda vão cair e mostra a **"Sobra de verdade"**. Para acertar a conta, escreva em **"Quanto tem no banco hoje"** e toque em **"Salvar saldo"**.
+- **Cheque parado:** depois de 60 dias sem ninguém descontar, ele aparece em **"Para resolver"**.
+
+## 3. Gasto que vem todo mês
+1. Em **"Tipos e fixos"**, parte **"Um gasto que vem todo mês"**, escolha o tipo e escreva **"Quanto é por mês"**.
+2. Se tiver dia certo, escreva em **"Vence no dia (se tiver)"**. Para a conta que nunca vem igual, como a energia, escreva quanto pode mudar em **"Pode variar até"**.
+3. Toque em **"Salvar gasto fixo"**.
+
+Todo mês o sistema confere. Se veio diferente do combinado, ou se o mês passou e ninguém lançou, aparece um aviso em **"Para resolver"**. Escolha o que aconteceu:
+- **"Mudou de vez"**: o valor novo passa a ser o normal.
+- **"Foi só neste mês"** ou **"Não teve neste mês"**: escreva por quê. A dona da fazenda vê a explicação no extrato.
+- **"Lançar agora"**: abre o lançamento já preenchido.
+- **"Acabou, não vem mais"**: sai da lista do que vem todo mês.
+
+## 4. Conferir com o banco
+1. No site do banco, pelo computador, abra o extrato da conta e baixe o arquivo em **OFX** (às vezes o nome é "Money 2000"). O extrato em PDF não serve.
+2. Em **"Banco"**, escolha o arquivo e toque em **"Conferir o extrato"**. O sistema mostra o que vai mudar antes de guardar.
+3. Toque em **"Guardar extrato"**. Os cheques que caíram ficam marcados sozinhos.
+4. O que saiu da conta e ninguém lançou aparece em **"Saiu do banco e ninguém lançou"**. Toque em **"Resolver"** e diga o que foi: um gasto que já está lançado, um gasto novo ou uma coisa que não é gasto (dinheiro que foi para a poupança).
+
+Pode trazer o mesmo período de novo: nada fica em dobro. Se trouxe o arquivo errado, abra **"Extratos que você já trouxe"** e toque em **"Desfazer este extrato"**. Os gastos lançados continuam.
+
+## 5. Para resolver
+Junta num lugar só tudo o que espera uma resposta: gasto sem explicação, dinheiro que saiu do banco e ninguém lançou, gasto fixo diferente, conta para pagar e cheque parado. O número ao lado do nome diz quantos são, e o **"Início"** também avisa. Resolva um por um: cada resposta tira a linha da lista.
+
+## 6. Extrato e PDF para a dona da fazenda
+- Em **"Extrato"**, escolha **"Este mês"**, **"Mês passado"**, **"Este ano"** ou abra **"Outro período, tipo, funcionário ou pagamento"** para filtrar. A lista mostra gasto por gasto e a soma.
+- **"PDF para a dona da fazenda"**: começa com poucas frases simples e as cores verde (tudo certo), amarelo (olhar) e vermelho (resolver). Depois vêm os gráficos e a lista. O que ninguém explicou aparece escrito.
+- **"PDF desta lista"**: o extrato detalhado, só com o que você filtrou.
+- **"Planilha"**: leva a lista para o Excel ou o Google Planilhas.
+
+Antes de fazer o PDF da dona, passe por **"Para resolver"**: o que estiver lá vai aparecer no PDF como pendente.
+
+## 7. Quanto foi gasto com cada funcionário
+Em **"Funcionários"** aparecem o total e a **"Média por mês"** de cada pessoa, além do salário, que não entra aqui. O que foi pago pela colheita aparece à parte. Toque no nome para ver gasto por gasto, ou abra **"Escolher um funcionário ou outro período"**.
+
+## 8. Dúvidas comuns
+- **O pagamento da colheita** entra sozinho nos gastos: não lance de novo. Para desfazer, vá em **"Colheita"**, parte **"Recibos"**.
+- **"Conferi"** aparece quando parece engano: um gasto igual já lançado, um número de cheque repetido, um valor muito acima do costume ou uma data longe. Confira e, se estiver certo, marque a caixa e salve de novo.
+- **Quem lançou, mudou ou apagou:** no **"Histórico"**, abra **"Últimas alterações registradas no sistema"**.
+- **Quem ainda anota no Google Planilhas:** em **"Tipos e fixos"**, abra **"Planilha de despesas"**. O sistema mostra o que vai mudar antes de trazer.
+
+---
+
 # Admin Ajuda - Painel do escritório
 
 O painel é o sistema completo do administrador. O menu fica do lado esquerdo; no celular e em tela pequena, ele abre pelo botão **"Menu"**, no alto.
@@ -504,10 +685,10 @@ Ele funciona de dois jeitos:
 
 ## O que há no menu
 - Sem grupo: **"Início"** e **"Aprovações"**.
-- **"Campo"**: "Nova aplicação", "Serviços" e "Histórico".
+- **"Campo"**: "Nova aplicação", "Serviços", "Colheita" e "Histórico".
 - **"Galpão"**: "Estoque" e "Compras e notas".
 - **"Relatórios"**: "Talhão e safra" e "Desperdício".
-- **"Dinheiro"**: "Despesas" e "Folha" (a folha só aparece para o dono, pela internet).
+- **"Dinheiro"**: "Gastos" e "Folha" (a folha só aparece para o dono, pela internet).
 - **"Ajustes"**: "Cadastros", "Equipe", "Correções", "Parâmetros" e "Cópia dos dados".
 - No fim: **"Ajuda"** e, no pé do menu, o seu nome e o botão **"Sair"**.
 
@@ -518,11 +699,13 @@ Ele funciona de dois jeitos:
 ## Resumo das principais telas
 - **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Se der erro, o que você digitou continua na tela.
 - **"Aprovações":** a fila do celular, da mais antiga para a mais nova. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
+- **"Colheita":** quanto cada pessoa colheu, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
 - **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado.
-- **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema.
+- **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
 - **"Compras e notas":** compras, notas fiscais (XML da NF-e), preços e gastos.
+- **"Gastos":** cada gasto da fazenda com a foto do recibo, os cheques, a conferência com o banco, o que vem todo mês, quanto foi com cada funcionário e o PDF para a dona da fazenda.
 - As telas de consulta têm o botão **"Imprimir"**, que sai limpo para o galpão ou para o agrônomo.
 
 Veja o mapa completo de todas as abas e o guia de serviços do café, equipe e produção.
@@ -563,7 +746,7 @@ Quando o funcionário escolheu **Outro** no celular, o lançamento chega com um 
 
 **Pessoa fora da equipe:** nas duas telas dá para cadastrar na hora (**"Cadastrar na equipe"** no celular, **`Cadastrar "<nome>" na equipe`** no painel) ou escolher alguém que já está na lista.
 
-Não dá para aprovar enquanto sobrar item ou pessoa sem resolver.
+Não dá para aprovar enquanto sobrar item ou pessoa sem resolver. Na colheita a pessoa nova já vem respondida e entra em Temporários quando você aprovar.
 
 ## 2. Conferir campos obrigatórios
 - **"Serviço":** obrigatório. Sem ele a aprovação não passa.
@@ -572,7 +755,7 @@ Não dá para aprovar enquanto sobrar item ou pessoa sem resolver.
 - **Vários equipamentos e pessoas:** a aprovação grava o serviço com a equipe (e a produção individual, quando houver) e, se o serviço usar produto, cria **uma** aplicação (para baixar o estoque uma única vez).
 
 ## 3. Aprovar (e "Aprovar mesmo assim")
-- Toque em **"Aprovar aplicação"** (com produto) ou **"Aprovar serviço"** (sem produto).
+- Toque em **"Aprovar aplicação"** (com produto), **"Aprovar serviço"** (sem produto) ou **"Aprovar colheita"**.
 - Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para a fila.
 
@@ -591,7 +774,7 @@ No painel, abra **"Cadastros"** e a parte **"Serviços"**. Ela define como cada 
 - **"Categoria":** agrupa os serviços no celular e nos filtros.
 - **"Usa produto e baixa do estoque":** marque se o serviço gasta produto do galpão (vira aplicação).
 - **"Equipamento":** obrigatório, opcional ou não usa.
-- **"Conta a produção em (opcional)":** a medida do que a equipe fez (ex.: `plantas`, `mudas`, `covas`, `sacas`). Sem ela, o celular não pede quantidade.
+- **"Conta a produção em (opcional)":** a medida do que a equipe fez (ex.: `plantas`, `mudas`, `covas`, `sacas`). Sem ela, o celular não pede quantidade. Serviço contado em `alqueires` é colheita e vai para a tela **"Colheita"**.
 
 Regra obrigatória
 Serviço que usa produto precisa de equipamento **obrigatório**.
@@ -615,16 +798,17 @@ Com esse número, a tela **"Serviços"** mostra quanto do talhão já foi feito,
 
 ## 3. Pessoas da equipe (em "Equipe")
 
-A tela **"Equipe"** tem quatro partes:
+A tela **"Equipe"** tem cinco partes:
 - **"Usam o celular":** quem entra no aplicativo, com PIN. É ali que se cadastra trabalhador, troca o PIN e desativa.
-- **"Equipe toda":** todo mundo que pode aparecer num serviço, com ou sem celular. Para quem não usa o celular, preencha **"Acrescentar pessoa"** com nome e vínculo (fixo, diarista ou empreita).
+- **"Equipe toda":** todo mundo que pode aparecer num serviço, com ou sem celular. Para quem não usa o celular, preencha **"Acrescentar pessoa"** com nome e vínculo (fixo, diarista, empreita ou temporário). **"Mudar"** abre o cadastro da pessoa.
+- **"Temporários":** quem veio só para a colheita. Cadastra a turma inteira de uma vez, mostra o que falta acertar e dá a saída.
 - **"Administradores":** quem entra no painel. Só o dono cria administrador e troca a senha deles.
 - **"Minha senha":** para trocar a sua.
 
 **"Desativar"** tira a pessoa das listas e mantém o que ela já fez. Os desativados ficam embaixo da lista, com **"Reativar"**.
 
 Regra de segurança
-**Zero salário** nesta tela. Não registre salário, diária em reais, CPF ou outros dados pessoais aqui.
+**Zero salário** nesta tela. Não registre salário, diária em reais nem documento aqui. A única exceção é a **"Chave Pix"**, usada para pagar a colheita e que pode ser o CPF da pessoa.
 
 ---
 
@@ -694,28 +878,29 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 
 | Tela | Para que serve |
 |---|---|
-| `Início` | Abre em **"Hoje na fazenda"**: anotações para conferir, serviços da semana, o que falta no galpão, últimas aplicações e, quando já passou de um mês, o lembrete de guardar uma cópia dos dados. |
+| `Início` | Abre em **"Hoje na fazenda"**: anotações para conferir, o que falta resolver nos gastos, serviços da semana, o que falta no galpão, últimas aplicações e, quando já passou de um mês, o lembrete de guardar uma cópia dos dados. |
 | `Aprovações` | O que veio do celular: aprovar, corrigir antes de aprovar ou recusar com motivo. |
 | `Nova aplicação` | Anotar uma aplicação pelo escritório, com a conta de área, calda e produto aparecendo enquanto você digita. |
 | `Serviços` | O que já foi aprovado, por talhão, por pessoa e por semana, com **"Baixar planilha"** e **"Imprimir"**. |
+| `Colheita` | Quanto cada pessoa colheu, o peso e o valor do alqueire de cada talhão, o acerto por dias e os recibos. |
 | `Histórico` | As aplicações, com o motivo de cada alerta, e as últimas alterações feitas no sistema. |
 | `Estoque` | Saldo do galpão, planejado, quanto comprar e **"Anotar entrada"**. |
 | `Compras e notas` | Compras, notas fiscais (XML da NF-e), gastos e preços por período. **"Trazer nota"** lê o XML. |
 | `Talhão e safra` | Quanto de produto foi para cada talhão em cada safra. |
 | `Desperdício` | A diferença entre o que foi pedido e o que foi aplicado, por produto, talhão e equipamento. |
-| `Despesas` | Contas do mês, cheques esperando cair, o que vence nos próximos 7 dias e o resumo do ano. Traz e leva a planilha (arquivos .csv). |
+| `Gastos` | Lançar cada gasto com a foto do recibo, o que falta resolver, o extrato com o PDF para a dona da fazenda, os cheques, a conferência com o banco, os gastos de cada funcionário e o que vem todo mês. |
 | `Folha` | **Só pela internet e só para o dono.** Pede a senha de novo ao abrir e fecha sozinha depois de **10 minutos** parada. **Nunca escreva salário para o ajudante.** |
 | `Cadastros` | Áreas, talhões, produtos, equipamentos e serviços. |
-| `Equipe` | Quem usa o celular (PIN, desativar, reativar), a equipe toda, administradores e **"Minha senha"**. |
+| `Equipe` | Quem usa o celular (PIN, desativar, reativar), a equipe toda, os temporários da colheita, administradores e **"Minha senha"**. |
 | `Correções` | Corrigir um registro vendo o antes e o depois, ou excluir o que não está em uso. |
-| `Parâmetros` | Quanto a dose pode passar do pedido, chuva que obriga a reaplicar e fator de compra. Vale na hora. |
+| `Parâmetros` | O nome da fazenda, que sai no recibo da colheita, quanto a dose pode passar do pedido, chuva que obriga a reaplicar e fator de compra. Vale na hora. |
 | `Cópia dos dados` | **"Baixar cópia"**: um arquivo com tudo o que está no sistema, para guardar fora dele. Uma por mês basta. |
 | `Ajuda` | Perguntas comuns e o ajudante. |
 
 ---
 
 ## 4. Cuidados
-- **Nunca** escreva para o ajudante: senha, PIN, CPF, salário ou chave de acesso.
+- **Nunca** escreva para o ajudante: senha, PIN, CPF, chave Pix, salário ou chave de acesso.
 - Ao trocar a senha ou desativar alguém em **"Equipe"**, a pessoa sai de todos os aparelhos na hora.
-- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas e os PINs não vão nela.
+- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas, os PINs e as fotos dos recibos não vão nela: guarde os recibos de papel. As chaves Pix da equipe vão: guarde onde só você abre.
 ''';

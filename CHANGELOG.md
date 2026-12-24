@@ -2,6 +2,34 @@
 
 ### Adicionado
 
+- **Gastos, cheques e extrato da fazenda (24/12/2026):** guia em `docs/despesas/LEIA-ME.md`. Precisa de `banco/gastos.sql`, que não apaga nada: o site antigo continua abrindo o banco.
+  - A tela **Despesas** virou **Gastos**, em sete partes: Lançar gasto, Para resolver, Extrato, Cheques, Banco, Funcionários e Tipos e fixos. Cada gasto é uma linha, com o que foi, o dia, como pagou, de quem é e a foto do recibo.
+  - **Gasto que vem todo mês** tem valor combinado, com a data em que passou a valer. O mês que veio diferente, ou que ninguém lançou, avisa em Para resolver e no Início até alguém explicar.
+  - **Cheque** é lançado sem o dia de cair. A tela mostra quanto do saldo do banco já está comprometido com cheques em aberto, e avisa quando um está parado há mais de 60 dias.
+  - **Conferir com o banco:** a secretária traz o extrato em OFX. O que bate se liga sozinho, o cheque que caiu ganha a data, e o que saiu da conta sem ninguém lançar fica para resolver.
+  - **Funcionários:** quanto cada um custou além do salário, com a média por mês e o que foi pago pela colheita à parte.
+  - Dois PDFs: o **da dona da fazenda**, com poucas frases, sinais em verde, amarelo e vermelho e gráficos; e o **da lista filtrada**, gasto por gasto. Pagamento que ninguém identificou aparece com a explicação ou como pendente.
+  - **Histórico** diz o que mudou em palavras simples e deixa ver as mudanças mais antigas.
+  - Duas pessoas no mesmo gasto, pagamento ou gasto fixo: quem ficou com a tela aberta desde antes é avisado e vê como está agora, em vez de desfazer o que a outra mudou.
+  - O log de acesso do servidor não guarda mais o recado das telas, que podia ter nome de funcionário e valor (`deploy/Caddyfile`). Vale para o site todo.
+  - A leitura dos gastos fica na memória do servidor e só é refeita quando o banco muda: com dez anos de dados, as telas passaram de 3 segundos para menos de meio segundo.
+  - Manual da secretária e quatro perguntas prontas na Ajuda.
+
+- **Colheita do café (24/12/2026):** guia em `docs/colheita/LEIA-ME.md`. Precisa de `banco/colheita.sql`, que só acrescenta: o site antigo continua abrindo o banco.
+  - Tela **Colheita** no painel (`/?aba=colheita`): lançar o que cada pessoa colheu num talhão e dia, em alqueires ou em quilos da balança; peso e valor do alqueire por talhão, guardados por data; acerto por dias escolhidos, com vários acertos por pessoa; adiantamento; recibo para imprimir; e o colhido por talhão e por pessoa, com planilha.
+  - **Acertar a turma toda** fecha de uma vez o acerto de quem está marcado, nos dias escolhidos: entram todos, ou nenhum. Cada pessoa fica com o seu recibo, e todos saem em uma impressão só. O nome da fazenda, em **Parâmetros**, sai impresso no recibo.
+  - O pagamento diz como foi feito (Pix com a chave da pessoa, cheque com número e banco, dinheiro ou transferência) e vira um gasto do tipo Colheita sozinho. Desfazer tira dos gastos.
+  - **Equipe > Temporários**: cadastra a turma inteira de uma vez, dá a saída, e mostra quem ainda tem para receber. A pessoa da equipe ganhou chave Pix.
+  - No celular, a colheita pede um talhão por vez, "Como você mediu?" e quanto cada um colheu, com busca de nome. O administrador aprova no painel ou no celular, e o nome novo entra na equipe como temporário.
+  - Os serviços da colheita contam em `alqueires`, e não mais em `medidas`.
+
+- **Bateria de testes e correções (24/12/2026):**
+  - Dose menor que 0,5 mL ou 0,5 g por hectare era gravada como zero, e a tela inicial, o Histórico e os alertas não abriam mais. Agora é recusada antes de gravar. Se uma já ficou como zero no banco, as telas abrem de novo.
+  - Números que não cabem no banco (hectares, plantas, tanques, quantidades, parâmetros, galpão) voltam com uma frase, e não com "Erro de persistência". O mesmo para o nome que só muda no acento e para o dia que não existe (30/02).
+  - Compras: "Trocar tudo" com uma planilha vazia não apaga mais o que havia; a mesma nota escolhida duas vezes, ou gravada por duas pessoas, entra uma vez só; um arquivo ruim não atrapalha os outros.
+  - Correções: quando duas pessoas corrigem o mesmo registro, a segunda é avisada, em vez de desfazer a primeira.
+  - Folha: o que não cabe no banco aparece na conferência, com a linha do arquivo, antes de gravar.
+
 - **Menu do lado esquerdo, tela inicial, logo e anos de uso (23/12/2026):**
   - O menu saiu do alto e foi para o lado esquerdo, separado por assunto; no celular e na tela estreita ele abre pelo botão **Menu**.
   - Tela inicial em `/` com "Bem-vindo ao sistema AgroGestor" e o botão **Iniciar**, que abre o login. Os dois logins (`/campo/` e `/entrar`) têm a troca **Funcionário / Administrador**. O nome AgroGestor aparece só ali.

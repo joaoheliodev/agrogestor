@@ -6,7 +6,8 @@
 #
 # Prova:
 #   1. Colunas, índices, FKs (com ON DELETE), CHECK e triggers (com corpo)
-#      são idênticos entre A e B.
+#      são idênticos entre A e B. A ordem das colunas não conta: o programa
+#      grava e lê pelo nome.
 #   2. Rodar banco/systemagro.sql uma segunda vez em B não dá erro nem duplica.
 #   3. banco/dados_da_fazenda_pi.sql carrega exatamente as mesmas contagens de A
 #      e, se rodado de novo, para com "PARE:" sem gravar nada.
@@ -70,6 +71,10 @@ mysql_root caderno_fazenda < "$RAIZ/banco/notas_fiscais.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/despesas.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/lancamentos_campo.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/parametros.sql"
+mysql_root caderno_fazenda < "$RAIZ/banco/servicos_campo.sql"
+mysql_root caderno_fazenda < "$RAIZ/banco/anos_de_uso.sql"
+mysql_root caderno_fazenda < "$RAIZ/banco/gastos.sql"
+mysql_root caderno_fazenda < "$RAIZ/banco/colheita.sql"
 
 echo "3. Montando banco B (só banco/systemagro.sql, como admin SEM SUPER)..."
 mysql_admin systemagro < "$RAIZ/banco/systemagro.sql"
@@ -85,7 +90,7 @@ dump_estrutura() {
              COALESCE(CHARACTER_SET_NAME, ''), COALESCE(COLLATION_NAME, '')
         FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = '${banco}'
-       ORDER BY TABLE_NAME, ORDINAL_POSITION;"
+       ORDER BY TABLE_NAME, COLUMN_NAME;"
     echo "--- INDICES ---"
     mysql_root -N -B -e "
       SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, INDEX_TYPE
@@ -130,17 +135,22 @@ if ! diff -u "$TMP_DIR/a.txt" "$TMP_DIR/b.txt"; then
   echo "FALHOU: estrutura diferente entre A e B!"
   exit 1
 fi
-echo "OK: estrutura (colunas, índices, FKs, CHECKs e 14 triggers) 100% IDÊNTICA."
+echo "OK: estrutura (colunas, índices, FKs, CHECKs e triggers) 100% IDÊNTICA."
 
 echo "5. Rodando banco/systemagro.sql pela segunda vez em B (idempotência)..."
 mysql_admin systemagro < "$RAIZ/banco/systemagro.sql"
-OPS_B="$(mysql_root -N -e "SELECT COUNT(*) FROM systemagro.operacao;")"
-TRG_B="$(mysql_root -N -e "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='systemagro';")"
-TAB_B="$(mysql_root -N -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='systemagro';")"
-echo "OK: 2ª execução passou. Tabelas=${TAB_B}, Triggers=${TRG_B}, Operações=${OPS_B}."
-test "$TAB_B" -eq 22
-test "$TRG_B" -eq 14
-test "$OPS_B" -eq 2
+dump_estrutura systemagro "$TMP_DIR/b2.txt"
+if ! diff -u "$TMP_DIR/b.txt" "$TMP_DIR/b2.txt"; then
+  echo "FALHOU: a 2ª execução mudou a estrutura!"
+  exit 1
+fi
+for t in operacao servico; do
+  ca="$(mysql_root -N -e "SELECT COUNT(*) FROM caderno_fazenda.${t};")"
+  cb="$(mysql_root -N -e "SELECT COUNT(*) FROM systemagro.${t};")"
+  echo "  ${t}: A=${ca}, B=${cb}"
+  test "$ca" -eq "$cb"
+done
+echo "OK: 2ª execução passou, sem mudar a estrutura nem repetir linha."
 
 echo "6. Rodando banco/dados_da_fazenda_pi.sql em B e comparando contagens com A..."
 mysql_admin systemagro < "$RAIZ/banco/dados_da_fazenda_pi.sql"

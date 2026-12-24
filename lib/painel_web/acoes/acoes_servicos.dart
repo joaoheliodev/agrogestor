@@ -144,6 +144,7 @@ String rotuloVinculo(VinculoPessoa v) => switch (v) {
   VinculoPessoa.fixo => 'Fixo',
   VinculoPessoa.diarista => 'Diarista',
   VinculoPessoa.empreita => 'Empreita',
+  VinculoPessoa.temporario => 'Temporário',
 };
 
 /// Uma linha de andamento por talhão (vinculando o serviço/operação à medida).

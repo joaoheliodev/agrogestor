@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/operacao_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -58,7 +59,7 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
   Future<Operacao?> buscarPorDescricao(String descricao) {
     return _banco.usar('buscar operação', (conexao) async {
       final lista = await _consultar(conexao, 'WHERE nome = :nome', {
-        'nome': descricao.trim(),
+        'nome': umEspacoSo(descricao),
       });
       return lista.firstOrNull;
     });
@@ -98,15 +99,22 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
     final usaRaw = linha['usa_insumo'];
     final equipRaw = linha['equipamento'];
     final ativoRaw = linha['ativo'];
+    final categoria = textoOuNulo(linha['categoria']) ?? 'Aplicação';
+    final unidade = textoOuNulo(linha['unidade_producao']);
     return Operacao(
       id: inteiro(linha['id_operacao']),
       descricao: linha['nome'].toString(),
-      categoria: textoOuNulo(linha['categoria']) ?? 'Aplicação',
+      categoria: categoria,
       usaInsumo: usaRaw == null ? true : usaRaw.toString() == '1',
       equipamento: equipRaw == null
           ? UsoEquipamento.obrigatorio
           : UsoEquipamento.deCodigo(equipRaw.toString()),
-      unidadeProducao: textoOuNulo(linha['unidade_producao']),
+      // Até dezembro de 2026 a colheita contava em "medidas". A troca é feita
+      // aqui, e não no colheita.sql, porque a versão antiga do site não abre
+      // um serviço em alqueires e ela segue no ar até a nova ser publicada.
+      unidadeProducao: categoria == 'Colheita' && unidade == 'medidas'
+          ? unidadeColheita
+          : unidade,
       ativo: ativoRaw == null ? true : ativoRaw.toString() == '1',
     );
   }

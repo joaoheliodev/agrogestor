@@ -2,8 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
-import 'package:caderno_fazenda/despesas/despesas_repository.dart';
-import 'package:caderno_fazenda/despesas/despesas_service.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -51,24 +49,18 @@ void main() {
   late ServidorPainel servidor;
   late HttpClient cliente;
   late Repositorios repos;
-  late DespesasRepositoryMemoria despesas;
   late ParametrosRepositoryMemoria paramsRepo;
   late Uri base;
 
   setUp(() async {
     repos = Repositorios.memoria();
-    despesas = DespesasRepositoryMemoria();
     paramsRepo = ParametrosRepositoryMemoria();
     final statusBanco = ResultadoInicializacaoBanco(
       repositorios: repos,
       modo: ModoConexaoBanco.memoriaLocal,
       mensagemStatus: 'Teste local em memória',
     );
-    servidor = ServidorPainel(
-      statusBanco,
-      despesas: despesas,
-      parametrosRepo: paramsRepo,
-    );
+    servidor = ServidorPainel(statusBanco, parametrosRepo: paramsRepo);
     await servidor.iniciar(porta: 0);
     base = Uri.parse(servidor.url!);
     cliente = HttpClient();
@@ -77,211 +69,6 @@ void main() {
   tearDown(() async {
     cliente.close(force: true);
     await servidor.fechar();
-  });
-
-  group('Aba Despesas e cheques', () {
-    test('cadastra conta, lança conta do mês, cheque e dá baixa', () async {
-      // Tela vazia carrega bem.
-      final vazia = await _req(
-        cliente,
-        'GET',
-        base.replace(queryParameters: {'aba': 'despesas'}),
-      );
-      expect(vazia.status, 200);
-      expect(vazia.corpo, contains('<h1>Despesas</h1>'));
-      expect(vazia.corpo, contains('Ainda está vazio'));
-
-      // Cadastrar conta.
-      final cad = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/cadastrar-conta'),
-        corpoForm:
-            'nome=Energia&tipo=Fixa&observacao=${Uri.encodeQueryComponent('Sítio Teste')}',
-      );
-      expect(cad.status, 303);
-      expect(Uri.decodeQueryComponent(cad.location!), contains('ok='));
-      expect((await despesas.carregar()).contas.single.nome, 'Energia');
-
-      // Marcar fora de uso e reativar.
-      await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/alternar-conta'),
-        corpoForm: 'nome=Energia&em_uso=0',
-      );
-      expect((await despesas.carregar()).contas.single.emUso, isFalse);
-      await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/alternar-conta'),
-        corpoForm: 'nome=Energia&em_uso=1',
-      );
-      expect((await despesas.carregar()).contas.single.emUso, isTrue);
-
-      // Lançar conta do mês com vírgula brasileira.
-      final lc = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/lancar-conta'),
-        corpoForm:
-            'conta=Energia&mes=2026-12&valor=1.250,50&vencimento=15/12/2026',
-      );
-      expect(lc.status, 303);
-      expect(lc.location, contains('ok='));
-      expect((await despesas.carregar()).contasDoMes.single.valor, 1250.5);
-
-      // Lançar a mesma conta no mês sem confirmar volta com aviso=.
-      final avisoLc = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/lancar-conta'),
-        corpoForm: 'conta=Energia&mes=2026-12&valor=100,00',
-      );
-      expect(avisoLc.status, 303);
-      expect(avisoLc.location, contains('aviso='));
-      final paginaAviso = await _req(
-        cliente,
-        'GET',
-        base.resolve(avisoLc.location!),
-      );
-      expect(paginaAviso.corpo, contains('Confira antes de salvar'));
-      expect(paginaAviso.corpo, contains('Conferi, pode salvar'));
-
-      // Lançar cheque.
-      final chq = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/lancar-pagamento'),
-        corpoForm:
-            'conta=Energia&forma=Cheque&numero_cheque=000777&quem_recebeu=Fulano'
-            '&valor=1.250,50&data=10/12/2026&mes=2026-12',
-      );
-      expect(chq.status, 303);
-      expect(chq.location, contains('ok='));
-
-      final dadosAtuais = await despesas.carregar();
-      final p = dadosAtuais.pagamentos.single;
-      expect(p.numeroCheque, '000777');
-      final ass = assinaturaDoCheque(p);
-
-      // Dar baixa com valor de extrato divergente exige confirmação.
-      final baixaAviso = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/dar-baixa'),
-        corpoForm:
-            'assinatura=${Uri.encodeQueryComponent(ass)}'
-            '&dia_desconto=18/12/2026&valor_extrato=1.200,00',
-      );
-      expect(baixaAviso.status, 303);
-      expect(baixaAviso.location, contains('aviso='));
-
-      // Dar baixa confirmada funciona.
-      final baixaOk = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/dar-baixa'),
-        corpoForm:
-            'assinatura=${Uri.encodeQueryComponent(ass)}'
-            '&dia_desconto=18/12/2026&valor_extrato=1.200,00&confirmado=sim',
-      );
-      expect(baixaOk.status, 303);
-      expect(baixaOk.location, contains('ok='));
-      expect(
-        (await despesas.carregar()).pagamentos.single.dataDesconto,
-        DateTime(2026, 12, 18),
-      );
-
-      // Export CSV funciona.
-      final csv = await _req(
-        cliente,
-        'GET',
-        base.resolve('/exportar/despesas/pagamentos.csv'),
-      );
-      expect(csv.status, 200);
-      expect(csv.corpo, contains('000777'));
-      expect(csv.corpo, contains('Fulano'));
-
-      // Auditoria registrou as mudanças.
-      final ev = repos.auditoria.listar();
-      expect(ev.any((e) => e.tabela == 'conta_despesa'), isTrue);
-      expect(ev.any((e) => e.tabela == 'conta_mes'), isTrue);
-      expect(ev.any((e) => e.tabela == 'pagamento_despesa'), isTrue);
-      expect(ev.every((e) => e.origem == 'painel do escritório'), isTrue);
-    });
-
-    test('upload CSV faz prévia, exige confirmação e bloqueia não-CSV', () async {
-      const boundary = 'BoundaryDesp123';
-      List<int> body(String nome, String conteudo) => utf8.encode(
-        '--$boundary\r\n'
-        'Content-Disposition: form-data; name="arquivos"; filename="$nome"\r\n'
-        'Content-Type: text/csv\r\n\r\n'
-        '$conteudo\r\n'
-        '--$boundary--\r\n',
-      );
-      final ct = ContentType(
-        'multipart',
-        'form-data',
-        parameters: {'boundary': boundary},
-      );
-
-      // Arquivo não CSV é recusado.
-      final naoCsv = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/importar-previa'),
-        corpoBytes: body('ruim.txt', 'ola'),
-        contentType: ct,
-      );
-      expect(naoCsv.status, 303);
-      expect(naoCsv.location, contains('erro='));
-
-      // CSV válido gera prévia sem gravar ainda.
-      final prev = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/importar-previa'),
-        corpoBytes: body(
-          'cadastro.csv',
-          'Nome da conta,Tipo,Ainda em uso?,Observação\n'
-              'Água,Fixa,TRUE,Poço\n',
-        ),
-        contentType: ct,
-      );
-      expect(prev.status, 303);
-      expect(prev.location, contains('previa='));
-      expect((await despesas.carregar()).contas, isEmpty);
-
-      final uriPrevia = base.resolve(prev.location!);
-      final token = uriPrevia.queryParameters['previa']!;
-      final htmlPrevia = await _req(cliente, 'GET', uriPrevia);
-      expect(htmlPrevia.corpo, contains('Confira o que vai mudar'));
-      expect(htmlPrevia.corpo, contains('Confirmar e trazer planilha'));
-
-      // Confirmar grava.
-      final conf = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/importar-confirmar'),
-        corpoForm: 'token=${Uri.encodeQueryComponent(token)}',
-      );
-      expect(conf.status, 303);
-      expect(conf.location, contains('ok='));
-      expect((await despesas.carregar()).contas.single.nome, 'Água');
-    });
-
-    test('POST de outro site é recusado com 403', () async {
-      final r = await _req(
-        cliente,
-        'POST',
-        base.resolve('/acao/despesas/cadastrar-conta'),
-        corpoForm: 'nome=Invasor&tipo=Fixa',
-        cabecalhos: {'origin': 'https://outro-site.example'},
-      );
-      expect(r.status, 403);
-      expect((await despesas.carregar()).contas, isEmpty);
-    });
   });
 
   group('Aba Correções (corrigir e excluir)', () {
@@ -415,6 +202,43 @@ void main() {
         cabecalhos: {'origin': 'https://outro-site.example'},
       );
       expect(csrf.status, 403);
+    });
+
+    test('a correção de um não desfaz a que outro salvou no meio', () async {
+      final ex = await garantirDadosExemplo(repos);
+      Future<String> previa(String campos) async {
+        final r = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/correcoes/previa'),
+          corpoForm: 'tipo=talhao&id=${ex.chico1.id}&$campos',
+        );
+        return base.resolve(r.location!).queryParameters['previa']!;
+      }
+
+      Future<Map<String, String>> confirmar(String token) async {
+        final r = await _req(
+          cliente,
+          'POST',
+          base.resolve('/acao/correcoes/confirmar'),
+          corpoForm: 'token=${Uri.encodeQueryComponent(token)}',
+        );
+        return base.resolve(r.location!).queryParameters;
+      }
+
+      final hectares = await previa('nome=Chico1&hectares=3,33');
+      final nome = await previa('nome=Chico+Grande&hectares=2,8');
+      expect(
+        (await confirmar(hectares))['ok'],
+        contains('hectares, de 2,8 para 3,33'),
+      );
+      expect(
+        (await confirmar(nome))['erro'],
+        contains('Alguém mudou este registro'),
+      );
+      final talhao = (await repos.talhoes.buscarPorId(ex.chico1.id!))!;
+      expect(talhao.nome, 'Chico1');
+      expect(talhao.hectares, 3.33);
     });
 
     test('corrige produto, equipamento, operação e aplicação (chuva, dose e exclusão)', () async {
@@ -594,22 +418,29 @@ void main() {
           cliente,
           'POST',
           base.resolve('/acao/parametros/salvar'),
-          corpoForm: 'tolerancia=15&limite_chuva=4,5&fator_compra=0,92',
+          corpoForm:
+              'tolerancia=15&limite_chuva=4,5&fator_compra=0,92'
+              '&nome_fazenda=Fazenda+Teste',
         );
         expect(ok.status, 303);
         expect(ok.location, contains('ok='));
         expect(servidor.parametros.toleranciaSobredosePercentual, 15);
         expect(servidor.parametros.limiteChuvaHoras, 4.5);
         expect(servidor.parametros.fatorCompra, 0.92);
+        expect(servidor.parametros.nomeFazenda, 'Fazenda Teste');
         expect((await paramsRepo.carregar()).limiteChuvaHoras, 4.5);
+        final salva = await _req(cliente, 'GET', base.resolve(ok.location!));
+        expect(
+          salva.corpo,
+          matches(RegExp('<input[^>]*id="par_nome"[^>]*value="Fazenda Teste"')),
+        );
 
         // Auditoria gravada.
-        expect(
-          repos.auditoria.listar().any(
-            (e) => e.tabela == 'parametros_fazenda' && e.acao == 'ALTERACAO',
-          ),
-          isTrue,
+        final mudanca = repos.auditoria.listar().singleWhere(
+          (e) => e.tabela == 'parametros_fazenda',
         );
+        expect(mudanca.acao, 'ALTERACAO');
+        expect(mudanca.resumo, contains('fazenda: sem nome -> Fazenda Teste'));
 
         // CSRF bloqueado.
         final csrf = await _req(

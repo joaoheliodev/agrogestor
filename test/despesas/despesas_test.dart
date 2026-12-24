@@ -1,11 +1,15 @@
 import 'dart:io';
 
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:test/test.dart';
+
+import '../ajuda/gastos_exemplo.dart';
 
 // Os CSVs de exemplo têm o cabeçalho real da planilha, mas nomes e valores
 // inventados.
@@ -70,7 +74,9 @@ void main() {
       expect(FormaPagamento.ler('Débito'), FormaPagamento.debitoAutomatico);
       expect(FormaPagamento.ler('TED'), FormaPagamento.transferencia);
       expect(FormaPagamento.ler('PIX'), FormaPagamento.pix);
-      expect(FormaPagamento.ler('dinheiro'), isNull);
+      expect(FormaPagamento.ler('dinheiro'), FormaPagamento.dinheiro);
+      expect(FormaPagamento.ler('Cartão de débito'), FormaPagamento.cartao);
+      expect(FormaPagamento.ler('fiado'), isNull);
       expect(TipoConta.ler('variavel'), TipoConta.variavel);
       expect(TipoConta.ler('Fixa'), TipoConta.fixa);
       expect(TipoConta.ler('outra'), isNull);
@@ -120,6 +126,38 @@ void main() {
       expect(p.chave, 'Compras | 2026-11');
       expect(l.pagamentos[3].forma, FormaPagamento.pix);
       expect(l.pagamentos[3].observacao, 'troco');
+    });
+
+    test('o que não cabe no banco vira aviso', () {
+      final contas = lerAbaDespesas(
+        'Nome da conta,Tipo,Ainda em uso?,Observação\n'
+        '${'N' * 300},Fixa,sim,${'o' * 300}\n',
+      );
+      expect(contas.contas.single.nome, 'N' * 80);
+      expect(contas.contas.single.observacao, 'o' * 255);
+      expect(contas.avisos, hasLength(2));
+      expect(contas.avisos.first, contains('ficou o começo'));
+
+      final meses = lerAbaDespesas(
+        'Qual conta?,Mês da conta,Valor da conta (R\$)\n'
+        '${'N' * 300},2026-11,10\n'
+        'Luz,2026-11,${'9' * 13}\n'
+        'Luz,2026-11,${'9' * 320}\n',
+      );
+      expect(meses.contasDoMes.single.conta, 'N' * 80);
+      expect(meses.avisos, hasLength(3));
+
+      final pagamentos = lerAbaDespesas(
+        'Qual conta está pagando?,Como pagou?,Valor pago (R\$),'
+        'Nº do cheque,Quem recebeu o cheque\n'
+        '${'N' * 300} | 2026-11,Cheque,10,${'1' * 30},${'F' * 200}\n'
+        'Luz | 2026-11,Pix,${'9' * 13},,\n',
+      );
+      final p = pagamentos.pagamentos.single;
+      expect(p.conta, 'N' * 80);
+      expect(p.numeroCheque, '1' * 20);
+      expect(p.quemRecebeu, 'F' * 120);
+      expect(pagamentos.avisos, hasLength(4));
     });
 
     test('recusa CSV que não é de nenhuma aba', () {
@@ -261,10 +299,72 @@ void main() {
       expect(File('${pasta.path}/pagamentos.csv').existsSync(), isTrue);
     });
 
-    test('memória devolve cópia (mexer na lista não grava)', () async {
+    test(
+      'arquivo guarda tudo o que o gasto tem, e não só a planilha',
+      () async {
+        final pasta = await Directory.systemTemp.createTemp('gastos_');
+        addTearDown(() => pasta.delete(recursive: true));
+        final repo = DespesasRepositoryArquivo(pasta.path, agora: () => _hoje);
+        final dados = gastosDeTodoTipo();
+        final gravado = await repo.gravar(dados);
+        expect(gravado.contasDoMes.map((g) => g.id), [1, 2, 3]);
+        final lido = await DespesasRepositoryArquivo(pasta.path).carregar();
+        expect(dadosEmJson(lido), dadosEmJson(gravado));
+        expect(lido.contasDoMes[1].pessoas, dados.contasDoMes[1].pessoas);
+        expect(
+          lido.pagamentos.first.saidaDoBanco,
+          dados.saidasDoBanco.first.chave,
+        );
+      },
+    );
+
+    test('pasta de uma versão antiga (só os CSVs) ainda abre', () async {
+      final pasta = await Directory.systemTemp.createTemp('antiga_');
+      addTearDown(() => pasta.delete(recursive: true));
+      final dados = _exemplo();
+      File('${pasta.path}/contas_do_mes.csv')
+          .writeAsStringSync(escreverContasDoMes(dados, _hoje));
+      File('${pasta.path}/cadastro_de_contas.csv')
+          .writeAsStringSync(escreverCadastro(dados));
+      final repo = DespesasRepositoryArquivo(pasta.path, agora: () => _hoje);
+      final lido = await repo.carregar();
+      expect(lido.contasDoMes, hasLength(4));
+      expect(lido.contasDoMes.every((g) => g.origem!.daPlanilha), isTrue);
+      await repo.gravar(lido);
+      expect(File('${pasta.path}/gastos.json').existsSync(), isTrue);
+    });
+
+    test('gastos.json cortado no meio avisa em vez de começar vazio', () async {
+      final pasta = await Directory.systemTemp.createTemp('cortado_');
+      addTearDown(() => pasta.delete(recursive: true));
+      File('${pasta.path}/gastos.json').writeAsStringSync('{"contas": [{"no');
+      await expectLater(
+        DespesasRepositoryArquivo(pasta.path).carregar(),
+        throwsA(isA<PersistenciaException>()),
+      );
+    });
+
+    test('id de um gasto apagado não volta a ser usado', () async {
+      final repo = DespesasRepositoryMemoria(_exemplo());
+      final dados = (await repo.carregar()).copiar();
+      final ultimo = dados.contasDoMes.removeLast().id!;
+      await repo.gravar(dados);
+      final outra = (await repo.carregar()).copiar()
+        ..contasDoMes.add(
+          const ContaDoMes(
+            conta: 'Drone',
+            mes: Competencia(2027, 1),
+            valor: 10,
+          ),
+        );
+      expect((await repo.gravar(outra)).contasDoMes.last.id, ultimo + 1);
+    });
+
+    test('o que foi lido ninguém muda; a cópia muda sem gravar', () async {
       final repo = DespesasRepositoryMemoria(_exemplo());
       final dados = await repo.carregar();
-      dados.pagamentos.clear();
+      expect(dados.pagamentos.clear, throwsUnsupportedError);
+      dados.copiar().pagamentos.clear();
       expect((await repo.carregar()).pagamentos, hasLength(5));
     });
 

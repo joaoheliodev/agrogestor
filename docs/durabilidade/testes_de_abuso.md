@@ -93,6 +93,25 @@ terminal. O registro pelo celular (PR 34) chama o mesmo serviço ao aprovar.
 | P19 | Pagamento com data digitada errada (2062) não é apontado na conferência. | Apontar data mais de 1 ano no futuro. |
 | C7 | No celular, quem manda um código já usado por outra pessoa recebe de volta o lançamento dela (id e situação). | Recusar quando o código é de outro usuário. |
 
+## Segunda rodada (24/12/2026)
+
+Site inteiro numa cópia local com MySQL 8: formulários com valores absurdos,
+duas pessoas no mesmo registro, banco caindo, virada do ano, cópia e volta dos
+dados, cliques em todas as telas e celular sem sinal. O que quebrou, tudo
+corrigido e com teste:
+
+| # | O que acontecia | Como ficou |
+|---|---|---|
+| R1 | Dose menor que 0,5 mL ou 0,5 g por hectare virava zero no banco, e a tela inicial, o Histórico e os alertas não abriam mais. | Recusada antes de gravar. Uma que já esteja como zero no banco é lida como 1 mL ou 1 g, e as telas abrem. |
+| R2 | Número pequeno ou grande demais para a coluna (hectares, plantas, tanques, quantidades, parâmetros, galpão) virava "Erro de persistência". | Frase com o menor valor aceito. |
+| R3 | Login de funcionário com o mesmo nome, só com o acento diferente: "Erro de persistência". Nome com espaço em dobro virava outro cadastro igual na tela. | Diz qual já existe; os espaços são juntados ao gravar e ao procurar (área, talhão, serviço, pessoa). |
+| R4 | No painel, 30/02 era gravado como 02/03 na aplicação. | Recusado. |
+| R5 | "Trocar tudo" com uma planilha só com o cabeçalho apagava todas as compras. | Recusado. |
+| R6 | A mesma nota (XML) escolhida duas vezes, ou gravada por duas pessoas, contava em dobro. | Entra uma vez; a segunda pessoa é avisada. |
+| R7 | Um arquivo ruim derrubava a prévia de todos, e um texto que não cabe barrava a planilha inteira. | O ruim fica de fora, com o motivo. |
+| R8 | A correção de um administrador desfazia, sem avisar, a que outro salvou no meio. | Pede para olhar de novo. |
+| R9 | Folha: o que não cabe no banco passava pela prévia e dava "tente de novo em alguns minutos". | Aparece na conferência, com a linha. |
+
 ## Como rodar
 
 ```

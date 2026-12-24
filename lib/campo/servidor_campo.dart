@@ -11,11 +11,13 @@ import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -258,7 +260,9 @@ class ServidorCampo {
     } on ValorForaDoComumException catch (e) {
       // 409: dá para gravar assim mesmo, mandando de novo com
       // "confirmado": true. A tela pergunta antes.
-      return RespostaCampo(409, json: {'erro': e.mensagem, 'confirmar': true});
+      return RespostaCampo(409, json: {'erro': e.frase, 'confirmar': true});
+    } on DadoInvalidoException catch (e) {
+      return RespostaCampo.erro(400, e.frase);
     } on PersistenciaException catch (e) {
       if (falhaDeConexaoComBanco(e)) {
         // 503: o celular guarda o lançamento na fila e manda sozinho
@@ -469,6 +473,7 @@ class ServidorCampo {
         for (final pe in await _repos.pessoas.listar())
           if (pe.id != null) pe.id!: pe,
       };
+      final medidas = await _repos.colheita.listarMedidas();
       final aprovadosIds = [
         for (final l in lista)
           if (l.situacao == SituacaoLancamento.aprovado && l.id != null) l.id!,
@@ -485,6 +490,7 @@ class ServidorCampo {
             aplicadoresPorId: aplicadoresPorId,
             operacoesPorId: operacoesPorId,
             pessoasPorId: pessoasPorId,
+            medidas: medidas,
             servicoId: l.id == null ? null : servicoIdPorLanc[l.id],
           ),
       ]);
@@ -654,7 +660,13 @@ class ServidorCampo {
         final nome = _textoOuNulo(dados['nome'])?.trim() ?? '';
         final vinculoTexto = _textoOuNulo(dados['vinculo']) ?? 'fixo';
         final vinculo = VinculoPessoa.deCodigo(vinculoTexto);
-        final nova = PessoaEquipe(nome: nome, vinculo: vinculo);
+        final nova = PessoaEquipe(
+          nome: nome,
+          vinculo: vinculo,
+          dataEntrada: vinculo == VinculoPessoa.temporario
+              ? hojeEmBrasilia()
+              : null,
+        );
         final existente = await _repos.pessoas.buscarPorNome(nova.nome);
         if (existente != null) {
           throw DadoInvalidoException(
@@ -888,6 +900,7 @@ class ServidorCampo {
                 : _inteiro(raw['pessoaId'], 'pessoa'),
             nomeOutro: _textoOuNulo(raw['nomeOutro']),
             quantidade: _numeroOuNulo(raw['quantidade'], 'quantidade'),
+            pesoKg: _numeroOuNulo(raw['pesoKg'], 'quilos'),
           );
         }(),
     ];
@@ -995,6 +1008,8 @@ class ServidorCampo {
     if (!usuario.administrador) {
       await _ligarNaEquipe(usuario);
     }
+    final medidas = await _repos.colheita.listarMedidas();
+    final hoje = hojeEmBrasilia();
     return {
       'areas': [
         for (final a in await _repos.areas.listarTodos())
@@ -1009,8 +1024,12 @@ class ServidorCampo {
             'plantas': t.plantas,
             'areaId': t.area.id,
             'area': t.area.nome,
+            // Só o peso: o valor do alqueire não vai para o celular.
+            'kgPorAlqueire': MedidaDoDia.em(medidas, t.id!, hoje).pesoKg,
           },
       ],
+      'alqueiresPorDia': alqueiresPorDiaMaximoComum,
+      'kgPorAlqueireMinimo': pesoAlqueireMinimoComum,
       'operacoes': [
         for (final o in await _repos.operacoes.listarTodos())
           if (o.ativo)
@@ -1091,10 +1110,12 @@ class ServidorCampo {
                 : pessoasPorId?[pe.pessoaId!]?.nome,
             'nomeOutro': pe.nomeOutro,
             'quantidade': pe.quantidade,
+            'pesoKg': pe.pesoKg,
           },
       ],
       'unidadeProducao': unidade,
       'totalProducao': l.totalProducao,
+      'totalKg': l.totalKg,
       'itens': [for (final i in l.itens) _item(i)],
       // O celular usa estes três para "Corrigir e enviar de novo" sem perder
       // nada do que a pessoa anotou.
@@ -1112,6 +1133,7 @@ class ServidorCampo {
     Map<int, Aplicador>? aplicadoresPorId,
     Map<int, Operacao>? operacoesPorId,
     Map<int, PessoaEquipe>? pessoasPorId,
+    List<MedidaAlqueire>? medidas,
     int? servicoId,
   }) async {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
@@ -1135,6 +1157,7 @@ class ServidorCampo {
           l,
           talhoesPorId: talhoesPorId,
           aplicadoresPorId: aplicadoresPorId,
+          medidas: medidas,
         ),
       ),
     };
@@ -1159,6 +1182,9 @@ class ServidorCampo {
           'unidade': d.unidade,
         },
     ],
+    'alqueire': s.alqueire == null
+        ? null
+        : {'pesoKg': s.alqueire!.pesoKg, 'valor': s.alqueire!.valor},
   };
 
   static String _dataIso(DateTime d) =>

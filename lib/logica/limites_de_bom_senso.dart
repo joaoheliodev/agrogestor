@@ -20,3 +20,23 @@ const int anoMinimoAplicacao = 2000;
 
 /// Até quantos dias no futuro uma aplicação pode ser lançada (planejada).
 const int diasNoFuturoMaximoAplicacao = 366;
+
+/// Alqueires que uma pessoa colhe num dia no mesmo talhão. Mais que isto é
+/// quase sempre vírgula esquecida.
+const double alqueiresPorDiaMaximoComum = 60;
+
+/// Peso de 1 alqueire de café, em quilos. Fora desta faixa é quase sempre
+/// erro de digitação.
+const double pesoAlqueireMinimoComum = 15;
+const double pesoAlqueireMaximoComum = 60;
+
+/// Valor pago por 1 alqueire, em reais.
+const double valorAlqueireMinimoComum = 5;
+const double valorAlqueireMaximoComum = 200;
+
+/// Adiantamento da colheita, em reais.
+const double adiantamentoMaximoComum = 3000;
+
+/// Até quantos dias atrás se lança colheita sem perguntar. Mais que isto é
+/// quase sempre o ano errado.
+const int diasAtrasColheitaComum = 200;
