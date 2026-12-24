@@ -102,7 +102,7 @@ corrigido e com teste:
 
 | # | O que acontecia | Como ficou |
 |---|---|---|
-| R1 | Dose menor que 0,5 mL ou 0,5 g por hectare virava zero no banco, e a tela inicial, o Histórico e os alertas não abriam mais. | Recusada antes de gravar. |
+| R1 | Dose menor que 0,5 mL ou 0,5 g por hectare virava zero no banco, e a tela inicial, o Histórico e os alertas não abriam mais. | Recusada antes de gravar. Uma que já esteja como zero no banco é lida como 1 mL ou 1 g, e as telas abrem. |
 | R2 | Número pequeno ou grande demais para a coluna (hectares, plantas, tanques, quantidades, parâmetros, galpão) virava "Erro de persistência". | Frase com o menor valor aceito. |
 | R3 | Login de funcionário com o mesmo nome, só com o acento diferente: "Erro de persistência". Nome com espaço em dobro virava outro cadastro igual na tela. | Diz qual já existe; os espaços são juntados ao gravar e ao procurar (área, talhão, serviço, pessoa). |
 | R4 | No painel, 30/02 era gravado como 02/03 na aplicação. | Recusado. |

@@ -23,7 +23,7 @@
   - Os serviços da colheita contam em `alqueires`, e não mais em `medidas`.
 
 - **Bateria de testes e correções (24/12/2026):**
-  - Dose menor que 0,5 mL ou 0,5 g por hectare era gravada como zero, e a tela inicial, o Histórico e os alertas não abriam mais. Agora é recusada antes de gravar.
+  - Dose menor que 0,5 mL ou 0,5 g por hectare era gravada como zero, e a tela inicial, o Histórico e os alertas não abriam mais. Agora é recusada antes de gravar. Se uma já ficou como zero no banco, as telas abrem de novo.
   - Números que não cabem no banco (hectares, plantas, tanques, quantidades, parâmetros, galpão) voltam com uma frase, e não com "Erro de persistência". O mesmo para o nome que só muda no acento e para o dia que não existe (30/02).
   - Compras: "Trocar tudo" com uma planilha vazia não apaga mais o que havia; a mesma nota escolhida duas vezes, ou gravada por duas pessoas, entra uma vez só; um arquivo ruim não atrapalha os outros.
   - Correções: quando duas pessoas corrigem o mesmo registro, a segunda é avisada, em vez de desfazer a primeira.
