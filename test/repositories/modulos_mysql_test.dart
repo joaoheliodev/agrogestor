@@ -817,6 +817,15 @@ void main() {
         await recibos.apagar(pequena, por: 'Ciclana');
         expect(await recibos.conteudo(pequena), isNull);
 
+        // Como fica depois de voltar uma cópia dos dados.
+        expect(grande.temFoto, isTrue);
+        await banco.usar(
+          'tirar a foto',
+          (c) => c.execute('DELETE FROM gasto_anexo_conteudo'),
+        );
+        expect((await recibos.doGasto(gasto)).single.temFoto, isFalse);
+        expect(await recibos.gastosComRecibo(), isEmpty);
+
         final dados = (await repo.carregar()).copiar();
         dados
             .pagamentosDe(dados.gastoComId(gasto)!)

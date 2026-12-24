@@ -75,7 +75,8 @@ fotos por mês dá uns 0,5 GB por ano, e o RDS tem 20 GB.
 
 As fotos ficam só no banco de dados. **Não vão na cópia dos dados** (o `.zip`),
 que ficaria pesada demais: quem guarda as fotos é o backup do RDS. Os recibos de
-papel continuam valendo.
+papel continuam valendo. Depois de voltar uma cópia, a página do gasto diz que a
+foto não veio.
 
 ## Colocar no ar
 

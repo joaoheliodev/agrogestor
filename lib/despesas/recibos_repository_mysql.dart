@@ -27,13 +27,16 @@ class RecibosRepositoryMysql implements RecibosRepository {
     tamanho: inteiro(l['tamanho']),
     por: l['enviado_por']! as String,
     em: DateTime.parse(l['enviado_em'].toString()),
+    temFoto: inteiro(l['tem_foto']) == 1,
   );
 
   Future<List<Recibo>> _ler(String onde, int valor) =>
       _banco.usar('ler recibos', (c) async {
         final r = await c.execute(
-          'SELECT * FROM gasto_anexo WHERE $onde = :valor '
-          'ORDER BY id_gasto_anexo',
+          'SELECT a.*, c.id_gasto_anexo IS NOT NULL AS tem_foto '
+          'FROM gasto_anexo a LEFT JOIN gasto_anexo_conteudo c '
+          'ON c.id_gasto_anexo = a.id_gasto_anexo '
+          'WHERE a.$onde = :valor ORDER BY a.id_gasto_anexo',
           {'valor': valor},
         );
         return [for (final l in r.rows) _recibo(l.assoc())];
@@ -41,7 +44,10 @@ class RecibosRepositoryMysql implements RecibosRepository {
 
   @override
   Future<Set<int>> gastosComRecibo() => _banco.usar('ler recibos', (c) async {
-    final r = await c.execute('SELECT DISTINCT id_conta_mes FROM gasto_anexo');
+    final r = await c.execute(
+      'SELECT DISTINCT a.id_conta_mes FROM gasto_anexo a '
+      'JOIN gasto_anexo_conteudo c ON c.id_gasto_anexo = a.id_gasto_anexo',
+    );
     return {for (final l in r.rows) inteiro(l.colAt(0))};
   });
 

@@ -1867,9 +1867,9 @@ p.cc-alert-explain {
   font-weight: 700;
 }
 
-.cc-recibos a > span:last-child {
+.cc-recibos__nome {
   display: block;
-  margin-top: 0.25rem;
+  margin: 0.25rem 0 0;
   overflow-wrap: anywhere;
 }
 

@@ -32,6 +32,23 @@ String _texto(String html) => html
     .replaceAll('&#39;', "'")
     .replaceAll(_espacos, ' ');
 
+/// Como ficam os recibos depois de voltar uma cópia dos dados.
+class _SemAsFotos extends RecibosRepositoryMemoria {
+  @override
+  Future<List<Recibo>> doGasto(int idGasto) async => [
+    Recibo(
+      id: 1,
+      idGasto: idGasto,
+      nome: 'nota do posto.png',
+      formato: FormatoRecibo.png,
+      tamanho: 1000,
+      por: 'Ciclana',
+      em: DateTime(2026, 12, 23),
+      temFoto: false,
+    ),
+  ];
+}
+
 /// A tela Gastos de ponta a ponta: o formulário entra pelo servidor, como o
 /// navegador manda, e a página que volta é conferida.
 void main() {
@@ -465,6 +482,20 @@ void main() {
       expect(r.cabecalhos.value('content-disposition'), startsWith('inline'));
       expect(r.cabecalhos.value('x-content-type-options'), 'nosniff');
       expect(r.cabecalhos.value('cache-control'), 'no-store');
+    });
+
+    test('dados que voltaram de uma cópia: diz que a foto não veio', () async {
+      await painel.desligar();
+      painel = await PainelDeTeste.ligar(
+        repos,
+        despesas: despesas,
+        recibos: _SemAsFotos(),
+      );
+      await lancar(gasto());
+      final id = (await despesas.carregar()).contasDoMes.single.id!;
+      final tela = await ver('gasto', mais: {'id': '$id'});
+      expect(_texto(tela), contains('A foto não veio na cópia dos dados.'));
+      expect(tela, isNot(contains('/gastos/recibo?id=')));
     });
 
     test('não se perde quando o gasto volta para corrigir', () async {

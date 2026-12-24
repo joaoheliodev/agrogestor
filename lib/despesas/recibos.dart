@@ -56,6 +56,9 @@ class Recibo {
   final String por;
   final DateTime em;
 
+  /// Falso quando os dados voltaram de uma cópia, que não leva as fotos.
+  final bool temFoto;
+
   const Recibo({
     required this.id,
     required this.idGasto,
@@ -64,6 +67,7 @@ class Recibo {
     required this.tamanho,
     required this.por,
     required this.em,
+    this.temFoto = true,
   });
 }
 
@@ -113,7 +117,7 @@ class NovoRecibo {
 
 /// Onde ficam os recibos.
 abstract interface class RecibosRepository {
-  /// Os gastos que têm algum recibo.
+  /// Os gastos que têm alguma foto guardada.
   Future<Set<int>> gastosComRecibo();
 
   /// Os recibos de um gasto, do mais antigo para o mais novo.

@@ -420,7 +420,7 @@ String _leiaMe(DateTime feitaEm, Map<String, int> linhas) {
     'ou no Google Planilhas. São ${linhas.length} tabelas e $total linhas.',
     '',
     'O que não vai aqui: a folha de pagamento, as senhas e os PINs. As fotos',
-    'dos recibos também não: baixe cada mês na tela Gastos do sistema.',
+    'dos recibos também não: continue guardando os recibos de papel.',
     '',
     'As chaves Pix da equipe vão aqui: guarde o arquivo onde só você abre.',
     '',

@@ -279,13 +279,16 @@ class UmGasto extends ParteDosGastos {
     if (recibos.isNotEmpty) {
       buffer.writeln('<ul class="cc-recibos">');
       for (final r in recibos) {
-        final href = linkDoReciboDoGasto(r);
-        buffer.writeln(
-          '<li><a href="$href" target="_blank" rel="noopener">'
-          '${r.formato.imagem ? '<img src="$href" alt="Recibo ${esc(r.nome)}" loading="lazy">' : '<span class="cc-recibos__pdf">PDF</span>'}'
-          '<span>${esc(r.nome)}</span></a>'
-          '${acaoComAviso(abrir: 'Apagar', aviso: 'A foto é apagada e não dá para trazer de volta.', acao: 'apagar-recibo', botao: 'Apagar recibo', campos: {'id_recibo': r.id, 'id_gasto': _gasto.id})}</li>',
+        final apagar = acaoComAviso(
+          abrir: 'Apagar',
+          aviso: r.temFoto
+              ? 'A foto é apagada e não dá para trazer de volta.'
+              : 'O nome da foto sai daqui.',
+          acao: 'apagar-recibo',
+          botao: 'Apagar recibo',
+          campos: {'id_recibo': r.id, 'id_gasto': _gasto.id},
         );
+        buffer.writeln('<li>${_foto(r)}$apagar</li>');
       }
       buffer.writeln('</ul>');
     }
@@ -304,6 +307,21 @@ class UmGasto extends ParteDosGastos {
 </form>''');
     }
     buffer.writeln('</section>');
+  }
+
+  static String _foto(Recibo r) {
+    final nome = esc(r.nome);
+    if (!r.temFoto) {
+      return '<span class="cc-recibos__pdf">Sem a foto</span>'
+          '<p class="cc-recibos__nome">$nome<br><small>A foto não veio na '
+          'cópia dos dados. Procure o recibo de papel.</small></p>';
+    }
+    final href = linkDoReciboDoGasto(r);
+    final imagem = r.formato.imagem
+        ? '<img src="$href" alt="Recibo $nome" loading="lazy">'
+        : '<span class="cc-recibos__pdf">PDF</span>';
+    return '<a href="$href" target="_blank" rel="noopener">$imagem'
+        '<span class="cc-recibos__nome">$nome</span></a>';
   }
 
   // -------------------------------------------------------------- corrigir
