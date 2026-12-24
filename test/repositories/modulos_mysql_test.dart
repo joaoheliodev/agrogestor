@@ -513,21 +513,28 @@ void main() {
           'UPDATE pagamento_despesa',
           'UPDATE banco_lancamento',
         ]);
-        final naTela = await LeitorConsultaMysql(banco)
-            .lerHistoricoAlteracoes(limite: 200);
+        final leitor = LeitorConsultaMysql(banco);
+        final naTela = [
+          for (final e in await leitor.lerHistoricoAlteracoes(limite: 200))
+            if (e.origem == marca) e,
+        ];
         expect(
           [
             for (final e in naTela.reversed)
-              if (e.origem == marca)
-                '${e.acao}: ${e.resumo.replaceAll(RegExp(r'\d+'), 'N')}',
+              '${e.acao}: ${e.resumo.replaceAll(RegExp(r'nº \d+'), 'nº N')}',
           ],
           [
-            'CADASTRO: Gasto nº N: Adubo',
-            'CADASTRO: Pagamento nº N: Adubo',
-            'ALTERAÇÃO: Pagamento nº N: Adubo',
-            'ALTERAÇÃO: Saída do banco nº N',
+            'CADASTRO: Gasto nº N: adubo, R\$ 500,00',
+            'CADASTRO: Pagamento nº N: Adubo, R\$ 500,00',
+            'ALTERAÇÃO: Pagamento nº N: Adubo, R\$ 500,00',
+            "ALTERAÇÃO: Saída do banco nº N: Pix D'água \\ 1, R\$ 90,00",
           ],
         );
+        final antes = await leitor.lerHistoricoAlteracoes(
+          limite: 1,
+          antesDe: naTela.first.id,
+        );
+        expect(antes.single.id, naTela[1].id);
 
         await extrato.desfazer(extratosTrazidos(dados).single.em, por: marca);
         dados = await despesas.carregar();

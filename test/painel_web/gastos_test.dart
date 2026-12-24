@@ -494,6 +494,36 @@ void main() {
       final velha = await ver('gasto', mais: {'id': '$id'});
       expect(velha, contains('Este gasto não existe mais'));
     });
+
+    test('quem apagou continua no Histórico depois de muitos dias', () async {
+      final apagado = await lancar(gasto(descricao: 'Ureia'));
+      await mandar('apagar', {'id_gasto': '${apagado.id}'});
+      for (var i = 0; i < 35; i++) {
+        await mandar('saldo', {'saldo': '${100 + i},00'});
+      }
+
+      final ultimas = await painel.abrir('/?aba=historico');
+      expect(
+        _texto(ultimas),
+        contains('Lançamento Saldo do banco: R\$ 134,00 painel do escritório'),
+      );
+      expect(ultimas, isNot(contains('Gasto apagado')));
+      expect(ultimas, isNot(contains('Voltar para as últimas')));
+
+      final link = RegExp('href="([^"]*)">Ver as mais antigas</a>');
+      final antigas = await painel.abrir(
+        link
+            .firstMatch(ultimas)![1]!
+            .replaceAll('&#47;', '/')
+            .replaceAll('&amp;', '&'),
+      );
+      expect(
+        _texto(antigas),
+        contains('Exclusão Gasto apagado: Ureia, R\$ 1.250,00'),
+      );
+      expect(antigas, contains('Voltar para as últimas'));
+      expect(antigas, isNot(contains('Ver as mais antigas')));
+    });
   });
 
   group('gasto fixo', () {

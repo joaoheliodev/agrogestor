@@ -6,7 +6,7 @@
 import 'dart:io';
 
 import 'package:caderno_fazenda/campo/lancamento_campo.dart'
-    show hojeEmBrasilia;
+    show agoraEmBrasilia, hojeEmBrasilia;
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/gastos_da_colheita_despesas.dart';
@@ -32,7 +32,7 @@ Future<void> main() async {
   final repos = Repositorios.memoria(avisoOffline: 'teste do navegador');
   final guardados = DespesasRepositoryMemoria();
   final recibos = RecibosRepositoryMemoria();
-  final gastos = DespesasService(guardados);
+  final gastos = DespesasService(guardados, agora: agoraEmBrasilia);
   await garantirDadosExemplo(repos);
   final equipe = [
     for (final nome in _fixos)
@@ -45,7 +45,7 @@ Future<void> main() async {
     comRecibo.id!,
     [NovoRecibo('recibo.png', fotoDeTeste())],
     por: 'Secretária de teste',
-    em: DateTime.now(),
+    em: agoraEmBrasilia(),
   );
 
   final servidor = ServidorPainel(

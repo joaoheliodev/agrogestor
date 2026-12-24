@@ -173,60 +173,92 @@ void main() {
       );
     });
 
-    test('a colheita, com e sem o peso do alqueire', () async {
-      ResumoColheita colheita(TotalColheita total) => ResumoColheita(
-        de: DateTime(2026, 12),
-        ate: DateTime(2026, 12, 31),
-        total: total,
-        porTalhao: [
-          ColheitaDoTalhao(
-            Talhao(
-              id: 1,
-              nome: 'Chico 1',
-              hectares: 2,
-              area: Area(id: 1, nome: 'Sede'),
+    group('a colheita', () {
+      Future<String> com(TotalColheita total, {double adiantado = 0}) async {
+        final paginas = await daDona(
+          colheita: ResumoColheita(
+            de: DateTime(2026, 12),
+            ate: DateTime(2026, 12, 31),
+            total: total,
+            adiantado: adiantado,
+            porTalhao: [
+              ColheitaDoTalhao(
+                Talhao(
+                  id: 1,
+                  nome: 'Chico 1',
+                  hectares: 2,
+                  area: Area(id: 1, nome: 'Sede'),
+                ),
+                total,
+              ),
+            ],
+          ),
+        );
+        return paginas.join(' ');
+      }
+
+      test('com o peso e o valor do alqueire', () async {
+        const total = TotalColheita(
+          pessoas: 17,
+          alqueires: 1114.5,
+          quilos: 34609,
+          valor: 33435,
+          pago: 12000,
+        );
+        final texto = await com(total);
+        expect(
+          texto,
+          allOf([
+            contains('17 pessoas colheram 1.114,5 alqueires, que pesaram '),
+            contains(
+              'A mão de obra custou R\$ 33.435,00 , em média R\$ 30,00 por '
+              'alqueire.',
             ),
-            total,
+            contains('Ainda faltam R\$ 21.435,00 para acertar'),
+            isNot(contains('adiantados')),
+            contains('Chico 1 (Sede) 1.114,5 alqueires 34.609 kg'),
+          ]),
+        );
+        expect(
+          await com(total, adiantado: 1435),
+          allOf([
+            contains('Ainda faltam R\$ 20.000,00 para acertar'),
+            contains('Outros R\$ 1.435,00 já foram adiantados.'),
+          ]),
+          reason: 'o adiantamento já entrou nos gastos',
+        );
+      });
+
+      test('quando não falta pagar mais nada', () async {
+        const total = TotalColheita(pessoas: 1, valor: 450, pago: 450);
+        expect(await com(total), contains('Tudo já foi acertado'));
+        expect(
+          await com(
+            const TotalColheita(pessoas: 1, valor: 450, pago: 320),
+            adiantado: 130,
           ),
-        ],
-      );
-      final completa = await daDona(
-        colheita: colheita(
-          const TotalColheita(
-            pessoas: 17,
-            alqueires: 1114.5,
-            quilos: 34609,
-            valor: 33435,
-            pago: 12000,
+          contains('já recebeu tudo, uma parte como adiantamento.'),
+        );
+      });
+
+      test('só com o peso da balança', () async {
+        expect(
+          await com(
+            const TotalColheita(
+              pessoas: 1,
+              quilos: 640,
+              semPeso: 4,
+              semValor: 4,
+            ),
           ),
-        ),
-      );
-      expect(
-        completa.join(' '),
-        allOf([
-          contains('17 pessoas colheram 1.114,5 alqueires, que pesaram '),
-          contains(
-            'A mão de obra custou R\$ 33.435,00 , em média R\$ 30,00 por '
-            'alqueire.',
-          ),
-          contains('Ainda faltam R\$ 21.435,00 para acertar'),
-          contains('Chico 1 (Sede) 1.114,5 alqueires 34.609 kg'),
-        ]),
-      );
-      final soBalanca = await daDona(
-        colheita: colheita(
-          const TotalColheita(pessoas: 1, quilos: 640, semPeso: 4, semValor: 4),
-        ),
-      );
-      expect(
-        soBalanca.join(' '),
-        allOf([
-          contains('1 pessoa colheu 640 kg.'),
-          contains('Falta o peso ou o valor do alqueire'),
-          contains('Chico 1 (Sede) 640 kg'),
-          isNot(contains('A mão de obra')),
-        ]),
-      );
+          allOf([
+            contains('1 pessoa colheu 640 kg.'),
+            contains('Falta o peso ou o valor do alqueire'),
+            contains('Chico 1 (Sede) 640 kg'),
+            isNot(contains('A mão de obra')),
+          ]),
+        );
+      });
     });
 
     test('muitos funcionários: os últimos vão juntos e a soma fecha', () async {

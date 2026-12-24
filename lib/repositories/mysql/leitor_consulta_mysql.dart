@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -105,9 +106,11 @@ class LeitorConsultaMysql {
   }
 
   /// Lê as últimas linhas de `historico_alteracoes`: as que os triggers
-  /// escrevem e as que os gastos escrevem com o nome de quem fez.
+  /// escrevem e as que os gastos escrevem com o nome de quem fez. Com
+  /// [antesDe], só as que vieram antes desse número.
   Future<List<EventoAuditoria>> lerHistoricoAlteracoes({
     int limite = 30,
+    int? antesDe,
   }) async {
     final seguro = limite < 1 ? 1 : (limite > 200 ? 200 : limite);
     try {
@@ -115,13 +118,17 @@ class LeitorConsultaMysql {
         conexao,
       ) async {
         final resultado = await conexao.execute(
-          'SELECT id_historico, tabela_afetada, chave_registro, acao, '
+          'SELECT id_historico, tabela_afetada, chave_registro, acao, usuario, '
           // CAST porque o driver entrega texto tirado de JSON como bytes.
-          'usuario, data_hora, CAST(JSON_UNQUOTE(JSON_EXTRACT('
-          "COALESCE(dados_novos, dados_anteriores), '\$.conta')) AS CHAR(100)) "
-          'AS conta '
-          'FROM historico_alteracoes ORDER BY id_historico DESC LIMIT :limite',
-          {'limite': seguro},
+          "data_hora, CAST(COALESCE(NULLIF(dados->>'\$.descricao', ''), "
+          "dados->>'\$.conta', dados->>'\$.historico', dados->>'\$.nome') "
+          "AS CHAR(160)) AS nome, CAST(dados->>'\$.valor' AS CHAR(30)) AS valor "
+          'FROM (SELECT *, COALESCE(dados_novos, dados_anteriores) AS dados '
+          'FROM historico_alteracoes '
+          '${antesDe == null ? '' : 'WHERE id_historico < :antes '}'
+          'ORDER BY id_historico DESC LIMIT :limite) AS mudancas '
+          'ORDER BY id_historico DESC',
+          {'limite': seguro, 'antes': ?antesDe},
         );
         return [for (final linha in resultado.rows) _paraEvento(linha.assoc())];
       });
@@ -154,6 +161,10 @@ class LeitorConsultaMysql {
       _ => acaoBruta,
     };
     final registro = _registros[tabela] ?? tabela;
+    final detalhes = [
+      ?textoOuNulo(linha['nome']),
+      if (double.tryParse('${linha['valor']}') case final valor?) reais(valor),
+    ].join(', ');
     return EventoAuditoria(
       id: inteiro(linha['id_historico']),
       dataHora: DateTime.parse(linha['data_hora'].toString()),
@@ -164,7 +175,7 @@ class LeitorConsultaMysql {
         int.tryParse(chave) == null
             ? '$registro ($chave)'
             : '$registro nº $chave',
-        if (linha['conta'] case final String conta) conta,
+        if (detalhes.isNotEmpty) detalhes,
       ].join(': '),
       origem: linha['usuario'].toString(),
     );

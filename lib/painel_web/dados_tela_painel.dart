@@ -60,6 +60,9 @@ class DadosTelaPainel {
   final int? filtroAplicacaoId;
   final bool filtroApenasAlertas;
 
+  /// O Histórico mostra as mudanças que vieram antes desta.
+  final int? mudancasAntesDe;
+
   /// Página da lista (a primeira é 1).
   final int pagina;
 
@@ -127,6 +130,7 @@ class DadosTelaPainel {
     this.filtroInsumoId,
     this.filtroAplicacaoId,
     this.filtroApenasAlertas = false,
+    this.mudancasAntesDe,
     this.pagina = 1,
     this.ver,
     this.pedirConferencia = false,

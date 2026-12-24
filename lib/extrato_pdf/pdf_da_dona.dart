@@ -6,6 +6,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
 import 'package:caderno_fazenda/despesas/saldo_livre.dart';
@@ -612,6 +613,18 @@ class _Assuntos {
     );
   }
 
+  /// O adiantamento já entrou nos gastos no dia em que foi dado.
+  static String _faltaAcertar(ResumoColheita c) {
+    if (c.faltaPagar > 0) {
+      return 'Ainda faltam ${reais(c.faltaPagar)} para acertar com quem '
+          'colheu. Esse dinheiro só entra no total dos gastos no dia do acerto.'
+          '${c.adiantado > 0 ? ' Outros ${reais(c.adiantado)} já foram adiantados.' : ''}';
+    }
+    return c.total.aPagar > 0
+        ? 'Quem colheu já recebeu tudo, uma parte como adiantamento.'
+        : 'Tudo já foi acertado com quem colheu.';
+  }
+
   List<pw.Widget> _colheita() {
     final c = e.colheita;
     if (c == null) {
@@ -636,11 +649,7 @@ class _Assuntos {
         if (t.valor > 0)
           'A mão de obra custou ${reais(t.valor)}'
               '${t.alqueires > 0 && t.semValor == 0 ? ', em média ${reais(t.valor / t.alqueires)} por alqueire' : ''}.',
-        if (t.valor > 0)
-          t.aPagar > 0
-              ? 'Ainda faltam ${reais(t.aPagar)} para acertar com quem colheu. '
-                    'Esse dinheiro só entra no total dos gastos no dia do acerto.'
-              : 'Tudo já foi acertado com quem colheu.',
+        if (t.valor > 0) _faltaAcertar(c),
         if (t.semPeso > 0 || t.semValor > 0)
           'Falta o peso ou o valor do alqueire de algum talhão, então esses '
               'números ainda vão mudar.',

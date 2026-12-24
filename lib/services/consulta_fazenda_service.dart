@@ -236,9 +236,15 @@ class ItemHistoricoAplicacao {
   });
 }
 
+/// Quantas mudanças o Histórico mostra de uma vez.
+const mudancasPorVez = 30;
+
 /// Resultado da aba Histórico: aplicações filtradas e trilha de auditoria.
 class HistoricoFazenda {
   final List<ItemHistoricoAplicacao> aplicacoes;
+
+  /// As mudanças, da mais nova para a mais antiga. Vem uma a mais que
+  /// [mudancasPorVez] quando há outras mais antigas.
   final List<EventoAuditoria> auditoria;
 
   const HistoricoFazenda({required this.aplicacoes, required this.auditoria});
@@ -740,7 +746,8 @@ class ConsultaFazendaService {
   }
 
   /// Consulta o histórico de aplicações (mais recentes primeiro) com filtros e
-  /// a trilha de auditoria disponível (triggers do MySQL ou eventos locais).
+  /// a trilha de auditoria disponível (triggers do MySQL ou eventos locais), a
+  /// partir da mudança [mudancasAntesDe] para trás.
   Future<HistoricoFazenda> consultarHistorico({
     String? safra,
     int? talhaoId,
@@ -748,6 +755,7 @@ class ConsultaFazendaService {
     DateTime? de,
     DateTime? ate,
     bool apenasAlertas = false,
+    int? mudancasAntesDe,
   }) async {
     final inicio = de == null ? null : DateTime(de.year, de.month, de.day);
     final fim = ate == null ? null : DateTime(ate.year, ate.month, ate.day);
@@ -802,8 +810,14 @@ class ConsultaFazendaService {
 
     final leitor = _repositorios.leitorConsultaMysql;
     final auditoria = leitor != null
-        ? await leitor.lerHistoricoAlteracoes()
-        : _repositorios.auditoria.listar();
+        ? await leitor.lerHistoricoAlteracoes(
+            limite: mudancasPorVez + 1,
+            antesDe: mudancasAntesDe,
+          )
+        : _repositorios.auditoria.listar(
+            limite: mudancasPorVez + 1,
+            antesDe: mudancasAntesDe,
+          );
 
     return HistoricoFazenda(aplicacoes: itens, auditoria: auditoria);
   }

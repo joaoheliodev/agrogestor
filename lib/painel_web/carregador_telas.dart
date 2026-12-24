@@ -126,6 +126,7 @@ class CarregadorDeTelas {
     final insumoId = int.tryParse(q['insumo_id'] ?? '');
     final aplicacaoId = int.tryParse(q['aplicacao_id'] ?? '');
     final apenasAlertas = q['alertas'] == '1';
+    final mudancasAntesDe = int.tryParse(q['mudancas_antes'] ?? '');
     final pagina = _pagina(q['pagina']);
     final aprovacoes = aba == 'aprovacoes'
         ? await _aprovacoes(q['situacao'], pagina, contagem, cadastros)
@@ -153,6 +154,7 @@ class CarregadorDeTelas {
       filtroInsumoId: insumoId,
       filtroAplicacaoId: aplicacaoId,
       filtroApenasAlertas: apenasAlertas,
+      mudancasAntesDe: mudancasAntesDe,
       pagina: aprovacoes?.pagina ?? pagina,
       ver: q['ver'],
       pedirConferencia: q['conferir'] == '1',
@@ -224,6 +226,7 @@ class CarregadorDeTelas {
               talhaoId: talhaoId,
               insumoId: insumoId,
               apenasAlertas: apenasAlertas,
+              mudancasAntesDe: mudancasAntesDe,
             ),
       gastos: aba == 'despesas'
           ? await gastos.carregar(q, equipe: pessoas, pagina: pagina)
