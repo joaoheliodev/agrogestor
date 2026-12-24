@@ -101,6 +101,60 @@ void main() {
   Future<PessoaEquipe> pessoa(String nome) =>
       repos.pessoas.salvar(PessoaEquipe(nome: nome));
 
+  test('número absurdo é recusado em todos os formulários', () async {
+    final alguem = await pessoa('Fulano');
+    final g = await lancar(gasto(mais: {'pessoas': '${alguem.id}'}));
+    final pago = (await despesas.carregar()).pagamentos.single;
+    final aberto = await lancar(gasto(descricao: 'Outro', forma: 'nao'));
+    for (final absurdo in ['9' * 13, '9' * 307, '9' * 320, '-${'9' * 320}']) {
+      for (final (acao, campos) in [
+        ('lancar', gasto(valor: absurdo)),
+        ('lancar', gasto(valor: absurdo, mais: {'pessoas': '${alguem.id}'})),
+        (
+          'mudar',
+          gasto(
+            conta: 'Combustível',
+            valor: absurdo,
+            mais: {'id_gasto': '${g.id}', 'pessoas': '${alguem.id}'},
+          ),
+        ),
+        (
+          'pagar',
+          {
+            'id_gasto': '${aberto.id}',
+            'valor': absurdo,
+            'data': dataIso(hoje),
+            'forma': 'Pix',
+          },
+        ),
+        (
+          'mudar-pagamento',
+          {
+            'id_pagamento': '${pago.id}',
+            'valor': absurdo,
+            'data': dataIso(hoje),
+            'forma': 'Pix',
+          },
+        ),
+        ('saldo', {'saldo': absurdo}),
+        ('fixo-definir', {'conta': 'Combustível', 'valor': absurdo}),
+        (
+          'fixo-definir',
+          {'conta': 'Combustível', 'valor': '10,00', 'variacao': absurdo},
+        ),
+      ]) {
+        final foi = await mandar(acao, {...campos, 'confirmado': 'on'});
+        expect(
+          foi.queryParameters['erro'],
+          isNotNull,
+          reason: '$acao com ${absurdo.length} algarismos',
+        );
+        expect(foi.queryParameters['erro']!.length, lessThan(200));
+      }
+    }
+    expect((await despesas.carregar()).contasDoMes, hasLength(2));
+  });
+
   group('lançar um gasto', () {
     test('pago no Pix: cria o tipo na hora e aparece no extrato', () async {
       final foi = await mandar(
@@ -941,6 +995,23 @@ void main() {
           arquivos: [csv('ruim.txt', 'ola')],
         );
         expect(ruim.queryParameters['erro'], isNotNull);
+
+        final semCadastro = await mandar(
+          'planilha-previa',
+          const {},
+          arquivos: [
+            csv(
+              'meses.csv',
+              'Qual conta?,Mês da conta,Valor da conta (R\$)\n'
+                  'Água,2026-11,90\n',
+            ),
+          ],
+        );
+        expect(
+          semCadastro.queryParameters['erro'],
+          'A planilha ainda não pode entrar. Falta: conta "Água" no cadastro. '
+          'Traga junto a aba que falta, ou acerte na planilha.',
+        );
 
         final previa = await mandar(
           'planilha-previa',

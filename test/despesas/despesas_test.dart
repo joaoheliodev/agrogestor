@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
@@ -125,6 +126,38 @@ void main() {
       expect(p.chave, 'Compras | 2026-11');
       expect(l.pagamentos[3].forma, FormaPagamento.pix);
       expect(l.pagamentos[3].observacao, 'troco');
+    });
+
+    test('o que não cabe no banco vira aviso', () {
+      final contas = lerAbaDespesas(
+        'Nome da conta,Tipo,Ainda em uso?,Observação\n'
+        '${'N' * 300},Fixa,sim,${'o' * 300}\n',
+      );
+      expect(contas.contas.single.nome, 'N' * 80);
+      expect(contas.contas.single.observacao, 'o' * 255);
+      expect(contas.avisos, hasLength(2));
+      expect(contas.avisos.first, contains('ficou o começo'));
+
+      final meses = lerAbaDespesas(
+        'Qual conta?,Mês da conta,Valor da conta (R\$)\n'
+        '${'N' * 300},2026-11,10\n'
+        'Luz,2026-11,${'9' * 13}\n'
+        'Luz,2026-11,${'9' * 320}\n',
+      );
+      expect(meses.contasDoMes.single.conta, 'N' * 80);
+      expect(meses.avisos, hasLength(3));
+
+      final pagamentos = lerAbaDespesas(
+        'Qual conta está pagando?,Como pagou?,Valor pago (R\$),'
+        'Nº do cheque,Quem recebeu o cheque\n'
+        '${'N' * 300} | 2026-11,Cheque,10,${'1' * 30},${'F' * 200}\n'
+        'Luz | 2026-11,Pix,${'9' * 13},,\n',
+      );
+      final p = pagamentos.pagamentos.single;
+      expect(p.conta, 'N' * 80);
+      expect(p.numeroCheque, '1' * 20);
+      expect(p.quemRecebeu, 'F' * 120);
+      expect(pagamentos.avisos, hasLength(4));
     });
 
     test('recusa CSV que não é de nenhuma aba', () {

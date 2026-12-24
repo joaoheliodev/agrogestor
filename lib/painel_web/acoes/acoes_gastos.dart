@@ -135,23 +135,18 @@ class AcoesGastos {
       return await fazer();
     } on ValorForaDoComumException catch (erro) {
       return voltar(
-        '${_comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
+        '${comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
         'novo.',
         conferir: conferir,
       );
     } on DadoInvalidoException catch (erro) {
-      return voltar(_comPonto(erro.frase));
+      return voltar(comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
       return voltar(erro.mensagem);
     } on FormatException catch (erro) {
       return voltar(erro.message);
     }
   }
-
-  static final _acabada = RegExp(r'[.?!]$');
-
-  static String _comPonto(String frase) =>
-      _acabada.hasMatch(frase) ? frase : '$frase.';
 
   static String _ir(_Lugar lugar, {String? ok, String? erro}) => Uri(
     path: '/',
@@ -304,7 +299,8 @@ class AcoesGastos {
         ? null
         : Competencia.ler(escrito) ??
               (throw FormatException(
-                'Não entendi o mês "$escrito". Escreva como 12/2026.',
+                'Não entendi o mês ${entreAspas(escrito)}. Escreva como '
+                '12/2026.',
               ));
   }
 
@@ -721,7 +717,7 @@ class AcoesGastos {
       ok: erro == null ? 'Recibo guardado.' : null,
       erro: erro == null
           ? null
-          : 'Uma parte foi guardada. ${_comPonto(erro.frase)}',
+          : 'Uma parte foi guardada. ${comPonto(erro.frase)}',
     );
   }
 

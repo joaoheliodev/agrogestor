@@ -435,8 +435,7 @@ void _exigirValorPossivel(double valor) {
   if (!valorPossivel(valor)) {
     throw DadoInvalidoException(
       _campo,
-      'tem um valor que não existe (${reais(valor)}). Baixe o arquivo de novo '
-      'no site do banco',
+      'tem um valor grande demais. Baixe o arquivo de novo no site do banco',
     );
   }
 }

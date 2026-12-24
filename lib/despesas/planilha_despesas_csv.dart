@@ -5,6 +5,8 @@
 /// colunas "(automático)" são ignoradas na leitura.
 library;
 
+import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
@@ -164,6 +166,17 @@ LeituraDespesas _lerLinhas(
     }
     void avisar(String texto) => avisos.add('Linha $numero: $texto');
 
+    /// O texto da [coluna], ou [escrito], no tamanho que cabe no banco.
+    String ate(int maximo, String coluna, [String? escrito]) {
+      final texto = escrito ?? campo(coluna);
+      final letras = texto.runes;
+      if (letras.length <= maximo) {
+        return texto;
+      }
+      avisar('$coluna ${entreAspas(texto)}: comprido demais, ficou o começo.');
+      return String.fromCharCodes(letras.take(maximo)).trimRight();
+    }
+
     DateTime? data(String coluna) {
       final bruto = campo(coluna);
       final d = lerDataBr(bruto);
@@ -175,7 +188,7 @@ LeituraDespesas _lerLinhas(
 
     switch (aba) {
       case AbaDespesas.cadastro:
-        final nome = campo('Nome da conta');
+        final nome = ate(80, 'Nome da conta');
         if (nome.isEmpty) {
           avisar('sem "Nome da conta", pulada.');
           continue;
@@ -197,18 +210,22 @@ LeituraDespesas _lerLinhas(
             nome: nome,
             tipo: tipo ?? TipoConta.variavel,
             emUso: uso ?? true,
-            observacao: campo('Observação'),
+            observacao: ate(255, 'Observação'),
           ),
         );
       case AbaDespesas.contasDoMes:
-        final conta = campo('Qual conta?');
+        final conta = ate(80, 'Qual conta?');
         final mesTexto = campo('Mês da conta');
         final mes = Competencia.ler(mesTexto);
         final valorTexto = campo('Valor da conta (R\$)');
         final valor = lerValorBr(valorTexto);
-        if (conta.isEmpty || mes == null || valor == null || valor < 0) {
+        if (conta.isEmpty ||
+            mes == null ||
+            valor == null ||
+            valor < 0 ||
+            !valorPossivel(valor)) {
           avisar(
-            'conta "$conta", mês "$mesTexto", valor "$valorTexto": '
+            'conta "$conta", mês "$mesTexto", valor ${entreAspas(valorTexto)}: '
             'falta algum desses ou não deu para ler, pulada.',
           );
           continue;
@@ -219,7 +236,7 @@ LeituraDespesas _lerLinhas(
             mes: mes,
             valor: valor,
             vencimento: data('Vence em'),
-            observacao: campo('Observação'),
+            observacao: ate(255, 'Observação'),
             origem: OrigemGasto.planilha,
           ),
         );
@@ -237,24 +254,27 @@ LeituraDespesas _lerLinhas(
           );
           continue;
         }
-        if (forma == null || valor == null || valor < 0) {
+        if (forma == null ||
+            valor == null ||
+            valor < 0 ||
+            !valorPossivel(valor)) {
           avisar(
-            '${chave.$1}: forma "$formaTexto" ou valor "$valorTexto" '
-            'não deu para ler, pulada.',
+            '${chave.$1}: forma "$formaTexto" ou valor '
+            '${entreAspas(valorTexto)} não deu para ler, pulada.',
           );
           continue;
         }
         pagamentos.add(
           Pagamento(
-            conta: chave.$1,
+            conta: ate(80, 'Qual conta está pagando?', chave.$1),
             mesDaConta: chave.$2,
             forma: forma,
             valor: valor,
             data: data('Data do pagamento (ou da entrega do cheque)'),
-            numeroCheque: campo('Nº do cheque'),
-            quemRecebeu: campo('Quem recebeu o cheque'),
+            numeroCheque: ate(20, 'Nº do cheque'),
+            quemRecebeu: ate(120, 'Quem recebeu o cheque'),
             dataDesconto: data('Dia em que o cheque foi descontado'),
-            observacao: campo('Observação'),
+            observacao: ate(255, 'Observação'),
           ),
         );
     }

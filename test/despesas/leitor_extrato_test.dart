@@ -192,13 +192,15 @@ void main() {
       () => ler(extratoDeTeste([('2026', '-10.00', 'x', documento: '')])),
       recusa('sem data ou sem valor'),
     );
-    for (final arquivo in [
-      extratoDeTeste([('20261202', '-99999999999999.00', 'x', documento: '')]),
-      extratoDeTeste([
-        ('20261202', '-10.00', 'x', documento: ''),
-      ], saldo: '99999999999999.00'),
-    ]) {
-      expect(() => ler(arquivo), recusa('tem um valor que não existe'));
+    for (final absurdo in ['9' * 13, '9' * 307, '9' * 320]) {
+      for (final arquivo in [
+        extratoDeTeste([('20261202', '-$absurdo.00', 'x', documento: '')]),
+        extratoDeTeste([
+          ('20261202', '-10.00', 'x', documento: ''),
+        ], saldo: '$absurdo.00'),
+      ]) {
+        expect(() => ler(arquivo), recusa('tem um valor grande demais'));
+      }
     }
   });
 }

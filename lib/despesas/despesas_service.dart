@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
 import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
@@ -942,7 +943,16 @@ class DespesasService {
       final leitura = lerAbaDespesas(arq.conteudo);
       lidas[leitura.aba] = leitura;
     }
-    return previaDaPlanilha(await carregar(), lidas);
+    final atuais = await carregar();
+    final faltam = ligacoesQueFaltam(juntarPlanilha(atuais, lidas).dados);
+    if (faltam.isNotEmpty) {
+      throw FormatException(
+        'A planilha ainda não pode entrar. Falta: '
+        '${nomesJuntos(faltam)}. Traga junto a aba que falta, ou acerte na '
+        'planilha.',
+      );
+    }
+    return previaDaPlanilha(atuais, lidas);
   }
 
   /// O que muda ao trazer as abas [lidas] para os dados [atuais].

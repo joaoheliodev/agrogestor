@@ -1,11 +1,11 @@
 import 'dart:convert';
 
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/linhas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
-import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
@@ -551,48 +551,6 @@ class _Gravacao {
     'dados_novos': depois == null ? null : jsonEncode(depois),
     'usuario': por.isEmpty ? 'sistema' : por,
   };
-}
-
-/// O que impede gravar no banco: gasto sem tipo no cadastro, pagamento sem
-/// gasto, saída do banco que não existe ou nome repetido.
-List<String> ligacoesQueFaltam(DadosDespesas dados) {
-  final indice = dados.indice;
-  final faltam = <String>[];
-  void conferirConta(String conta) {
-    if (indice.conta(conta) == null) {
-      faltam.add('conta "$conta" no cadastro');
-    }
-  }
-
-  final vistos = <ChaveGasto>{};
-  for (final g in dados.contasDoMes) {
-    conferirConta(g.conta);
-    if (!vistos.add(indice.chave(g.conta, g.mes, g.numero))) {
-      faltam.add('"${g.chave}" aparece duas vezes em Contas do mês');
-    }
-  }
-  final saidas = {for (final s in dados.saidasDoBanco) s.chave};
-  for (final p in dados.pagamentos) {
-    if (indice.gastoDe(p) == null) {
-      faltam.add('"${p.chave}" em Contas do mês');
-    }
-    if (p.saidaDoBanco != null && !saidas.contains(p.saidaDoBanco)) {
-      faltam.add('a saída do banco do pagamento de "${p.chave}"');
-    }
-  }
-  for (final f in dados.valoresFixos) {
-    conferirConta(f.conta);
-  }
-  for (final e in dados.explicacoesFixos) {
-    conferirConta(e.conta);
-  }
-  final nomes = <String>{};
-  for (final c in dados.contas) {
-    if (!nomes.add(normalizar(c.nome))) {
-      faltam.add('conta "${c.nome}" repetida no cadastro');
-    }
-  }
-  return faltam.toSet().toList();
 }
 
 /// Onde guardar as despesas: no MySQL quando ele está conectado; senão nos
