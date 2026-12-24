@@ -1,3 +1,5 @@
+import 'dart:math' show min;
+
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
@@ -132,12 +134,20 @@ class ResumoColheita {
   /// Do talhão que mais deu café para o que menos deu.
   final List<ColheitaDoTalhao> porTalhao;
 
+  /// Parte do que falta acertar que as pessoas já receberam adiantado, e que
+  /// já está nos gastos.
+  final double adiantado;
+
   const ResumoColheita({
     required this.de,
     required this.ate,
     required this.total,
     required this.porTalhao,
+    this.adiantado = 0,
   });
+
+  /// Quanto ainda vai sair do banco para acertar com quem colheu.
+  double get faltaPagar => somar([total.aPagar, -adiantado]);
 
   double get alqueires => total.alqueires;
   double get quilos => total.quilos;
@@ -514,6 +524,8 @@ class ColheitaService {
     final filtro = FiltroColheita(de: de, ate: ate);
     final total = await _colheita.total(filtro);
     final porTalhao = await _colheita.porTalhao(filtro);
+    final porPessoa = await _colheita.porPessoa(filtro);
+    final saldos = await _colheita.saldosDeAdiantamento();
     final talhoes = {
       for (final t in await _repos.talhoes.listarTodos()) t.id!: t,
     };
@@ -521,6 +533,10 @@ class ColheitaService {
       de: de,
       ate: ate,
       total: total,
+      adiantado: somar([
+        for (final MapEntry(key: id, value: soma) in porPessoa.entries)
+          min(soma.aPagar, saldos[id] ?? 0),
+      ]),
       porTalhao: [
         for (final MapEntry(key: id, value: soma) in porTalhao.entries)
           ColheitaDoTalhao(talhoes[id]!, soma),
