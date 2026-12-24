@@ -188,7 +188,13 @@ void main() {
       final repetido = gasto(conta: 'Combustível');
 
       final foi = await mandar('lancar', repetido);
-      expect(foi.queryParameters['erro'], contains('Se está certo, marque'));
+      expect(
+        foi.queryParameters['erro'],
+        endsWith(
+          'Se é outro, confirme. Se está certo, marque "Conferi" e salve de '
+          'novo.',
+        ),
+      );
       expect((await despesas.carregar()).contasDoMes, hasLength(1));
       expect(await painel.abrir('$foi'), contains('Conferi, pode salvar'));
 

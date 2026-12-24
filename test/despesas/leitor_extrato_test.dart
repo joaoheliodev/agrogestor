@@ -134,6 +134,41 @@ void main() {
     expect(e.entradas, 1);
   });
 
+  test('arquivo que veio pela metade é recusado', () {
+    for (final fecha in [true, false]) {
+      final inteiro = extratoDeTeste(linhas, fecharMarcas: fecha);
+      final fimDaLista = latin1.decode(inteiro).indexOf('</BANKTRANLIST>');
+      for (final corte in [
+        300,
+        inteiro.length ~/ 2,
+        fimDaLista - 30,
+        fimDaLista,
+      ]) {
+        expect(
+          () => ler(inteiro.sublist(0, corte)),
+          recusa('veio pela metade'),
+          reason: 'cortado em $corte, fechando as marcas: $fecha',
+        );
+      }
+      // Sem o saldo do fim, os lançamentos estão todos ali.
+      expect(
+        ler(inteiro.sublist(0, fimDaLista + 15)).saidas,
+        hasLength(ler(inteiro).saidas.length),
+      );
+    }
+  });
+
+  test('linha de saldo sem dia não atrapalha', () {
+    final e = ler(
+      extratoDeTeste([
+        ('00000000', '1000.00', 'Saldo Anterior', documento: ''),
+        ('20261202', '-10.00', 'Tarifa', documento: ''),
+      ]),
+    );
+    expect(e.saidas.single.valor, 10);
+    expect(e.entradas, 0);
+  });
+
   test('recusa o que não é extrato de conta e diz o que fazer', () {
     expect(() => ler(const []), recusa('vazio'));
     expect(() => ler(latin1.encode('%PDF-1.7 ...')), recusa('PDF'));
@@ -157,5 +192,13 @@ void main() {
       () => ler(extratoDeTeste([('2026', '-10.00', 'x', documento: '')])),
       recusa('sem data ou sem valor'),
     );
+    for (final arquivo in [
+      extratoDeTeste([('20261202', '-99999999999999.00', 'x', documento: '')]),
+      extratoDeTeste([
+        ('20261202', '-10.00', 'x', documento: ''),
+      ], saldo: '99999999999999.00'),
+    ]) {
+      expect(() => ler(arquivo), recusa('tem um valor que não existe'));
+    }
   });
 }

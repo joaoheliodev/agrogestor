@@ -8,6 +8,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
@@ -113,6 +114,12 @@ ExtratoLido lerExtratoOfx(List<int> bytes, {required DateTime hoje}) {
       'escolha salvar em OFX (às vezes aparece como "Money")',
     );
   }
+  if (_cortado(marcas)) {
+    throw DadoInvalidoException(
+      _campo,
+      'veio pela metade. Baixe o arquivo de novo no site do banco',
+    );
+  }
   final brutas = <_LinhaBruta>[];
   final saldos = <SaldoDoExtrato>[];
   _percorrer(marcas, brutas, saldos);
@@ -125,6 +132,20 @@ ExtratoLido lerExtratoOfx(List<int> bytes, {required DateTime hoje}) {
     );
   }
   return _separar(brutas, saldos, hoje);
+}
+
+/// Quem baixou o arquivo perdeu o fim dele. A última linha pode estar com o
+/// valor cortado, então não dá para aproveitar.
+bool _cortado(List<_Marca> marcas) {
+  int quantas(String nome, {required bool fecha}) =>
+      marcas.where((m) => m.nome == nome && m.fecha == fecha).length;
+  const lista = 'BANKTRANLIST';
+  final fechadas = quantas(lista, fecha: true);
+  final inteiro =
+      quantas('OFX', fecha: true) > 0 ||
+      (fechadas > 0 && fechadas == quantas(lista, fecha: false));
+  // Um arquivo que nunca fecha uma marca foi escrito assim.
+  return !inteiro && marcas.any((m) => m.fecha);
 }
 
 void _recusarOutrosArquivos(List<int> bytes) {
@@ -200,6 +221,17 @@ class _LinhaBruta {
   double? get valor => _valor(campos['TRNAMT']);
 
   String get tipo => normalizar(campos['TRNTYPE']);
+
+  late final String historico = () {
+    final nome = campos['NAME'] ?? '';
+    final memo = campos['MEMO'] ?? '';
+    final repetido = normalizar(memo).contains(normalizar(nome));
+    final texto = repetido ? memo : '$nome $memo'.trim();
+    // O tipo não fica guardado: se só ele diz que é cheque, vai para o texto.
+    return tipo == 'CHECK' && !saiuPorCheque(texto)
+        ? 'Cheque $texto'.trim()
+        : texto;
+  }();
 }
 
 void _percorrer(
@@ -342,6 +374,10 @@ ExtratoLido _separar(
   var automaticas = 0;
   var futuras = 0;
   for (final b in brutas) {
+    final historico = normalizar(b.historico);
+    if (_saldoNoMeio.hasMatch(historico)) {
+      continue;
+    }
     final (data, valor) = (b.data, b.valor);
     if (data == null || valor == null) {
       throw DadoInvalidoException(
@@ -350,11 +386,11 @@ ExtratoLido _separar(
         'site do banco',
       );
     }
-    final linha = _montar(b, data, valor.abs());
-    final historico = normalizar(linha.historico);
-    if (valor == 0 || _saldoNoMeio.hasMatch(historico)) {
+    _exigirValorPossivel(valor);
+    if (valor == 0) {
       continue;
     }
+    final linha = _montar(b, data, valor.abs());
     if (data.isAfter(hoje)) {
       futuras++;
       continue;
@@ -376,6 +412,9 @@ ExtratoLido _separar(
     );
   }
   dias.sort();
+  for (final s in saldos) {
+    _exigirValorPossivel(s.valor);
+  }
   final voltaram = _tirarOQueVoltou(saidas, entradas);
   return ExtratoLido(
     saidas: _porDia(saidas),
@@ -392,6 +431,16 @@ ExtratoLido _separar(
   );
 }
 
+void _exigirValorPossivel(double valor) {
+  if (!valorPossivel(valor)) {
+    throw DadoInvalidoException(
+      _campo,
+      'tem um valor que não existe (${reais(valor)}). Baixe o arquivo de novo '
+      'no site do banco',
+    );
+  }
+}
+
 /// Em ordem de dia, sem trocar a ordem do banco dentro do mesmo dia.
 List<LinhaDoExtrato> _porDia(List<LinhaDoExtrato> linhas) {
   final comLugar = linhas.indexed.toList()
@@ -403,14 +452,7 @@ List<LinhaDoExtrato> _porDia(List<LinhaDoExtrato> linhas) {
 }
 
 LinhaDoExtrato _montar(_LinhaBruta b, DateTime data, double valor) {
-  final nome = b.campos['NAME'] ?? '';
-  final memo = b.campos['MEMO'] ?? '';
-  final repetido = normalizar(memo).contains(normalizar(nome));
-  var historico = repetido ? memo : '$nome $memo'.trim();
-  // O tipo não fica guardado: se só ele diz que é cheque, vai para o texto.
-  if (b.tipo == 'CHECK' && !saiuPorCheque(historico)) {
-    historico = 'Cheque $historico'.trim();
-  }
+  final historico = b.historico;
   final numero = b.campos['CHECKNUM'] ?? b.campos['REFNUM'] ?? '';
   return LinhaDoExtrato(
     contaBanco: b.contaBanco,

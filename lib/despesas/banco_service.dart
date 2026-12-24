@@ -161,7 +161,7 @@ class BancoService {
     required double valor,
     required String por,
   }) async {
-    if (!valor.isFinite || valor.abs() >= 1e12) {
+    if (!valorPossivel(valor)) {
       throw DadoInvalidoException('saldo', 'confira o valor');
     }
     final saldo = SaldoDoBanco(

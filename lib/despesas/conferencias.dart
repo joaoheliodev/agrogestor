@@ -15,13 +15,15 @@ String textoAte(String texto, String campo, int maximo) =>
 String textoCheioAte(String texto, String campo, int maximo) =>
     textoAte(textoObrigatorio(texto, campo), campo, maximo);
 
-/// Recusa valor zerado, negativo ou maior que a coluna do banco
-/// (`DECIMAL(14,2)`).
+/// Se o dinheiro cabe na coluna do banco (`DECIMAL(14,2)`).
+bool valorPossivel(double valor) => valor.abs() < 1e12;
+
+/// Recusa valor zerado, negativo ou grande demais ([valorPossivel]).
 void exigirPositivo(double valor, String campo) {
   if (!valor.isFinite || centavos(valor) <= 0) {
     throw DadoInvalidoException(campo, 'deve ser maior que zero');
   }
-  if (valor >= 1e12) {
+  if (!valorPossivel(valor)) {
     throw DadoInvalidoException(campo, 'é grande demais');
   }
 }

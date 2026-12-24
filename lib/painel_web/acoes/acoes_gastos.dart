@@ -135,18 +135,23 @@ class AcoesGastos {
       return await fazer();
     } on ValorForaDoComumException catch (erro) {
       return voltar(
-        '${erro.frase}. Se está certo, marque "Conferi" e salve de '
+        '${_comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
         'novo.',
         conferir: conferir,
       );
     } on DadoInvalidoException catch (erro) {
-      return voltar('${erro.frase}.');
+      return voltar(_comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
       return voltar(erro.mensagem);
     } on FormatException catch (erro) {
       return voltar(erro.message);
     }
   }
+
+  static final _acabada = RegExp(r'[.?!]$');
+
+  static String _comPonto(String frase) =>
+      _acabada.hasMatch(frase) ? frase : '$frase.';
 
   static String _ir(_Lugar lugar, {String? ok, String? erro}) => Uri(
     path: '/',
@@ -714,7 +719,9 @@ class AcoesGastos {
     return _ir(
       _noGasto(id),
       ok: erro == null ? 'Recibo guardado.' : null,
-      erro: erro == null ? null : 'Uma parte foi guardada. ${erro.frase}.',
+      erro: erro == null
+          ? null
+          : 'Uma parte foi guardada. ${_comPonto(erro.frase)}',
     );
   }
 
