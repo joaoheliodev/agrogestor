@@ -198,6 +198,9 @@ class CarregadorDeTelas {
                       const FiltroColheita(soEmAberto: true),
                     )
                   : const {},
+              adiantado: q['ver'] == 'temporarios'
+                  ? await _repos.colheita.saldosDeAdiantamento()
+                  : const {},
             )
           : null,
       estoque: aba == 'estoque'

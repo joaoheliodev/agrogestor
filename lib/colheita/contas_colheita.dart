@@ -15,6 +15,13 @@ double somar(Iterable<double> valores) {
   return total / 100;
 }
 
+/// Quanto falta pagar de uma colheita que vale [valor] a quem já recebeu
+/// [adiantado]. O adiantamento maior que a colheita não deixa a conta negativa.
+double faltaPagar(double valor, double adiantado) {
+  final falta = centesimos(valor) - centesimos(adiantado);
+  return falta < 0 ? 0 : falta / 100;
+}
+
 /// Quanto valem [alqueires] a [valorAlqueire] cada, no centavo mais próximo.
 double valorDosAlqueires(double alqueires, double valorAlqueire) {
   final produto = centesimos(alqueires) * centesimos(valorAlqueire);

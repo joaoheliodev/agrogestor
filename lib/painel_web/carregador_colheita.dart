@@ -188,6 +188,7 @@ class CarregadorColheita {
       total: await _colheita.total(filtro),
       porTalhao: await _colheita.porTalhao(filtro),
       porPessoa: await _colheita.porPessoa(filtro),
+      adiantado: await _colheita.saldosDeAdiantamento(),
       lancamentos: await _colheita.lancamentos(
         filtro,
         limite: lancamentosPorPagina,

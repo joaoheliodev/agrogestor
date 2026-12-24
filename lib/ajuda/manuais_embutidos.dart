@@ -556,7 +556,7 @@ Em **"Colheita"**, parte **"Recibos"**, toque em **"Desfazer"** na linha dele. O
 Para corrigir a colheita de um dia que já foi pago, desfaça primeiro o acerto.
 
 ## 7. A turma foi embora
-1. Veja em **"Equipe"**, parte **"Temporários"**, a coluna **"Falta acertar"** e pague quem ainda tem para receber.
+1. Veja em **"Equipe"**, parte **"Temporários"**, a coluna **"Falta pagar"**, já com o adiantamento descontado. Toque no valor para fazer o acerto.
 2. Marque quem foi embora, confira o **"Dia da saída"** e toque em **"Dar a saída"**. A pessoa sai das listas e o que ela fez continua guardado.
 3. Se alguém sair sem receber, continua aparecendo em **"Acerto"**.
 4. Quem voltar no ano que vem: abra a lista dos que já saíram e toque em **"Voltou"**.

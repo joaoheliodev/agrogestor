@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
@@ -184,14 +185,15 @@ void renderizarTemporarios(StringBuffer buffer, DadosTelaEquipe tela) {
 
 String _dia(DateTime? dia) => dia == null ? '' : formatarData(dia);
 
-/// O que falta acertar com a pessoa, com o caminho para o acerto.
-String _faltaAcertar(DadosTelaEquipe tela, PessoaEquipe p) {
+/// Quanto falta pagar à pessoa, com o caminho para o acerto. É o mesmo valor
+/// da lista do acerto, já sem o adiantamento.
+String _faltaPagar(DadosTelaEquipe tela, PessoaEquipe p) {
   final total = tela.paraReceber[p.id];
   if (total == null || total.vazio) {
     return '';
   }
   final quanto = total.valor > 0
-      ? reais(total.valor)
+      ? reais(faltaPagar(total.valor, tela.adiantado[p.id] ?? 0))
       : alqueiresPorExtenso(total.alqueires);
   final href = linkDaColheita('acerto', mais: {'pessoa_id': '${p.id}'});
   return '<a href="$href">${esc(quanto)}</a>';
@@ -213,14 +215,14 @@ void _naFazenda(
   buffer.writeln('''
   <form method="post" action="/acao/equipe/saida" id="form-saida" data-rascunho>
   <table class="cc-tabela cc-tabela--linhas" id="tabela_temporarios" data-marcar-todos><thead><tr>
-    <th>Nome</th><th class="cc-hide-mobile">Chegou em</th><th class="cc-num">Falta acertar</th>
+    <th>Nome</th><th class="cc-hide-mobile">Chegou em</th><th class="cc-num">Falta pagar</th>
     <th><span class="cc-so-leitor">Cadastro</span></th></tr></thead><tbody>''');
   for (final p in aqui) {
     buffer.writeln(
       '<tr data-busca="${esc(p.nome)}">'
       '<td><label class="cc-check-card"><input type="checkbox" name="pessoa_ids" value="${p.id}"><span>${esc(p.nome)}</span></label></td>'
       '<td class="cc-hide-mobile">${_dia(p.dataEntrada)}</td>'
-      '<td class="cc-num">${_faltaAcertar(tela, p)}</td>'
+      '<td class="cc-num">${_faltaPagar(tela, p)}</td>'
       '<td><div class="cc-row-actions">${_editar(p)}</div></td></tr>',
     );
   }
@@ -247,12 +249,12 @@ void _jaSairam(
   buffer.writeln('''
   <details class="cc-abrir cc-depois"><summary>${contar(fora.length, 'já saiu', 'já saíram')}</summary>
   <div class="cc-table-scroll"><table class="cc-tabela"><thead><tr>
-    <th>Nome</th><th>Chegou em</th><th>Saiu em</th><th class="cc-num">Falta acertar</th>
+    <th>Nome</th><th>Chegou em</th><th>Saiu em</th><th class="cc-num">Falta pagar</th>
     <th><span class="cc-so-leitor">Voltou</span></th></tr></thead><tbody>''');
   for (final p in fora) {
     buffer.writeln(
       '<tr><td><strong>${esc(p.nome)}</strong></td><td>${_dia(p.dataEntrada)}</td>'
-      '<td>${_dia(p.dataSaida)}</td><td class="cc-num">${_faltaAcertar(tela, p)}</td>'
+      '<td>${_dia(p.dataSaida)}</td><td class="cc-num">${_faltaPagar(tela, p)}</td>'
       '<td><form method="post" action="/acao/equipe/voltou"><input type="hidden" name="pessoa_id" value="${p.id}">'
       '<button type="submit" class="cc-btn cc-btn--texto cc-btn-sm" aria-label="${esc(p.nome)} voltou">Voltou</button></form></td></tr>',
     );
