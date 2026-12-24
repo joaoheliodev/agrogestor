@@ -379,6 +379,40 @@ void regrasDaColheita({
       expect(porPessoa[c.bento.id]!.alqueires, 5);
     });
 
+    test('a tela velha não desfaz a correção de outra pessoa', () async {
+      final s = await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));
+      Future<void> corrigir(Map<PessoaEquipe, double> quanto) => c.lancar(
+        quanto,
+        data: c.dia(6, 1),
+        corrigindo: s.id,
+        visto: retratoDoLancamento(s),
+      );
+      await corrigir({c.ana: 12, c.bento: 4});
+      await expectLater(
+        corrigir({c.ana: 10, c.bento: 5}),
+        recusa('mudou depois que você abriu a tela'),
+      );
+
+      final porPessoa = await c.repos.colheita.porPessoa(noAno());
+      expect(porPessoa[c.ana.id]!.alqueires, 12);
+      expect(porPessoa[c.bento.id]!.alqueires, 4);
+    });
+
+    test('preço novo e acerto não mudam o retrato do lançamento', () async {
+      await c.medida(c.baixada, peso: 30, valor: 30);
+      final s = await c.lancar(
+        {c.ana: 300, c.bento: 120},
+        data: c.dia(6, 1),
+        emQuilos: true,
+      );
+      await c.medida(c.baixada, peso: 40, valor: 35, confirmado: true);
+      await c.acertar(c.ana, [c.dia(6, 1)]);
+
+      final agora = await c.repos.servicos.buscarPorId(s.id!);
+      expect(agora!.pessoas.first.quantidade, isNot(10));
+      expect(retratoDoLancamento(agora), retratoDoLancamento(s));
+    });
+
     test('dia pago em alqueires não vira quilos', () async {
       await c.medida(c.baixada, peso: 30, valor: 30);
       final s = await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));

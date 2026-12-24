@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/models/validacoes.dart' show umEspacoSo;
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// O que aconteceu com cada nome da lista de quem chegou.
@@ -32,26 +33,26 @@ class Temporarios {
   /// Os nomes de uma lista, um por linha. Tira a numeração e os marcadores
   /// ("1.", "2)", "-") de uma lista copiada de outro lugar.
   static List<String> lerNomes(String texto) {
-    final nomes = [
-      for (final linha in texto.split(RegExp(r'[\r\n]+')))
-        linha.replaceFirst(_marcador, '').replaceAll(_espacos, ' ').trim(),
-    ]..removeWhere((nome) => nome.isEmpty);
-    if (nomes.isEmpty) {
+    final linhas = [
+      for (final (i, linha) in texto.split(_fimDaLinha).indexed)
+        (numero: i + 1, nome: umEspacoSo(linha.replaceFirst(_marcador, ''))),
+    ]..removeWhere((linha) => linha.nome.isEmpty);
+    if (linhas.isEmpty) {
       throw DadoInvalidoException('nomes', 'escreva pelo menos um');
     }
-    if (nomes.length > _maximoDeNomes) {
+    if (linhas.length > _maximoDeNomes) {
       throw DadoInvalidoException(
         'nomes',
         'cadastre até $_maximoDeNomes de cada vez',
       );
     }
     final vistos = <String>{};
-    for (final nome in nomes) {
+    for (final (:numero, :nome) in linhas) {
       if (_naoENome.hasMatch(nome) || !_letra.hasMatch(nome)) {
         throw DadoInvalidoException(
           'nomes',
           'escreva só o nome em cada linha, sem telefone nem documento '
-              '(${entreAspas(nome)})',
+              '(${_qualLinha(numero, nome)})',
         );
       }
       if (!vistos.add(normalizar(nome))) {
@@ -62,11 +63,22 @@ class Temporarios {
         );
       }
     }
-    return nomes;
+    return [for (final linha in linhas) linha.nome];
   }
 
+  /// Onde está o engano, só com o nome que houver na linha. O recado vai no
+  /// endereço da página, que o servidor anota: telefone, documento e e-mail
+  /// não podem ir junto.
+  static String _qualLinha(int numero, String linha) {
+    final nome = _soONome.firstMatch(linha)?[0]?.trim();
+    return nome == null
+        ? 'linha $numero'
+        : 'linha $numero, ${entreAspas(nome)}';
+  }
+
+  static final _fimDaLinha = RegExp(r'\r\n?|\n');
+  static final _soONome = RegExp(r"\p{L}{2}[\p{L}\s']*", unicode: true);
   static final _marcador = RegExp(r'^\s*(?:\d{1,3}\b\s*[.):ºª–-]*|[-•*–])\s*');
-  static final _espacos = RegExp(r'\s+');
   static final _letra = RegExp(r'\p{L}', unicode: true);
 
   /// Sinal de outra coluna colada junto. "Zé 2" pode: é o segundo Zé.

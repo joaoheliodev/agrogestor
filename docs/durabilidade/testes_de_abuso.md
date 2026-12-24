@@ -104,7 +104,7 @@ corrigido e com teste:
 |---|---|---|
 | R1 | Dose menor que 0,5 mL ou 0,5 g por hectare virava zero no banco, e a tela inicial, o Histórico e os alertas não abriam mais. | Recusada antes de gravar. |
 | R2 | Número pequeno ou grande demais para a coluna (hectares, plantas, tanques, quantidades, parâmetros, galpão) virava "Erro de persistência". | Frase com o menor valor aceito. |
-| R3 | Login de funcionário com o mesmo nome, só com o acento diferente: "Erro de persistência". Nome com espaço em dobro virava outro cadastro igual na tela. | Diz qual já existe; os espaços são juntados. |
+| R3 | Login de funcionário com o mesmo nome, só com o acento diferente: "Erro de persistência". Nome com espaço em dobro virava outro cadastro igual na tela. | Diz qual já existe; os espaços são juntados ao gravar e ao procurar (área, talhão, serviço, pessoa). |
 | R4 | No painel, 30/02 era gravado como 02/03 na aplicação. | Recusado. |
 | R5 | "Trocar tudo" com uma planilha só com o cabeçalho apagava todas as compras. | Recusado. |
 | R6 | A mesma nota (XML) escolhida duas vezes, ou gravada por duas pessoas, contava em dobro. | Entra uma vez; a segunda pessoa é avisada. |

@@ -101,6 +101,7 @@ class AcoesColheita {
     final salvo = await _colheita.lancar(
       NovaColheita(
         servicoId: servicoId,
+        visto: form.texto('visto'),
         data: data,
         talhaoId: form.id('talhao_id', 'o talhão'),
         operacaoId: form.id('operacao_id', 'o serviço'),

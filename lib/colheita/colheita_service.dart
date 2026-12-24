@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
+import 'package:caderno_fazenda/logica/retrato.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
@@ -24,6 +25,9 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 class NovaColheita {
   /// Serviço que está sendo corrigido, ou `null` para lançar um novo.
   final int? servicoId;
+
+  /// Ao corrigir, o [retratoDoLancamento] que a tela mostrou.
+  final String? visto;
   final DateTime data;
   final int talhaoId;
   final int operacaoId;
@@ -40,6 +44,7 @@ class NovaColheita {
 
   const NovaColheita({
     this.servicoId,
+    this.visto,
     required this.data,
     required this.talhaoId,
     required this.operacaoId,
@@ -49,6 +54,20 @@ class NovaColheita {
     this.observacao,
   });
 }
+
+/// O que a tela de corrigir mostra de um lançamento: o dia, o talhão, o
+/// serviço e o número de cada um. O preço e quem já recebeu ficam de fora,
+/// porque mudam sem ninguém corrigir o lançamento.
+String retratoDoLancamento(Servico servico) => retrato([
+  formatarData(servico.data),
+  ...servico.talhaoIds,
+  servico.operacao.id,
+  for (final p in [
+    ...servico.pessoas,
+  ]..sort((a, b) => a.pessoaId.compareTo(b.pessoaId)))
+    '${p.pessoaId} ${p.pesoKg == null ? 'alqueires' : 'quilos'} '
+        '${centesimos(p.pesoKg ?? p.quantidade ?? 0)}',
+]);
 
 /// Como o pagamento foi feito, preenchido na tela.
 class ComoPagou {
@@ -317,6 +336,16 @@ class ColheitaService {
     final antigo = nova.servicoId == null
         ? null
         : await _exigirLancamento(nova.servicoId!);
+    final visto = nova.visto;
+    if (antigo != null &&
+        visto != null &&
+        visto != retratoDoLancamento(antigo)) {
+      throw DadoInvalidoException(
+        'colheita',
+        'este lançamento mudou depois que você abriu a tela e nada foi salvo; '
+            'confira os números e corrija de novo',
+      );
+    }
     final pagos = {
       for (final p in antigo?.pessoas ?? const <ProducaoPessoa>[])
         if (p.pago) p.pessoaId: p,

@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/models/operacao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/operacao_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -58,7 +59,7 @@ class OperacaoRepositoryMysql implements OperacaoRepository {
   Future<Operacao?> buscarPorDescricao(String descricao) {
     return _banco.usar('buscar operação', (conexao) async {
       final lista = await _consultar(conexao, 'WHERE nome = :nome', {
-        'nome': descricao.trim(),
+        'nome': umEspacoSo(descricao),
       });
       return lista.firstOrNull;
     });

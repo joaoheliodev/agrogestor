@@ -136,10 +136,12 @@ class CenarioColheita {
     Talhao? talhao,
     bool emQuilos = false,
     int? corrigindo,
+    String? visto,
     bool confirmado = false,
   }) => colheita.lancar(
     NovaColheita(
       servicoId: corrigindo,
+      visto: visto,
       data: data,
       talhaoId: (talhao ?? baixada).id!,
       operacaoId: manual.id!,

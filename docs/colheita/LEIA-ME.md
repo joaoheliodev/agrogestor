@@ -46,6 +46,14 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
 10. **Chave Pix é dado pessoal.** Fica no cadastro da pessoa e no recibo. Não vai
     para o celular do funcionário, para o histórico de alterações, para os logs
     nem para a descrição do gasto. Vai na cópia dos dados.
+11. **Um não desfaz o que o outro corrigiu.** A tela de corrigir manda de volta
+    um resumo do que mostrou (`lib/logica/retrato.dart`). Se o lançamento mudou
+    depois que ela abriu, nada é salvo, e ela passa a mostrar os números de
+    agora. O cadastro da pessoa, em **Equipe**, faz igual.
+
+O recado de uma tela vai no endereço da página (`?erro=`), que fica no log de
+acesso do servidor. Por isso, a lista de temporários com telefone ou documento
+colado é recusada dizendo a linha e o nome, sem repetir o número.
 
 Número fora do comum pede confirmação, sem proibir: mais de 60 alqueires de uma
 pessoa num dia, alguém com mais do triplo da turma, alqueires escritos como

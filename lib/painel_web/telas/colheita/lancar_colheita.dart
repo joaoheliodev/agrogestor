@@ -1,5 +1,7 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/colheita_service.dart'
+    show retratoDoLancamento;
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -100,7 +102,8 @@ class LancarColheita extends ParteDaColheita {
     );
     if (servico != null) {
       buffer.writeln(
-        '<input type="hidden" name="servico_id" value="${servico.id}">',
+        '<input type="hidden" name="servico_id" value="${servico.id}">'
+        '<input type="hidden" name="visto" value="${retratoDoLancamento(servico)}">',
       );
     }
     buffer.writeln('<div class="cc-ficha">');
