@@ -345,8 +345,10 @@ await caso('o dia pago some do acerto e entra nos gastos', async () => {
   await pc.waitForSelector('input[name=dias]');
   const faltam = await diasParaPagar();
   verdade(!faltam.some((d) => diasPagos.includes(d)), 'dia pago ainda na lista: ' + faltam);
-  await abrir('/?aba=despesas');
-  contem(await pc.innerText('main'), 'Célia Teste');
+  await abrir('/?aba=despesas&ver=extrato');
+  await pc.locator('main a', { hasText: 'Colheita: Célia Teste' }).first().click();
+  await pc.click('main a:has-text("abra o recibo na Colheita")');
+  contem(await pc.innerText('#sec-recibos'), 'Célia Teste');
 });
 
 await caso('desfazer devolve os dias e o recibo fica marcado', async () => {
