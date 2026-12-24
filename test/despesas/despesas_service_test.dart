@@ -633,14 +633,30 @@ void main() {
 
     group('gasto que vem da colheita', () {
       const acerto = OrigemGasto('colheita', 41);
-      NovoGasto colheita({FormaPagamento? forma, String cheque = ''}) => diesel(
+      NovoGasto colheita({
+        FormaPagamento? forma,
+        String cheque = '',
+        OrigemGasto origem = acerto,
+        double valor = 400,
+      }) => diesel(
         conta: 'Colheita',
-        descricao: 'Acerto de Fulano, 1 a 5 de maio',
-        pessoas: [7],
-        origem: acerto,
+        descricao: 'Acerto ${origem.id} de Fulano, 1 a 5 de maio',
+        valor: valor,
+        pessoas: [origem.id ?? 7],
+        origem: origem,
         forma: forma,
         numeroCheque: cheque,
       );
+
+      /// Um cheque para cada pessoa da turma.
+      List<NovoGasto> turma(List<String> cheques) => [
+        for (final (i, numero) in cheques.indexed)
+          colheita(
+            origem: OrigemGasto('colheita', 50 + i),
+            forma: FormaPagamento.cheque,
+            cheque: numero,
+          ),
+      ];
 
       test('cria o tipo sozinho, não repete e mostra a situação', () async {
         await servico.lancarGasto(
@@ -679,14 +695,93 @@ void main() {
           diaDesconto: DateTime(2026, 12, 15),
         );
         await expectLater(
-          servico.cancelarGastoDaOrigem(acerto, por: 'Ana'),
+          servico.cancelarGastosDaOrigem([acerto], por: 'Ana'),
           recusa('já foi descontado'),
         );
         await servico.desfazerBaixa(r.pagamento!.id!);
-        await servico.cancelarGastoDaOrigem(acerto, por: 'Ana');
+        await servico.cancelarGastosDaOrigem([acerto], por: 'Ana');
         // De novo não reclama: já não existe.
-        await servico.cancelarGastoDaOrigem(acerto, por: 'Ana');
+        await servico.cancelarGastosDaOrigem([acerto], por: 'Ana');
         expect((await servico.carregar()).contasDoMes, isEmpty);
+      });
+
+      test(
+        'valor bem maior que os outros não pergunta: é conta feita',
+        () async {
+          for (final (i, valor) in [10.0, 20.0, 30.0, 4000.0].indexed) {
+            await servico.lancarGasto(
+              colheita(origem: OrigemGasto('colheita', i), valor: valor),
+              por: 'Ana',
+            );
+          }
+          expect((await servico.carregar()).contasDoMes, hasLength(4));
+        },
+      );
+
+      test('vários entram de uma vez, ou nenhum entra', () async {
+        await servico.lancarGasto(colheita(), por: 'Ana');
+        await expectLater(
+          servico.lancarGastos([
+            ...turma(['1', '2']),
+            colheita(),
+          ], por: 'Ana'),
+          recusa('já foi lançado'),
+        );
+        expect((await servico.carregar()).contasDoMes, hasLength(1));
+
+        final entraram = await servico.lancarGastos(
+          turma(['1', '2']),
+          por: 'Ana',
+        );
+        expect(entraram.map((r) => r.gasto.numero), [2, 3]);
+        expect(entraram.map((r) => r.pagamento!.numeroCheque), ['1', '2']);
+        expect((await servico.gastosDaOrigem('colheita')).keys, [41, 50, 51]);
+      });
+
+      test(
+        'confere antes, sem gravar: até a folha repetida na turma',
+        () async {
+          expect(await servico.conferirGastos(turma(['1', '2'])), isEmpty);
+          expect(await servico.conferirGastos(turma(['1', '2', '1'])), [
+            contains('Já existe cheque com o nº 1'),
+          ]);
+          expect((await servico.carregar()).contasDoMes, isEmpty);
+          expect((await servico.carregar()).pagamentos, isEmpty);
+
+          await expectLater(
+            servico.lancarGastos(turma(['1', '1']), por: 'Ana'),
+            pergunta('Já existe cheque com o nº 1'),
+          );
+          await servico.lancarGastos(
+            turma(['1', '1']),
+            por: 'Ana',
+            confirmado: true,
+          );
+          expect((await servico.carregar()).pagamentos, hasLength(2));
+        },
+      );
+
+      test('cancela todos, ou nenhum se um já saiu do banco', () async {
+        final entraram = await servico.lancarGastos(
+          turma(['1', '2', '3']),
+          por: 'Ana',
+        );
+        final origens = [for (final r in entraram) r.gasto.origem!];
+        final doMeio = entraram[1].pagamento!.id!;
+        await servico.darBaixaCheque(
+          idPagamento: doMeio,
+          diaDesconto: DateTime(2026, 12, 15),
+        );
+        await expectLater(
+          servico.cancelarGastosDaOrigem(origens, por: 'Ana'),
+          recusa('cheque 2'),
+        );
+        expect((await servico.carregar()).contasDoMes, hasLength(3));
+
+        await servico.desfazerBaixa(doMeio);
+        await servico.cancelarGastosDaOrigem(origens, por: 'Ana');
+        expect((await servico.carregar()).contasDoMes, isEmpty);
+        expect((await servico.carregar()).pagamentos, isEmpty);
       });
     });
 

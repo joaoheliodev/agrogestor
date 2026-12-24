@@ -856,6 +856,7 @@ CREATE TABLE IF NOT EXISTS parametros_fazenda (
     fator_compra               DECIMAL(6,4) NOT NULL DEFAULT 0.9500,
     atualizado_em              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
                                             ON UPDATE CURRENT_TIMESTAMP,
+    nome_fazenda               VARCHAR(80)  NULL,
 
     CONSTRAINT pk_parametros_fazenda PRIMARY KEY (id_parametros),
     CONSTRAINT ck_parametros_linha_unica CHECK (id_parametros = 1),

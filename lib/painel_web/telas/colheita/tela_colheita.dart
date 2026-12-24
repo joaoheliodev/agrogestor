@@ -55,8 +55,9 @@ String linkDaColheita(
 }) =>
     linkDaAba('colheita', parametros: {'ver': parte, ...mais}, ancora: ancora);
 
-/// Endereço do recibo de um pagamento, para imprimir.
-String linkDoRecibo(int? pagamentoId) => '/colheita/recibo?id=$pagamentoId';
+/// Endereço do recibo de cada um dos [pagamentos], para imprimir.
+String linkDosRecibos(Iterable<int?> pagamentos) =>
+    '/colheita/recibo?id=${pagamentos.join(',')}';
 
 /// "1 alqueire", "3,5 alqueires".
 String alqueiresPorExtenso(double quantos) =>
@@ -88,15 +89,8 @@ void escreverFaltaMedida(StringBuffer buffer, Iterable<String> talhoes) {
   );
 }
 
-/// Os campos de como o pagamento foi feito. Com JavaScript aparecem só os da
-/// forma escolhida (`ui-shell.js`).
-void escreverFormaDePagamento(
-  StringBuffer buffer, {
-  required String id,
-  required String nome,
-  String? chavePix,
-  String? banco,
-}) {
+/// As formas de pagamento, para escolher uma.
+void escreverFormas(StringBuffer buffer) {
   buffer.writeln('''
 <fieldset class="cc-area-group">
   <legend class="cc-area-group__legend">Como vai pagar</legend>
@@ -107,20 +101,17 @@ void escreverFormaDePagamento(
       'value="${esc(f.texto)}" required><span>${esc(f.texto)}</span></label>',
     );
   }
-  buffer.writeln('''
-  </div>
-</fieldset>
-<div class="cc-field" data-so-se="forma=${FormaPagamentoColheita.pix.texto}">
-  <label class="cc-label" for="${id}_pix">Chave Pix de ${esc(nome)}</label>
-  <input id="${id}_pix" class="cc-input" type="text" name="chave_pix" maxlength="77" autocomplete="off" value="${esc(chavePix)}" aria-describedby="${id}_pix_ajuda" data-obrigatorio>
-  <p id="${id}_pix_ajuda" class="cc-ajuda-campo">${chavePix == null ? 'CPF, celular com DDD, e-mail ou chave aleatória. Fica guardada no cadastro.' : 'É a do cadastro. Se mudar aqui, muda lá também.'}</p>
-</div>
-<div data-so-se="forma=${FormaPagamentoColheita.cheque.texto}">
-  <div class="cc-form-grid cc-form-grid--curto">
-    <div class="cc-field">
-      <label class="cc-label" for="${id}_cheque">Número do cheque</label>
-      <input id="${id}_cheque" class="cc-input" type="text" name="cheque_numero" maxlength="20" autocomplete="off" placeholder="Ex.: 000123" data-obrigatorio>
-    </div>
+  buffer.writeln('</div></fieldset>');
+}
+
+/// Marca a parte que só vale para uma [forma] de pagamento. Com JavaScript ela
+/// aparece quando a forma é escolhida (`ui-shell.js`).
+String soParaA(FormaPagamentoColheita forma) =>
+    'data-so-se="forma=${esc(forma.texto)}"';
+
+/// O banco do cheque e o "bom para".
+String camposDoCheque(String id, {String? banco}) =>
+    '''
     <div class="cc-field">
       <label class="cc-label" for="${id}_banco">Banco do cheque</label>
       <input id="${id}_banco" class="cc-input" type="text" name="cheque_banco" maxlength="60" autocomplete="off" value="${esc(banco)}" data-obrigatorio>
@@ -128,7 +119,31 @@ void escreverFormaDePagamento(
     <div class="cc-field">
       <label class="cc-label" for="${id}_bom_para">Bom para (se combinou)</label>
       <input id="${id}_bom_para" class="cc-input" type="date" name="cheque_bom_para">
+    </div>''';
+
+/// Os campos de como uma pessoa recebeu.
+void escreverFormaDePagamento(
+  StringBuffer buffer, {
+  required String id,
+  required String nome,
+  String? chavePix,
+  String? banco,
+}) {
+  escreverFormas(buffer);
+  buffer.writeln('''
+<div class="cc-field" ${soParaA(FormaPagamentoColheita.pix)}>
+  <label class="cc-label" for="${id}_pix">Chave Pix de ${esc(nome)}</label>
+  <input type="hidden" name="era_chave_pix" value="${esc(chavePix)}" data-fora-do-rascunho>
+  <input id="${id}_pix" class="cc-input" type="text" name="chave_pix" maxlength="77" autocomplete="off" value="${esc(chavePix)}" aria-describedby="${id}_pix_ajuda" data-obrigatorio>
+  <p id="${id}_pix_ajuda" class="cc-ajuda-campo">${chavePix == null ? 'CPF, celular com DDD, e-mail ou chave aleatória. Fica guardada no cadastro.' : 'É a do cadastro. Se mudar aqui, muda lá também.'}</p>
+</div>
+<div ${soParaA(FormaPagamentoColheita.cheque)}>
+  <div class="cc-form-grid cc-form-grid--curto">
+    <div class="cc-field">
+      <label class="cc-label" for="${id}_cheque">Número do cheque</label>
+      <input id="${id}_cheque" class="cc-input" type="text" name="cheque_numero" maxlength="20" autocomplete="off" placeholder="Ex.: 000123" data-obrigatorio>
     </div>
+    ${camposDoCheque(id, banco: banco)}
   </div>
   <p class="cc-antes">Cheque nominal a ${esc(nome)}.</p>
 </div>''');

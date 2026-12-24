@@ -66,11 +66,15 @@ class ListaDoAcerto extends ParteDaColheita {
       );
     final total = somar(lista.map(_falta));
     final comColheita = lista.where((r) => !r.emAberto.vazio).length;
+    final comValor = lista.where((r) => r.emAberto.valor > 0).length;
     buffer.writeln('''
 <section aria-labelledby="titulo-para-receber">
-  <div class="cc-table-header">
-    <h2 id="titulo-para-receber">${contar(comColheita, 'pessoa', 'pessoas')} para acertar, ${esc(reais(total))}</h2>
-    <p>Escolha a pessoa para marcar os dias e ver quanto pagar.</p>
+  <div class="cc-table-header cc-table-header--linha">
+    <div>
+      <h2 id="titulo-para-receber">${contar(comColheita, 'pessoa', 'pessoas')} para acertar, ${esc(reais(total))}</h2>
+      <p>Escolha a pessoa para marcar os dias e ver quanto pagar.</p>
+    </div>
+    ${comValor > 1 ? '<a class="cc-btn cc-btn--secundario cc-no-print" href="${linkDaColheita('turma')}">Acertar a turma toda</a>' : ''}
   </div>''');
     if (lista.length > 12) {
       buffer.writeln('''

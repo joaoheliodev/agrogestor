@@ -60,6 +60,16 @@ class RecibosDaColheita extends ParteDaColheita {
       );
       return;
     }
+    final valendo = [
+      for (final p in pagamentos)
+        if (!p.desfeito) p.id,
+    ];
+    if (valendo.length > 1) {
+      buffer.writeln(
+        '<p class="cc-antes cc-no-print"><a href="${linkDosRecibos(valendo)}">'
+        'Imprimir os ${valendo.length} recibos desta página</a></p>',
+      );
+    }
     buffer.writeln(
       '''
 <section id="sec-recibos" aria-label="Recibos">
@@ -102,7 +112,7 @@ class RecibosDaColheita extends ParteDaColheita {
       '<td>${esc(descreverForma(p))}</td>'
       '<td class="cc-num">${esc(reais(p.valor))}</td>'
       '<td class="cc-no-print"><div class="cc-row-actions">'
-      '<a href="${linkDoRecibo(p.id)}" aria-label="Recibo de ${esc(nome)}, ${formatarData(p.data)}">Recibo</a>'
+      '<a href="${linkDosRecibos([p.id])}" aria-label="Recibo de ${esc(nome)}, ${formatarData(p.data)}">Recibo</a>'
       '${desfeito == null ? _desfazer(p, nome) : ''}'
       '${foraDosGastos.contains(p.id) ? _relancar(p) : ''}</div></td></tr>',
     );

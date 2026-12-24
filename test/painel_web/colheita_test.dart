@@ -394,6 +394,30 @@ void main() {
       expect(historico, isNot(contains('ana@example.com')));
     });
 
+    test('uma tela velha não volta a chave Pix antiga', () async {
+      final ana = (await repos.pessoas.buscarPorId(c.ana.id!))!
+        ..chavePix = 'nova@example.com';
+      await repos.pessoas.salvar(ana);
+
+      await acertar(
+        c.ana.id!,
+        [4],
+        mais: {
+          'forma': 'Pix',
+          'era_chave_pix': 'antiga@example.com',
+          'chave_pix': 'antiga@example.com',
+        },
+      );
+      expect(
+        (await repos.colheita.pagamentos(limite: 1)).single.chavePix,
+        'nova@example.com',
+      );
+      expect(
+        (await repos.pessoas.buscarPorId(c.ana.id!))!.chavePix,
+        'nova@example.com',
+      );
+    });
+
     test('o adiantamento é descontado no acerto', () async {
       final adiantou = await painel.mandar('colheita/adiantar', {
         'pessoa_id': '${c.ana.id}',
@@ -520,8 +544,311 @@ void main() {
     });
   });
 
+  group('acertar a turma toda', () {
+    late List<PessoaEquipe> todos;
+
+    setUp(() async {
+      todos = [c.ana, c.bento, c.cida];
+      await medidas(peso: '34', valor: '30');
+      for (final d in [4, 3, 2]) {
+        await lancar({c.ana.id!: '$d', c.bento.id!: '1'}, diasAtras: d);
+      }
+      await lancar({c.cida.id!: '2,5'}, diasAtras: 2);
+    });
+
+    String endereco(int de, int ate) =>
+        '$_turma&de=${dataIso(atras(de))}&ate=${dataIso(atras(ate))}';
+
+    /// O que o navegador manda quando [quem] está marcado na tela dos dias
+    /// [de] a [ate] atrás.
+    Future<Map<String, Object>> marcar(
+      List<PessoaEquipe> quem, {
+      int de = 9,
+      int ate = 0,
+    }) async {
+      final tela = await painel.abrir(endereco(de, ate));
+      return {
+        'de': dataIso(atras(de)),
+        'ate': dataIso(atras(ate)),
+        'data': dataIso(hoje),
+        'forma': 'Dinheiro',
+        'pessoa_id': [for (final p in quem) '${p.id}'],
+        for (final p in quem)
+          'visto_${p.id}': RegExp('name="visto_${p.id}" value="([^"]+)"')
+              .firstMatch(tela)![1]!,
+      };
+    }
+
+    Future<Uri> fechar(
+      List<PessoaEquipe> quem, [
+      Map<String, String> mais = const {},
+    ]) async =>
+        painel.mandar('colheita/turma', {...await marcar(quem), ...mais});
+
+    test('o botão aparece enquanto há mais de uma pessoa para pagar', () async {
+      final botao =
+          '<a class="cc-btn cc-btn--secundario cc-no-print" href="${linkDaColheita('turma')}">';
+      Future<String> lista() => painel.abrir('/?aba=colheita&ver=acerto');
+      expect(await lista(), contains(botao));
+
+      await fechar([c.bento, c.cida]);
+      expect(await lista(), isNot(contains(botao)));
+    });
+
+    test(
+      'mostra quem colheu nos dias escolhidos, e o que falta pagar',
+      () async {
+        await painel.mandar('colheita/adiantar', {
+          'pessoa_id': '${c.ana.id}',
+          'data': dataIso(atras(3)),
+          'valor': '100,00',
+          'forma': 'Dinheiro',
+        });
+
+        // Sem escolher, vão todos os dias que ninguém pagou.
+        final tudo = await painel.abrir(_turma);
+        expect(tudo, contains('name="de" value="${dataIso(atras(4))}"'));
+        expect(tudo, contains('name="ate" value="${dataIso(atras(2))}"'));
+        for (final p in todos) {
+          expect(tudo, contains('name="pessoa_id" value="${p.id}" checked'));
+        }
+        expect(tudo, contains('3 dias, 9 alq.'));
+        expect(tudo, contains('R\$ 170,00<small>já recebeu R\$&nbsp;100,00'));
+
+        final antes = await painel.abrir(endereco(4, 3));
+        expect(antes, contains('2 dias, 7 alq.'));
+        expect(antes, isNot(contains('Cida')));
+        expect(
+          await painel.abrir(endereco(30, 20)),
+          contains('Ninguém tem colheita para receber nesses dias'),
+        );
+      },
+    );
+
+    test('fecha de uma vez e abre o recibo de cada pessoa', () async {
+      await painel.mandar('parametros/salvar', {
+        'nome_fazenda': 'Fazenda Teste',
+        'tolerancia': '10',
+        'limite_chuva': '3',
+        'fator_compra': '0,95',
+      });
+
+      final foi = await fechar(todos);
+
+      expect(foi.path, '/colheita/recibo');
+      expect(foi.queryParameters['id']!.split(','), hasLength(3));
+      final recibos = await painel.abrir('$foi');
+      expect(recibos, contains('Acerto de 3 pessoas salvo'));
+      expect(recibos, contains('Quanto pagar a cada pessoa'));
+      expect(recibos, contains('R\$ 435,00'));
+      expect('<article'.allMatches(recibos), hasLength(3));
+      expect(
+        'Recebi de <strong>Fazenda Teste</strong>'.allMatches(recibos),
+        hasLength(3),
+      );
+      for (final (quanto, nome) in [
+        ('duzentos e setenta reais', 'Ana'),
+        ('noventa reais', 'Bento'),
+        ('setenta e cinco reais', 'Cida'),
+      ]) {
+        expect(recibos, contains('($quanto)'));
+        expect(recibos, contains('<p>$nome</p>'));
+      }
+      expect(
+        (await despesas.carregar()).contasDoMes.map((g) => g.valor),
+        unorderedEquals([270, 90, 75]),
+      );
+      expect(
+        await painel.abrir('/?aba=colheita&ver=acerto'),
+        contains('Ninguém tem colheita para receber'),
+      );
+    });
+
+    test('sem o nome da fazenda, sai a linha para escrever', () async {
+      final recibos = await painel.abrir('${await fechar(todos)}');
+      expect(
+        'nome da fazenda, para escrever à mão'.allMatches(recibos),
+        hasLength(3),
+      );
+      expect(recibos, contains('href="/?aba=parametros"'));
+    });
+
+    test(
+      'o Pix pede a chave de quem não tem, e volta nos mesmos dias',
+      () async {
+        final sem = await fechar(todos, {
+          'forma': 'Pix',
+          'chave_${c.ana.id}': 'ana@example.com',
+          'chave_${c.bento.id}': 'bento@example.com',
+        });
+        expect(sem.queryParameters['erro'], startsWith('Chave Pix de Cida: '));
+        expect('$sem', isNot(contains('example.com')));
+        expect(sem.queryParameters['ver'], 'turma');
+        expect(sem.queryParameters['de'], dataIso(atras(9)));
+        expect(sem.queryParameters['ate'], dataIso(hoje));
+        expect(await repos.colheita.contarPagamentos(), 0);
+        expect((await repos.pessoas.buscarPorId(c.ana.id!))!.chavePix, isNull);
+
+        final foi = await fechar(todos, {
+          'forma': 'Pix',
+          for (final p in todos) 'chave_${p.id}': 'p${p.id}@example.com',
+        });
+        expect(await repos.colheita.contarPagamentos(), 3);
+        expect(
+          await painel.abrir('$foi'),
+          contains('p${c.cida.id}@example.com'),
+        );
+        // Na próxima vez a chave já aparece na lista, sem campo.
+        await lancar({c.ana.id!: '1'});
+        final depois = await painel.abrir(_turma);
+        expect(depois, contains('Chave Pix: p${c.ana.id}@example.com'));
+        expect(depois, isNot(contains('name="chave_${c.ana.id}"')));
+        expect(
+          [for (final h in repos.auditoria.listar()) h.resumo].join(),
+          isNot(contains('example.com')),
+        );
+      },
+    );
+
+    test(
+      'cada pessoa tem o seu cheque, e folha repetida pede Conferi',
+      () async {
+        Map<String, String> cheques(String daAna, String doBento) => {
+          'forma': 'Cheque',
+          'cheque_banco': 'Banco Teste',
+          'cheque_${c.ana.id}': daAna,
+          'cheque_${c.bento.id}': doBento,
+        };
+        final dois = [c.ana, c.bento];
+        final repetiu = await fechar(dois, cheques('000101', '000101'));
+        expect(
+          repetiu.queryParameters['erro'],
+          allOf(
+            contains('Já existe cheque com o nº 000101'),
+            endsWith('Se está certo, marque "Conferi" e salve de novo.'),
+          ),
+        );
+        expect(
+          await painel.abrir('$repetiu'),
+          contains('Conferi, pode fechar'),
+        );
+        expect(await repos.colheita.contarPagamentos(), 0);
+
+        final falta = await fechar(dois, cheques('000101', ''));
+        expect(falta.queryParameters['erro'], startsWith('Cheque de Bento: '));
+
+        final foi = await fechar(dois, cheques('000101', '000102'));
+        final recibos = await painel.abrir('$foi');
+        expect(recibos, contains('Pagamento: Cheque nº 000101, Banco Teste.'));
+        expect(recibos, contains('Pagamento: Cheque nº 000102, Banco Teste.'));
+      },
+    );
+
+    test('a tela que ficou velha não fecha ninguém', () async {
+      final naTela = await marcar(todos);
+      await lancar({c.bento.id!: '8'});
+
+      final foi = await painel.mandar('colheita/turma', naTela);
+      expect(
+        foi.queryParameters['erro'],
+        'Acerto: a conta de Bento mudou enquanto você conferia e nada foi '
+        'salvo; confira e feche de novo.',
+      );
+      expect(await repos.colheita.contarPagamentos(), 0);
+
+      // O segundo toque no botão também não paga de novo.
+      final certa = await marcar(todos);
+      await painel.mandar('colheita/turma', certa);
+      final deNovo = await painel.mandar('colheita/turma', certa);
+      expect(
+        deNovo.queryParameters['erro'],
+        contains('a conta de Ana, Bento e Cida mudou'),
+      );
+      expect(await repos.colheita.contarPagamentos(), 3);
+    });
+
+    test('sem ninguém marcado, ou sem forma de pagamento, não fecha', () async {
+      final ninguem = await fechar([]);
+      expect(ninguem.queryParameters['erro'], contains('pelo menos uma'));
+      final semForma = await fechar(todos, {'forma': ''});
+      expect(semForma.queryParameters['erro'], contains('de Ana'));
+      expect(await repos.colheita.contarPagamentos(), 0);
+    });
+
+    test('quem tem dia sem valor aparece, mas não dá para marcar', () async {
+      final foi = await painel.mandar('colheita/lancar', {
+        'data': dataIso(atras(1)),
+        'talhao_id': '${c.morro.id}',
+        'operacao_id': '${c.manual.id}',
+        'em': 'alqueires',
+        'q_${c.cida.id}': '3',
+      });
+      expect(foi.queryParameters['erro'], isNull);
+
+      final tela = await painel.abrir(_turma);
+      expect(tela, contains('aria-label="Cida, falta o valor"'));
+      expect(tela, isNot(contains('name="pessoa_id" value="${c.cida.id}"')));
+      expect(tela, contains('Falta o peso ou o valor do alqueire em Morro'));
+
+      await fechar([c.ana, c.bento]);
+      expect(await repos.colheita.contarPagamentos(), 2);
+    });
+
+    test('nome com sinal de HTML não vira página', () async {
+      final esperto = await repos.pessoas.salvar(
+        c.cida..nome = '<b>Cida</b> "x"',
+      );
+      await painel.mandar('parametros/salvar', {
+        'nome_fazenda': '<i>Fazenda</i>',
+        'tolerancia': '10',
+        'limite_chuva': '3',
+        'fator_compra': '0,95',
+      });
+      for (final tela in [
+        await painel.abrir(_turma),
+        await painel.abrir('${await fechar([c.ana, esperto])}'),
+      ]) {
+        expect(tela, isNot(contains('<b>Cida')));
+        expect(tela, contains('&lt;b&gt;Cida'));
+        expect(tela, isNot(contains('<i>Fazenda')));
+      }
+    });
+
+    test('desfazer todos devolve os dias e tira dos gastos', () async {
+      final foi = await fechar(todos);
+      final ids = foi.queryParameters['id']!.split(',');
+      expect(
+        await painel.abrir('/?aba=colheita&ver=recibos'),
+        contains('Imprimir os 3 recibos desta página'),
+      );
+
+      final depois = await painel.mandar('colheita/desfazer', {
+        'pagamento_id': ids,
+      });
+      expect(
+        depois.queryParameters['ok'],
+        '3 recibos desfeitos. Os dias voltaram para o acerto.',
+      );
+      final lista = await painel.abrir('$depois');
+      expect(lista, isNot(contains('recibos desta página')));
+      expect('Desfeito'.allMatches(lista).length, greaterThanOrEqualTo(3));
+      expect((await despesas.carregar()).contasDoMes, isEmpty);
+      expect(
+        'este recibo não vale'.allMatches(await painel.abrir('$foi')),
+        hasLength(3),
+      );
+    });
+  });
+
   test('tudo abre vazio, e diz por onde começar', () async {
-    for (final parte in ['lancar', 'acerto', 'colhido', 'recibos', 'medidas']) {
+    for (final parte in [
+      'lancar',
+      'acerto',
+      'turma',
+      'colhido',
+      'recibos',
+      'medidas',
+    ]) {
       final tela = await painel.abrir('/?aba=colheita&ver=$parte');
       expect(tela, contains('aria-current="page"'), reason: parte);
     }
@@ -602,9 +929,11 @@ void main() {
   });
 
   test('recibo que não existe', () async {
-    expect((await painel.pedir('/colheita/recibo?id=99')).status, 404);
-    expect((await painel.pedir('/colheita/recibo')).status, 404);
+    for (final id in ['', '?id=99', '?id=99,abc,-1', '?id=,']) {
+      expect((await painel.pedir('/colheita/recibo$id')).status, 404);
+    }
   });
 }
 
 const _tudo = FiltroColheita();
+const _turma = '/?aba=colheita&ver=turma';

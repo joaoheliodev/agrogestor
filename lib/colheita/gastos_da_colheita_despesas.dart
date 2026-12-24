@@ -16,16 +16,25 @@ class ColheitaNosGastos implements GastosDaColheita {
   const ColheitaNosGastos(this._despesas);
 
   @override
+  Future<List<String>> conferir(List<GastoDaColheita> gastos) =>
+      _despesas.conferirGastos([for (final g in gastos) _novoGasto(g)]);
+
+  @override
   Future<void> lancar(
-    PagamentoColheita pagamento, {
-    required String descricao,
-    required String quemRecebeu,
+    List<GastoDaColheita> gastos, {
     required String por,
     bool confirmado = false,
-  }) => _despesas.lancarGasto(
-    NovoGasto(
+  }) => _despesas.lancarGastos(
+    [for (final g in gastos) _novoGasto(g)],
+    por: por,
+    confirmado: confirmado,
+  );
+
+  static NovoGasto _novoGasto(GastoDaColheita g) {
+    final pagamento = g.pagamento;
+    return NovoGasto(
       conta: tipo,
-      descricao: descricao,
+      descricao: g.descricao,
       valor: pagamento.valor,
       data: pagamento.data,
       pessoas: [pagamento.pessoaId],
@@ -39,16 +48,16 @@ class ColheitaNosGastos implements GastosDaColheita {
       numeroCheque: pagamento.cheque?.numero ?? '',
       chequeBanco: pagamento.cheque?.banco ?? '',
       bomPara: pagamento.cheque?.bomPara,
-      quemRecebeu: quemRecebeu,
+      quemRecebeu: g.quemRecebeu,
       origem: OrigemGasto(_origem, pagamento.id),
-    ),
-    por: por,
-    confirmado: confirmado,
-  );
+    );
+  }
 
   @override
-  Future<void> cancelar(int pagamentoId, {required String por}) => _despesas
-      .cancelarGastoDaOrigem(OrigemGasto(_origem, pagamentoId), por: por);
+  Future<void> cancelar(Iterable<int> pagamentoIds, {required String por}) =>
+      _despesas.cancelarGastosDaOrigem([
+        for (final id in pagamentoIds) OrigemGasto(_origem, id),
+      ], por: por);
 
   @override
   Future<Set<int>> lancados() async =>

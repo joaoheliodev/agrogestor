@@ -35,18 +35,27 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
    safra. A secretária marca os dias, seguidos ou não, vê quanto a pessoa colheu
    e quanto pagar, e o recibo sai com esses dias. Funcionário fixo também recebe
    por alqueire, igual aos temporários.
-7. **Adiantamento** fica guardado e é descontado, todo ou em parte, num acerto.
+7. **A turma toda de uma vez.** Em **Acerto > Acertar a turma toda** a secretária
+   escolhe os dias e a forma de pagamento, deixa marcado quem vai receber e fecha
+   tudo com um botão. Cada pessoa recebe o que colheu nesses dias, já sem o
+   adiantamento, e fica com o seu recibo. A chave Pix e o número do cheque são de
+   cada uma. Fecham todos, ou nenhum: se a conta de alguém mudou depois que a
+   tela abriu, nada é salvo e o recado diz de quem. Quem tem dia sem o peso ou o
+   valor do alqueire não pode ser marcado.
+8. **Adiantamento** fica guardado e é descontado, todo ou em parte, num acerto.
    Em **Acerto** e em **Temporários**, o que falta pagar já vem sem ele. Em
    **Colhido** o valor é o do período, com o adiantamento escrito embaixo.
-8. **Cada pagamento vira um gasto** do tipo Colheita, com a pessoa, a forma e o
+9. **Cada pagamento vira um gasto** do tipo Colheita, com a pessoa, a forma e o
    cheque. Desfazer tira dos gastos. O sistema só anota: não faz o Pix.
-9. **Temporário** é o vínculo de quem veio para a colheita. Entra vários de uma
-   vez em **Equipe > Temporários**; o nome novo que vem do celular entra na
-   equipe quando a colheita é aprovada.
-10. **Chave Pix é dado pessoal.** Fica no cadastro da pessoa e no recibo. Não vai
+10. **O recibo leva o nome da fazenda**, que fica em **Parâmetros**. Sem ele, sai
+    uma linha para escrever à mão.
+11. **Temporário** é o vínculo de quem veio para a colheita. Entra vários de uma
+    vez em **Equipe > Temporários**; o nome novo que vem do celular entra na
+    equipe quando a colheita é aprovada.
+12. **Chave Pix é dado pessoal.** Fica no cadastro da pessoa e no recibo. Não vai
     para o celular do funcionário, para o histórico de alterações, para os logs
     nem para a descrição do gasto. Vai na cópia dos dados.
-11. **Um não desfaz o que o outro corrigiu.** A tela de corrigir manda de volta
+13. **Um não desfaz o que o outro corrigiu.** A tela de corrigir manda de volta
     um resumo do que mostrou (`lib/logica/retrato.dart`). Se o lançamento mudou
     depois que ela abriu, nada é salvo, e ela passa a mostrar os números de
     agora. O cadastro da pessoa, em **Equipe**, faz igual.
@@ -66,12 +75,15 @@ Nem com a confirmação passa o que só pode ser engano: alqueire com menos de 1
 quilo, mais de 1.000.000 de alqueires ou quilos de uma pessoa, e data antes de
 2000 ou mais de um ano à frente, também no "bom para" do cheque.
 
+No pagamento, tudo o que parece engano vem em uma pergunta só, antes de gravar.
+Isso vale também para a folha de cheque repetida, na turma ou nos gastos.
+
 ## Onde está cada coisa
 
 | Parte | Arquivo |
 |---|---|
 | Tabelas e colunas | `banco/colheita.sql` (já está no `banco/systemagro.sql`) |
-| Regras: lançar, medidas, acerto, adiantamento, recibo | `lib/colheita/colheita_service.dart` |
+| Regras: lançar, medidas, acerto, turma, adiantamento, recibo | `lib/colheita/colheita_service.dart` |
 | Contas em centésimos inteiros | `lib/colheita/contas_colheita.dart` |
 | Peso e valor por data | `lib/colheita/medida_alqueire.dart` |
 | Memória e MySQL | `lib/colheita/colheita_repository.dart`, `lib/colheita/colheita_repository_mysql.dart` |
@@ -93,7 +105,7 @@ continuar abrindo depois de rodar o `colheita.sql`.
   caminho do celular até o recibo.
 - `dart test -t mysql -j 1 test/colheita` num MySQL de teste, com
   `CADERNO_TESTE_PODE_APAGAR=sim`.
-- `test/navegador/colheita.mjs`: 31 passos num navegador de verdade, do celular
+- `test/navegador/colheita.mjs`: 41 passos num navegador de verdade, do celular
   do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
 
 ## O que falta

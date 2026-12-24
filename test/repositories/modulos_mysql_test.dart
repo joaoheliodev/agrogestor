@@ -847,12 +847,14 @@ void main() {
         toleranciaSobredosePercentual: 12.5,
         limiteChuvaHoras: 4,
         fatorCompra: 0.91,
+        nomeFazenda: 'Fazenda São João "do Café"',
       );
       await repo.gravar(p1);
       final l1 = await repo.carregar();
       expect(l1.toleranciaSobredosePercentual, 12.5);
       expect(l1.limiteChuvaHoras, 4);
       expect(l1.fatorCompra, 0.91);
+      expect(l1.nomeFazenda, 'Fazenda São João "do Café"');
 
       final p2 = ParametrosOperacionais(
         toleranciaSobredosePercentual: 10,
@@ -864,6 +866,7 @@ void main() {
       expect(l2.toleranciaSobredosePercentual, 10);
       expect(l2.limiteChuvaHoras, 3);
       expect(l2.fatorCompra, 0.95);
+      expect(l2.nomeFazenda, isNull);
       await banco.usar('contar linhas de parametros_fazenda', (c) async {
         final r = await c.execute('SELECT COUNT(*) FROM parametros_fazenda');
         expect(int.parse(r.rows.first.colAt(0) ?? '0'), 1);

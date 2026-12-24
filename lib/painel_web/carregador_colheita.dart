@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show lerDataIsoOpcional;
 import 'package:caderno_fazenda/painel_web/telas/colheita/acerto_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/acerto_da_turma.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/colhido.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/lancar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/peso_e_valor.dart';
@@ -34,6 +35,7 @@ class CarregadorColheita {
     final conferir = q['conferir'] == '1';
     return switch (q['ver']) {
       'acerto' => await _acerto(q, hoje, talhoes, pessoas),
+      'turma' => await _acertoDaTurma(q, hoje, talhoes, conferir),
       'colhido' => await _colhido(q, hoje, talhoes, pessoas, pagina),
       'recibos' => await _recibos(q, pessoas, pagina, conferir),
       'medidas' => PesoEValor(
@@ -152,7 +154,6 @@ class CarregadorColheita {
               ate: conta.dias.last.data,
             ),
           );
-    final ultimos = await _colheita.pagamentos(limite: 50);
     return AcertoDaPessoa(
       hoje: hoje,
       conta: conta,
@@ -161,9 +162,46 @@ class CarregadorColheita {
         for (final l in linhas)
           if (l.producao.pago) l.data,
       },
-      bancoDoCheque: [for (final p in ultimos) ?p.cheque?.banco].firstOrNull,
+      bancoDoCheque: await _bancoDoUltimoCheque(),
       pedirConferencia: conferir != null,
       conferirAdiantamento: conferir == 'adiantamento',
+    );
+  }
+
+  Future<String?> _bancoDoUltimoCheque() async =>
+      [for (final p in await _colheita.pagamentos(limite: 50)) ?p.cheque?.banco]
+          .firstOrNull;
+
+  /// Sem período no endereço, mostra tudo o que ninguém pagou ainda.
+  Future<AcertoDaTurma> _acertoDaTurma(
+    Map<String, String> q,
+    DateTime hoje,
+    List<Talhao> talhoes,
+    bool conferir,
+  ) async {
+    final todas = await servico.contasEmAberto();
+    final dias = [for (final c in todas) ...c.dias.map((d) => d.data)]..sort();
+    final um = lerDataIsoOpcional(q['de']) ?? dias.firstOrNull ?? hoje;
+    final outro = lerDataIsoOpcional(q['ate']) ?? dias.lastOrNull ?? hoje;
+    final (de, ate) = um.isAfter(outro) ? (outro, um) : (um, outro);
+    final contas = ContaDaPessoa.doPeriodo(todas, de, ate);
+    final semValor = {
+      for (final c in contas)
+        for (final d in c.dias)
+          for (final l in d.linhas)
+            if (l.producao.valor == null) l.talhaoId,
+    };
+    return AcertoDaTurma(
+      hoje: hoje,
+      de: de,
+      ate: ate,
+      contas: contas,
+      semMedida: [
+        for (final t in talhoes)
+          if (semValor.contains(t.id)) t.nome,
+      ],
+      bancoDoCheque: await _bancoDoUltimoCheque(),
+      pedirConferencia: conferir,
     );
   }
 

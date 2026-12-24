@@ -316,60 +316,68 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
   }
 
   @override
-  Future<PagamentoColheita> gravarAcerto(
-    PagamentoColheita acerto,
-    Set<DateTime> dias,
-  ) {
+  Future<void> gravarAcertos(List<AcertoDeDias> acertos) {
     return _banco.usar('gravar o acerto', (conexao) async {
-      if (dias.isEmpty) {
-        throw somaMudou();
-      }
-      final id = await conexao.transactional((t) async {
-        final r = await t.execute(
-          '$_linha WHERE sp.id_pessoa_equipe = ${acerto.pessoaId} '
-          'AND sp.id_pagamento_colheita IS NULL '
-          "AND s.data_servico IN (${dias.map((d) => "'${dataSql(d)}'").join(', ')}) "
-          'FOR UPDATE OF sp',
-        );
-        final ids = <int>[];
-        final alqueires = <double>[];
-        final valores = <double>[];
-        for (final l in r.rows.map((l) => l.assoc())) {
-          final p = _paraLinha(l).producao;
-          final valor = p.valor;
-          if (valor == null) {
-            throw somaMudou();
-          }
-          ids.add(inteiro(l['id_servico_pessoa']));
-          alqueires.add(p.quantidade!);
-          valores.add(valor);
-        }
-        if (ids.isEmpty ||
-            somar(alqueires) != acerto.alqueires ||
-            somar(valores) != acerto.valorColheita) {
-          throw somaMudou();
-        }
-        if (acerto.desconto > 0 &&
-            acerto.desconto > await _saldoDe(t, acerto.pessoaId)) {
-          throw saldoMenor();
-        }
-        final novo = await _inserir(t, acerto);
-        await t.execute(
-          'UPDATE servico_pessoa SET id_pagamento_colheita = $novo '
-          'WHERE id_servico_pessoa IN (${ids.join(', ')})',
-        );
-        return novo;
+      final ids = await conexao.transactional((t) async {
+        return [
+          for (final (:acerto, :dias) in acertos)
+            await _gravarAcerto(t, acerto, dias),
+        ];
       });
-      acerto.definirId(id);
-      return acerto;
+      for (final (i, id) in ids.indexed) {
+        acertos[i].acerto.definirId(id);
+      }
     });
   }
 
+  Future<int> _gravarAcerto(
+    MySQLConnection t,
+    PagamentoColheita acerto,
+    Set<DateTime> dias,
+  ) async {
+    if (dias.isEmpty) {
+      throw somaMudou();
+    }
+    final r = await t.execute(
+      '$_linha WHERE sp.id_pessoa_equipe = ${acerto.pessoaId} '
+      'AND sp.id_pagamento_colheita IS NULL '
+      "AND s.data_servico IN (${dias.map((d) => "'${dataSql(d)}'").join(', ')}) "
+      'FOR UPDATE OF sp',
+    );
+    final ids = <int>[];
+    final alqueires = <double>[];
+    final valores = <double>[];
+    for (final l in r.rows.map((l) => l.assoc())) {
+      final p = _paraLinha(l).producao;
+      final valor = p.valor;
+      if (valor == null) {
+        throw somaMudou();
+      }
+      ids.add(inteiro(l['id_servico_pessoa']));
+      alqueires.add(p.quantidade!);
+      valores.add(valor);
+    }
+    if (ids.isEmpty ||
+        somar(alqueires) != acerto.alqueires ||
+        somar(valores) != acerto.valorColheita) {
+      throw somaMudou();
+    }
+    if (acerto.desconto > 0 &&
+        acerto.desconto > await _saldoDe(t, acerto.pessoaId)) {
+      throw saldoMenor();
+    }
+    final novo = await _inserir(t, acerto);
+    await t.execute(
+      'UPDATE servico_pessoa SET id_pagamento_colheita = $novo '
+      'WHERE id_servico_pessoa IN (${ids.join(', ')})',
+    );
+    return novo;
+  }
+
   @override
-  Future<PagamentoColheita> gravarAdiantamento(PagamentoColheita adiantamento) {
+  Future<void> gravarAdiantamento(PagamentoColheita adiantamento) {
     return _banco.usar('gravar o adiantamento', (conexao) async {
       adiantamento.definirId(await _inserir(conexao, adiantamento));
-      return adiantamento;
     });
   }
 
@@ -395,68 +403,76 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
   }
 
   @override
-  Future<void> cancelarGravacao(int pagamentoId) {
+  Future<void> cancelarGravacao(Iterable<int> pagamentoIds) {
+    if (pagamentoIds.isEmpty) {
+      return Future.value();
+    }
+    final quais = 'WHERE id_pagamento_colheita IN (${pagamentoIds.join(', ')})';
     return _banco.usar('cancelar o pagamento', (conexao) {
       return conexao.transactional((t) async {
         await t.execute(
-          'UPDATE servico_pessoa SET id_pagamento_colheita = NULL '
-          'WHERE id_pagamento_colheita = $pagamentoId',
+          'UPDATE servico_pessoa SET id_pagamento_colheita = NULL $quais',
         );
-        await t.execute(
-          'DELETE FROM pagamento_colheita '
-          'WHERE id_pagamento_colheita = $pagamentoId',
-        );
+        await t.execute('DELETE FROM pagamento_colheita $quais');
       });
     });
   }
 
   @override
-  Future<PagamentoColheita> desfazer(
-    int pagamentoId, {
+  Future<void> desfazer(
+    Iterable<int> pagamentoIds, {
     required String por,
     required DateTime quando,
   }) {
-    return _banco.usar('desfazer o pagamento', (conexao) async {
-      await conexao.transactional((t) async {
-        final r = await t.execute(
-          '$_pagamento WHERE id_pagamento_colheita = $pagamentoId FOR UPDATE',
-        );
-        if (r.rows.isEmpty) {
-          throw RegistroNaoEncontradoException('pagamento', pagamentoId);
+    return _banco.usar('desfazer o pagamento', (conexao) {
+      return conexao.transactional((t) async {
+        for (final id in pagamentoIds) {
+          await _desfazer(t, id, por, quando);
         }
-        final p = _paraPagamento(r.rows.first.assoc());
-        if (p.desfeito) {
-          return;
-        }
-        if (!p.acerto && p.valor > await _saldoDe(t, p.pessoaId)) {
-          throw adiantamentoDescontado();
-        }
-        await t.execute(
-          'UPDATE servico_pessoa SET id_pagamento_colheita = NULL '
-          'WHERE id_pagamento_colheita = $pagamentoId',
-        );
-        await medirColheita(t, pessoaId: p.pessoaId);
-        await t.execute(
-          'UPDATE pagamento_colheita '
-          'SET desfeito_por = :por, desfeito_em = :quando '
-          'WHERE id_pagamento_colheita = :id',
-          {'por': por, 'quando': _dataHoraSql(quando), 'id': pagamentoId},
-        );
       });
-      return (await _buscar(conexao, pagamentoId))!;
     });
+  }
+
+  Future<void> _desfazer(
+    MySQLConnection t,
+    int id,
+    String por,
+    DateTime quando,
+  ) async {
+    final r = await t.execute(
+      '$_pagamento WHERE id_pagamento_colheita = $id FOR UPDATE',
+    );
+    if (r.rows.isEmpty) {
+      throw RegistroNaoEncontradoException('pagamento', id);
+    }
+    final p = _paraPagamento(r.rows.first.assoc());
+    if (p.desfeito) {
+      return;
+    }
+    if (!p.acerto && p.valor > await _saldoDe(t, p.pessoaId)) {
+      throw adiantamentoDescontado();
+    }
+    await t.execute(
+      'UPDATE servico_pessoa SET id_pagamento_colheita = NULL '
+      'WHERE id_pagamento_colheita = $id',
+    );
+    await medirColheita(t, pessoaId: p.pessoaId);
+    await t.execute(
+      'UPDATE pagamento_colheita '
+      'SET desfeito_por = :por, desfeito_em = :quando '
+      'WHERE id_pagamento_colheita = :id',
+      {'por': por, 'quando': _dataHoraSql(quando), 'id': id},
+    );
   }
 
   @override
   Future<PagamentoColheita?> buscarPagamento(int id) {
-    return _banco.usar('buscar o pagamento', (c) => _buscar(c, id));
-  }
-
-  Future<PagamentoColheita?> _buscar(MySQLConnection conexao, int id) async {
-    final r = await conexao.execute(
-      '$_pagamento WHERE id_pagamento_colheita = $id',
-    );
-    return r.rows.isEmpty ? null : _paraPagamento(r.rows.first.assoc());
+    return _banco.usar('buscar o pagamento', (conexao) async {
+      final r = await conexao.execute(
+        '$_pagamento WHERE id_pagamento_colheita = $id',
+      );
+      return r.rows.isEmpty ? null : _paraPagamento(r.rows.first.assoc());
+    });
   }
 
   @override

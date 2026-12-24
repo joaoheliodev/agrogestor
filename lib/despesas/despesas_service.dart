@@ -195,48 +195,87 @@ class DespesasService {
     NovoGasto gasto, {
     required String por,
     bool confirmado = false,
+  }) async =>
+      (await lancarGastos([gasto], por: por, confirmado: confirmado)).single;
+
+  /// Lança vários gastos de uma vez, todos ou nenhum. Ver [lancarGasto].
+  Future<List<ResultadoGasto>> lancarGastos(
+    List<NovoGasto> gastos, {
+    required String por,
+    bool confirmado = false,
   }) async {
-    late Competencia mes;
-    late String conta;
-    late int numero;
+    late List<ContaDoMes> novos;
     final salvo = await gravador.mudar(por, (dados) {
-      final origem = gasto.origem;
-      if (origem != null && _daOrigem(dados, origem) != null) {
-        throw DadoInvalidoException('gasto', 'este acerto já foi lançado');
-      }
-      final cadastro = _contaParaLancar(dados, gasto);
-      conta = cadastro.nome;
-      mes = gasto.mes ?? Competencia.de(gasto.data);
-      numero = dados.proximoNumero(conta, mes);
-      final novo = _montarGasto(
-        gasto,
-        cadastro: cadastro,
-        mes: mes,
-        numero: numero,
-        lancadoPor: por,
-        lancadoEm: gravador.agora(),
-        explicadoPor: por,
-      );
-      final avisos = _avisosDoGasto(dados, novo);
-      Pagamento? pago;
-      if (gasto.pagamento case final pagamento?) {
-        final List<String> avisosDoPagamento;
-        (pago, avisosDoPagamento) = _montarPagamento(
-          dados,
-          novo,
-          pagamento,
-          valor: novo.valor,
-        );
-        avisos.addAll(avisosDoPagamento);
-      }
+      final avisos = <String>[];
+      novos = _acrescentar(dados, gastos, por, avisos);
       perguntarSeEstranho('gasto', avisos, confirmado);
-      dados.contasDoMes.add(novo);
-      if (pago != null) {
-        dados.pagamentos.add(pago);
-        _conferirNoBanco(dados, pago, gasto.idSaida);
-      }
     });
-    return _resultado(salvo, conta, mes, numero);
+    return [for (final g in novos) _resultado(salvo, g.conta, g.mes, g.numero)];
+  }
+
+  /// O que [lancarGastos] perguntaria sobre os [gastos], sem gravar nada.
+  Future<List<String>> conferirGastos(List<NovoGasto> gastos) async {
+    final avisos = <String>[];
+    _acrescentar((await carregar()).copiar(), gastos, '', avisos);
+    return avisos;
+  }
+
+  /// Põe os [gastos] nos [dados], cada um com o pagamento dele, e junta aos
+  /// [avisos] o que parece engano.
+  List<ContaDoMes> _acrescentar(
+    DadosDespesas dados,
+    List<NovoGasto> gastos,
+    String por,
+    List<String> avisos,
+  ) {
+    // Um índice só para a turma toda: com anos de gastos, refazer pesa.
+    final indice = dados.indice;
+    return [
+      for (final g in gastos) _acrescentarUm(dados, indice, g, por, avisos),
+    ];
+  }
+
+  ContaDoMes _acrescentarUm(
+    DadosDespesas dados,
+    IndiceDespesas indice,
+    NovoGasto gasto,
+    String por,
+    List<String> avisos,
+  ) {
+    final origem = gasto.origem;
+    // Sem número, o acerto ainda vai ser gravado: é só uma conferência.
+    if (origem?.id != null && _daOrigem(dados, origem!) != null) {
+      throw DadoInvalidoException('gasto', 'este acerto já foi lançado');
+    }
+    final cadastro = _contaParaLancar(dados, gasto);
+    final mes = gasto.mes ?? Competencia.de(gasto.data);
+    final novo = _montarGasto(
+      gasto,
+      cadastro: cadastro,
+      mes: mes,
+      numero: dados.proximoNumero(cadastro.nome, mes),
+      lancadoPor: por,
+      lancadoEm: gravador.agora(),
+      explicadoPor: por,
+    );
+    avisos.addAll(_avisosDoGasto(dados, indice, novo));
+    Pagamento? pago;
+    if (gasto.pagamento case final pagamento?) {
+      final List<String> avisosDoPagamento;
+      (pago, avisosDoPagamento) = _montarPagamento(
+        dados,
+        novo,
+        pagamento,
+        valor: novo.valor,
+      );
+      avisos.addAll(avisosDoPagamento);
+    }
+    dados.contasDoMes.add(novo);
+    if (pago != null) {
+      dados.pagamentos.add(pago);
+      _conferirNoBanco(dados, pago, gasto.idSaida);
+    }
+    return novo;
   }
 
   ResultadoGasto _resultado(
@@ -321,20 +360,25 @@ class DespesasService {
     );
   }
 
-  List<String> _avisosDoGasto(DadosDespesas dados, ContaDoMes novo) {
+  /// O que parece engano em [novo], perto do que há em [dados]. Do [indice] só
+  /// se usam os nomes.
+  List<String> _avisosDoGasto(
+    DadosDespesas dados,
+    IndiceDespesas indice,
+    ContaDoMes novo,
+  ) {
     final avisos = <String>[];
-    final indice = dados.indice;
     final conta = indice.nome(novo.conta);
     final doTipo = [
       for (final g in dados.contasDoMes)
-        if (g.id != novo.id && indice.nome(g.conta) == conta) g,
+        if (!_mesmo(g.id, novo.id) && indice.nome(g.conta) == conta) g,
     ];
+    final noMes = doTipo.where((g) => g.mes == novo.mes);
     final identidade = identidadeDoGasto(indice, novo);
-    final igual = doTipo.where(
+    final igual = noMes.where(
       (g) => identidadeDoGasto(indice, g) == identidade,
     );
     final fixa = dados.conta(novo.conta)?.tipo == TipoConta.fixa;
-    final noMes = doTipo.where((g) => g.mes == novo.mes);
     if (igual.isNotEmpty) {
       avisos.add(
         'Este gasto parece já lançado: ${_descrever(igual.first)}. Se é '
@@ -346,7 +390,9 @@ class DespesasService {
         '${_descrever(noMes.first)}. Se é mais um, confirme.',
       );
     }
-    if (doTipo.length >= _gastosParaSaberOComum) {
+    // O valor que vem de outra parte do sistema é conta feita: não tem vírgula
+    // para esquecer.
+    if (novo.origem == null && doTipo.length >= _gastosParaSaberOComum) {
       final maior = doTipo.fold(0.0, (m, g) => g.valor > m ? g.valor : m);
       if (maior > 0 && novo.valor > maior * _vezesOMaiorValorComum) {
         avisos.add(
@@ -393,6 +439,10 @@ class DespesasService {
     }
   }
 
+  /// Se os dois números são do mesmo registro. Sem número é outro, que ainda
+  /// vai ser gravado.
+  static bool _mesmo(int? a, int? b) => a != null && a == b;
+
   static String _descrever(ContaDoMes g) => [
     if (g.descricao.isNotEmpty) g.descricao,
     reais(g.valor),
@@ -435,7 +485,8 @@ class DespesasService {
         explicadoPor: por,
         origem: antigo.origem,
       );
-      perguntarSeEstranho('gasto', _avisosDoGasto(dados, mudado), confirmado);
+      final avisos = _avisosDoGasto(dados, dados.indice, mudado);
+      perguntarSeEstranho('gasto', avisos, confirmado);
       _trocarGasto(dados, antigo, mudado);
     });
     return salvo.gastoComId(id)!;
@@ -588,37 +639,40 @@ class DespesasService {
     };
   }
 
-  /// Desfaz o gasto lançado por [origem], com os pagamentos dele. Não faz nada
-  /// se ele não existe.
+  /// Desfaz os gastos lançados pelas [origens], com os pagamentos deles, todos
+  /// ou nenhum. A origem que não tem gasto fica como está.
   ///
   /// Recusa quando o dinheiro já saiu do banco com certeza: cheque descontado
   /// ou pagamento achado no extrato.
-  Future<void> cancelarGastoDaOrigem(
-    OrigemGasto origem, {
+  Future<void> cancelarGastosDaOrigem(
+    Iterable<OrigemGasto> origens, {
     required String por,
   }) async {
     await gravador.mudar(por, (dados) {
-      final gasto = _daOrigem(dados, origem);
-      if (gasto == null) {
-        return;
-      }
-      for (final p in dados.pagamentosDe(gasto)) {
-        if (p.conferidoNoBanco) {
-          throw DadoInvalidoException(
-            'pagamento',
-            'já foi conferido com o extrato do banco. Desfaça a ligação na '
-                'aba Banco antes de cancelar',
-          );
-        }
-        if (p.dataDesconto != null) {
-          throw DadoInvalidoException(
-            'cheque ${p.numeroCheque}',
-            'já foi descontado em ${dataBr(p.dataDesconto!)}',
-          );
+      for (final origem in origens) {
+        final gasto = _daOrigem(dados, origem);
+        if (gasto != null) {
+          dados.pagamentosDe(gasto).forEach(_exigirForaDoBanco);
+          _tirar(dados, gasto);
         }
       }
-      _tirar(dados, gasto);
     });
+  }
+
+  static void _exigirForaDoBanco(Pagamento p) {
+    if (p.conferidoNoBanco) {
+      throw DadoInvalidoException(
+        'pagamento${p.quemRecebeu.isEmpty ? '' : ' de ${p.quemRecebeu}'}',
+        'já foi conferido com o extrato do banco. Desfaça a ligação na aba '
+            'Banco antes de cancelar',
+      );
+    }
+    if (p.dataDesconto case final dia?) {
+      throw DadoInvalidoException(
+        'cheque ${p.numeroCheque}',
+        'já foi descontado em ${dataBr(dia)}',
+      );
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -829,13 +883,13 @@ class DespesasService {
       _estranharOAno(avisos, 'dia do pagamento', data);
     }
     if (cheque) {
+      final semZeros = numeroDoChequeSemZeros(numero);
       final repetidos = [
         for (final p in dados.pagamentos)
           if (p.eCheque &&
-              p.id != id &&
+              !_mesmo(p.id, id) &&
               p.numeroCheque.trim().isNotEmpty &&
-              numeroDoChequeSemZeros(p.numeroCheque) ==
-                  numeroDoChequeSemZeros(numero) &&
+              numeroDoChequeSemZeros(p.numeroCheque) == semZeros &&
               (p.chequeBanco.isEmpty ||
                   pagamento.chequeBanco.isEmpty ||
                   normalizar(p.chequeBanco) ==

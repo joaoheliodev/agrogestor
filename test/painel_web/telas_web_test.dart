@@ -418,22 +418,29 @@ void main() {
           cliente,
           'POST',
           base.resolve('/acao/parametros/salvar'),
-          corpoForm: 'tolerancia=15&limite_chuva=4,5&fator_compra=0,92',
+          corpoForm:
+              'tolerancia=15&limite_chuva=4,5&fator_compra=0,92'
+              '&nome_fazenda=Fazenda+Teste',
         );
         expect(ok.status, 303);
         expect(ok.location, contains('ok='));
         expect(servidor.parametros.toleranciaSobredosePercentual, 15);
         expect(servidor.parametros.limiteChuvaHoras, 4.5);
         expect(servidor.parametros.fatorCompra, 0.92);
+        expect(servidor.parametros.nomeFazenda, 'Fazenda Teste');
         expect((await paramsRepo.carregar()).limiteChuvaHoras, 4.5);
+        final salva = await _req(cliente, 'GET', base.resolve(ok.location!));
+        expect(
+          salva.corpo,
+          matches(RegExp('<input[^>]*id="par_nome"[^>]*value="Fazenda Teste"')),
+        );
 
         // Auditoria gravada.
-        expect(
-          repos.auditoria.listar().any(
-            (e) => e.tabela == 'parametros_fazenda' && e.acao == 'ALTERACAO',
-          ),
-          isTrue,
+        final mudanca = repos.auditoria.listar().singleWhere(
+          (e) => e.tabela == 'parametros_fazenda',
         );
+        expect(mudanca.acao, 'ALTERACAO');
+        expect(mudanca.resumo, contains('fazenda: sem nome -> Fazenda Teste'));
 
         // CSRF bloqueado.
         final csrf = await _req(

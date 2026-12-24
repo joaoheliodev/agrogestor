@@ -21,7 +21,7 @@ banco/
 ├── servicos_campo.sql                serviços do café, equipe e produção por pessoa (idempotente, sem SUPER)
 ├── anos_de_uso.sql                   tabela copia_dados: quando foi baixada a última cópia dos dados (idempotente)
 ├── gastos.sql                        gastos: cada gasto numa linha, fixo com valor combinado, cheque, foto do recibo e extrato do banco (idempotente, não apaga nada)
-├── colheita.sql                      colheita: peso e valor do alqueire, temporários, chave Pix e pagamentos (idempotente, só acrescenta)
+├── colheita.sql                      colheita: peso e valor do alqueire, temporários, chave Pix, pagamentos e nome da fazenda (idempotente, só acrescenta)
 ├── roles.sql                         usuário do programa no RDS (systemagro_app); a senha é pedida no terminal
 ├── folha.sql                         banco separado da folha (DB_FOLHA_NAME ou fazenda_folha)
 ├── folha_usuario.sql                 usuário só da folha (folha_fazenda); a senha é pedida no terminal
