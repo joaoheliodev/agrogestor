@@ -35,11 +35,8 @@ class ListaDoAcerto extends ParteDaColheita {
   @override
   String get aba => 'acerto';
 
-  /// Quanto falta pagar, já sem o adiantamento.
-  static double _falta(ParaReceber r) {
-    final falta = centesimos(r.emAberto.valor) - centesimos(r.adiantamento);
-    return falta < 0 ? 0 : falta / 100;
-  }
+  static double _falta(ParaReceber r) =>
+      faltaPagar(r.emAberto.valor, r.adiantamento);
 
   @override
   void desenhar(StringBuffer buffer) {

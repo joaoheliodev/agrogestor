@@ -8,6 +8,8 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso;
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart' show esc;
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart'
+    show linkDaColheita;
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:test/test.dart';
 
@@ -346,6 +348,50 @@ void main() {
         170,
       ]);
     });
+
+    test(
+      'quem recebeu adiantado tem o mesmo valor em todas as telas',
+      () async {
+        await painel.mandar('colheita/adiantar', {
+          'pessoa_id': '${c.ana.id}',
+          'data': dataIso(atras(3)),
+          'valor': '100,00',
+          'forma': 'Dinheiro',
+        });
+        final acerto = linkDaColheita(
+          'acerto',
+          mais: {'pessoa_id': '${c.ana.id}'},
+        );
+
+        // Pagar o que está escrito aqui tem que dar certo sem abrir o acerto.
+        final equipe = await painel.abrir('/?aba=equipe&ver=temporarios');
+        expect(equipe, contains('<a href="$acerto">R\$ 170,00</a>'));
+        expect(equipe, isNot(contains('R\$ 270,00')));
+
+        // No Colhido o valor é do período, com o adiantamento escrito embaixo.
+        final colhido = await painel.abrir(
+          '/?aba=colheita&ver=colhido&de=${dataIso(atras(9))}',
+        );
+        expect(
+          colhido,
+          contains(
+            '<a href="$acerto">R\$ 270,00</a>'
+            '<small>R\$ 100,00 já adiantado</small>',
+          ),
+        );
+
+        // Depois do acerto não sobra nada para pagar em lugar nenhum.
+        await acertar(c.ana.id!, [4, 3, 2], mais: {'desconto': '100,00'});
+        expect(
+          await painel.abrir('/?aba=equipe&ver=temporarios'),
+          isNot(contains(acerto)),
+        );
+        expect(
+          await painel.abrir('/?aba=colheita&ver=colhido'),
+          isNot(contains('já adiantado')),
+        );
+      },
+    );
 
     test(
       'adiantamento alto demais pede para conferir no lugar certo',

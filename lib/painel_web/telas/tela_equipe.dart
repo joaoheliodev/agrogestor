@@ -37,6 +37,9 @@ class DadosTelaEquipe {
   /// Quanto cada pessoa tem de colheita para receber, para Temporários.
   final Map<int, TotalColheita> paraReceber;
 
+  /// Adiantamento que falta descontar de cada pessoa, para Temporários.
+  final Map<int, double> adiantado;
+
   const DadosTelaEquipe({
     required this.usuarios,
     required this.logado,
@@ -47,6 +50,7 @@ class DadosTelaEquipe {
     this.ver,
     this.pessoaId,
     this.paraReceber = const {},
+    this.adiantado = const {},
   });
 
   bool get logadoEhDono => ehDonoDaFazenda(logado, dono);

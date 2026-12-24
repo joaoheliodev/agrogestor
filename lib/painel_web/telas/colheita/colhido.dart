@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
@@ -22,6 +23,9 @@ class Colhido extends ParteDaColheita {
   final TotalColheita total;
   final Map<int, TotalColheita> porTalhao;
   final Map<int, TotalColheita> porPessoa;
+
+  /// Adiantamento que falta descontar de cada pessoa.
+  final Map<int, double> adiantado;
   final List<LancamentoColhido> lancamentos;
   final int totalDeLancamentos;
   final int pagina;
@@ -35,6 +39,7 @@ class Colhido extends ParteDaColheita {
     required this.total,
     required this.porTalhao,
     required this.porPessoa,
+    this.adiantado = const {},
     required this.lancamentos,
     required this.totalDeLancamentos,
     required this.pagina,
@@ -184,13 +189,21 @@ class Colhido extends ParteDaColheita {
 </section>''');
   }
 
+  /// O adiantamento não é de um dia nem de um talhão, então não entra na soma
+  /// do período: fica escrito embaixo, para bater com a tela Acerto.
+  static String _jaAdiantado(double valor) =>
+      valor == 0 ? '' : '<small>${esc(reais(valor))} já adiantado</small>';
+
+  double _adiantadoDe(int id) =>
+      (porPessoa[id]?.aPagar ?? 0) > 0 ? adiantado[id] ?? 0 : 0;
+
   void _totais(StringBuffer buffer) {
     buffer.writeln('''
 <dl class="cc-resumo">
   <div><dt>Alqueires</dt><dd>${quantidadeBr(total.alqueires, 2)}<small>${quantidadeBr(total.quilos, 0)} kg</small></dd></div>
   <div><dt>Quem colheu</dt><dd>${contar(total.pessoas, 'pessoa', 'pessoas')}<small>em ${contar(total.dias, 'dia', 'dias')}</small></dd></div>
   <div><dt>Valor da colheita</dt><dd>${esc(reais(total.valor))}</dd></div>
-  <div><dt>Falta acertar</dt><dd>${esc(reais(total.aPagar))}</dd></div>
+  <div><dt>Falta acertar</dt><dd>${esc(reais(total.aPagar))}${_jaAdiantado(somar(porPessoa.keys.map(_adiantadoDe)))}</dd></div>
 </dl>''');
   }
 
@@ -244,7 +257,7 @@ class Colhido extends ParteDaColheita {
         '<td class="cc-num cc-hide-mobile">${t.dias}</td>'
         '<td class="cc-num">${t.alqueires == 0 ? '' : quantidadeBr(t.alqueires, 2)}</td>'
         '<td class="cc-num">${t.valor == 0 && t.semValor > 0 ? etiqueta('Falta o valor', Tom.pendente) : esc(reais(t.valor))}</td>'
-        '<td class="cc-num">${t.aPagar > 0 ? '<a href="${linkDaColheita('acerto', mais: {'pessoa_id': '$id'})}">${esc(reais(t.aPagar))}</a>' : ''}</td></tr>',
+        '<td class="cc-num">${t.aPagar > 0 ? '<a href="${linkDaColheita('acerto', mais: {'pessoa_id': '$id'})}">${esc(reais(t.aPagar))}</a>${_jaAdiantado(_adiantadoDe(id))}' : ''}</td></tr>',
       );
     }
     buffer.writeln('''

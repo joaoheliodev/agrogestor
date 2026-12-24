@@ -704,6 +704,26 @@ void regrasDaColheita({
       expect(await c.repos.colheita.anos(), contains(c.ano));
     });
 
+    test('o resumo tira do que falta pagar o que já foi adiantado', () async {
+      await c.medida(c.baixada, valor: 30);
+      await c.lancar({c.ana: 10, c.bento: 4, c.cida: 1}, data: c.dia(6, 1));
+      await c.adiantar(c.ana, 100, data: c.dia(6, 2));
+      // Adiantamento maior que a colheita não vira desconto dos outros.
+      await c.adiantar(c.cida, 80, data: c.dia(6, 2));
+      Future<ResumoColheita> junho() =>
+          c.colheita.resumo(de: c.dia(6, 1), ate: c.dia(6, 30));
+
+      final antes = await junho();
+      expect(antes.total.aPagar, 450);
+      expect(antes.adiantado, 130);
+      expect(antes.faltaPagar, 320);
+
+      await c.acertar(c.ana, [c.dia(6, 1)], desconto: 100);
+      final depois = await junho();
+      expect(depois.adiantado, 30);
+      expect(depois.faltaPagar, 120);
+    });
+
     test('em aberto é só o que ninguém pagou ainda', () async {
       await c.medida(c.baixada, valor: 30);
       await c.lancar({c.ana: 10, c.bento: 4}, data: c.dia(6, 1));
