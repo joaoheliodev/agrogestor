@@ -60,7 +60,7 @@ class Competencia implements Comparable<Competencia> {
   }
 
   static Competencia? _valida(int ano, int mes) {
-    if (mes < 1 || mes > 12 || ano < 1900 || ano > 2999) {
+    if (mes < 1 || mes > 12 || !anoPossivel(ano)) {
       return null;
     }
     return Competencia(ano, mes);

@@ -40,9 +40,12 @@ double? lerValorBr(String? texto) {
   return double.parse(limpo);
 }
 
+/// Fora disto o ano só pode ser erro de digitação: 0026, 9999.
+bool anoPossivel(int ano) => ano >= 1900 && ano <= 2100;
+
 /// Lê uma data `dd/mm/aaaa` (ou `dd/mm/aa`) ou `aaaa-mm-dd` (como vem do XML e
 /// do banco). Devolve null se a data não existir (`31/02/2026`) ou se o ano
-/// for absurdo (antes de 1900 ou depois de 2100).
+/// não for possível ([anoPossivel]).
 DateTime? lerDataBr(String? texto) {
   if (texto == null) {
     return null;
@@ -69,8 +72,8 @@ DateTime? lerDataBr(String? texto) {
   } else {
     return null;
   }
-  if (ano < 1900 || ano > 2100) {
-    return null; // 0026, 9999: erro de digitação
+  if (!anoPossivel(ano)) {
+    return null;
   }
   final data = DateTime(ano, mes, dia);
   if (data.day != dia || data.month != mes || data.year != ano) {

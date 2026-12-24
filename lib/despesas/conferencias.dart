@@ -26,6 +26,13 @@ void exigirPositivo(double valor, String campo) {
   }
 }
 
+/// Recusa um ano que só pode ser erro de digitação.
+void exigirAnoPossivel(DateTime? dia, String campo) {
+  if (dia != null && !anoPossivel(dia.year)) {
+    throw DadoInvalidoException(campo, 'confira o ano (${dia.year})');
+  }
+}
+
 /// Para e pergunta quando há [avisos], a não ser que a pessoa já tenha
 /// [confirmado].
 void perguntarSeEstranho(String campo, List<String> avisos, bool confirmado) {

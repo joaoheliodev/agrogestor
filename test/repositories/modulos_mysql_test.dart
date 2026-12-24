@@ -547,6 +547,71 @@ void main() {
     );
 
     test(
+      'despesas: o que o banco não aceita volta explicado, sem gravar nada',
+      skip: podeApagar ? null : semApagar,
+      () async {
+        final repo = DespesasRepositoryMysql(banco);
+        await repo.gravar(DadosDespesas());
+        addTearDown(() => repo.gravar(DadosDespesas()));
+        final despesas = DespesasService(
+          repo,
+          agora: () => DateTime(2026, 12, 23, 10, 15),
+        );
+        final extrato = BancoService(despesas.gravador);
+        Future<void> lancar(String conta, {List<int> pessoas = const []}) =>
+            despesas.lancarGasto(
+              NovoGasto(
+                conta: conta,
+                contaNova: true,
+                descricao: 'adubo',
+                valor: 500,
+                data: DateTime(2026, 12, 1),
+                pessoas: pessoas,
+              ),
+              por: 'Fulana',
+            );
+        Matcher recusa(String frase) => throwsA(
+          isA<DadoInvalidoException>().having(
+            (e) => e.frase,
+            'frase',
+            contains(frase),
+          ),
+        );
+
+        await lancar('Adubo 1ª parcela');
+        // Para o MySQL, "1ª" e "1a" são iguais.
+        await expectLater(
+          lancar('Adubo 1a parcela'),
+          recusa('Tipo de gasto: já existe um com esse nome'),
+        );
+        await expectLater(
+          lancar('Uniforme', pessoas: [2147483647]),
+          recusa('Funcionário: um dos marcados não está mais na equipe'),
+        );
+        for (final (conta, valor) in [
+          ('Cooperativa São José', 900.0),
+          ('COOPERATIVA SAO JOSE', 950.0),
+        ]) {
+          await extrato.anotarSaldoDeHoje(
+            contaBanco: conta,
+            valor: valor,
+            por: 'Fulana',
+          );
+        }
+        await lancar('Diesel');
+
+        final dados = await despesas.carregar();
+        expect(dados.contas.map((c) => c.nome), ['Adubo 1ª parcela', 'Diesel']);
+        expect(dados.contasDoMes, hasLength(2));
+        expect(dados.saldos.single.valor, 950);
+        expect(
+          dadosEmJson(await DespesasRepositoryMysql(banco).carregar()),
+          dadosEmJson(dados),
+        );
+      },
+    );
+
+    test(
       'despesas: a leitura guardada na memória é sempre igual ao banco',
       skip: podeApagar ? null : semApagar,
       () async {

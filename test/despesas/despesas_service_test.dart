@@ -106,6 +106,8 @@ void main() {
       OrigemGasto? origem,
       bool naoIdentificado = false,
       DateTime? bomPara,
+      DateTime? vencimento,
+      DateTime? dataPagamento,
     }) => NovoGasto(
       conta: conta,
       descricao: descricao,
@@ -119,6 +121,8 @@ void main() {
       origem: origem,
       naoIdentificado: naoIdentificado,
       bomPara: bomPara,
+      vencimento: vencimento,
+      dataPagamento: dataPagamento,
     );
 
     Matcher recusa([String? texto]) => throwsA(
@@ -258,6 +262,69 @@ void main() {
           ),
           pergunta('Confira o ano'),
         );
+      });
+
+      test('ano errado nas outras datas também pergunta', () async {
+        final longe = DateTime(2062, 1, 5);
+        for (final (gasto, oQue) in [
+          (diesel(vencimento: longe), '05/01/2062, no vencimento'),
+          (
+            diesel(forma: FormaPagamento.pix, dataPagamento: longe),
+            '05/01/2062, no dia do pagamento',
+          ),
+          (
+            diesel(
+              forma: FormaPagamento.cheque,
+              numeroCheque: '1',
+              bomPara: longe,
+            ),
+            '05/01/2062, no "bom para" do cheque',
+          ),
+          (
+            diesel(mes: const Competencia(2062, 12)),
+            'do dia 10/12/2026 está como de dezembro de 2062',
+          ),
+        ]) {
+          await expectLater(
+            servico.lancarGasto(gasto, por: 'Ana'),
+            pergunta(oQue),
+          );
+        }
+        // Pagar na outra safra e a conta de meses atrás são normais.
+        await servico.lancarGasto(
+          diesel(
+            vencimento: DateTime(2027, 9, 30),
+            mes: const Competencia(2026, 2),
+          ),
+          por: 'Ana',
+        );
+      });
+
+      test('ano que não existe é recusado, mesmo com "Conferi"', () async {
+        for (final dia in [DateTime(1), DateTime(9999, 12, 31)]) {
+          for (final (gasto, campo) in [
+            (diesel(data: dia), 'dia do gasto'),
+            (diesel(vencimento: dia), 'vencimento'),
+            (
+              diesel(forma: FormaPagamento.pix, dataPagamento: dia),
+              'dia do pagamento',
+            ),
+            (
+              diesel(
+                forma: FormaPagamento.cheque,
+                numeroCheque: '1',
+                bomPara: dia,
+              ),
+              'bom para',
+            ),
+          ]) {
+            await expectLater(
+              servico.lancarGasto(gasto, por: 'Ana', confirmado: true),
+              recusa(campo),
+            );
+          }
+        }
+        expect((await servico.carregar()).contasDoMes, isEmpty);
       });
 
       test('gasto de funcionários divide sem perder centavo', () async {
@@ -451,6 +518,14 @@ void main() {
             diaDesconto: DateTime(2026, 12, 25),
           ),
           pergunta('ainda não chegou'),
+        );
+        await expectLater(
+          servico.darBaixaCheque(
+            idPagamento: p.id!,
+            diaDesconto: DateTime(9999, 12, 31),
+            confirmado: true,
+          ),
+          recusa('confira o ano (9999)'),
         );
         final baixado = await servico.darBaixaCheque(
           idPagamento: p.id!,

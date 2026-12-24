@@ -21,8 +21,17 @@ extension CamposDoFormulario on Map<String, List<String>> {
       (throw FormatException('Escolha $oQue.'));
 
   DateTime data(String campo, String oQue) =>
-      lerDataIsoOpcional(texto(campo)) ??
-      (throw FormatException('Preencha $oQue.'));
+      dataSeTiver(campo, oQue) ?? (throw FormatException('Preencha $oQue.'));
+
+  /// Uma data que pode ficar em branco. Se foi escrita e não dá para entender,
+  /// avisa em vez de esquecer dela.
+  DateTime? dataSeTiver(String campo, String oQue) {
+    final escrita = texto(campo);
+    return escrita == null
+        ? null
+        : lerDataIsoOpcional(escrita) ??
+              (throw FormatException('Confira $oQue: essa data não existe.'));
+  }
 
   /// Um número escrito como `1.250,50`, com ou sem `R$`.
   double? numero(String campo, String para, {String exemplo = '3,5'}) {

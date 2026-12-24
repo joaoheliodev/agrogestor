@@ -14,8 +14,6 @@ import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
-    show lerDataIsoOpcional;
 import 'package:caderno_fazenda/painel_web/acoes/campos_do_formulario.dart';
 import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
@@ -156,13 +154,18 @@ class AcoesGastos {
       'aba': 'despesas',
       'ver': lugar.parte,
       for (final MapEntry(:key, :value) in lugar.mais.entries)
-        if (value != null && value.isNotEmpty) key: value,
-      'ok': ?ok,
-      'erro': ?erro,
+        if (value != null && value.isNotEmpty) key: _cabe(value),
+      if (ok != null) 'ok': _cabe(ok),
+      if (erro != null) 'erro': _cabe(erro),
     },
     // Com recado, a tela abre no alto, onde ele está.
     fragment: ok == null && erro == null ? lugar.ancora : null,
   ).toString();
+
+  /// O recado pode repetir o que a pessoa escreveu. Um texto enorme colado por
+  /// engano não cabe no endereço.
+  static String _cabe(String texto) =>
+      texto.length > 600 ? '${texto.substring(0, 600)}…' : texto;
 
   /// De onde o formulário saiu (o campo `volta`): uma parte da tela, ou a
   /// página de um gasto (`gasto-12`).
@@ -300,6 +303,12 @@ class AcoesGastos {
               ));
   }
 
+  static const _oDiaDoPagamento = 'o dia em que pagou';
+  static const _oBomPara = 'o "bom para" do cheque';
+
+  static DateTime? _vencimento(Map<String, List<String>> form) =>
+      form.dataSeTiver('vencimento', 'o dia em que vence');
+
   static FormaPagamento _forma(Map<String, List<String>> form) =>
       FormaPagamento.ler(form.texto('forma') ?? '') ??
       (throw const FormatException('Diga como pagou.'));
@@ -338,10 +347,10 @@ class AcoesGastos {
       ],
       observacao: form.texto('observacao') ?? '',
       forma: forma,
-      dataPagamento: lerDataIsoOpcional(form.texto('data_pagamento')),
+      dataPagamento: form.dataSeTiver('data_pagamento', _oDiaDoPagamento),
       numeroCheque: form.texto('numero_cheque') ?? '',
       chequeBanco: form.texto('cheque_banco') ?? '',
-      bomPara: lerDataIsoOpcional(form.texto('bom_para')),
+      bomPara: form.dataSeTiver('bom_para', _oBomPara),
       quemRecebeu: form.texto('quem_recebeu') ?? '',
       idSaida: forma == null
           ? null
@@ -394,7 +403,7 @@ class AcoesGastos {
       _lerGasto(
         form,
         forma: pago ? _forma(form) : null,
-        vencimento: pago ? null : lerDataIsoOpcional(form.texto('vencimento')),
+        vencimento: pago ? null : _vencimento(form),
       ),
       por: por,
       confirmado: form.confirmado,
@@ -435,7 +444,7 @@ class AcoesGastos {
   }) async {
     final mudado = await _despesas.mudarGasto(
       form.id('id_gasto', 'o gasto'),
-      _lerGasto(form, vencimento: lerDataIsoOpcional(form.texto('vencimento'))),
+      _lerGasto(form, vencimento: _vencimento(form)),
       por: por,
       confirmado: form.confirmado,
     );
@@ -502,10 +511,10 @@ class AcoesGastos {
       NovoPagamento(
         forma: _forma(form),
         valor: _valor(form, 'valor', 'quanto pagou'),
-        data: form.data('data_pagamento', 'o dia em que pagou'),
+        data: form.data('data_pagamento', _oDiaDoPagamento),
         numeroCheque: form.texto('numero_cheque') ?? '',
         chequeBanco: form.texto('cheque_banco') ?? '',
-        bomPara: lerDataIsoOpcional(form.texto('bom_para')),
+        bomPara: form.dataSeTiver('bom_para', _oBomPara),
         quemRecebeu: form.texto('quem_recebeu') ?? '',
         observacao: form.texto('observacao') ?? '',
       );

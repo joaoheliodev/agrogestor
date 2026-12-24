@@ -500,9 +500,7 @@ ResultadoDoExtrato guardarExtrato(
 }
 
 void _guardarSaldo(DadosDespesas dados, SaldoDoBanco saldo) {
-  final i = dados.saldos.indexWhere(
-    (s) => s.contaBanco == saldo.contaBanco && s.data == saldo.data,
-  );
+  final i = dados.saldos.indexWhere((s) => s.lugar == saldo.lugar);
   if (i < 0) {
     dados.saldos.add(saldo);
     return;
@@ -516,10 +514,10 @@ void anotarSaldo(DadosDespesas dados, SaldoDoBanco saldo) =>
     _guardarSaldo(dados, saldo);
 
 _Lugar _lugarDaLinha(LinhaDoExtrato l) =>
-    (l.contaBanco, l.data, centavosInteiros(l.valor));
+    (normalizar(l.contaBanco), l.data, centavosInteiros(l.valor));
 
 _Lugar _lugarDaSaida(SaidaDoBanco s) =>
-    (s.contaBanco, s.data, centavosInteiros(s.valor));
+    (normalizar(s.contaBanco), s.data, centavosInteiros(s.valor));
 
 String _escrito(String documento, String historico) =>
     '${normalizar(documento)} ${normalizar(historico)}';
@@ -681,9 +679,11 @@ List<Pagamento> tirarExtrato(DadosDespesas dados, ExtratoTrazido extrato) {
   ];
   dados.saidasDoBanco.removeWhere((s) => chaves.contains(s.chave));
   // Sem nenhuma saída, a conta entrou por engano: o saldo dela também sai.
-  final contas = {for (final s in dados.saidasDoBanco) s.contaBanco};
+  final contas = {
+    for (final s in dados.saidasDoBanco) normalizar(s.contaBanco),
+  };
   dados.saldos.removeWhere(
-    (s) => s.doExtrato && !contas.contains(s.contaBanco),
+    (s) => s.doExtrato && !contas.contains(normalizar(s.contaBanco)),
   );
   return soltos;
 }

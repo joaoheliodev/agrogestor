@@ -11,6 +11,7 @@ import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/despesas/saldo_livre.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/gastos/banco_gastos.dart';
@@ -72,7 +73,7 @@ class CarregadorGastos {
 
   static int? _anoDoEndereco(String? texto) {
     final ano = int.tryParse(texto ?? '');
-    return ano == null || ano < 1900 || ano > 2999 ? null : ano;
+    return ano == null || !anoPossivel(ano) ? null : ano;
   }
 
   // ------------------------------------------------------------- lançar

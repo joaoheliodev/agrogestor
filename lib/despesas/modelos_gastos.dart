@@ -3,6 +3,7 @@
 library;
 
 import 'package:caderno_fazenda/despesas/competencia.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// Quanto de um gasto cabe a um funcionário (`pessoa_equipe`).
 class PessoaDoGasto {
@@ -248,6 +249,10 @@ class SaldoDoBanco {
     this.doExtrato = false,
     this.por = '',
   });
+
+  /// A conta e o dia, sem se importar com acento nem maiúscula: só cabe um
+  /// saldo em cada.
+  (String, DateTime) get lugar => (normalizar(contaBanco), data);
 
   SaldoDoBanco comId(int id) => SaldoDoBanco(
     id: id,

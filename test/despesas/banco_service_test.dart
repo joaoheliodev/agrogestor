@@ -447,6 +447,28 @@ void main() {
     expect(s.saldo, 800);
   });
 
+  test('a mesma conta com e sem acento é uma conta só', () async {
+    await banco.anotarSaldoDeHoje(
+      contaBanco: 'Cooperativa São José',
+      valor: 900,
+      por: 'Ciclana',
+    );
+    await banco.anotarSaldoDeHoje(
+      contaBanco: 'COOPERATIVA SAO JOSE',
+      valor: 950,
+      por: 'Ciclana',
+    );
+    agora = agora.add(const Duration(days: 1));
+    await banco.anotarSaldoDeHoje(
+      contaBanco: 'Cooperativa Sao José',
+      valor: 700,
+      por: 'Ciclana',
+    );
+    final dados = await despesas.carregar();
+    expect([for (final s in dados.saldos) s.valor], [950, 700]);
+    expect(saldoLivre(dados, agora).saldo, 700);
+  });
+
   test('compara o número do cheque', () {
     expect(mesmoCheque('850123', '0850123'), isTrue);
     expect(mesmoCheque('850.123', '850123-7'), isTrue);

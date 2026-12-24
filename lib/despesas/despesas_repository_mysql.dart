@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/linhas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
+import 'package:mysql_client_plus/exception.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 const _contaDespesa = 'conta_despesa';
@@ -151,23 +153,46 @@ class DespesasRepositoryMysql implements DespesasRepository {
             '${faltando.length > 5 ? ' (e mais ${faltando.length - 5})' : ''}',
       );
     }
-    return _banco.usar(
-      'gravar despesas',
-      (conexao) => conexao.transactional((t) async {
-        // O resultado só serve para as próximas telas se partiu do que está no
-        // banco agora.
-        final soma = await _somaDasTabelas(t);
-        final lidos = _lidos;
-        final emDia =
-            antes == null ||
-            (identical(antes, lidos?.dados) && soma == lidos?.soma);
-        final gravacao = _Gravacao(t, antes ?? await _ler(t), dados, por);
-        final depois = (await gravacao.fazer()).paraLer();
-        _lidos = emDia ? (soma: await _somaDasTabelas(t), dados: depois) : null;
-        return depois;
-      }),
-    );
+    return _banco.usar('gravar despesas', (conexao) async {
+      try {
+        return await conexao.transactional((t) async {
+          // O resultado só serve para as próximas telas se partiu do que está
+          // no banco agora.
+          final soma = await _somaDasTabelas(t);
+          final lidos = _lidos;
+          final emDia =
+              antes == null ||
+              (identical(antes, lidos?.dados) && soma == lidos?.soma);
+          final gravacao = _Gravacao(t, antes ?? await _ler(t), dados, por);
+          final depois = (await gravacao.fazer()).paraLer();
+          _lidos = emDia
+              ? (soma: await _somaDasTabelas(t), dados: depois)
+              : null;
+          return depois;
+        });
+      } on MySQLServerException catch (erro) {
+        final paraArrumar = _oQueArrumar(erro.message);
+        if (paraArrumar != null) {
+          throw paraArrumar;
+        }
+        rethrow;
+      }
+    });
   }
+
+  /// A recusa do banco que quem está lançando consegue arrumar. Null quando é
+  /// defeito, e não algo que a pessoa escreveu.
+  static DadoInvalidoException? _oQueArrumar(String recusa) => switch (recusa) {
+    _ when recusa.contains('uq_conta_despesa_nome') => DadoInvalidoException(
+      'tipo de gasto',
+      'já existe um com esse nome. Escolha na lista ou escreva outro nome',
+    ),
+    _ when recusa.contains('fk_cmpessoa_pessoa') => DadoInvalidoException(
+      'funcionário',
+      'um dos marcados não está mais na equipe. Marque de novo',
+    ),
+    _ => null,
+  };
 }
 
 /// Uma gravação: compara o que estava no banco com os dados novos e manda só
@@ -261,7 +286,7 @@ class _Gravacao {
     antes.saldos,
     dados.saldos,
     id: (s) => s.id,
-    chave: (s) => (s.contaBanco, s.data),
+    chave: (s) => s.lugar,
     conteudo: (s) => conteudoDaLinha(colunasDoSaldo(s)),
   );
 

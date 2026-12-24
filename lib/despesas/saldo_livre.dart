@@ -5,6 +5,7 @@ library;
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// Com mais dias que isto o saldo é velho demais para confiar.
 const int diasDeSaldoVelho = 7;
@@ -50,9 +51,10 @@ SaldoLivre saldoLivre(DadosDespesas dados, DateTime hoje) {
   // Uma fazenda pode ter mais de uma conta: vale o último saldo de cada uma.
   final porConta = <String, SaldoDoBanco>{};
   for (final s in dados.saldos) {
-    final atual = porConta[s.contaBanco];
+    final conta = normalizar(s.contaBanco);
+    final atual = porConta[conta];
     if (atual == null || s.data.isAfter(atual.data)) {
-      porConta[s.contaBanco] = s;
+      porConta[conta] = s;
     }
   }
   if (porConta.length > 1) {

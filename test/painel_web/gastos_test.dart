@@ -152,6 +152,37 @@ void main() {
       },
     );
 
+    test('data opcional que não existe avisa em vez de sumir', () async {
+      for (final (campo, data, forma, aviso) in [
+        ('vencimento', '20266-01-05', 'nao', 'o dia em que vence'),
+        ('data_pagamento', '2026-02-31', 'Pix', 'o dia em que pagou'),
+        ('bom_para', '05/01', 'Cheque', 'o "bom para" do cheque'),
+      ]) {
+        final foi = await mandar(
+          'lancar',
+          gasto(forma: forma, mais: {'numero_cheque': '12', campo: data}),
+        );
+        expect(
+          foi.queryParameters['erro'],
+          'Confira $aviso: essa data não existe.',
+        );
+      }
+      expect((await despesas.carregar()).contasDoMes, isEmpty);
+    });
+
+    test('texto enorme colado por engano não volta inteiro', () async {
+      final enorme = 'x' * 70000;
+      for (final formulario in [
+        gasto(conta: enorme),
+        gasto(valor: enorme),
+        gasto(mais: {'mes': enorme}),
+      ]) {
+        final foi = await mandar('lancar', formulario);
+        expect(foi.queryParameters['erro'], isNotNull);
+        expect('$foi'.length, lessThan(3000));
+      }
+    });
+
     test('igual a outro do mesmo dia só salva depois de "Conferi"', () async {
       await lancar(gasto());
       final repetido = gasto(conta: 'Combustível');

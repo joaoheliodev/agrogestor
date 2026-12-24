@@ -119,7 +119,9 @@ const int _vezesOMaiorValorComum = 10;
 const int _gastosParaSaberOComum = 3;
 
 /// Uma data mais longe que isto de hoje é quase sempre o ano digitado errado.
+/// Um prazo pode ir até a outra safra.
 const int _diasNoFuturoComuns = 62;
+const int _diasDePrazoComuns = 366;
 const int _diasNoPassadoComuns = 366;
 
 /// As regras de lançar, corrigir, pagar e apagar gastos, e de dar baixa em
@@ -352,13 +354,42 @@ class DespesasService {
         );
       }
     }
-    final dias = diasEntre(_hoje, novo.data!);
-    if (dias > _diasNoFuturoComuns || dias < -_diasNoPassadoComuns) {
+    final data = novo.data!;
+    _estranharOAno(avisos, 'dia do gasto', data);
+    _estranharOAno(
+      avisos,
+      'vencimento',
+      novo.vencimento,
+      noFuturo: _diasDePrazoComuns,
+    );
+    final meses = (novo.mes.ano - data.year) * 12 + novo.mes.mes - data.month;
+    if (meses.abs() > 12) {
       avisos.add(
-        'O dia ${dataBr(novo.data!)} está longe de hoje. Confira o ano.',
+        'O gasto do dia ${dataBr(data)} está como de ${novo.mes.porExtenso}. '
+        'Confira o mês.',
       );
     }
     return avisos;
+  }
+
+  /// Recusa o ano que não existe e põe nos [avisos] a data que está longe de
+  /// hoje.
+  void _estranharOAno(
+    List<String> avisos,
+    String campo,
+    DateTime? dia, {
+    int noFuturo = _diasNoFuturoComuns,
+  }) {
+    if (dia == null) {
+      return;
+    }
+    exigirAnoPossivel(dia, campo);
+    final dias = diasEntre(_hoje, dia);
+    if (dias > noFuturo || dias < -_diasNoPassadoComuns) {
+      avisos.add(
+        '${dataBr(dia)}, no $campo, está longe de hoje. Confira o ano.',
+      );
+    }
   }
 
   static String _descrever(ContaDoMes g) => [
@@ -719,7 +750,7 @@ class DespesasService {
       ));
 
   /// O pagamento pronto para guardar e os avisos dele.
-  static (Pagamento, List<String>) _montarPagamento(
+  (Pagamento, List<String>) _montarPagamento(
     DadosDespesas dados,
     ContaDoMes gasto,
     NovoPagamento novo, {
@@ -760,6 +791,9 @@ class DespesasService {
       observacao: textoAte(novo.observacao, 'observação', 255),
     );
     final avisos = <String>[];
+    if (data != gasto.data) {
+      _estranharOAno(avisos, 'dia do pagamento', data);
+    }
     if (cheque) {
       final repetidos = [
         for (final p in dados.pagamentos)
@@ -782,6 +816,12 @@ class DespesasService {
         );
       }
       final bomPara = pagamento.bomPara;
+      _estranharOAno(
+        avisos,
+        '"bom para" do cheque',
+        bomPara,
+        noFuturo: _diasDePrazoComuns,
+      );
       if (bomPara != null && diasEntre(data, bomPara) < 0) {
         avisos.add(
           'O "bom para" (${dataBr(bomPara)}) é antes da entrega do cheque '
@@ -809,6 +849,7 @@ class DespesasService {
     if (valorExtrato != null) {
       exigirPositivo(valorExtrato, 'valor no extrato');
     }
+    exigirAnoPossivel(diaDesconto, 'dia em que o cheque caiu');
     final salvo = await gravador.mudar(por, (dados) {
       final cheque = _cheque(dados, idPagamento);
       final partes = _partesSoltas(dados, cheque);
