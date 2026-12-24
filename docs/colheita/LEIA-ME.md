@@ -33,7 +33,8 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
    quando a medida é preenchida, e a tela avisa o que falta.
 6. **Acerto por dias escolhidos.** A mesma pessoa pode ter vários acertos na
    safra. A secretária marca os dias, seguidos ou não, vê quanto a pessoa colheu
-   e quanto pagar, e o recibo sai com esses dias.
+   e quanto pagar, e o recibo sai com esses dias. Funcionário fixo também recebe
+   por alqueire, igual aos temporários.
 7. **Adiantamento** fica guardado e é descontado, todo ou em parte, num acerto.
    Em **Acerto** e em **Temporários**, o que falta pagar já vem sem ele. Em
    **Colhido** o valor é o do período, com o adiantamento escrito embaixo.
