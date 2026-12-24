@@ -22,6 +22,7 @@ const UNIDADES_PRODUCAO_PADRAO = [
   'plantas',
   'mudas',
   'covas',
+  'alqueires',
   'medidas',
   'latas',
   'litros',
@@ -32,6 +33,10 @@ const UNIDADES_PRODUCAO_PADRAO = [
   'horas',
   'diárias',
 ];
+
+// O serviço contado nesta medida é colheita de café: tem peso e valor por
+// talhão, e pode vir em quilos da balança.
+const UNIDADE_COLHEITA = 'alqueires';
 
 const MOTIVOS_PRODUTO = [
   ['Quantidade errada, confira', 'Quantidade errada'],
@@ -236,6 +241,7 @@ function textoDeBusca(cartaoEl) {
       const el = cartaoEl.querySelector(sel);
       return el ? el.textContent : '';
     });
+    partes.push(cartaoEl.dataset.nomes || '');
     cartaoEl.dataset.busca = semAcento(partes.join(' '));
   }
   return cartaoEl.dataset.busca;
@@ -423,17 +429,23 @@ function cartao(l) {
   }
 
   if (Array.isArray(l.pessoas) && l.pessoas.length) {
-    const unidade = l.unidadeProducao || perfil.unidadeProducao;
-    const quem = l.pessoas.map((pe) => {
-      const n = pe.pessoaId ? (pe.nome || nomePessoaEquipe(pe.pessoaId)) : ('"' + pe.nomeOutro + '"');
-      if (pe.quantidade != null && unidade) {
-        return n + ' (' + formatar(pe.quantidade, 2) + ' ' + unidade + ')';
+    const unidade = l.totalKg != null ? 'kg' : (l.unidadeProducao || perfil.unidadeProducao);
+    const nome = (pe) => (pe.pessoaId ? (pe.nome || nomePessoaEquipe(pe.pessoaId)) : ('"' + pe.nomeOutro + '"'));
+    if (l.situacao === 'pendente' && perfil.unidadeProducao === UNIDADE_COLHEITA) {
+      // Quem colheu e quanto já está na tabela de aprovar, logo abaixo.
+      no.dataset.nomes = l.pessoas.map(nome).join(' ');
+    } else {
+      const quem = l.pessoas.map((pe) => {
+        const quanto = pe.pesoKg ?? pe.quantidade;
+        return quanto != null && unidade
+          ? nome(pe) + ' (' + formatar(quanto, 2) + ' ' + unidade + ')'
+          : nome(pe);
+      });
+      dado(dl, 'Equipe', quem.join(', '), l.pessoas.some((pe) => !pe.pessoaId));
+      const total = l.totalKg ?? l.totalProducao;
+      if (total != null && unidade) {
+        dado(dl, 'Total da turma', formatar(total, 2) + ' ' + unidade);
       }
-      return n;
-    });
-    dado(dl, 'Equipe', quem.join(', '), l.pessoas.some((pe) => !pe.pessoaId));
-    if (l.totalProducao != null && unidade) {
-      dado(dl, 'Total da turma', formatar(l.totalProducao, 2) + ' ' + unidade);
     }
   } else {
     const quem = (l.trabalhadorIds || []).map(nomeUsuarioCampo);
@@ -594,6 +606,44 @@ function renderizarMotivosRapidos(no, l, perfil) {
   }
 }
 
+// "1 alqueire deste talhão: 34 kg, R$ 32,00", com o que já se sabe.
+function textoDoAlqueire(alqueire) {
+  const sabe = [];
+  if (alqueire && alqueire.pesoKg != null) sabe.push(formatar(alqueire.pesoKg, 2) + ' kg');
+  if (alqueire && alqueire.valor != null) sabe.push(reais(alqueire.valor));
+  return sabe.length ? '1 alqueire deste talhão: ' + sabe.join(', ') : '';
+}
+
+function reais(valor) {
+  return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+// A mesma conta do servidor, em centésimos inteiros: quantos alqueires dá
+// cada número e quanto valem. Null enquanto falta o peso ou o valor.
+const centesimos = (n) => Math.round(n * 100);
+
+function emAlqueires(quanto, emQuilos, alqueire) {
+  if (!emQuilos) return quanto;
+  if (!alqueire || alqueire.pesoKg == null) return null;
+  const peso = centesimos(alqueire.pesoKg);
+  return Math.max(1, Math.floor((centesimos(quanto) * 200 + peso) / (2 * peso))) / 100;
+}
+
+function valorDosAlqueires(alqueires, alqueire) {
+  if (alqueires === null || !alqueire || alqueire.valor == null) return null;
+  return Math.floor((centesimos(alqueires) * centesimos(alqueire.valor) + 50) / 100) / 100;
+}
+
+// Quem é o nome que veio escrito à mão numa colheita. Já vem respondido,
+// menos quando alguém da equipe tem o mesmo primeiro nome: pode ser a mesma
+// pessoa.
+function palpiteDeQuemE(nome) {
+  const primeiro = (texto) => semAcento(texto).trim().split(/\s+/)[0];
+  const igual = lista('pessoas').find((p) => semAcento(p.nome).trim() === semAcento(nome).trim());
+  if (igual) return String(igual.id);
+  return lista('pessoas').some((p) => primeiro(p.nome) === primeiro(nome)) ? '' : 'nova';
+}
+
 function montarDecisao(no, l) {
   const form = no.querySelector('.cartao__decisao');
   form.hidden = false;
@@ -606,7 +656,8 @@ function montarDecisao(no, l) {
       pessoaId: pe.pessoaId || null,
       nome: pe.nome || (pe.pessoaId ? nomePessoaEquipe(pe.pessoaId) : ''),
       nomeOutro: pe.nomeOutro || null,
-      quantidade: pe.quantidade != null ? formatar(pe.quantidade, 2) : '',
+      quemE: pe.nomeOutro ? palpiteDeQuemE(pe.nomeOutro) : '',
+      quantidade: formatar(pe.pesoKg ?? pe.quantidade, 2),
       resolvido: Boolean(pe.pessoaId),
     }))
     : [];
@@ -618,8 +669,27 @@ function montarDecisao(no, l) {
   const blocoTaxa = no.querySelector('.cartao__bloco-taxa');
   const campoTaxa = no.querySelector('.cartao__taxa');
 
+  const unidadeEscolhida = () => {
+    const opSelVal = no.querySelector('.cartao__operacao').value || null;
+    const perfil = perfilEfetivo(l, opSelVal);
+    return opSelVal ? perfil.unidadeProducao : (perfil.unidadeProducao || l.unidadeProducao);
+  };
+  const naColheita = () => unidadeEscolhida() === UNIDADE_COLHEITA;
+
+  // Colheita: a medida dos números e o alqueire do talhão marcado.
+  const campoEm = no.querySelector('.cartao__em');
+  campoEm.value = l.totalKg != null ? 'quilos' : 'alqueires';
+  const emQuilos = () => naColheita() && campoEm.value === 'quilos';
+  let alqueire = l.sugestao ? l.sugestao.alqueire : null;
+  const talhaoUnico = () => {
+    const marcados = no.querySelectorAll('.cartao__talhoes input:checked');
+    return marcados.length === 1 ? Number(marcados[0].value) : null;
+  };
+  let talhaoDoAlqueire = null;
+
   const atualizarEstadoBotaoAprovar = () => {
-    const pessoasPendentes = pessoasEdit.some((p) => !p.pessoaId);
+    // Na colheita o próprio campo "Escolha quem é" avisa ao tocar em aprovar.
+    const pessoasPendentes = !naColheita() && pessoasEdit.some((p) => !p.pessoaId);
     botaoAprovar.disabled = pessoasPendentes;
     if (pessoasPendentes) {
       botaoAprovar.title = 'Cadastre ou escolha todas as pessoas marcadas em amarelo antes de aprovar.';
@@ -629,36 +699,84 @@ function montarDecisao(no, l) {
   };
 
   const atualizarTotalPessoas = () => {
-    const opSelVal = no.querySelector('.cartao__operacao').value || null;
-    const perfil = perfilEfetivo(l, opSelVal);
-    const unidade = opSelVal ? perfil.unidadeProducao : (perfil.unidadeProducao || l.unidadeProducao);
+    const unidade = unidadeEscolhida();
     const tfoot = no.querySelector('.cartao__pessoas-rodape');
     tfoot.replaceChildren();
     if (!unidade) return;
-    let soma = 0;
-    let tem = false;
-    for (const pe of pessoasEdit) {
-      const q = numero(pe.quantidade);
-      if (q !== null && !Number.isNaN(q) && q > 0) {
-        soma += q;
-        tem = true;
-      }
-    }
-    if (!tem) return;
+    const quantos = pessoasEdit
+      .filter((pe) => !(naColheita() && pe.quemE === 'tirar'))
+      .map((pe) => numero(pe.quantidade))
+      .filter((q) => q !== null && !Number.isNaN(q) && q > 0);
+    if (!quantos.length) return;
+    const somar = (numeros) => numeros.reduce((t, n) => t + centesimos(n), 0) / 100;
     const tr = document.createElement('tr');
     const th = document.createElement('th');
     th.textContent = 'Total da turma';
     const tdQtd = document.createElement('td');
-    tdQtd.textContent = formatar(soma, 2) + ' ' + unidade;
+    tdQtd.textContent = formatar(somar(quantos), 2) + ' ' + (emQuilos() ? 'kg' : unidade);
+    if (naColheita()) {
+      const alqueires = quantos.map((q) => emAlqueires(q, emQuilos(), alqueire)).filter((q) => q !== null);
+      const valores = alqueires.map((q) => valorDosAlqueires(q, alqueire)).filter((v) => v !== null);
+      const mais = [];
+      if (emQuilos() && alqueires.length) mais.push(formatar(somar(alqueires), 2) + ' alqueires');
+      if (valores.length) mais.push(reais(somar(valores)));
+      for (const texto of mais) {
+        const s = document.createElement('small');
+        s.textContent = texto;
+        tdQtd.appendChild(s);
+      }
+    }
     tr.append(th, tdQtd);
     tfoot.appendChild(tr);
   };
 
+  // O peso e o valor do alqueire, e o que falta para a conta sair.
+  const mostrarAlqueire = () => {
+    const bloco = no.querySelector('.cartao__medida');
+    bloco.hidden = !naColheita();
+    const texto = textoDoAlqueire(alqueire);
+    const falta = [];
+    if (talhaoUnico() !== null) {
+      if (emQuilos() && (!alqueire || alqueire.pesoKg == null)) falta.push('peso');
+      if (!alqueire || alqueire.valor == null) falta.push('valor');
+    }
+    no.querySelector('.cartao__alqueire').textContent = [
+      texto ? texto + '.' : '',
+      falta.length
+        ? 'Falta o ' + falta.join(' e o ') + ' do alqueire deste talhão. Pode aprovar assim: a conta sai ' +
+          'quando preencher no painel, em Colheita, Peso e valor.'
+        : '',
+    ].filter(Boolean).join(' ');
+  };
+
+  // Colheita: de quem é o nome que veio escrito à mão. Pessoa nova entra na
+  // equipe como temporário ao aprovar.
+  const selectQuemE = (pe) => {
+    const sel = document.createElement('select');
+    sel.className = 'campo-form__entrada';
+    sel.setAttribute('aria-label', 'Quem é ' + pe.nomeOutro);
+    sel.required = true;
+    const opcoes = [['', 'Escolha quem é'], ['nova', 'Pessoa nova'], ['tirar', 'Tirar da lista']]
+      .concat(lista('pessoas').map((p) => [String(p.id), 'É ' + p.nome]));
+    for (const [v, t] of opcoes) {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = t;
+      sel.appendChild(o);
+    }
+    sel.value = pe.quemE;
+    sel.addEventListener('change', () => {
+      pe.quemE = sel.value;
+      atualizarTotalPessoas();
+    });
+    return sel;
+  };
+
   const renderizarPessoas = () => {
-    const opSelVal = no.querySelector('.cartao__operacao').value || null;
-    const perfil = perfilEfetivo(l, opSelVal);
-    const unidade = opSelVal ? perfil.unidadeProducao : (perfil.unidadeProducao || l.unidadeProducao);
+    const unidade = emQuilos() ? 'quilos' : unidadeEscolhida();
     const contaProducao = Boolean(unidade);
+    const colheita = naColheita();
+    mostrarAlqueire();
     const temOutroPessoa = pessoasEdit.some((pe) => !pe.pessoaId);
     if (!pessoasEdit.length) {
       grupoPessoas.hidden = true;
@@ -672,16 +790,21 @@ function montarDecisao(no, l) {
       return;
     }
     grupoPessoas.hidden = false;
-    no.querySelector('.cartao__titulo-pessoas').textContent = contaProducao
-      ? 'Quem trabalhou e quanto fez'
-      : 'Quem trabalhou';
+    no.querySelector('.cartao__titulo-pessoas').textContent = colheita
+      ? 'Quem colheu e quanto'
+      : contaProducao
+        ? 'Quem trabalhou e quanto fez'
+        : 'Quem trabalhou';
     const colunaQtd = no.querySelector('.cartao__col-qtd');
     colunaQtd.hidden = !contaProducao;
     if (contaProducao) colunaQtd.textContent = unidade[0].toUpperCase() + unidade.slice(1);
 
     const aviso = no.querySelector('.cartao__aviso-producao');
     if (temOutroPessoa) {
-      aviso.textContent = 'Tem gente fora da equipe. Cadastre ou escolha alguém da lista para poder aprovar.';
+      aviso.textContent = colheita
+        ? 'Tem gente fora da equipe. Pessoa nova entra como temporário quando você aprovar. ' +
+          'Se já tem cadastro com outro nome, escolha o nome certo.'
+        : 'Tem gente fora da equipe. Cadastre ou escolha alguém da lista para poder aprovar.';
       aviso.hidden = false;
     } else {
       aviso.hidden = true;
@@ -705,7 +828,9 @@ function montarDecisao(no, l) {
 
       // Quem não está na equipe ganha uma linha embaixo, para resolver.
       let linhaDeAcoes = null;
-      if (eraOutro && !pe.pessoaId) {
+      if (eraOutro && !pe.pessoaId && colheita) {
+        tdNome.appendChild(selectQuemE(pe));
+      } else if (eraOutro && !pe.pessoaId) {
         const tag = document.createElement('span');
         tag.className = 'etiqueta etiqueta--outro';
         tag.textContent = 'fora da equipe';
@@ -803,11 +928,19 @@ function montarDecisao(no, l) {
         const inQtd = entrada('linha-pessoa__qtd', pe.quantidade);
         inQtd.placeholder = 'opcional';
         inQtd.setAttribute('aria-label', 'Quantidade de ' + (pe.nome || pe.nomeOutro || 'pessoa'));
+        const conversao = document.createElement('small');
+        const converter = () => {
+          const q = emQuilos() ? numero(pe.quantidade) : null;
+          const alq = q > 0 ? emAlqueires(q, true, alqueire) : null;
+          conversao.textContent = alq === null ? '' : formatar(alq, 2) + ' alq.';
+        };
+        converter();
         inQtd.addEventListener('input', () => {
           pe.quantidade = inQtd.value;
+          converter();
           atualizarTotalPessoas();
         });
-        tdQtd.appendChild(inQtd);
+        tdQtd.append(inQtd, conversao);
         tr.append(tdQtd);
       }
 
@@ -828,9 +961,14 @@ function montarDecisao(no, l) {
     blocoTaxa.hidden = !usaProd;
     campoTaxa.required = usaProd;
     grupoEquip.hidden = perfil.equipamento === 'nao';
-    botaoAprovar.textContent = usaProd ? 'Aprovar aplicação' : 'Aprovar serviço';
+    botaoAprovar.textContent = textoDeAprovar();
     renderizarMotivosRapidos(no, l, perfil);
     renderizarPessoas();
+  };
+  const textoDeAprovar = () => {
+    if (naColheita()) return 'Aprovar colheita';
+    const perfil = perfilEfetivo(l, no.querySelector('.cartao__operacao').value || null);
+    return perfil.usaInsumo === true ? 'Aprovar aplicação' : 'Aprovar serviço';
   };
 
   // Talhões, agrupados por área.
@@ -1045,14 +1183,37 @@ function montarDecisao(no, l) {
   });
 
   campoTaxa.value = (l.sugestao && l.sugestao.taxaSugerida) ? formatar(l.sugestao.taxaSugerida, 1) : '';
+  talhaoDoAlqueire = talhaoUnico();
   aplicarPerfilNoCartao();
+
+  // Na colheita vale um talhão só: marcar outro desmarca o que estava.
+  no.querySelector('.cartao__talhoes').addEventListener('change', (e) => {
+    if (!naColheita() || !e.target.checked) return;
+    for (const c of no.querySelectorAll('.cartao__talhoes input:checked')) c.checked = c === e.target;
+  });
+  campoEm.addEventListener('change', renderizarPessoas);
+
+  // Outro talhão tem outro peso e outro valor.
+  const buscarAlqueire = async () => {
+    const id = talhaoUnico();
+    if (id === talhaoDoAlqueire) return;
+    talhaoDoAlqueire = id;
+    alqueire = null;
+    if (id !== null) {
+      const r = await api('POST', 'api/admin/lancamentos/' + l.id + '/conferir', { correcao: { talhaoIds: [id] } });
+      if (id !== talhaoDoAlqueire) return;
+      if (r.status === 200) alqueire = r.corpo.alqueire;
+    }
+    renderizarPessoas();
+  };
 
   const reconferir = async () => {
     no.dataset.confirmar = '';
     no.querySelector('.cartao__fora-do-comum').hidden = true;
     const opSelVal = no.querySelector('.cartao__operacao').value || null;
     const perfil = perfilEfetivo(l, opSelVal);
-    botaoAprovar.textContent = perfil.usaInsumo ? 'Aprovar aplicação' : 'Aprovar serviço';
+    botaoAprovar.textContent = textoDeAprovar();
+    if (naColheita()) await buscarAlqueire();
     if (!perfil.usaInsumo) return;
     let correcao;
     try { correcao = lerCorrecao(no, l, null, pessoasEdit, perfil); } catch (e) { return; }
@@ -1104,8 +1265,11 @@ function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
       throw new Error('Resolva o que está em amarelo: cadastre ou marque "Já escolhi o certo na lista acima".');
     }
   }
-  if (pessoasEdit && pessoasEdit.some((pe) => !pe.pessoaId)) {
-    throw new Error('Resolva as pessoas em amarelo: cadastre na equipe ou escolha alguém da lista.');
+  const colheita = perfil.unidadeProducao === UNIDADE_COLHEITA;
+  if (pessoasEdit && pessoasEdit.some((pe) => !pe.pessoaId && !(colheita && pe.quemE))) {
+    throw new Error(colheita
+      ? 'Escolha quem é cada pessoa que veio de fora da equipe.'
+      : 'Resolva as pessoas em amarelo: cadastre na equipe ou escolha alguém da lista.');
   }
   const talhaoIds = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) => Number(c.value));
   if (!talhaoIds.length) throw new Error('Marque pelo menos um talhão.');
@@ -1141,19 +1305,25 @@ function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
 
   if (Array.isArray(pessoasEdit) && pessoasEdit.length) {
     const contaProducao = Boolean(perfil.unidadeProducao);
+    const emQuilos = colheita && no.querySelector('.cartao__em').value === 'quilos';
     const listaPessoas = [];
     for (const pe of pessoasEdit) {
-      const item = { pessoaId: Number(pe.pessoaId) };
+      const deFora = colheita && !pe.pessoaId;
+      if (deFora && pe.quemE === 'tirar') continue;
+      const item = deFora && pe.quemE === 'nova'
+        ? { nomeOutro: pe.nomeOutro }
+        : { pessoaId: Number(pe.pessoaId || pe.quemE) };
       if (contaProducao) {
         const q = numero(pe.quantidade);
-        if (q !== null) {
+        // Na colheita, zero é o mesmo que deixar em branco: não colheu.
+        if (q !== null && !(colheita && q === 0)) {
           if (Number.isNaN(q) || !(q > 0)) {
             throw new Error('Quantidade inválida para ' + (pe.nome || pe.nomeOutro || 'pessoa') + '. Use número maior que zero ou deixe em branco.');
           }
           if (talhaoIds.length > 1) {
             throw new Error('Para anotar quanto cada um fez, marque um talhão só.');
           }
-          item.quantidade = q;
+          item[emQuilos ? 'pesoKg' : 'quantidade'] = q;
         }
       }
       listaPessoas.push(item);
@@ -1222,8 +1392,12 @@ async function aprovar(no, l, resolvidos, pessoasEdit) {
   }
   const virou = r.corpo.aplicacaoId != null
     ? 'virou a aplicação #' + r.corpo.aplicacaoId
-    : 'virou o serviço #' + r.corpo.servicoId;
+    : perfil.unidadeProducao === UNIDADE_COLHEITA
+      ? 'já está na Colheita'
+      : 'virou o serviço #' + r.corpo.servicoId;
   mensagem('Lançamento #' + l.id + ' aprovado: ' + virou + '.', 'ok');
+  // Quem entrou agora na equipe já aparece na lista dos outros cartões.
+  if ((correcao.pessoas || []).some((p) => p.nomeOutro)) await carregarCadastroBase();
   carregarFila();
 }
 

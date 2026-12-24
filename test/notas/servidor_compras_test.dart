@@ -89,6 +89,79 @@ void main() {
     expect((ruim.single as Map)['erro'], isNotNull);
   });
 
+  Future<List<Map<String, dynamic>>> previaXml(List<String> conteudos) async =>
+      [
+        for (final n in await post(
+          '/api/xml/previa',
+          jsonEncode([
+            for (final (i, c) in conteudos.indexed)
+              {'nome': 'nota$i.xml', 'conteudo': c},
+          ]),
+        ) as List)
+          (n as Map).cast<String, dynamic>(),
+      ];
+
+  test('dois guardando a mesma nota: só o primeiro grava', () async {
+    final linhas = (await previaXml([xml])).single['linhas'] as List;
+    await post('/api/xml/gravar', jsonEncode(linhas));
+    await expectLater(
+      post('/api/xml/gravar', jsonEncode(linhas)),
+      throwsA(isA<Exception>()),
+    );
+    expect(await compras.listarTodos(), hasLength(3));
+
+    // Quem viu o aviso "já está guardada" e quis gravar assim mesmo, grava.
+    final outra = (await previaXml([xml])).single;
+    expect(outra['jaExiste'], isTrue);
+    await post(
+      '/api/xml/gravar',
+      jsonEncode([
+        for (final l in outra['linhas'] as List)
+          {...l as Map, 'jaExiste': outra['jaExiste']},
+      ]),
+    );
+    expect(await compras.listarTodos(), hasLength(6));
+  });
+
+  test('a mesma nota escolhida duas vezes vem marcada na segunda', () async {
+    final notas = await previaXml([xml, xml]);
+    expect([for (final n in notas) n['repetida']], [false, true]);
+    expect([for (final n in notas) n['jaExiste']], [false, false]);
+  });
+
+  test('um arquivo ruim não derruba a prévia dos outros', () async {
+    final notas = await previaXml([
+      xml.substring(0, 900),
+      xml.replaceFirst('3.0000</qCom>', '-3</qCom>'),
+      xml,
+    ]);
+    expect(
+      notas[0]['erro'],
+      'O arquivo não é um XML ou veio cortado. Baixe a nota de novo.',
+    );
+    expect(notas[1]['erro'], contains('não pode ser negativa'));
+    expect(notas[2]['linhas'], hasLength(3));
+  });
+
+  test('planilha sem nenhuma compra não troca nem apaga nada', () async {
+    await post(
+      '/api/planilha/gravar',
+      jsonEncode({'csv': csv, 'modo': 'acrescentar'}),
+    );
+    final antes = (await compras.listarTodos()).length;
+    final soCabecalho = csv.split('\n').first;
+    for (final pedido in [
+      () => post('/api/planilha/previa', soCabecalho),
+      () => post(
+        '/api/planilha/gravar',
+        jsonEncode({'csv': soCabecalho, 'modo': 'trocar'}),
+      ),
+    ]) {
+      await expectLater(pedido(), throwsA(isA<Exception>()));
+    }
+    expect(await compras.listarTodos(), hasLength(antes));
+  });
+
   test('apaga as cópias repetidas', () async {
     await post(
       '/api/planilha/gravar',

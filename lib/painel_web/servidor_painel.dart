@@ -15,13 +15,17 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/dados_exemplo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
+import 'package:caderno_fazenda/colheita/colheita_service.dart';
+import 'package:caderno_fazenda/colheita/gastos_da_colheita_despesas.dart';
 import 'package:caderno_fazenda/copia/copia_banco.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/despesas_service.dart';
-import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/despesas/recibos.dart';
+import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -37,19 +41,31 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
+import 'package:caderno_fazenda/painel_web/arquivos_dos_gastos.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
+import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
+import 'package:caderno_fazenda/painel_web/carregador_gastos.dart';
 import 'package:caderno_fazenda/painel_web/carregador_telas.dart';
+import 'package:caderno_fazenda/painel_web/moldura_painel.dart'
+    show ContextoMenu;
 import 'package:caderno_fazenda/painel_web/paginas_entrada.dart';
 import 'package:caderno_fazenda/painel_web/paginas_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/folha_do_recibo.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart'
+    show linkDosRecibos;
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
@@ -99,13 +115,16 @@ class ServidorPainel {
   /// Agente de ajuda (DeepSeek) do perfil administrador (compartilhado com
   /// `/campo/` e `/campo/aprovacoes`).
   final AgenteAjuda _agenteAjuda;
-  late final DespesasRepository _despesasRepo;
-  late final DespesasService _despesasService;
-  late final AcoesDespesas _acoesDespesas;
+  late final RecibosRepository _recibos;
+  late final AcoesGastos _acoesGastos;
+  late final ArquivosDosGastos _arquivosDosGastos;
+  late final ColheitaService _colheita;
+  late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
+  late final AcoesPessoas _acoesPessoas;
   late final AcoesFolha _acoesFolha;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
@@ -138,8 +157,8 @@ class ServidorPainel {
   /// Sem [compras], as compras ficam em memória (testes e demonstração).
   /// Opcionalmente recebe [campo] e [chaveSessaoCampo] para compartilhar o
   /// registro pelo celular (`/campo/`) no mesmo servidor.
-  /// Sem [despesas], usa MySQL quando `statusBanco.conexao != null` e memória
-  /// nos demais casos.
+  /// Sem [despesas] e [recibos], usa MySQL quando `statusBanco.conexao != null`
+  /// e memória nos demais casos.
   ///
   /// [folha] é o banco da folha de pagamento: só é usado online e só pelo
   /// [dono]. Sem ele, a aba Folha explica [motivoFolhaDesligada].
@@ -149,6 +168,7 @@ class ServidorPainel {
     ParametrosRepository? parametrosRepo,
     ComprasRepository? compras,
     DespesasRepository? despesas,
+    RecibosRepository? recibos,
     CampoRepository? campo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
@@ -172,13 +192,22 @@ class ServidorPainel {
          ajustarPagina: dominios.isEmpty ? null : comAppInstalavel,
        ),
        _agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave() {
-    _despesasRepo =
-        despesas ??
-        (statusBanco.conexao != null
-            ? DespesasRepositoryMysql(statusBanco.conexao!)
-            : DespesasRepositoryMemoria());
-    _despesasService = DespesasService(_despesasRepo);
-    _acoesDespesas = AcoesDespesas(_despesasService, _repos.auditoria);
+    final conexao = statusBanco.conexao;
+    final gastos = DespesasService(
+      despesas ??
+          (conexao == null
+              ? DespesasRepositoryMemoria()
+              : DespesasRepositoryMysql(conexao)),
+      agora: _agoraBrasilia,
+    );
+    _recibos =
+        recibos ??
+        (conexao == null
+            ? RecibosRepositoryMemoria()
+            : RecibosRepositoryMysql(conexao));
+    final envios = EnviosEmEspera();
+    _acoesGastos = AcoesGastos(gastos, _recibos, envios, _repos.auditoria);
+    _arquivosDosGastos = ArquivosDosGastos(gastos, _recibos, _repos.pessoas);
     _parametrosRepo =
         parametrosRepo ??
         escolherRepositorioDeParametros(
@@ -192,6 +221,8 @@ class ServidorPainel {
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
+    _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
+    _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
     _autenticacaoCampo = Autenticacao(
       _campoRepo,
       chaveAssinatura: chaveSessaoCampo ?? textoAleatorio(),
@@ -201,6 +232,12 @@ class ServidorPainel {
       _campoRepo,
       _repos.auditoria,
       dono: this.dono,
+    );
+    _acoesPessoas = AcoesPessoas(
+      _repos,
+      _campoRepo,
+      _autenticacaoCampo,
+      agora: _agoraBrasilia,
     );
     _acoesFolha = AcoesFolha(
       online ? folha : null,
@@ -226,8 +263,8 @@ class ServidorPainel {
       parametros: () => this.parametros,
       campo: _campoRepo,
       aprovacao: _aprovacaoCampo,
-      despesas: _despesasService,
-      acoesDespesas: _acoesDespesas,
+      colheita: CarregadorColheita(_repos, _colheita),
+      gastos: CarregadorGastos(gastos, _recibos, envios),
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
       copias: _copias,
@@ -344,11 +381,7 @@ class ServidorPainel {
       await _compras.atender(
         req,
         prefixo: '/compras',
-        menu: () async => (
-          usuarioLogado: admin?.nome,
-          pendentesCampo: await _telas.pendentesDoCampo(),
-          mostrarFolha: online && ehDonoDaFazenda(admin, dono),
-        ),
+        menu: () => _menu(admin),
       );
       return;
     }
@@ -411,19 +444,28 @@ class ServidorPainel {
           tipo: ContentType('text', 'csv', charset: 'utf-8'),
           bytes: utf8.encode(await _planilhaDeServicos(q)),
         );
-      case final caminho when caminho.startsWith('/exportar/despesas/'):
-        final planilha = await _acoesDespesas.exportarCsv(
-          caminho.substring('/exportar/despesas/'.length),
+      case '/exportar/colheita.csv':
+        await _enviarArquivo(
+          req,
+          nome: 'colheita.csv',
+          tipo: ContentType('text', 'csv', charset: 'utf-8'),
+          bytes: utf8.encode(await _planilhaDaColheita(q)),
         );
-        if (planilha == null) {
+      case '/colheita/recibo':
+        await _mostrarRecibosDaColheita(req, admin);
+      case '/gastos/recibo':
+        await _mostrarFotoDoRecibo(req);
+      case final caminho when caminho.startsWith('/exportar/'):
+        final arquivo = await _arquivosDosGastos.montar(caminho, q);
+        if (arquivo == null) {
           await _enviarNaoExiste(req);
           return;
         }
         await _enviarArquivo(
           req,
-          nome: planilha.nome,
-          tipo: ContentType('text', 'csv', charset: 'utf-8'),
-          bytes: utf8.encode(planilha.csv),
+          nome: arquivo.nome,
+          tipo: arquivo.tipo,
+          bytes: arquivo.bytes,
         );
       default:
         await _enviarNaoExiste(req);
@@ -446,12 +488,83 @@ class ServidorPainel {
     );
   }
 
+  Future<String> _planilhaDaColheita(Map<String, String> q) async {
+    final anos = await _repos.colheita.anos();
+    final linhas = await _repos.colheita.linhas(
+      lerFiltroColheita(
+        q,
+        anoPadrao: anos.firstOrNull ?? _agoraBrasilia().year,
+      ),
+    );
+    final pagamentos = await _repos.colheita.pagamentos(
+      limite: await _repos.colheita.contarPagamentos(),
+    );
+    return gerarCsvColheita(
+      linhas,
+      talhoes: {
+        for (final t in await _repos.talhoes.listarTodos())
+          t.id!: '${t.area.nome} / ${t.nome}',
+      },
+      pessoas: {for (final p in await _repos.pessoas.listar()) p.id!: p.nome},
+      pagoEm: {for (final p in pagamentos) p.id!: p.data},
+    );
+  }
+
+  Future<void> _mostrarRecibosDaColheita(
+    HttpRequest req,
+    UsuarioCampo? admin,
+  ) async {
+    final q = req.uri.queryParameters;
+    final recibos = await _colheita.recibos({
+      for (final id in (q['id'] ?? '').split(',')) ?int.tryParse(id),
+    });
+    if (recibos.isEmpty) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarHtml(
+      req,
+      renderizarRecibos(
+        recibos,
+        talhoes: {for (final t in await _repos.talhoes.listarTodos()) t.id!: t},
+        menu: await _menu(admin),
+        fazenda: parametros.nomeFazenda,
+        acabouDeFechar: q['novo'] == '1',
+      ),
+    );
+  }
+
+  /// A foto (ou o PDF) do recibo de um gasto, aberta no próprio navegador.
+  Future<void> _mostrarFotoDoRecibo(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final recibo = id == null ? null : await _recibos.comId(id);
+    final foto = recibo == null ? null : await _recibos.conteudo(recibo);
+    if (recibo == null || foto == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarArquivo(
+      req,
+      nome: 'recibo-${recibo.id}.${recibo.formato.extensao}',
+      tipo: ContentType.parse(recibo.formato.mime),
+      bytes: foto,
+      baixar: false,
+    );
+  }
+
+  /// O que o menu mostra nas telas que não passam por [CarregadorDeTelas].
+  Future<ContextoMenu> _menu(UsuarioCampo? admin) async => (
+    usuarioLogado: admin?.nome,
+    pendentesCampo: await _telas.pendentesDoCampo(),
+    mostrarFolha: online && ehDonoDaFazenda(admin, dono),
+  );
+
   /// Os pedidos que gravam. O que a pessoa mandou é lido antes de entrar na
   /// fila, para uma internet lenta não segurar quem já terminou de mandar.
   Future<void> _receber(HttpRequest req, UsuarioCampo? admin) async {
     switch (req.uri.path) {
-      case '/acao/despesas/importar-previa':
-        await _tratarUploadDespesas(req);
+      case final caminho when caminho.startsWith(_acaoDosGastos):
+        await _receberGastos(req, admin);
       case '/acao/folha/importar-previa':
         await _tratarUploadFolha(req, admin);
       case '/acao/copia':
@@ -462,55 +575,47 @@ class ServidorPainel {
         try {
           formulario = await _lerFormulario(req);
         } on _FormularioGrandeDemais {
-          await _enviarAviso(
-            req,
-            status: HttpStatus.requestEntityTooLarge,
-            titulo: 'Texto grande demais',
-            texto: 'Nada foi salvo. Volte, encurte o texto e tente de novo.',
-            link: (href: '/', texto: 'Voltar ao início'),
-          );
+          await _enviarTextoGrandeDemais(req);
           return;
         }
-        await _gravacoes.fazer(() => _tratarPost(req, formulario, admin));
+        await _gravacoes.fazer(
+          () => req.uri.path.startsWith(_acaoDaColheita)
+              ? _tratarColheita(req, formulario, admin)
+              : _tratarPost(req, formulario, admin),
+        );
     }
   }
 
-  Future<void> _tratarUploadDespesas(HttpRequest req) async {
-    const parte = {'ver': 'planilha'};
+  static const _acaoDosGastos = '/acao/gastos/';
+
+  /// O que a tela Gastos grava. Com foto ou extrato, o envio chega em partes.
+  Future<void> _receberGastos(HttpRequest req, UsuarioCampo? admin) async {
+    final acao = req.uri.path.substring(_acaoDosGastos.length);
+    final FormularioEnviado envio;
     try {
-      final arquivos = await lerUploadCsv(req);
-      final res = await _acoesDespesas.prepararImportacao(arquivos);
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        extra: {...parte, 'previa': ?res.previaToken},
-        ancora: res.focoSecao,
-      );
-    } on SystemAgroException catch (erro) {
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        erro: erro.mensagem,
-        extra: parte,
-      );
+      envio = req.headers.contentType?.mimeType == 'multipart/form-data'
+          ? await _acoesGastos.lerArquivos(req, acao)
+          : (campos: await _lerFormulario(req), arquivos: const []);
+    } on _FormularioGrandeDemais {
+      await _enviarTextoGrandeDemais(req);
+      return;
     } on FormatException catch (erro) {
-      await _redirecionar(
+      await _irPara(
         req,
-        aba: 'despesas',
-        erro: erro.message,
-        extra: parte,
+        AcoesGastos.semOEnvio(acao, req.uri.queryParameters, erro.message),
       );
-    } catch (erro, pilha) {
-      RegistroErros.registrar('painel upload csv despesas', erro, pilha);
-      await _redirecionar(
-        req,
-        aba: 'despesas',
-        erro:
-            'Não deu para ler os arquivos. Confira se são os .csv baixados '
-            'da planilha.',
-        extra: parte,
-      );
+      return;
     }
+    await _irPara(
+      req,
+      await _gravacoes.fazer(
+        () => _acoesGastos.responder(
+          acao,
+          envio,
+          por: admin?.nome ?? 'painel do escritório',
+        ),
+      ),
+    );
   }
 
   /// Monta o arquivo com tudo o que está no banco e manda para baixar.
@@ -559,6 +664,57 @@ class ServidorPainel {
       tipo: ContentType('application', 'zip'),
       bytes: copia.zip,
     );
+  }
+
+  static const _acaoDaColheita = '/acao/colheita/';
+
+  Future<void> _tratarColheita(
+    HttpRequest req,
+    Map<String, List<String>> form,
+    UsuarioCampo? admin,
+  ) async {
+    final acao = req.uri.path.substring(_acaoDaColheita.length);
+    final parte = _acoesColheita.aoDarErrado(acao, form);
+    Future<void> voltar(String erro, {String? conferir}) => _redirecionar(
+      req,
+      aba: 'colheita',
+      erro: erro,
+      extra: {...parte, 'conferir': ?conferir},
+    );
+    try {
+      final depois = await _acoesColheita.fazer(
+        acao,
+        form,
+        por: admin?.nome ?? 'painel do escritório',
+        criadoPor: admin?.id,
+      );
+      if (depois == null) {
+        await _redirecionar(req, aba: 'colheita');
+        return;
+      }
+      if (depois.recibos.isNotEmpty) {
+        await _irPara(req, '${linkDosRecibos(depois.recibos)}&novo=1');
+        return;
+      }
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        ok: depois.ok,
+        extra: depois.lugar,
+      );
+    } on ValorForaDoComumException catch (erro) {
+      await voltar(
+        '${comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
+        'novo.',
+        conferir: acao == 'adiantar' ? 'adiantamento' : '1',
+      );
+    } on DadoInvalidoException catch (erro) {
+      await voltar(comPonto(erro.frase));
+    } on SystemAgroException catch (erro) {
+      await voltar(erro.mensagem);
+    } on FormatException catch (erro) {
+      await voltar(erro.message);
+    }
   }
 
   Future<void> _tratarPost(
@@ -617,118 +773,44 @@ class ServidorPainel {
           final ok = await _acoesCorrecoes.excluir(form, por: por);
           await _redirecionar(req, aba: 'correcoes', ok: ok, extra: parte);
 
-        case '/acao/despesas/dar-baixa':
-        case '/acao/despesas/lancar-conta':
-        case '/acao/despesas/lancar-pagamento':
-        case '/acao/despesas/cadastrar-conta':
-        case '/acao/despesas/alternar-conta':
-        case '/acao/despesas/importar-confirmar':
-          abaDestino = 'despesas';
-          final mesDaConta = Competencia.ler(_campoOpcional(form, 'mes') ?? '');
-          parte = switch (caminho) {
-            '/acao/despesas/dar-baixa' => const {'ver': 'pagar'},
-            '/acao/despesas/lancar-conta' ||
-            '/acao/despesas/lancar-pagamento' => {
-              'ver': 'mes',
-              'mes': ?mesDaConta?.iso,
-            },
-            '/acao/despesas/importar-confirmar' => const {'ver': 'planilha'},
-            _ => const {'ver': 'contas'},
-          };
-          final res = await switch (caminho) {
-            '/acao/despesas/dar-baixa' => _acoesDespesas.darBaixa(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/lancar-conta' => _acoesDespesas.lancarConta(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/lancar-pagamento' => _acoesDespesas.lancarPagamento(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/cadastrar-conta' => _acoesDespesas.cadastrarConta(
-              form,
-              por: por,
-            ),
-            '/acao/despesas/alternar-conta' => _acoesDespesas.alternarConta(
-              form,
-              por: por,
-            ),
-            _ => _acoesDespesas.confirmarImportacao(form, por: por),
-          };
-          if (res.avisoConfirmacao != null) {
-            final token = _acoesDespesas.guardarAviso(res);
-            await _redirecionar(
-              req,
-              aba: 'despesas',
-              extra: {...parte, 'aviso': token},
-              ancora: res.focoSecao,
-            );
-          } else {
-            await _redirecionar(req, aba: 'despesas', ok: res.ok, extra: parte);
-          }
-
         case '/acao/equipe/nova-pessoa':
-          final voltar = _campoOpcional(form, 'voltar') == 'aprovacoes'
-              ? 'aprovacoes'
-              : 'equipe';
-          abaDestino = voltar;
-          if (voltar == 'equipe') {
-            parte = const {'ver': 'pessoas'};
-          }
-          final nome = _campo(form, 'nome');
-          final vinculo = VinculoPessoa.deCodigo(
-            _campoOpcional(form, 'vinculo') ?? 'fixo',
-          );
-          final existente = await _repos.pessoas.buscarPorNome(nome);
-          if (existente != null) {
-            throw FormatException('Já existe "${existente.nome}" na equipe.');
-          }
-          final salva = await _repos.pessoas.salvar(
-            PessoaEquipe(nome: nome, vinculo: vinculo),
-          );
-          _repos.auditoria.registrar(
-            tabela: 'pessoa_equipe',
-            chaveRegistro: '${salva.id}',
-            acao: 'CADASTRO',
-            resumo: 'Pessoa ${salva.nome} (${salva.vinculo.codigo})',
-            origem: por,
-          );
-          await _redirecionar(
-            req,
-            aba: voltar,
-            ok: '"${salva.nome}" entrou na equipe.',
-            extra: parte,
-          );
-
+        case '/acao/equipe/mudar-pessoa':
         case '/acao/equipe/alternar-pessoa':
-          abaDestino = 'equipe';
-          parte = const {'ver': 'pessoas'};
-          final pessoaId = _campoInteiro(form, 'pessoa_id', 'pessoa');
-          final pessoa = await _repos.pessoas.buscarPorId(pessoaId);
-          if (pessoa == null) {
-            throw const FormatException('Pessoa não encontrada.');
-          }
-          pessoa.ativo = !pessoa.ativo;
-          await _repos.pessoas.salvar(pessoa);
-          _repos.auditoria.registrar(
-            tabela: 'pessoa_equipe',
-            chaveRegistro: '${pessoa.id}',
-            acao: 'ALTERACAO',
-            resumo:
-                '${pessoa.ativo ? 'Reativada' : 'Desativada'}: ${pessoa.nome}',
-            origem: por,
-          );
+        case '/acao/equipe/chegada':
+        case '/acao/equipe/saida':
+        case '/acao/equipe/voltou':
+          // Em Aprovações dá para cadastrar quem falta sem sair da tela.
+          final deAprovacoes = _campoOpcional(form, 'voltar') == 'aprovacoes';
+          abaDestino = deAprovacoes ? 'aprovacoes' : 'equipe';
+          parte = deAprovacoes
+              ? const {}
+              : switch (caminho) {
+                  '/acao/equipe/chegada' ||
+                  '/acao/equipe/saida' ||
+                  '/acao/equipe/voltou' => const {'ver': 'temporarios'},
+                  '/acao/equipe/mudar-pessoa' => {
+                    'ver': 'pessoas',
+                    'pessoa_id': ?_campoOpcional(form, 'pessoa_id'),
+                  },
+                  _ => const {'ver': 'pessoas'},
+                };
+          final quem = (admin: admin, origem: _origemDoPedido(req));
+          final depois = await switch (caminho) {
+            '/acao/equipe/nova-pessoa' => _acoesPessoas.cadastrar(form, quem),
+            '/acao/equipe/mudar-pessoa' => _acoesPessoas.mudar(form, quem),
+            '/acao/equipe/alternar-pessoa' => _acoesPessoas.alternar(
+              form,
+              quem,
+            ),
+            '/acao/equipe/chegada' => _acoesPessoas.chegaram(form, quem),
+            '/acao/equipe/saida' => _acoesPessoas.sairam(form, quem),
+            _ => _acoesPessoas.voltou(form, quem),
+          };
           await _redirecionar(
             req,
-            aba: 'equipe',
-            ok: pessoa.ativo
-                ? '"${pessoa.nome}" voltou para a lista de quem trabalha.'
-                : '"${pessoa.nome}" saiu da lista de quem trabalha. O que já '
-                      'fez continua guardado.',
-            extra: parte,
+            aba: abaDestino,
+            ok: depois.ok,
+            extra: deAprovacoes ? const {} : {'ver': depois.ver},
           );
 
         case '/acao/equipe/alternar-trabalhador':
@@ -1158,7 +1240,8 @@ class ServidorPainel {
         req,
         aba: abaDestino,
         erro:
-            '${erro.mensagem}. Se está certo, marque "Conferi" e '
+            '${lancamento == null ? erro.mensagem : erro.frase}. Se está '
+            'certo, marque "Conferi" e '
             '${lancamento == null ? 'salve' : 'aprove'} de novo.',
         extra: {...parte, 'conferir': lancamento ?? '1'},
         ancora: lancamento == null ? null : 'lancamento-$lancamento',
@@ -1167,7 +1250,11 @@ class ServidorPainel {
       await _redirecionar(
         req,
         aba: abaDestino,
-        erro: erro.mensagem,
+        erro:
+            erro is DadoInvalidoException &&
+                const {'aprovacoes', 'equipe'}.contains(abaDestino)
+            ? '${erro.frase}.'
+            : erro.mensagem,
         extra: parte,
       );
     } on FormatException catch (erro) {
@@ -1208,9 +1295,7 @@ class ServidorPainel {
     }
 
     final dataTexto = _campoOpcional(form, 'data');
-    final data = dataTexto == null
-        ? _agoraBrasilia()
-        : DateTime.parse(dataTexto);
+    final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
     final taxa = _campoNumero(form, 'taxa', 'taxa de calda');
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
@@ -1393,8 +1478,15 @@ class ServidorPainel {
 
     final pessoaCount =
         int.tryParse(_campoOpcional(form, 'pessoa_count') ?? '') ?? 0;
+    final colheita = operacaoEfetiva?.colheita ?? false;
+    final dia = lerDataIsoOpcional(_campoOpcional(form, 'data'));
+    if (dia == null && form.containsKey('data')) {
+      throw const FormatException('Preencha o dia.');
+    }
     List<PessoaLancamento>? pessoas;
-    if (pessoaCount > 0) {
+    if (colheita && lancamentoAtual != null && pessoaCount > 0) {
+      pessoas = await _quemColheu(form, lancamentoAtual);
+    } else if (pessoaCount > 0) {
       pessoas = <PessoaLancamento>[];
       for (var i = 0; i < pessoaCount; i++) {
         final pessoaId = int.tryParse(
@@ -1421,6 +1513,7 @@ class ServidorPainel {
       taxaLitrosPorHa: taxa,
       dosesPrevistas: previstas,
       correcao: CorrecaoLancamento(
+        data: dia,
         operacaoId: operacaoId,
         talhaoIds: talhaoIds,
         aplicadorIds: aplicadorIds,
@@ -1429,9 +1522,45 @@ class ServidorPainel {
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
-    return resultado.aplicacao != null
-        ? 'Anotação aprovada: virou a aplicação #${resultado.aplicacao!.id}.'
-        : 'Anotação aprovada: já conta em Serviços.';
+    if (resultado.aplicacao case final aplicacao?) {
+      return 'Anotação aprovada: virou a aplicação #${aplicacao.id}.';
+    }
+    return 'Anotação aprovada: já ${colheita ? 'está na Colheita' : 'conta em Serviços'}.';
+  }
+
+  /// Quanto cada um colheu, como a secretária deixou em Aprovações. Quem veio
+  /// escrito à mão segue só com o nome quando é para entrar na equipe.
+  Future<List<PessoaLancamento>> _quemColheu(
+    Map<String, List<String>> form,
+    LancamentoCampo lancamento,
+  ) async {
+    final emQuilos = _campoOpcional(form, 'em') == 'quilos';
+    final nomes = {for (final p in await _repos.pessoas.listar()) p.id: p.nome};
+    final pessoas = <PessoaLancamento>[];
+    for (final (i, veio) in lancamento.pessoas.indexed) {
+      final quem = _campoOpcional(form, 'pessoa_id_$i');
+      if (quem == QuemVeioDeFora.tirar) {
+        continue;
+      }
+      final comEsseNome = quem == QuemVeioDeFora.comEsseNome;
+      final id = comEsseNome ? null : int.tryParse(quem ?? '');
+      final nome = veio.nomeOutro ?? nomes[veio.pessoaId] ?? 'uma pessoa';
+      if (id == null && !(comEsseNome && veio.nomeOutro != null)) {
+        throw FormatException('Escolha quem é $nome.');
+      }
+      final digitado = _campoNumeroOpcional(form, 'pessoa_qtd_$i', nome);
+      // Zero é o mesmo que deixar em branco: não colheu.
+      final quanto = digitado == 0 ? null : digitado;
+      pessoas.add(
+        PessoaLancamento(
+          pessoaId: id,
+          nomeOutro: comEsseNome ? veio.nomeOutro : null,
+          quantidade: emQuilos ? null : quanto,
+          pesoKg: emQuilos ? quanto : null,
+        ),
+      );
+    }
+    return pessoas;
   }
 
   Future<String> _acaoRecusarCampo(
@@ -2004,6 +2133,14 @@ class ServidorPainel {
     jaTemApp: true,
   );
 
+  Future<void> _enviarTextoGrandeDemais(HttpRequest req) => _enviarAviso(
+    req,
+    status: HttpStatus.requestEntityTooLarge,
+    titulo: 'Texto grande demais',
+    texto: 'Nada foi salvo. Volte, encurte o texto e tente de novo.',
+    link: (href: '/', texto: 'Voltar ao início'),
+  );
+
   Future<void> _enviarNaoExiste(HttpRequest req) => _enviarAviso(
     req,
     status: HttpStatus.notFound,
@@ -2012,16 +2149,21 @@ class ServidorPainel {
     link: (href: '/', texto: 'Ir para o início'),
   );
 
+  /// Com [baixar] em `false`, o navegador abre o arquivo em vez de guardar.
   Future<void> _enviarArquivo(
     HttpRequest req, {
     required String nome,
     required ContentType tipo,
     required List<int> bytes,
+    bool baixar = true,
   }) async {
     req.response.headers
       ..contentType = tipo
       ..contentLength = bytes.length
-      ..set('Content-Disposition', 'attachment; filename="$nome"')
+      ..set(
+        'Content-Disposition',
+        '${baixar ? 'attachment' : 'inline'}; filename="$nome"',
+      )
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('Cache-Control', 'no-store');
     if (req.method != 'HEAD') {
@@ -2045,14 +2187,23 @@ class ServidorPainel {
         ...extra,
         'aba': aba,
         'ok': ?ok,
-        'erro': ?erro,
+        'erro': ?_curta(erro),
       },
       fragment: ancora,
     );
+    await _irPara(req, destino.toString());
+  }
+
+  Future<void> _irPara(HttpRequest req, String endereco) async {
     req.response.statusCode = HttpStatus.seeOther;
-    req.response.headers.set(HttpHeaders.locationHeader, destino.toString());
+    req.response.headers.set(HttpHeaders.locationHeader, endereco);
     await req.response.close();
   }
+
+  /// A frase de erro repete o que foi digitado: um texto colado por engano não
+  /// pode ir inteiro no endereço da página.
+  static String? _curta(String? erro) =>
+      erro == null || erro.length <= 500 ? erro : '${erro.substring(0, 499)}…';
 
   /// Os filtros e a página da lista de onde o pedido saiu, para a pessoa
   /// voltar ao mesmo lugar depois de salvar.
@@ -2069,6 +2220,8 @@ class ServidorPainel {
       'tipo',
       'mes',
       'ano',
+      'pessoa_id',
+      'pagamento',
     };
     try {
       final origem = Uri.parse(

@@ -1,22 +1,19 @@
-import 'dart:async';
-
+import 'package:caderno_fazenda/despesas/conferencia_banco.dart';
+import 'package:caderno_fazenda/despesas/conferencias.dart';
 import 'package:caderno_fazenda/despesas/consultas_despesas.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/gastos_fixos.dart';
+import 'package:caderno_fazenda/despesas/gravador_despesas.dart';
+import 'package:caderno_fazenda/despesas/juntar_planilha.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
+import 'package:caderno_fazenda/despesas/novo_gasto.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 
-/// Identificador estável de um cheque para dar baixa sem depender da posição
-/// dele na lista (protege quando dois administradores usam ao mesmo tempo).
-String assinaturaDoCheque(Pagamento p) {
-  final data = p.data == null ? '' : dataIso(p.data!);
-  final valorCent = (p.valor * 100).round();
-  return '${p.numeroCheque.trim()}|${normalizar(p.conta)}|${p.mesDaConta.iso}'
-      '|$valorCent|$data';
-}
+export 'package:caderno_fazenda/despesas/novo_gasto.dart';
 
 /// Resumo de uma aba lida para prévia de importação CSV.
 class ResumoAbaImportacao {
@@ -25,6 +22,9 @@ class ResumoAbaImportacao {
   final int naPlanilha;
   final int novos;
   final int alterados;
+
+  /// O que veio da planilha antes, não está mais nela e vai sair daqui.
+  final List<String> saem;
   final List<String> avisos;
 
   const ResumoAbaImportacao({
@@ -33,6 +33,7 @@ class ResumoAbaImportacao {
     required this.naPlanilha,
     required this.novos,
     required this.alterados,
+    required this.saem,
     required this.avisos,
   });
 }
@@ -43,10 +44,14 @@ class PreviaImportacaoDespesas {
   final List<ResumoAbaImportacao> resumos;
   final List<String> abasMantidas;
 
+  /// Quantos gastos foram lançados aqui: a planilha não mexe neles.
+  final int gastosDoSistema;
+
   const PreviaImportacaoDespesas({
     required this.leituras,
     required this.resumos,
     required this.abasMantidas,
+    required this.gastosDoSistema,
   });
 }
 
@@ -106,319 +111,762 @@ DateTime lerDataDespesa(
   return data;
 }
 
-/// Regras de negócio de despesas e cheques, com fila para evitar que dois
-/// administradores ao mesmo tempo apaguem a mudança um do outro.
+/// Um valor tantas vezes maior que o maior já lançado naquele tipo é quase
+/// sempre vírgula esquecida.
+const int _vezesOMaiorValorComum = 10;
+
+/// Com menos gastos que isto num tipo ainda não dá para saber o que é comum.
+const int _gastosParaSaberOComum = 3;
+
+/// Uma data mais longe que isto de hoje é quase sempre o ano digitado errado.
+const int _diasNoFuturoComuns = 62;
+const int _diasNoPassadoComuns = 366;
+
+/// As regras de lançar, corrigir, pagar e apagar gastos, e de dar baixa em
+/// cheque.
 ///
-/// Toda operação de escrita roda uma por vez ([_umPorVez]): recarrega os dados
-/// atuais do repositório, valida as regras, aplica a mudança e grava.
+/// Tudo o que muda alguma coisa passa pelo [gravador], um pedido por vez:
+/// recarrega os dados, confere as regras, muda e grava só a diferença.
 class DespesasService {
-  final DespesasRepository _repo;
-  final DateTime Function() _agora;
+  /// Por onde passa tudo o que muda os gastos.
+  final GravadorDespesas gravador;
 
-  Future<void> _fila = Future<void>.value();
+  DespesasService(DespesasRepository repo, {DateTime Function()? agora})
+    : gravador = GravadorDespesas(repo, agora: agora);
 
-  DespesasService(this._repo, {DateTime Function()? agora})
-    : _agora = agora ?? DateTime.now;
+  DateTime get _hoje => gravador.hoje;
 
-  DateTime get _hoje {
-    final a = _agora();
-    return DateTime(a.year, a.month, a.day);
-  }
+  String get origem => gravador.origem;
 
-  String get origem => _repo.origem;
+  Future<DadosDespesas> carregar() => gravador.carregar();
 
-  Future<DadosDespesas> carregar() => _repo.carregar();
+  // -------------------------------------------------------------------------
+  // Tipos de gasto
+  // -------------------------------------------------------------------------
 
-  Future<T> _umPorVez<T>(Future<T> Function() acao) async {
-    final anterior = _fila;
-    final minhaVez = Completer<void>();
-    final atual = minhaVez.future;
-    _fila = atual;
-    try {
-      await anterior;
-      return await acao();
-    } finally {
-      minhaVez.complete();
-      if (identical(_fila, atual)) {
-        _fila = Future<void>.value();
-      }
-    }
-  }
-
-  /// Cadastra uma nova conta no cadastro de despesas.
+  /// Cadastra um tipo de gasto novo.
   Future<ContaDespesa> cadastrarConta({
     required String nome,
     required TipoConta tipo,
     String observacao = '',
-  }) {
-    return _umPorVez(() async {
-      final limpo = nome.trim();
-      if (limpo.isEmpty) {
-        throw DadoInvalidoException('nome da conta', 'preencha o nome');
-      }
-      if (limpo.length > 80) {
-        throw DadoInvalidoException('nome da conta', 'máximo de 80 letras');
-      }
-      final obs = observacao.trim();
-      if (obs.length > 255) {
-        throw DadoInvalidoException('observação', 'máximo de 255 letras');
-      }
-      final dados = await _repo.carregar();
-      final existente = dados.conta(limpo);
-      if (existente != null) {
-        throw DadoInvalidoException(
-          'nome da conta',
-          'já existe a conta "${existente.nome}"',
-        );
-      }
-      final nova = ContaDespesa(nome: limpo, tipo: tipo, observacao: obs);
+    String por = '',
+  }) async {
+    late ContaDespesa nova;
+    final salvo = await gravador.mudar(por, (dados) {
+      nova = tipoNovo(dados, nome, tipo: tipo, observacao: observacao);
       dados.contas.add(nova);
-      await _repo.gravar(dados);
-      return nova;
     });
+    return salvo.conta(nova.nome)!;
   }
 
-  /// Marca uma conta como em uso ou fora de uso.
+  /// Marca um tipo de gasto como em uso ou fora de uso.
   Future<ContaDespesa> alternarEmUsoConta({
     required String nome,
     required bool emUso,
-  }) {
-    return _umPorVez(() async {
-      final dados = await _repo.carregar();
-      final idx = dados.contas.indexWhere(
-        (c) => normalizar(c.nome) == normalizar(nome),
-      );
-      if (idx == -1) {
-        throw DadoInvalidoException('conta', 'não achei a conta "$nome"');
-      }
-      final atualizada = dados.contas[idx].copiar(emUso: emUso);
-      dados.contas[idx] = atualizada;
-      await _repo.gravar(dados);
-      return atualizada;
+    String por = '',
+  }) async {
+    final salvo = await gravador.mudar(por, (dados) {
+      final conta = _contaDoCadastro(dados, nome);
+      dados.contas[dados.contas.indexOf(conta)] = conta.copiar(emUso: emUso);
     });
+    return salvo.conta(nome)!;
   }
 
-  /// Lança uma conta do mês. Se já existir no mesmo mês e [confirmado] for
-  /// `false`, pede confirmação para somar ao valor atual.
-  Future<({ContaDoMes conta, bool somou})> lancarContaDoMes({
-    required String conta,
-    required Competencia mes,
-    required double valor,
-    DateTime? vencimento,
-    String observacao = '',
-    bool confirmado = false,
-  }) {
-    return _umPorVez(() async {
-      final obs = observacao.trim();
-      if (obs.length > 255) {
-        throw DadoInvalidoException('observação', 'máximo de 255 letras');
-      }
-      if (!valor.isFinite || valor < 0) {
-        throw DadoInvalidoException('valor da conta', 'não pode ser negativo');
-      }
-      final dados = await _repo.carregar();
-      final cad = dados.conta(conta);
-      if (cad == null) {
-        throw DadoInvalidoException(
-          'conta',
-          'conta "$conta" não está no cadastro',
-        );
-      }
-      final existente = dados.contaDoMes(cad.nome, mes);
-      if (existente != null) {
-        if (valor <= 0) {
-          throw DadoInvalidoException(
-            'valor a somar',
-            'deve ser maior que zero',
-          );
-        }
-        if (!confirmado) {
-          throw ValorForaDoComumException(
-            'conta já lançada',
-            '${existente.chave} já está lançada com ${reais(existente.valor)}. '
-                'Se quer somar ${reais(valor)} a ela (ficando '
-                '${reais(centavos(existente.valor + valor))}), confirme abaixo',
-          );
-        }
-        final idx = dados.contasDoMes.indexOf(existente);
-        final atualizada = existente.copiar(
-          valor: centavos(existente.valor + valor),
-          vencimento: vencimento ?? existente.vencimento,
-          observacao: obs.isEmpty ? existente.observacao : obs,
-        );
-        dados.contasDoMes[idx] = atualizada;
-        await _repo.gravar(dados);
-        return (conta: atualizada, somou: true);
-      }
-      final nova = ContaDoMes(
-        conta: cad.nome,
-        mes: mes,
-        valor: centavos(valor),
-        vencimento: vencimento,
-        observacao: obs,
-      );
-      dados.contasDoMes.add(nova);
-      await _repo.gravar(dados);
-      return (conta: nova, somou: false);
-    });
-  }
+  static ContaDespesa _contaDoCadastro(DadosDespesas dados, String nome) =>
+      dados.conta(nome) ??
+      (throw DadoInvalidoException(
+        'tipo de gasto',
+        'não achei "$nome" nos tipos de gasto',
+      ));
 
-  /// Lança um pagamento ou cheque.
+  // -------------------------------------------------------------------------
+  // Gastos
+  // -------------------------------------------------------------------------
+
+  /// Lança um gasto e, se ele já foi pago, o pagamento junto.
   ///
-  /// Avisos que exigem [confirmado] = `true`:
-  /// - número de cheque já existente;
-  /// - conta do mês ainda não criada (ao confirmar, cria com esse valor e
-  ///   vencimento = [data]);
-  /// - soma dos pagamentos maior que o valor da conta do mês (ao confirmar,
-  ///   aumenta o valor da conta para o total pago).
-  Future<({Pagamento pagamento, List<String> ajustes})> lancarPagamento({
-    required String conta,
-    required Competencia mesDaConta,
-    required FormaPagamento forma,
-    required double valor,
-    required DateTime data,
-    String numeroCheque = '',
-    String quemRecebeu = '',
-    String observacao = '',
+  /// Sem [confirmado], lança [ValorForaDoComumException] quando parece engano:
+  /// gasto que já está lançado, cheque com número repetido, valor muito maior
+  /// que o de costume ou data longe de hoje.
+  Future<ResultadoGasto> lancarGasto(
+    NovoGasto gasto, {
+    required String por,
     bool confirmado = false,
-  }) {
-    return _umPorVez(() async {
-      if (!valor.isFinite || valor <= 0) {
-        throw DadoInvalidoException('valor pago', 'deve ser maior que zero');
-      }
-      final isCheque = forma == FormaPagamento.cheque;
-      final numero = isCheque ? numeroCheque.trim() : '';
-      final quem = isCheque ? quemRecebeu.trim() : '';
-      final obs = observacao.trim();
-      if (isCheque && numero.isEmpty) {
-        throw DadoInvalidoException('nº do cheque', 'cheque precisa do número');
-      }
-      if (numero.length > 20) {
-        throw DadoInvalidoException('nº do cheque', 'máximo de 20 caracteres');
-      }
-      if (quem.length > 120) {
-        throw DadoInvalidoException('quem recebeu', 'máximo de 120 letras');
-      }
-      if (obs.length > 255) {
-        throw DadoInvalidoException('observação', 'máximo de 255 letras');
-      }
+  }) async =>
+      (await lancarGastos([gasto], por: por, confirmado: confirmado)).single;
 
-      final dados = await _repo.carregar();
-      final cad = dados.conta(conta);
-      if (cad == null) {
-        throw DadoInvalidoException(
-          'conta',
-          'conta "$conta" não está no cadastro',
-        );
-      }
-
+  /// Lança vários gastos de uma vez, todos ou nenhum. Ver [lancarGasto].
+  Future<List<ResultadoGasto>> lancarGastos(
+    List<NovoGasto> gastos, {
+    required String por,
+    bool confirmado = false,
+  }) async {
+    late List<ContaDoMes> novos;
+    final salvo = await gravador.mudar(por, (dados) {
       final avisos = <String>[];
-      final ajustes = <String>[];
-      if (isCheque) {
-        final repetidos = dados.pagamentos
-            .where(
-              (p) =>
-                  p.eCheque &&
-                  p.numeroCheque.trim().isNotEmpty &&
-                  numeroDoChequeSemZeros(p.numeroCheque) ==
-                      numeroDoChequeSemZeros(numero),
-            )
-            .toList();
-        if (repetidos.isNotEmpty) {
-          avisos.add(
-            'Já existe ${repetidos.length} cheque(s) com o nº $numero '
-            '(${repetidos.map((p) => '${p.chave} ${reais(p.valor)}').join('; ')}).',
-          );
-        }
-      }
+      novos = _acrescentar(dados, gastos, por, avisos);
+      perguntarSeEstranho('gasto', avisos, confirmado);
+    });
+    return [for (final g in novos) _resultado(salvo, g.conta, g.mes, g.numero)];
+  }
 
-      final contaDoMes = dados.contaDoMes(cad.nome, mesDaConta);
-      if (contaDoMes == null) {
-        avisos.add(
-          'Ainda não há "${chaveDaConta(cad.nome, mesDaConta)}" em Contas do mês; '
-          'ao confirmar, ela será criada com ${reais(valor)} e vencimento '
-          '${dataBr(data)}.',
-        );
-        if (confirmado) {
-          dados.contasDoMes.add(
-            ContaDoMes(
-              conta: cad.nome,
-              mes: mesDaConta,
-              valor: centavos(valor),
-              vencimento: data,
-            ),
-          );
-          ajustes.add('criou ${chaveDaConta(cad.nome, mesDaConta)}');
-        }
-      } else {
-        final pago = centavos(
-          situacaoDaConta(dados, contaDoMes, _hoje).pago + valor,
-        );
-        if (pago - contaDoMes.valor > 0.005) {
-          avisos.add(
-            'Com este pagamento, ${contaDoMes.chave} fica com ${reais(pago)} '
-            'pagos, mais que o valor da conta (${reais(contaDoMes.valor)}). '
-            'Ao confirmar, o valor da conta será aumentado para ${reais(pago)}.',
-          );
-          if (confirmado) {
-            final idx = dados.contasDoMes.indexOf(contaDoMes);
-            dados.contasDoMes[idx] = contaDoMes.copiar(valor: pago);
-            ajustes.add('aumentou ${contaDoMes.chave} para ${reais(pago)}');
-          }
-        }
-      }
+  /// O que [lancarGastos] perguntaria sobre os [gastos], sem gravar nada.
+  Future<List<String>> conferirGastos(List<NovoGasto> gastos) async {
+    final avisos = <String>[];
+    _acrescentar((await carregar()).copiar(), gastos, '', avisos);
+    return avisos;
+  }
 
-      if (avisos.isNotEmpty && !confirmado) {
-        throw ValorForaDoComumException('pagamento', avisos.join(' '));
-      }
+  /// Põe os [gastos] nos [dados], cada um com o pagamento dele, e junta aos
+  /// [avisos] o que parece engano.
+  List<ContaDoMes> _acrescentar(
+    DadosDespesas dados,
+    List<NovoGasto> gastos,
+    String por,
+    List<String> avisos,
+  ) {
+    // Um índice só para a turma toda: com anos de gastos, refazer pesa.
+    final indice = IndiceDespesas(dados);
+    return [
+      for (final g in gastos) _acrescentarUm(dados, indice, g, por, avisos),
+    ];
+  }
 
-      final novo = Pagamento(
-        conta: cad.nome,
-        mesDaConta: mesDaConta,
-        forma: forma,
-        valor: centavos(valor),
-        data: data,
-        numeroCheque: numero,
-        quemRecebeu: quem,
-        observacao: obs,
+  ContaDoMes _acrescentarUm(
+    DadosDespesas dados,
+    IndiceDespesas indice,
+    NovoGasto gasto,
+    String por,
+    List<String> avisos,
+  ) {
+    final origem = gasto.origem;
+    // Sem número, o acerto ainda vai ser gravado: é só uma conferência.
+    if (origem?.id != null && _daOrigem(dados, origem!) != null) {
+      throw DadoInvalidoException('gasto', 'este acerto já foi lançado');
+    }
+    final cadastro = _contaParaLancar(dados, gasto);
+    final mes = gasto.mes ?? Competencia.de(gasto.data);
+    final novo = _montarGasto(
+      gasto,
+      cadastro: cadastro,
+      mes: mes,
+      numero: dados.proximoNumero(cadastro.nome, mes),
+      lancadoPor: por,
+      lancadoEm: gravador.agora(),
+      explicadoPor: por,
+    );
+    avisos.addAll(_avisosDoGasto(dados, indice, novo));
+    Pagamento? pago;
+    if (gasto.pagamento case final pagamento?) {
+      final List<String> avisosDoPagamento;
+      (pago, avisosDoPagamento) = _montarPagamento(
+        dados,
+        novo,
+        pagamento,
+        valor: novo.valor,
       );
-      dados.pagamentos.add(novo);
-      await _repo.gravar(dados);
-      return (pagamento: novo, ajustes: ajustes);
+      avisos.addAll(avisosDoPagamento);
+    }
+    dados.contasDoMes.add(novo);
+    if (pago != null) {
+      dados.pagamentos.add(pago);
+      _conferirNoBanco(dados, pago, gasto.idSaida);
+    }
+    return novo;
+  }
+
+  ResultadoGasto _resultado(
+    DadosDespesas dados,
+    String conta,
+    Competencia mes,
+    int numero,
+  ) {
+    final gasto = dados
+        .gastosDe(conta, mes)
+        .firstWhere((g) => g.numero == numero);
+    return ResultadoGasto(
+      gasto,
+      dados.pagamentosDe(gasto).lastOrNull,
+      fixoDiferente: GastosFixos(dados, _hoje)
+          .doMes(mes)
+          .where((f) => f.alerta && normalizar(f.conta) == normalizar(conta))
+          .firstOrNull,
+    );
+  }
+
+  /// O tipo do gasto no cadastro. Cria quando foi pedido, ou quando o gasto
+  /// vem de outra parte do sistema.
+  static ContaDespesa _contaParaLancar(DadosDespesas dados, NovoGasto gasto) {
+    final existente = dados.conta(gasto.conta);
+    if (existente != null) {
+      return existente;
+    }
+    if (!gasto.contaNova && gasto.origem == null) {
+      return _contaDoCadastro(dados, gasto.conta);
+    }
+    final nova = tipoNovo(dados, gasto.conta);
+    dados.contas.add(nova);
+    return nova;
+  }
+
+  /// O gasto pronto para guardar, com tudo conferido.
+  static ContaDoMes _montarGasto(
+    NovoGasto g, {
+    int? id,
+    required ContaDespesa cadastro,
+    required Competencia mes,
+    required int numero,
+    required String lancadoPor,
+    required DateTime? lancadoEm,
+    required String explicadoPor,
+    OrigemGasto? origem,
+  }) {
+    exigirPositivo(g.valor, 'valor do gasto');
+    final descricao = textoAte(g.descricao, 'o que foi', 160);
+    if (descricao.isEmpty &&
+        cadastro.tipo == TipoConta.variavel &&
+        !g.naoIdentificado) {
+      throw DadoInvalidoException(
+        'o que foi',
+        'escreva o que foi comprado ou pago, por exemplo "200 litros de '
+            'diesel". Se ninguém souber, marque "Não sei o que foi"',
+      );
+    }
+    final valor = centavos(g.valor);
+    final explicacao = g.naoIdentificado
+        ? textoAte(g.explicacao, 'explicação', 255)
+        : '';
+    return ContaDoMes(
+      id: id,
+      conta: cadastro.nome,
+      mes: mes,
+      numero: numero,
+      valor: valor,
+      vencimento: g.vencimento,
+      observacao: textoAte(g.observacao, 'observação', 255),
+      descricao: descricao,
+      data: g.data,
+      pessoas: dividirEntre(valor, g.pessoas),
+      naoIdentificado: g.naoIdentificado,
+      explicacao: explicacao,
+      explicadoPor: explicacao.isEmpty ? '' : explicadoPor,
+      explicadoEm: explicacao.isEmpty ? null : lancadoEm,
+      origem: origem ?? g.origem,
+      lancadoPor: lancadoPor,
+      lancadoEm: lancadoEm,
+    );
+  }
+
+  /// O que parece engano em [novo], perto do que há em [dados]. Do [indice] só
+  /// se usam os nomes.
+  List<String> _avisosDoGasto(
+    DadosDespesas dados,
+    IndiceDespesas indice,
+    ContaDoMes novo,
+  ) {
+    final avisos = <String>[];
+    final conta = indice.nome(novo.conta);
+    final doTipo = [
+      for (final g in dados.contasDoMes)
+        if (!_mesmo(g.id, novo.id) && indice.nome(g.conta) == conta) g,
+    ];
+    final noMes = doTipo.where((g) => g.mes == novo.mes);
+    final identidade = identidadeDoGasto(indice, novo);
+    final igual = noMes.where(
+      (g) => identidadeDoGasto(indice, g) == identidade,
+    );
+    final fixa = dados.conta(novo.conta)?.tipo == TipoConta.fixa;
+    if (igual.isNotEmpty) {
+      avisos.add(
+        'Este gasto parece já lançado: ${_descrever(igual.first)}. Se é '
+        'outro, confirme.',
+      );
+    } else if (fixa && novo.id == null && noMes.isNotEmpty) {
+      avisos.add(
+        '${novo.conta} de ${novo.mes.porExtenso} já foi lançado: '
+        '${_descrever(noMes.first)}. Se é mais um, confirme.',
+      );
+    }
+    // O valor que vem de outra parte do sistema é conta feita: não tem vírgula
+    // para esquecer.
+    if (novo.origem == null && doTipo.length >= _gastosParaSaberOComum) {
+      final maior = doTipo.fold(0.0, (m, g) => g.valor > m ? g.valor : m);
+      if (maior > 0 && novo.valor > maior * _vezesOMaiorValorComum) {
+        avisos.add(
+          '${reais(novo.valor)} é muito mais que o maior gasto de '
+          '${novo.conta} até hoje (${reais(maior)}). Confira a vírgula.',
+        );
+      }
+    }
+    final dias = diasEntre(_hoje, novo.data!);
+    if (dias > _diasNoFuturoComuns || dias < -_diasNoPassadoComuns) {
+      avisos.add(
+        'O dia ${dataBr(novo.data!)} está longe de hoje. Confira o ano.',
+      );
+    }
+    return avisos;
+  }
+
+  /// Se os dois números são do mesmo registro. Sem número é outro, que ainda
+  /// vai ser gravado.
+  static bool _mesmo(int? a, int? b) => a != null && a == b;
+
+  static String _descrever(ContaDoMes g) => [
+    if (g.descricao.isNotEmpty) g.descricao,
+    reais(g.valor),
+    if (g.data != null) 'do dia ${dataBr(g.data!)}',
+    if (g.lancadoPor.isNotEmpty) 'por ${g.lancadoPor}',
+  ].join(', ');
+
+  /// Corrige um gasto. [novo] traz como ele deve ficar; a parte do pagamento é
+  /// ignorada (ver [mudarPagamento]).
+  ///
+  /// Se o gasto tinha um pagamento só, do valor inteiro, o pagamento acompanha
+  /// o valor novo.
+  Future<ContaDoMes> mudarGasto(
+    int id,
+    NovoGasto novo, {
+    required String por,
+    bool confirmado = false,
+  }) async {
+    final salvo = await gravador.mudar(por, (dados) {
+      final antigo = _gastoQuePodeMudar(dados, id);
+      final cadastro = _contaParaLancar(dados, novo);
+      final mes = novo.mes ?? Competencia.de(novo.data);
+      final mesmoLugar =
+          mes == antigo.mes &&
+          normalizar(cadastro.nome) == normalizar(antigo.conta);
+      final mudado = _montarGasto(
+        novo,
+        id: id,
+        cadastro: cadastro,
+        mes: mes,
+        numero: mesmoLugar
+            ? antigo.numero
+            : dados.proximoNumero(cadastro.nome, mes),
+        lancadoPor: antigo.lancadoPor,
+        lancadoEm: antigo.lancadoEm,
+        explicadoPor: por,
+        origem: antigo.origem,
+      );
+      final avisos = _avisosDoGasto(dados, IndiceDespesas(dados), mudado);
+      perguntarSeEstranho('gasto', avisos, confirmado);
+      _trocarGasto(dados, antigo, mudado);
+    });
+    return salvo.gastoComId(id)!;
+  }
+
+  /// Põe [mudado] no lugar de [antigo]. Os pagamentos vão junto com o gasto que
+  /// mudou de tipo, de mês ou de valor.
+  static void _trocarGasto(
+    DadosDespesas dados,
+    ContaDoMes antigo,
+    ContaDoMes mudado,
+  ) {
+    final pagamentos = dados.pagamentosDe(antigo);
+    final pago = centavos(pagamentos.fold(0.0, (s, p) => s + p.valor));
+    final mudouOValor = (mudado.valor - antigo.valor).abs() > 0.005;
+    final acompanha =
+        mudouOValor &&
+        pagamentos.length == 1 &&
+        (pago - antigo.valor).abs() <= 0.005;
+    if (acompanha && pagamentos.single.conferidoNoBanco) {
+      throw DadoInvalidoException(
+        'valor do gasto',
+        'o pagamento de ${reais(pago)} já foi conferido com o extrato do '
+            'banco. Desfaça a ligação na aba Banco antes de mudar o valor',
+      );
+    }
+    if (mudouOValor && !acompanha && pago - mudado.valor > 0.005) {
+      throw DadoInvalidoException(
+        'valor do gasto',
+        'já foram pagos ${reais(pago)}. Corrija o pagamento primeiro',
+      );
+    }
+    for (final p in pagamentos) {
+      final levado = p.copiar(
+        conta: mudado.conta,
+        mesDaConta: mudado.mes,
+        numeroDaConta: mudado.numero,
+      );
+      dados.pagamentos[dados.pagamentos.indexOf(p)] = acompanha
+          ? levado.comValor(mudado.valor)
+          : levado;
+    }
+    dados.contasDoMes[dados.contasDoMes.indexOf(antigo)] = mudado;
+    if (acompanha) {
+      ligarSozinho(dados, pagamentos: dados.pagamentosDe(mudado));
+    }
+  }
+
+  /// Apaga um gasto com os pagamentos e os recibos dele.
+  Future<ContaDoMes> apagarGasto(int id, {required String por}) async {
+    late ContaDoMes apagado;
+    await gravador.mudar(por, (dados) {
+      apagado = _gastoQuePodeMudar(dados, id);
+      _tirar(dados, apagado);
+    });
+    return apagado;
+  }
+
+  static void _tirar(DadosDespesas dados, ContaDoMes gasto) {
+    dados.pagamentosDe(gasto).forEach(dados.pagamentos.remove);
+    dados.contasDoMes.remove(gasto);
+  }
+
+  /// Escreve o que foi um gasto lançado como "Não sei o que foi".
+  ///
+  /// Continua marcado como não identificado, mas sai dos avisos: no extrato
+  /// aparece com a explicação. Para dizer o tipo certo, use [mudarGasto].
+  Future<ContaDoMes> explicarGasto(
+    int id,
+    String explicacao, {
+    required String por,
+  }) async {
+    final texto = textoCheioAte(explicacao, 'explicação', 255);
+    final salvo = await gravador.mudar(por, (dados) {
+      final gasto = _gasto(dados, id);
+      if (!gasto.naoIdentificado) {
+        throw DadoInvalidoException(
+          'gasto',
+          'este gasto já está identificado (${gasto.titulo})',
+        );
+      }
+      dados.contasDoMes[dados.contasDoMes.indexOf(gasto)] = gasto.copiar(
+        explicacao: texto,
+        explicadoPor: por,
+        explicadoEm: _hoje,
+      );
+    });
+    return salvo.gastoComId(id)!;
+  }
+
+  static ContaDoMes _gasto(DadosDespesas dados, int id) =>
+      dados.gastoComId(id) ??
+      (throw DadoInvalidoException(
+        'gasto',
+        'não achei esse gasto (talvez outra pessoa já tenha apagado)',
+      ));
+
+  static ContaDoMes _gastoQuePodeMudar(DadosDespesas dados, int id) {
+    final gasto = _gasto(dados, id);
+    if (gasto.origem?.daColheita ?? false) {
+      throw DadoInvalidoException(
+        'gasto',
+        'este gasto veio da colheita. Para mudar, abra o acerto na tela '
+            'Colheita',
+      );
+    }
+    return gasto;
+  }
+
+  // -------------------------------------------------------------------------
+  // Gastos que vêm de outra parte do sistema (o acerto da colheita)
+  // -------------------------------------------------------------------------
+
+  static ContaDoMes? _daOrigem(DadosDespesas dados, OrigemGasto origem) {
+    for (final g in dados.contasDoMes) {
+      if (g.origem == origem && !origem.daPlanilha) {
+        return g;
+      }
+    }
+    return null;
+  }
+
+  /// Os gastos que vieram de [tipo] (`colheita`), pelo número do registro de
+  /// lá, com o que já foi pago de cada um.
+  Future<Map<int, SituacaoConta>> gastosDaOrigem(String tipo) async {
+    final dados = await carregar();
+    return {
+      for (final s in situacaoDeTodos(dados, _hoje))
+        if (s.conta.origem case OrigemGasto(tipo: final t, id: final id?)
+            when t == tipo)
+          id: s,
+    };
+  }
+
+  /// Desfaz os gastos lançados pelas [origens], com os pagamentos deles, todos
+  /// ou nenhum. A origem que não tem gasto fica como está.
+  ///
+  /// Recusa quando o dinheiro já saiu do banco com certeza: cheque descontado
+  /// ou pagamento achado no extrato.
+  Future<void> cancelarGastosDaOrigem(
+    Iterable<OrigemGasto> origens, {
+    required String por,
+  }) async {
+    await gravador.mudar(por, (dados) {
+      for (final origem in origens) {
+        final gasto = _daOrigem(dados, origem);
+        if (gasto != null) {
+          dados.pagamentosDe(gasto).forEach(_exigirForaDoBanco);
+          _tirar(dados, gasto);
+        }
+      }
     });
   }
 
-  /// Dá baixa num cheque pelo dia em que caiu no banco.
+  static void _exigirForaDoBanco(Pagamento p) {
+    if (p.conferidoNoBanco) {
+      throw DadoInvalidoException(
+        'pagamento${p.quemRecebeu.isEmpty ? '' : ' de ${p.quemRecebeu}'}',
+        'já foi conferido com o extrato do banco. Desfaça a ligação na aba '
+            'Banco antes de cancelar',
+      );
+    }
+    if (p.dataDesconto case final dia?) {
+      throw DadoInvalidoException(
+        'cheque ${p.numeroCheque}',
+        'já foi descontado em ${dataBr(dia)}',
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Pagamentos e cheques
+  // -------------------------------------------------------------------------
+
+  /// Paga um gasto já lançado, inteiro ou em parte.
   ///
-  /// Avisos que exigem [confirmado] = `true`:
+  /// Sem [confirmado], lança [ValorForaDoComumException] quando o número do
+  /// cheque já existe ou quando passa do que falta pagar. Ao confirmar, o
+  /// gasto passa a valer o total pago (juros, multa).
+  Future<ResultadoGasto> pagarGasto(
+    int idGasto,
+    NovoPagamento pagamento, {
+    required String por,
+    bool confirmado = false,
+  }) async {
+    late Pagamento novo;
+    late ContaDoMes gasto;
+    final salvo = await gravador.mudar(por, (dados) {
+      gasto = _gasto(dados, idGasto);
+      final s = situacaoDaConta(dados, gasto, _hoje);
+      if (s.falta <= 0 && pagamento.valor == null) {
+        throw DadoInvalidoException('pagamento', 'este gasto já está pago');
+      }
+      final valor = pagamento.valor ?? s.falta;
+      final List<String> avisos;
+      (novo, avisos) = _montarPagamento(dados, gasto, pagamento, valor: valor);
+      final total = centavos(s.pago + novo.valor);
+      if (total - gasto.valor > 0.005) {
+        avisos.add(
+          s.falta > 0
+              ? 'Falta pagar ${reais(s.falta)} e você pôs ${reais(novo.valor)}. '
+                    'Se pagou juros ou multa, confirme: o gasto passa a valer '
+                    '${reais(total)}.'
+              : 'Este gasto já está pago (${reais(s.pago)}). Se pagou mais '
+                    '${reais(novo.valor)}, confirme: o gasto passa a valer '
+                    '${reais(total)}.',
+        );
+      }
+      perguntarSeEstranho('pagamento', avisos, confirmado);
+      dados.pagamentos.add(novo);
+      if (total - gasto.valor > 0.005) {
+        dados.contasDoMes[dados.contasDoMes.indexOf(gasto)] = gasto.copiar(
+          valor: total,
+          pessoas: dividirEntre(total, gasto.pessoas.map((p) => p.idPessoa)),
+        );
+      }
+      _conferirNoBanco(dados, novo, pagamento.idSaida);
+    });
+    return _resultado(salvo, gasto.conta, gasto.mes, gasto.numero);
+  }
+
+  /// Corrige um pagamento. [novo] traz como ele deve ficar.
+  Future<Pagamento> mudarPagamento(
+    int id,
+    NovoPagamento novo, {
+    required String por,
+    bool confirmado = false,
+  }) async {
+    final salvo = await gravador.mudar(por, (dados) {
+      final antigo = _pagamentoSolto(dados, id);
+      final gasto = _gastoDoPagamento(dados, antigo);
+      _gastoQuePodeMudar(dados, gasto.id!);
+      final (montado, avisos) = _montarPagamento(
+        dados,
+        gasto,
+        novo,
+        id: id,
+        valor: novo.valor ?? antigo.valor,
+        // A baixa continua valendo se continua sendo cheque.
+        dataDesconto: antigo.dataDesconto,
+      );
+      final outros = dados
+          .pagamentosDe(gasto)
+          .where((p) => p.id != id)
+          .fold(0.0, (s, p) => s + p.valor);
+      if (centavos(outros + montado.valor) - gasto.valor > 0.005) {
+        throw DadoInvalidoException(
+          'valor pago',
+          'passa do valor do gasto (${reais(gasto.valor)}). Corrija o valor '
+              'do gasto primeiro',
+        );
+      }
+      perguntarSeEstranho('pagamento', avisos, confirmado);
+      dados.pagamentos[dados.pagamentos.indexOf(antigo)] = montado;
+      // Trocar só um nome não refaz uma ligação que alguém desfez.
+      if (montado.forma != antigo.forma ||
+          montado.valor != antigo.valor ||
+          montado.data != antigo.data ||
+          montado.numeroCheque != antigo.numeroCheque) {
+        ligarSozinho(dados, pagamentos: [montado]);
+      }
+    });
+    return salvo.pagamentos.firstWhere((p) => p.id == id);
+  }
+
+  /// Procura no extrato já trazido o pagamento que acabou de ser lançado, ou
+  /// liga na linha [idSaida] que a pessoa escolheu.
+  static void _conferirNoBanco(DadosDespesas dados, Pagamento p, int? idSaida) {
+    if (idSaida == null) {
+      ligarSozinho(dados, pagamentos: [p]);
+    } else {
+      ligarOsEscolhidos(dados, idSaida, [p]);
+    }
+  }
+
+  /// Tira um pagamento lançado por engano. O gasto volta a ficar por pagar.
+  Future<Pagamento> apagarPagamento(int id, {required String por}) async {
+    late Pagamento apagado;
+    await gravador.mudar(por, (dados) {
+      apagado = _pagamentoSolto(dados, id);
+      _gastoQuePodeMudar(dados, _gastoDoPagamento(dados, apagado).id!);
+      dados.pagamentos.remove(apagado);
+    });
+    return apagado;
+  }
+
+  static Pagamento _pagamento(DadosDespesas dados, int id) {
+    for (final p in dados.pagamentos) {
+      if (p.id == id) {
+        return p;
+      }
+    }
+    throw DadoInvalidoException(
+      'pagamento',
+      'não achei esse pagamento (talvez outra pessoa já tenha mudado)',
+    );
+  }
+
+  /// Um pagamento que ainda não foi achado no extrato do banco.
+  static Pagamento _pagamentoSolto(DadosDespesas dados, int id) {
+    final p = _pagamento(dados, id);
+    if (p.conferidoNoBanco) {
+      throw DadoInvalidoException(
+        'pagamento',
+        'já foi conferido com o extrato do banco. Desfaça a ligação na aba '
+            'Banco antes de mudar',
+      );
+    }
+    return p;
+  }
+
+  static ContaDoMes _gastoDoPagamento(DadosDespesas dados, Pagamento p) =>
+      dados
+          .gastosDe(p.conta, p.mesDaConta)
+          .where((g) => g.numero == p.numeroDaConta)
+          .firstOrNull ??
+      (throw DadoInvalidoException(
+        'pagamento',
+        'está sem o gasto dele (${p.chave})',
+      ));
+
+  /// O pagamento pronto para guardar e os avisos dele.
+  static (Pagamento, List<String>) _montarPagamento(
+    DadosDespesas dados,
+    ContaDoMes gasto,
+    NovoPagamento novo, {
+    int? id,
+    required double valor,
+    DateTime? dataDesconto,
+  }) {
+    exigirPositivo(valor, 'valor pago');
+    final cheque = novo.forma == FormaPagamento.cheque;
+    final numero = cheque
+        ? textoAte(novo.numeroCheque, 'número do cheque', 20)
+        : '';
+    if (cheque && numero.isEmpty) {
+      throw DadoInvalidoException(
+        'número do cheque',
+        'escreva o número que está no cheque',
+      );
+    }
+    final data = novo.data ?? gasto.data;
+    if (data == null) {
+      throw DadoInvalidoException('data do pagamento', 'preencha a data');
+    }
+    final pagamento = Pagamento(
+      id: id,
+      conta: gasto.conta,
+      mesDaConta: gasto.mes,
+      numeroDaConta: gasto.numero,
+      forma: novo.forma,
+      valor: centavos(valor),
+      data: data,
+      numeroCheque: numero,
+      chequeBanco: cheque
+          ? textoAte(novo.chequeBanco, 'banco do cheque', 60)
+          : '',
+      bomPara: cheque ? novo.bomPara : null,
+      quemRecebeu: textoAte(novo.quemRecebeu, 'quem recebeu', 120),
+      dataDesconto: cheque ? dataDesconto : null,
+      observacao: textoAte(novo.observacao, 'observação', 255),
+    );
+    final avisos = <String>[];
+    if (cheque) {
+      final semZeros = numeroDoChequeSemZeros(numero);
+      final repetidos = [
+        for (final p in dados.pagamentos)
+          if (p.eCheque &&
+              !_mesmo(p.id, id) &&
+              p.numeroCheque.trim().isNotEmpty &&
+              numeroDoChequeSemZeros(p.numeroCheque) == semZeros &&
+              (p.chequeBanco.isEmpty ||
+                  pagamento.chequeBanco.isEmpty ||
+                  normalizar(p.chequeBanco) ==
+                      normalizar(pagamento.chequeBanco)))
+            p,
+      ];
+      if (repetidos.isNotEmpty) {
+        avisos.add(
+          'Já existe cheque com o nº $numero: '
+          '${repetidos.map((p) => '${reais(p.valor)} em ${p.conta}').join('; ')}. '
+          'Se é a mesma folha pagando os dois, confirme.',
+        );
+      }
+      final bomPara = pagamento.bomPara;
+      if (bomPara != null && diasEntre(data, bomPara) < 0) {
+        avisos.add(
+          'O "bom para" (${dataBr(bomPara)}) é antes da entrega do cheque '
+          '(${dataBr(data)}).',
+        );
+      }
+    }
+    return (pagamento, avisos);
+  }
+
+  /// Dá baixa num cheque pelo dia em que caiu no banco. Se a mesma folha pagou
+  /// outros gastos, eles caem junto.
+  ///
+  /// Avisos que exigem [confirmado]:
   /// - cheque já tem data de desconto;
   /// - [valorExtrato] informado difere em mais de meio centavo do cheque;
   /// - [diaDesconto] é anterior à data de entrega do cheque.
   Future<Pagamento> darBaixaCheque({
-    required String assinaturaCheque,
+    required int idPagamento,
     required DateTime diaDesconto,
     double? valorExtrato,
+    String por = '',
     bool confirmado = false,
-  }) {
-    return _umPorVez(() async {
-      if (valorExtrato != null &&
-          (!valorExtrato.isFinite || valorExtrato <= 0)) {
-        throw DadoInvalidoException(
-          'valor no extrato',
-          'deve ser maior que zero',
-        );
-      }
-      final dados = await _repo.carregar();
-      final idx = dados.pagamentos.indexWhere(
-        (p) => p.eCheque && assinaturaDoCheque(p) == assinaturaCheque,
-      );
-      if (idx == -1) {
-        throw DadoInvalidoException(
-          'cheque',
-          'não achei esse cheque (talvez outro usuário já tenha alterado)',
-        );
-      }
-      final cheque = dados.pagamentos[idx];
+  }) async {
+    if (valorExtrato != null) {
+      exigirPositivo(valorExtrato, 'valor no extrato');
+    }
+    final salvo = await gravador.mudar(por, (dados) {
+      final cheque = _cheque(dados, idPagamento);
+      final partes = _partesSoltas(dados, cheque);
+      final valor = centavos(partes.fold(0.0, (s, p) => s + p.valor));
       final avisos = <String>[];
       if (cheque.dataDesconto != null) {
         avisos.add(
@@ -426,10 +874,10 @@ class DespesasService {
           'Ao confirmar, a data será trocada para ${dataBr(diaDesconto)}.',
         );
       }
-      if (valorExtrato != null && (valorExtrato - cheque.valor).abs() > 0.005) {
+      if (valorExtrato != null && (valorExtrato - valor).abs() > 0.005) {
         avisos.add(
           'O extrato (${reais(valorExtrato)}) não bate com o cheque '
-          '(${reais(cheque.valor)}). Pode ser outro cheque.',
+          '(${reais(valor)}). Pode ser outro cheque.',
         );
       }
       if (cheque.data != null && diasEntre(cheque.data!, diaDesconto) < 0) {
@@ -438,15 +886,53 @@ class DespesasService {
           '(${dataBr(cheque.data!)}).',
         );
       }
-      if (avisos.isNotEmpty && !confirmado) {
-        throw ValorForaDoComumException('baixa de cheque', avisos.join(' '));
+      if (diasEntre(_hoje, diaDesconto) > 0) {
+        avisos.add('O dia ${dataBr(diaDesconto)} ainda não chegou.');
       }
-      final atualizado = cheque.descontadoEm(diaDesconto);
-      dados.pagamentos[idx] = atualizado;
-      await _repo.gravar(dados);
-      return atualizado;
+      perguntarSeEstranho('baixa de cheque', avisos, confirmado);
+      _descontar(dados, partes, diaDesconto);
     });
+    return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
   }
+
+  /// Os pagamentos da mesma folha que o extrato do banco ainda não confirmou.
+  static List<Pagamento> _partesSoltas(DadosDespesas dados, Pagamento cheque) =>
+      [
+        for (final p in partesDoCheque(dados.pagamentos, cheque))
+          if (!p.conferidoNoBanco) p,
+      ];
+
+  static void _descontar(
+    DadosDespesas dados,
+    List<Pagamento> partes,
+    DateTime? dia,
+  ) {
+    for (final p in partes) {
+      dados.pagamentos[dados.pagamentos.indexOf(p)] = p.descontadoEm(dia);
+    }
+  }
+
+  /// Desfaz a baixa de um cheque marcado por engano: ele volta a ficar
+  /// esperando, com tudo o que pagou.
+  Future<Pagamento> desfazerBaixa(int idPagamento, {String por = ''}) async {
+    final salvo = await gravador.mudar(por, (dados) {
+      final cheque = _cheque(dados, idPagamento);
+      _descontar(dados, _partesSoltas(dados, cheque), null);
+    });
+    return salvo.pagamentos.firstWhere((p) => p.id == idPagamento);
+  }
+
+  static Pagamento _cheque(DadosDespesas dados, int id) {
+    final p = _pagamentoSolto(dados, id);
+    if (!p.eCheque) {
+      throw DadoInvalidoException('cheque', 'esse pagamento não é cheque');
+    }
+    return p;
+  }
+
+  // -------------------------------------------------------------------------
+  // Planilha do Google
+  // -------------------------------------------------------------------------
 
   /// Lê os CSVs enviados e calcula o que vai mudar antes de gravar.
   Future<PreviaImportacaoDespesas> prepararImportacaoCsv(
@@ -469,130 +955,64 @@ class DespesasService {
       final leitura = lerAbaDespesas(arq.conteudo);
       lidas[leitura.aba] = leitura;
     }
+    return previaDaPlanilha(await carregar(), lidas);
+  }
 
-    final atuais = await _repo.carregar();
-    final resumos = <ResumoAbaImportacao>[];
-    for (final l in lidas.values) {
-      final dif = _contarDiferencas(atuais, l);
-      resumos.add(
-        ResumoAbaImportacao(
-          aba: l.aba,
-          atuais: dif.atuais,
-          naPlanilha: l.linhas,
-          novos: dif.novos,
-          alterados: dif.alterados,
-          avisos: l.avisos,
-        ),
-      );
-    }
-    final mantidas = [
-      for (final aba in AbaDespesas.values)
-        if (!lidas.containsKey(aba)) aba.titulo,
-    ];
+  /// O que muda ao trazer as abas [lidas] para os dados [atuais].
+  static PreviaImportacaoDespesas previaDaPlanilha(
+    DadosDespesas atuais,
+    Map<AbaDespesas, LeituraDespesas> lidas,
+  ) {
+    final junta = juntarPlanilha(atuais, lidas);
     return PreviaImportacaoDespesas(
       leituras: lidas,
-      resumos: resumos,
-      abasMantidas: mantidas,
+      resumos: [
+        for (final MapEntry(key: aba, value: mudanca) in junta.mudancas.entries)
+          ResumoAbaImportacao(
+            aba: aba,
+            atuais: switch (aba) {
+              AbaDespesas.cadastro => atuais.contas.length,
+              AbaDespesas.contasDoMes => atuais.contasDoMes.length,
+              AbaDespesas.pagamentos => atuais.pagamentos.length,
+            },
+            naPlanilha: lidas[aba]?.linhas ?? 0,
+            novos: mudanca.novas,
+            alterados: mudanca.alteradas,
+            saem: mudanca.saem,
+            avisos: lidas[aba]?.avisos ?? const [],
+          ),
+      ],
+      abasMantidas: [
+        for (final aba in AbaDespesas.values)
+          if (!lidas.containsKey(aba)) aba.titulo,
+      ],
+      gastosDoSistema: junta.gastosDoSistema,
     );
   }
 
   /// Aplica uma prévia de importação CSV previamente conferida.
   Future<ResultadoImportacaoDespesas> confirmarImportacaoCsv(
-    PreviaImportacaoDespesas previa,
-  ) {
-    return _umPorVez(() async {
-      final atuais = await _repo.carregar();
-      final novo = DadosDespesas(
-        contas:
-            previa.leituras[AbaDespesas.cadastro]?.contas.toList() ??
-            atuais.contas,
-        contasDoMes:
-            previa.leituras[AbaDespesas.contasDoMes]?.contasDoMes.toList() ??
-            atuais.contasDoMes,
-        pagamentos:
-            previa.leituras[AbaDespesas.pagamentos]?.pagamentos.toList() ??
-            atuais.pagamentos,
-      );
-      await _repo.gravar(novo);
-      final problemas = conferirDespesas(novo, _hoje).length;
-      return ResultadoImportacaoDespesas(
-        contas: novo.contas.length,
-        contasDoMes: novo.contasDoMes.length,
-        pagamentos: novo.pagamentos.length,
-        problemas: problemas,
-      );
+    PreviaImportacaoDespesas previa, {
+    String por = '',
+  }) async {
+    final salvo = await gravador.mudar(por, (dados) {
+      final junto = juntarPlanilha(dados, previa.leituras).dados;
+      _trocar(dados.contas, junto.contas);
+      _trocar(dados.contasDoMes, junto.contasDoMes);
+      _trocar(dados.pagamentos, junto.pagamentos);
     });
+    return ResultadoImportacaoDespesas(
+      contas: salvo.contas.length,
+      contasDoMes: salvo.contasDoMes.length,
+      pagamentos: salvo.pagamentos.length,
+      problemas: conferirDespesas(salvo, _hoje).length,
+    );
   }
 
-  static ({int atuais, int novos, int alterados}) _contarDiferencas(
-    DadosDespesas atuais,
-    LeituraDespesas leitura,
-  ) {
-    switch (leitura.aba) {
-      case AbaDespesas.cadastro:
-        final mapa = {for (final c in atuais.contas) normalizar(c.nome): c};
-        var novos = 0;
-        var alterados = 0;
-        for (final c in leitura.contas) {
-          final ant = mapa[normalizar(c.nome)];
-          if (ant == null) {
-            novos++;
-          } else if (ant.tipo != c.tipo ||
-              ant.emUso != c.emUso ||
-              ant.observacao != c.observacao) {
-            alterados++;
-          }
-        }
-        return (
-          atuais: atuais.contas.length,
-          novos: novos,
-          alterados: alterados,
-        );
-      case AbaDespesas.contasDoMes:
-        final mapa = {
-          for (final m in atuais.contasDoMes)
-            '${normalizar(m.conta)}|${m.mes.iso}': m,
-        };
-        var novos = 0;
-        var alterados = 0;
-        for (final m in leitura.contasDoMes) {
-          final ant = mapa['${normalizar(m.conta)}|${m.mes.iso}'];
-          if (ant == null) {
-            novos++;
-          } else if ((ant.valor - m.valor).abs() > 0.005 ||
-              ant.vencimento != m.vencimento ||
-              ant.observacao != m.observacao) {
-            alterados++;
-          }
-        }
-        return (
-          atuais: atuais.contasDoMes.length,
-          novos: novos,
-          alterados: alterados,
-        );
-      case AbaDespesas.pagamentos:
-        String chavePag(Pagamento p) =>
-            '${normalizar(p.conta)}|${p.mesDaConta.iso}|${p.forma.texto}|'
-            '${(p.valor * 100).round()}|${p.data == null ? '' : dataIso(p.data!)}|'
-            '${p.numeroCheque.trim()}';
-        final mapa = {for (final p in atuais.pagamentos) chavePag(p): p};
-        var novos = 0;
-        var alterados = 0;
-        for (final p in leitura.pagamentos) {
-          final ant = mapa[chavePag(p)];
-          if (ant == null) {
-            novos++;
-          } else if (ant.quemRecebeu != p.quemRecebeu ||
-              ant.dataDesconto != p.dataDesconto ||
-              ant.observacao != p.observacao) {
-            alterados++;
-          }
-        }
-        return (
-          atuais: atuais.pagamentos.length,
-          novos: novos,
-          alterados: alterados,
-        );
-    }
+  static void _trocar<T>(List<T> lista, List<T> nova) {
+    final copia = List.of(nova);
+    lista
+      ..clear()
+      ..addAll(copia);
   }
 }

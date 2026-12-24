@@ -298,19 +298,19 @@ SELECT 'Arruação', 'Preparo do chão debaixo da saia do café', 'Colheita', 0,
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Arruação');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Colheita manual', 'Derriça no pano', 'Colheita', 0, 'nao', 'medidas', 1
+SELECT 'Colheita manual', 'Derriça no pano', 'Colheita', 0, 'nao', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Colheita manual');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Colheita com derriçadeira', 'Colheita semimecanizada no pano', 'Colheita', 0, 'opcional', 'medidas', 1
+SELECT 'Colheita com derriçadeira', 'Colheita semimecanizada no pano', 'Colheita', 0, 'opcional', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Colheita com derriçadeira');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Repasse', 'Colheita final dos grãos remanescentes', 'Colheita', 0, 'nao', 'medidas', 1
+SELECT 'Repasse', 'Colheita final dos grãos remanescentes', 'Colheita', 0, 'nao', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Repasse');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)
-SELECT 'Varrição', 'Recolhimento do café caído no chão', 'Colheita', 0, 'opcional', 'medidas', 1
+SELECT 'Varrição', 'Recolhimento do café caído no chão', 'Colheita', 0, 'opcional', 'alqueires', 1
   FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM operacao WHERE nome = 'Varrição');
 
 INSERT INTO operacao (nome, descricao, categoria, usa_insumo, equipamento, unidade_producao, ativo)

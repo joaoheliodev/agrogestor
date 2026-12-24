@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:caderno_fazenda/despesas/despesas_repository.dart';
+import 'package:caderno_fazenda/despesas/linhas_despesas.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
@@ -7,11 +10,27 @@ import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
-/// Despesas nas tabelas `conta_despesa`, `conta_mes` e `pagamento_despesa`
-/// do MySQL (script `banco/despesas.sql`).
+const _contaDespesa = 'conta_despesa';
+const _idConta = 'id_conta_despesa';
+const _contaMes = 'conta_mes';
+const _idGasto = 'id_conta_mes';
+const _pessoa = 'conta_mes_pessoa';
+const _pagamento = 'pagamento_despesa';
+const _idPagamento = 'id_pagamento_despesa';
+const _fixo = 'conta_fixa_valor';
+const _idFixo = 'id_conta_fixa_valor';
+const _explicacao = 'conta_fixa_explicacao';
+const _idExplicacao = 'id_conta_fixa_explicacao';
+const _saida = 'banco_lancamento';
+const _idSaida = 'id_banco_lancamento';
+const _saldo = 'saldo_banco';
+const _idSaldo = 'id_saldo_banco';
+
+/// Gastos nas tabelas do MySQL (`banco/despesas.sql` e `banco/gastos.sql`).
 ///
-/// [gravar] deixa o banco igual aos dados recebidos mexendo só no que mudou,
-/// dentro de uma transação: ou grava tudo, ou nada.
+/// [gravar] mexe só no que mudou, dentro de uma transação: ou grava tudo, ou
+/// nada. Cada gasto, pagamento e valor fixo incluído, mudado ou apagado fica
+/// em `historico_alteracoes`, com quem fez.
 class DespesasRepositoryMysql implements DespesasRepository {
   final ConexaoMysql _banco;
 
@@ -21,95 +40,82 @@ class DespesasRepositoryMysql implements DespesasRepository {
   String get origem => 'MySQL na AWS (tabelas de despesas)';
 
   @override
-  Future<DadosDespesas> carregar() {
-    return _banco.usar('ler despesas', (conexao) async {
-      final gravadas = await _ler(conexao);
-      return DadosDespesas(
-        contas: [for (final c in gravadas.contas) c.linha],
-        contasDoMes: [for (final m in gravadas.meses) m.linha],
-        pagamentos: [for (final p in gravadas.pagamentos) p.linha],
-      );
-    });
-  }
+  Future<DadosDespesas> carregar() => _banco.usar('ler despesas', _ler);
 
-  static Future<_Gravadas> _ler(MySQLConnection conexao) async {
-    final contas = await conexao.execute(
-      'SELECT id_conta_despesa, nome, tipo, em_uso, observacao '
-      'FROM conta_despesa ORDER BY nome',
-    );
-    final meses = await conexao.execute(
-      'SELECT m.id_conta_mes, c.nome, m.mes_referencia, m.valor, '
-      'm.vencimento, m.observacao FROM conta_mes m '
-      'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
-      'ORDER BY m.mes_referencia, c.nome',
-    );
-    final pagamentos = await conexao.execute(
-      'SELECT p.id_pagamento_despesa, c.nome, m.mes_referencia, p.forma, '
-      'p.valor, p.data_pagamento, p.numero_cheque, p.quem_recebeu, '
-      'p.data_desconto, p.observacao '
-      'FROM pagamento_despesa p '
-      'JOIN conta_mes m ON m.id_conta_mes = p.id_conta_mes '
-      'JOIN conta_despesa c ON c.id_conta_despesa = m.id_conta_despesa '
-      'ORDER BY p.data_pagamento, p.id_pagamento_despesa',
-    );
-    return (
+  static Future<DadosDespesas> _ler(MySQLConnection conexao) async {
+    Future<List<Linha>> linhas(String sql) async => [
+      for (final linha in (await conexao.execute(sql)).rows) linha.assoc(),
+    ];
+    final pessoas = <int, List<PessoaDoGasto>>{};
+    for (final l in await linhas(
+      'SELECT $_idGasto, id_pessoa_equipe, valor FROM $_pessoa '
+      'ORDER BY $_idGasto, id_pessoa_equipe',
+    )) {
+      (pessoas[inteiro(l[_idGasto])] ??= []).add(lerPessoaDoGasto(l));
+    }
+    return DadosDespesas(
       contas: [
-        for (final l in contas.rows.map((r) => r.assoc()))
-          (
-            id: inteiro(l['id_conta_despesa']),
-            linha: ContaDespesa(
-              nome: l['nome'].toString(),
-              tipo: TipoConta.ler(l['tipo'].toString()) ?? TipoConta.variavel,
-              emUso: l['em_uso'].toString() != '0',
-              observacao: textoOuNulo(l['observacao']) ?? '',
-            ),
-          ),
+        for (final l in await linhas(
+          'SELECT * FROM $_contaDespesa ORDER BY nome',
+        ))
+          lerConta(l),
       ],
-      meses: [
-        for (final l in meses.rows.map((r) => r.assoc()))
-          (
-            id: inteiro(l['id_conta_mes']),
-            linha: ContaDoMes(
-              conta: l['nome'].toString(),
-              mes: _mes(l['mes_referencia']),
-              valor: decimal(l['valor']),
-              vencimento: _data(l['vencimento']),
-              observacao: textoOuNulo(l['observacao']) ?? '',
-            ),
-          ),
+      contasDoMes: [
+        for (final l in await linhas(
+          'SELECT c.nome AS conta, m.* FROM $_contaMes m '
+          'JOIN $_contaDespesa c ON c.$_idConta = m.$_idConta '
+          'ORDER BY m.mes_referencia, c.nome, m.numero',
+        ))
+          lerGasto(l, pessoas: pessoas[inteiro(l[_idGasto])] ?? const []),
       ],
       pagamentos: [
-        for (final l in pagamentos.rows.map((r) => r.assoc()))
-          (
-            id: inteiro(l['id_pagamento_despesa']),
-            linha: Pagamento(
-              conta: l['nome'].toString(),
-              mesDaConta: _mes(l['mes_referencia']),
-              forma:
-                  FormaPagamento.ler(l['forma'].toString()) ??
-                  FormaPagamento.pix,
-              valor: decimal(l['valor']),
-              data: _data(l['data_pagamento']),
-              numeroCheque: textoOuNulo(l['numero_cheque']) ?? '',
-              quemRecebeu: textoOuNulo(l['quem_recebeu']) ?? '',
-              dataDesconto: _data(l['data_desconto']),
-              observacao: textoOuNulo(l['observacao']) ?? '',
-            ),
-          ),
+        for (final l in await linhas(
+          'SELECT c.nome AS conta, m.mes_referencia, m.numero, '
+          'b.chave AS saida_do_banco, p.* FROM $_pagamento p '
+          'JOIN $_contaMes m ON m.$_idGasto = p.$_idGasto '
+          'JOIN $_contaDespesa c ON c.$_idConta = m.$_idConta '
+          'LEFT JOIN $_saida b ON b.$_idSaida = p.$_idSaida '
+          'ORDER BY p.data_pagamento, p.$_idPagamento',
+        ))
+          lerPagamento(l),
+      ],
+      valoresFixos: [
+        for (final l in await linhas(
+          'SELECT c.nome AS conta, f.* FROM $_fixo f '
+          'JOIN $_contaDespesa c ON c.$_idConta = f.$_idConta '
+          'ORDER BY c.nome, f.a_partir_de',
+        ))
+          lerFixo(l),
+      ],
+      explicacoesFixos: [
+        for (final l in await linhas(
+          'SELECT c.nome AS conta, e.* FROM $_explicacao e '
+          'JOIN $_contaDespesa c ON c.$_idConta = e.$_idConta '
+          'ORDER BY e.mes_referencia, c.nome',
+        ))
+          lerExplicacao(l),
+      ],
+      saidasDoBanco: [
+        for (final l in await linhas(
+          'SELECT * FROM $_saida ORDER BY data_lancamento, $_idSaida',
+        ))
+          lerSaida(l),
+      ],
+      saldos: [
+        for (final l in await linhas(
+          'SELECT * FROM $_saldo ORDER BY data_saldo, $_idSaldo',
+        ))
+          lerSaldo(l),
       ],
     );
-  }
-
-  static Competencia _mes(Object? valor) =>
-      Competencia.de(DateTime.parse(valor.toString()));
-
-  static DateTime? _data(Object? valor) {
-    final texto = textoOuNulo(valor);
-    return texto == null ? null : DateTime.tryParse(texto);
   }
 
   @override
-  Future<void> gravar(DadosDespesas dados) async {
+  Future<DadosDespesas> gravar(
+    DadosDespesas dados, {
+    DadosDespesas? antes,
+    String por = '',
+  }) async {
     final faltando = ligacoesQueFaltam(dados);
     if (faltando.isNotEmpty) {
       throw PersistenciaException(
@@ -121,175 +127,406 @@ class DespesasRepositoryMysql implements DespesasRepository {
             '${faltando.length > 5 ? ' (e mais ${faltando.length - 5})' : ''}',
       );
     }
-    await _banco.usar('gravar despesas', (conexao) async {
-      await conexao.transactional((t) => _gravarDiferenca(t, dados));
-    });
-  }
-
-  static Future<void> _gravarDiferenca(
-    MySQLConnection t,
-    DadosDespesas dados,
-  ) async {
-    final antes = await _ler(t);
-    final contas = Diferenca(
-      noBanco: antes.contas,
-      nova: dados.contas,
-      chave: (c) => normalizar(c.nome),
-      conteudo: (c) => conteudoDaLinha(_colunasDaConta(c)),
-    );
-    final meses = Diferenca(
-      noBanco: antes.meses,
-      nova: dados.contasDoMes,
-      chave: (m) => _chave(m.conta, m.mes),
-      conteudo: (m) =>
-          (_chave(m.conta, m.mes), conteudoDaLinha(_colunasDoMes(m))),
-    );
-    final pagamentos = Diferenca(
-      noBanco: antes.pagamentos,
-      nova: dados.pagamentos,
-      // O que não muda quando se dá baixa num cheque ou se corrige um nome.
-      chave: (p) => (
-        _chave(p.conta, p.mesDaConta),
-        p.forma,
-        arredondar(p.valor, 2),
-        p.data,
-        p.numeroCheque.trim(),
-      ),
-      conteudo: (p) => (
-        _chave(p.conta, p.mesDaConta),
-        conteudoDaLinha(_colunasDoPagamento(p)),
+    return _banco.usar(
+      'gravar despesas',
+      (conexao) => conexao.transactional(
+        (t) async => _Gravacao(t, antes ?? await _ler(t), dados, por).fazer(),
       ),
     );
-
-    // As tabelas dependem uma da outra: apaga de baixo para cima e grava de
-    // cima para baixo.
-    await apagarLinhas(t, _pagamento, _idPagamento, pagamentos.apagar);
-    await apagarLinhas(t, _contaMes, _idContaMes, meses.apagar);
-    await apagarLinhas(t, _contaDespesa, _idConta, contas.apagar);
-
-    final idDaConta = {
-      for (final c in antes.contas) normalizar(c.linha.nome): c.id,
-    };
-    for (final c in contas.alterar) {
-      await _alterar(
-        t,
-        _contaDespesa,
-        _idConta,
-        c.id,
-        _colunasDaConta(c.linha),
-      );
-    }
-    final contasNovas = await inserirLinhas(t, _contaDespesa, [
-      for (final c in contas.inserir) _colunasDaConta(c),
-    ]);
-    for (final (i, c) in contas.inserir.indexed) {
-      idDaConta[normalizar(c.nome)] = contasNovas[i];
-    }
-
-    final idDoMes = {
-      for (final m in antes.meses) _chave(m.linha.conta, m.linha.mes): m.id,
-    };
-    for (final m in meses.alterar) {
-      await _alterar(t, _contaMes, _idContaMes, m.id, _colunasDoMes(m.linha));
-    }
-    final mesesNovos = await inserirLinhas(t, _contaMes, [
-      for (final m in meses.inserir)
-        {_idConta: idDaConta[normalizar(m.conta)], ..._colunasDoMes(m)},
-    ]);
-    for (final (i, m) in meses.inserir.indexed) {
-      idDoMes[_chave(m.conta, m.mes)] = mesesNovos[i];
-    }
-
-    for (final p in pagamentos.alterar) {
-      await _alterar(
-        t,
-        _pagamento,
-        _idPagamento,
-        p.id,
-        _colunasDoPagamento(p.linha),
-      );
-    }
-    await inserirLinhas(t, _pagamento, [
-      for (final p in pagamentos.inserir)
-        {
-          _idContaMes: idDoMes[_chave(p.conta, p.mesDaConta)],
-          ..._colunasDoPagamento(p),
-        },
-    ]);
   }
-
-  static const _contaDespesa = 'conta_despesa';
-  static const _idConta = 'id_conta_despesa';
-  static const _contaMes = 'conta_mes';
-  static const _idContaMes = 'id_conta_mes';
-  static const _pagamento = 'pagamento_despesa';
-  static const _idPagamento = 'id_pagamento_despesa';
-
-  static Future<void> _alterar(
-    MySQLConnection t,
-    String tabela,
-    String colunaId,
-    int id,
-    Map<String, Object?> valores,
-  ) => atualizarLinha(t, tabela, colunaId, id, valores, entidade: tabela);
-
-  static Map<String, Object?> _colunasDaConta(ContaDespesa c) => {
-    'nome': c.nome,
-    'tipo': c.tipo.texto,
-    'em_uso': c.emUso ? 1 : 0,
-    'observacao': c.observacao,
-  };
-
-  static Map<String, Object?> _colunasDoMes(ContaDoMes m) => {
-    'mes_referencia': dataSql(DateTime(m.mes.ano, m.mes.mes)),
-    'valor': arredondar(m.valor, 2),
-    'vencimento': m.vencimento == null ? null : dataSql(m.vencimento!),
-    'observacao': m.observacao,
-  };
-
-  static Map<String, Object?> _colunasDoPagamento(Pagamento p) => {
-    'forma': p.forma.texto,
-    'valor': arredondar(p.valor, 2),
-    'data_pagamento': p.data == null ? null : dataSql(p.data!),
-    'numero_cheque': p.eCheque && p.numeroCheque.trim().isNotEmpty
-        ? p.numeroCheque.trim()
-        : null,
-    'quem_recebeu': p.quemRecebeu,
-    'data_desconto': p.eCheque && p.dataDesconto != null
-        ? dataSql(p.dataDesconto!)
-        : null,
-    'observacao': p.observacao,
-  };
-
-  static ChaveContaMes _chave(String conta, Competencia mes) =>
-      (normalizar(conta), mes);
 }
 
-/// O que está nas três tabelas, com o id de cada linha.
-typedef _Gravadas = ({
-  List<LinhaGravada<ContaDespesa>> contas,
-  List<LinhaGravada<ContaDoMes>> meses,
-  List<LinhaGravada<Pagamento>> pagamentos,
-});
+/// Uma gravação: compara o que estava no banco com os dados novos e manda só
+/// a diferença.
+class _Gravacao {
+  final MySQLConnection t;
+  final DadosDespesas antes;
+  final DadosDespesas dados;
+  final String por;
+  final IndiceDespesas _nomes;
 
-/// O que impede gravar no banco: conta do mês sem cadastro, pagamento sem
-/// conta do mês, ou a mesma conta duas vezes no mesmo mês.
+  _Gravacao(this.t, this.antes, this.dados, this.por)
+    : _nomes = IndiceDespesas(dados);
+
+  String _nome(String conta) => _nomes.nome(conta);
+
+  ChaveGasto _chaveDoGasto(ContaDoMes g) =>
+      _nomes.chave(g.conta, g.mes, g.numero);
+
+  static Diferenca<T> _comparar<T>(
+    List<T> antes,
+    List<T> depois, {
+    required int? Function(T) id,
+    required Object Function(T) chave,
+    required Object Function(T) conteudo,
+  }) => Diferenca(
+    noBanco: [for (final linha in antes) (id: id(linha)!, linha: linha)],
+    nova: depois,
+    id: id,
+    chave: chave,
+    conteudo: conteudo,
+  );
+
+  late final _contas = _comparar(
+    antes.contas,
+    dados.contas,
+    id: (c) => c.id,
+    chave: (c) => _nome(c.nome),
+    conteudo: (c) => conteudoDaLinha(colunasDaConta(c)),
+  );
+  late final _gastos = _comparar(
+    antes.contasDoMes,
+    dados.contasDoMes,
+    id: (g) => g.id,
+    chave: _chaveDoGasto,
+    conteudo: (g) => (
+      _nome(g.conta),
+      conteudoDaLinha(colunasDoGasto(g)),
+      _conteudoDasPessoas(g),
+    ),
+  );
+  late final _pagamentos = _comparar(
+    antes.pagamentos,
+    dados.pagamentos,
+    id: (p) => p.id,
+    // O que não muda quando se dá baixa num cheque ou se corrige um nome.
+    chave: (p) => (
+      _nomes.chave(p.conta, p.mesDaConta, p.numeroDaConta),
+      p.forma,
+      arredondar(p.valor, 2),
+      p.data,
+      p.numeroCheque.trim(),
+    ),
+    conteudo: (p) => (
+      _nomes.chave(p.conta, p.mesDaConta, p.numeroDaConta),
+      conteudoDaLinha(colunasDoPagamento(p)),
+      p.saidaDoBanco,
+    ),
+  );
+  late final _fixos = _comparar(
+    antes.valoresFixos,
+    dados.valoresFixos,
+    id: (f) => f.id,
+    chave: (f) => (_nome(f.conta), f.aPartirDe),
+    conteudo: (f) => (_nome(f.conta), conteudoDaLinha(colunasDoFixo(f))),
+  );
+  late final _explicacoes = _comparar(
+    antes.explicacoesFixos,
+    dados.explicacoesFixos,
+    id: (e) => e.id,
+    chave: (e) => (_nome(e.conta), e.mes),
+    conteudo: (e) => (_nome(e.conta), conteudoDaLinha(colunasDaExplicacao(e))),
+  );
+  late final _saidas = _comparar(
+    antes.saidasDoBanco,
+    dados.saidasDoBanco,
+    id: (s) => s.id,
+    chave: (s) => s.chave,
+    conteudo: (s) => conteudoDaLinha(colunasDaSaida(s)),
+  );
+  late final _saldos = _comparar(
+    antes.saldos,
+    dados.saldos,
+    id: (s) => s.id,
+    chave: (s) => (s.contaBanco, s.data),
+    conteudo: (s) => conteudoDaLinha(colunasDoSaldo(s)),
+  );
+
+  static String _conteudoDasPessoas(ContaDoMes g) =>
+      [for (final p in g.pessoas) conteudoDaLinha(colunasDaPessoa(p))]
+          .join('\u0002');
+
+  Future<DadosDespesas> fazer() async {
+    // As tabelas dependem uma da outra: apaga de baixo para cima e grava de
+    // cima para baixo.
+    await apagarLinhas(t, _pagamento, _idPagamento, _pagamentos.apagar);
+    await apagarLinhas(t, _contaMes, _idGasto, _gastos.apagar);
+    await apagarLinhas(t, _fixo, _idFixo, _fixos.apagar);
+    await apagarLinhas(t, _explicacao, _idExplicacao, _explicacoes.apagar);
+    await apagarLinhas(t, _contaDespesa, _idConta, _contas.apagar);
+    await apagarLinhas(t, _saida, _idSaida, _saidas.apagar);
+    await apagarLinhas(t, _saldo, _idSaldo, _saldos.apagar);
+
+    final contas = _juntar(
+      dados.contas,
+      await _gravar(_contas, _contaDespesa, _idConta, colunasDaConta),
+      (c, id) => c.id == id ? c : c.copiar(id: id),
+    );
+    final idDaConta = {for (final c in contas) _nome(c.nome): c.id};
+    final saidas = _juntar(
+      dados.saidasDoBanco,
+      await _gravar(_saidas, _saida, _idSaida, colunasDaSaida),
+      (s, id) => s.id == id ? s : s.comId(id),
+    );
+    final idDaSaida = {for (final s in saidas) s.chave: s.id};
+    final gastos = _juntar(
+      dados.contasDoMes,
+      await _gravar(
+        _gastos,
+        _contaMes,
+        _idGasto,
+        (g) => {_idConta: idDaConta[_nome(g.conta)], ...colunasDoGasto(g)},
+      ),
+      (g, id) => g.id == id ? g : g.copiar(id: id),
+    );
+    await _gravarPessoas(gastos);
+    final idDoGasto = {for (final g in gastos) _chaveDoGasto(g): g.id};
+    final pagamentos = _juntar(
+      dados.pagamentos,
+      await _gravar(
+        _pagamentos,
+        _pagamento,
+        _idPagamento,
+        (p) => {
+          _idGasto:
+              idDoGasto[_nomes.chave(p.conta, p.mesDaConta, p.numeroDaConta)],
+          ...colunasDoPagamento(p),
+          _idSaida: idDaSaida[p.saidaDoBanco],
+        },
+      ),
+      (p, id) => p.id == id ? p : p.copiar(id: id),
+    );
+    final fixos = _juntar(
+      dados.valoresFixos,
+      await _gravar(
+        _fixos,
+        _fixo,
+        _idFixo,
+        (f) => {_idConta: idDaConta[_nome(f.conta)], ...colunasDoFixo(f)},
+      ),
+      (f, id) => f.id == id ? f : f.comId(id),
+    );
+    final explicacoes = _juntar(
+      dados.explicacoesFixos,
+      await _gravar(
+        _explicacoes,
+        _explicacao,
+        _idExplicacao,
+        (e) => {_idConta: idDaConta[_nome(e.conta)], ...colunasDaExplicacao(e)},
+      ),
+      (e, id) => e.id == id ? e : e.comId(id),
+    );
+    final saldos = _juntar(
+      dados.saldos,
+      await _gravar(_saldos, _saldo, _idSaldo, colunasDoSaldo),
+      (s, id) => s.id == id ? s : s.comId(id),
+    );
+    final depois = DadosDespesas(
+      contas: contas,
+      contasDoMes: gastos,
+      pagamentos: pagamentos,
+      valoresFixos: fixos,
+      explicacoesFixos: explicacoes,
+      saidasDoBanco: saidas,
+      saldos: saldos,
+    );
+    await _anotarHistorico(depois);
+    return depois;
+  }
+
+  /// Altera e insere as linhas de [diferenca] e devolve o id de cada linha da
+  /// lista nova, na ordem dela.
+  Future<List<int>> _gravar<T>(
+    Diferenca<T> diferenca,
+    String tabela,
+    String colunaId,
+    Linha Function(T linha) colunas,
+  ) async {
+    for (final l in diferenca.alterar) {
+      await atualizarLinha(
+        t,
+        tabela,
+        colunaId,
+        l.id,
+        colunas(l.linha),
+        entidade: tabela,
+      );
+    }
+    final novos = await inserirLinhas(t, tabela, [
+      for (final linha in diferenca.inserir) colunas(linha),
+    ]);
+    return diferenca.idsDepoisDeInserir(novos);
+  }
+
+  static List<T> _juntar<T>(
+    List<T> linhas,
+    List<int> ids,
+    T Function(T linha, int id) comId,
+  ) => [for (final (i, linha) in linhas.indexed) comId(linha, ids[i])];
+
+  /// Regrava as pessoas dos gastos novos e dos que mudaram de pessoa ou de
+  /// valor.
+  Future<void> _gravarPessoas(List<ContaDoMes> gastos) async {
+    final antigas = {
+      for (final g in antes.contasDoMes)
+        if (g.pessoas.isNotEmpty) g.id: _conteudoDasPessoas(g),
+    };
+    final mudaram = [
+      for (final g in gastos)
+        if (_conteudoDasPessoas(g) != (antigas[g.id] ?? '')) g,
+    ];
+    await apagarLinhas(t, _pessoa, _idGasto, [
+      for (final g in mudaram)
+        if (antigas.containsKey(g.id)) g.id!,
+    ]);
+    await inserirLinhas(t, _pessoa, [
+      for (final g in mudaram)
+        for (final p in g.pessoas) {_idGasto: g.id, ...colunasDaPessoa(p)},
+    ]);
+  }
+
+  // -------------------------------------------------------------------------
+  // Histórico
+  // -------------------------------------------------------------------------
+
+  /// Acima disto (trazer uma planilha inteira) o histórico guarda só um
+  /// resumo.
+  static const int _linhasNoHistorico = 200;
+
+  Future<void> _anotarHistorico(DadosDespesas depois) async {
+    final linhas = [
+      ..._historicoDe(
+        _contaMes,
+        antes.contasDoMes,
+        depois.contasDoMes,
+        _gastos,
+        (g) => g.id,
+        (g) => {
+          'conta': g.conta,
+          ...colunasDoGasto(g),
+          'pessoas': [for (final p in g.pessoas) colunasDaPessoa(p)],
+        },
+      ),
+      ..._historicoDe(
+        _pagamento,
+        antes.pagamentos,
+        depois.pagamentos,
+        _pagamentos,
+        (p) => p.id,
+        (p) => {
+          'conta': p.conta,
+          'mes_referencia': '${p.mesDaConta.iso}-01',
+          'numero': p.numeroDaConta,
+          ...colunasDoPagamento(p),
+        },
+      ),
+      ..._historicoDe(
+        _fixo,
+        antes.valoresFixos,
+        depois.valoresFixos,
+        _fixos,
+        (f) => f.id,
+        (f) => {'conta': f.conta, ...colunasDoFixo(f)},
+      ),
+      // Do banco, só o que alguém escreveu: as linhas já dizem quem trouxe.
+      ..._historicoDe(
+        _saida,
+        antes.saidasDoBanco,
+        depois.saidasDoBanco,
+        _saidas,
+        (s) => s.id,
+        colunasDaSaida,
+      ).where((l) => l['acao'] == 'UPDATE'),
+    ];
+    if (linhas.length <= _linhasNoHistorico) {
+      await inserirLinhas(t, 'historico_alteracoes', linhas);
+      return;
+    }
+    await inserirLinhas(t, 'historico_alteracoes', [
+      _linhaDoHistorico(_contaMes, 'vários', 'UPDATE', null, {
+        'linhas_mudadas': linhas.length,
+      }),
+    ]);
+  }
+
+  Iterable<Linha> _historicoDe<T>(
+    String tabela,
+    List<T> antigas,
+    List<T> novas,
+    Diferenca<T> diferenca,
+    int? Function(T) id,
+    Linha Function(T) dados,
+  ) sync* {
+    final mudou = {for (final l in diferenca.alterar) l.id};
+    final apagou = diferenca.apagar.toSet();
+    final velhas = {
+      for (final linha in antigas)
+        if (mudou.contains(id(linha)) || apagou.contains(id(linha)))
+          id(linha)!: linha,
+    };
+    for (final chave in apagou) {
+      yield _linhaDoHistorico(
+        tabela,
+        '$chave',
+        'DELETE',
+        dados(velhas[chave] as T),
+        null,
+      );
+    }
+    for (final (i, linha) in novas.indexed) {
+      final chave = id(linha)!;
+      if (diferenca.ids[i] == null) {
+        yield _linhaDoHistorico(tabela, '$chave', 'INSERT', null, dados(linha));
+      } else if (mudou.contains(chave)) {
+        yield _linhaDoHistorico(
+          tabela,
+          '$chave',
+          'UPDATE',
+          dados(velhas[chave] as T),
+          dados(linha),
+        );
+      }
+    }
+  }
+
+  Linha _linhaDoHistorico(
+    String tabela,
+    String chave,
+    String acao,
+    Linha? antes,
+    Linha? depois,
+  ) => {
+    'tabela_afetada': tabela,
+    'chave_registro': chave,
+    'acao': acao,
+    'dados_anteriores': antes == null ? null : jsonEncode(antes),
+    'dados_novos': depois == null ? null : jsonEncode(depois),
+    'usuario': por.isEmpty ? 'sistema' : por,
+  };
+}
+
+/// O que impede gravar no banco: gasto sem tipo no cadastro, pagamento sem
+/// gasto, saída do banco que não existe ou nome repetido.
 List<String> ligacoesQueFaltam(DadosDespesas dados) {
   final indice = IndiceDespesas(dados);
   final faltam = <String>[];
-  final vistas = <ChaveContaMes>{};
-  for (final m in dados.contasDoMes) {
-    if (indice.conta(m.conta) == null) {
-      faltam.add('conta "${m.conta}" no cadastro');
-    }
-    if (!vistas.add(indice.chave(m.conta, m.mes))) {
-      faltam.add('"${m.chave}" aparece duas vezes em Contas do mês');
+  void conferirConta(String conta) {
+    if (indice.conta(conta) == null) {
+      faltam.add('conta "$conta" no cadastro');
     }
   }
+
+  final vistos = <ChaveGasto>{};
+  for (final g in dados.contasDoMes) {
+    conferirConta(g.conta);
+    if (!vistos.add(indice.chave(g.conta, g.mes, g.numero))) {
+      faltam.add('"${g.chave}" aparece duas vezes em Contas do mês');
+    }
+  }
+  final saidas = {for (final s in dados.saidasDoBanco) s.chave};
   for (final p in dados.pagamentos) {
-    if (indice.contaDoMes(p.conta, p.mesDaConta) == null) {
+    if (indice.gastoDe(p) == null) {
       faltam.add('"${p.chave}" em Contas do mês');
     }
+    if (p.saidaDoBanco != null && !saidas.contains(p.saidaDoBanco)) {
+      faltam.add('a saída do banco do pagamento de "${p.chave}"');
+    }
+  }
+  for (final f in dados.valoresFixos) {
+    conferirConta(f.conta);
+  }
+  for (final e in dados.explicacoesFixos) {
+    conferirConta(e.conta);
   }
   final nomes = <String>{};
   for (final c in dados.contas) {
@@ -301,7 +538,7 @@ List<String> ligacoesQueFaltam(DadosDespesas dados) {
 }
 
 /// Onde guardar as despesas: no MySQL quando ele está conectado; senão nos
-/// CSVs de [pastaPadraoDeDespesas].
+/// arquivos de [pastaPadraoDeDespesas].
 DespesasRepository escolherRepositorioDeDespesas(
   ConexaoMysql? conexao, {
   String pasta = pastaPadraoDeDespesas,

@@ -9,6 +9,7 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logs/registro_seguranca.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:crypto/crypto.dart';
 
 /// Falha ao entrar: PIN errado, usuário bloqueado ou desativado.
@@ -170,9 +171,15 @@ class Autenticacao {
     // mesmo tempo não passam os dois pela conferência.
     final criado = await _umPorVez(_chaveCadastro, () async {
       final existentes = await _repo.listarUsuarios();
-      final normalizado = nome.trim().toLowerCase();
-      if (existentes.any((u) => u.nome.toLowerCase() == normalizado)) {
-        throw DadoInvalidoException('nome do usuário', 'já existe');
+      // Como o banco compara: sem ligar para acento nem maiúscula.
+      final repetido = existentes
+          .where((u) => mesmoNome(u.nome, nome))
+          .firstOrNull;
+      if (repetido != null) {
+        throw DadoInvalidoException(
+          'nome do usuário',
+          'já existe "${repetido.nome}"',
+        );
       }
       return _repo.salvarUsuario(
         UsuarioCampo(nome: nome, papel: papel, segredoHash: hash),

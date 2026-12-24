@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 
 /// Valores das regras da fazenda que não podem ficar escritos fixos no código.
 ///
@@ -21,20 +22,33 @@ class ParametrosOperacionais {
   /// Fator da quantidade a comprar: 0,95 significa comprar 5% a menos.
   final double fatorCompra;
 
+  /// O nome que sai no recibo da colheita, ou `null` se ninguém escreveu.
+  final String? nomeFazenda;
+
   /// Cria os parâmetros. Lança `DadoInvalidoException` se a tolerância for
-  /// negativa ou se o limite da chuva ou o fator de compra não forem maiores
-  /// que zero.
+  /// negativa, se o limite da chuva ou o fator de compra não forem maiores que
+  /// zero ou se o nome da fazenda não couber.
   ParametrosOperacionais({
     required this.toleranciaSobredosePercentual,
     this.limiteChuvaHoras = limiteChuvaPadraoHoras,
     this.fatorCompra = fatorCompraPadrao,
-  }) {
+    String? nomeFazenda,
+  }) : nomeFazenda = dentroDoLimite(
+         textoOpcional(nomeFazenda),
+         'nome da fazenda',
+         80,
+       ) {
     final tolerancia = toleranciaSobredosePercentual;
     if (!tolerancia.isFinite || tolerancia < 0) {
       throw DadoInvalidoException('tolerância', 'não pode ser negativa');
     }
-    _exigirPositivo(limiteChuvaHoras, 'limite da chuva (horas)');
-    _exigirPositivo(fatorCompra, 'fator de compra');
+    cabeNaColuna(tolerancia, 'tolerância', casas: 2, maximo: 999999.99);
+    const chuva = 'limite da chuva (horas)';
+    _exigirPositivo(limiteChuvaHoras, chuva);
+    cabeNaColuna(limiteChuvaHoras, chuva, casas: 2, maximo: 9999.99);
+    const fator = 'fator de compra';
+    _exigirPositivo(fatorCompra, fator);
+    cabeNaColuna(fatorCompra, fator, casas: 4, maximo: 99.9999);
   }
 
   static void _exigirPositivo(double valor, String campo) {

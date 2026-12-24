@@ -159,7 +159,7 @@ const _servicosExemplo = [
     categoria: 'Colheita',
     usaInsumo: false,
     equipamento: UsoEquipamento.nao,
-    unidadeProducao: 'medidas',
+    unidadeProducao: unidadeColheita,
   ),
   (
     descricao: 'Roçada',

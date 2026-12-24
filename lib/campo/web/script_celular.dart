@@ -17,10 +17,12 @@ const CHAVE_CADASTRO = 'campo.cadastro';
 const CHAVE_USUARIO = 'campo.usuario';
 const CHAVE_RASCUNHO = 'campo.rascunho';
 const CHAVE_FAQ = 'campo.ajuda.faq';
+const CHAVE_MEDIDA = 'campo.medida-da-colheita';
 const OUTRO = '__outro__';
 const LIMITE_QTD = 9999999;
 const LIMITE_PRODUCAO = 1000000;
-const MAX_PESSOAS = 60;
+const MAX_PESSOAS = 200;
+const MUITAS_PESSOAS = 12; // com mais nomes que isto a lista ganha uma busca
 const TEMPO_LIMITE_MS = 20000;
 
 const CATEGORIAS_PADRAO = [
@@ -37,6 +39,7 @@ const UNIDADES_PRODUCAO_PADRAO = [
   'plantas',
   'mudas',
   'covas',
+  'alqueires',
   'medidas',
   'latas',
   'litros',
@@ -48,8 +51,12 @@ const UNIDADES_PRODUCAO_PADRAO = [
   'diárias',
 ];
 
+// Serviço contado em alqueires é colheita: cada talhão tem o seu peso de
+// alqueire, e a balança pode marcar quilos.
+const UNIDADE_COLHEITA = 'alqueires';
+
 // "Quantas plantas?", mas "Quantos litros?".
-const UNIDADES_MASCULINAS = ['litros', 'metros', 'hectares'];
+const UNIDADES_MASCULINAS = ['litros', 'metros', 'hectares', 'alqueires', 'quilos'];
 
 const $ = (id) => document.getElementById(id);
 let cadastro = lerLocal(CHAVE_CADASTRO, null);
@@ -116,6 +123,12 @@ function juntar(partes) {
 function perguntaDaMedida(unidade) {
   const quantas = UNIDADES_MASCULINAS.includes(unidade) ? 'Quantos' : 'Quantas';
   return quantas + ' ' + (unidade || 'unidades') + '?';
+}
+
+// "3,5 alqueires", "1 alqueire" ou "62 kg".
+function comUnidade(n, unidade) {
+  const sigla = unidade === 'quilos' ? 'kg' : (n === 1 ? unidade.replace(/s$/, '') : unidade);
+  return formatarNumero(n, 2) + ' ' + sigla;
 }
 
 function mensagem(texto, tipo) {
@@ -481,6 +494,7 @@ function perfilServicoAtual() {
       equipamento: 'nao',
       unidadeProducao: null,
       contaProducao: false,
+      colheita: false,
       nome: '',
       categoria: '',
     };
@@ -494,6 +508,7 @@ function perfilServicoAtual() {
       equipamento: 'opcional',
       unidadeProducao: unidade,
       contaProducao: Boolean(unidade),
+      colheita: unidade === UNIDADE_COLHEITA,
       nome: estado.operacaoOutro.trim() || 'Outro serviço',
       categoria: 'Outros',
     };
@@ -507,6 +522,7 @@ function perfilServicoAtual() {
       equipamento: 'nao',
       unidadeProducao: null,
       contaProducao: false,
+      colheita: false,
       nome: '',
       categoria: '',
     };
@@ -521,6 +537,7 @@ function perfilServicoAtual() {
     equipamento: equipamento,
     unidadeProducao: unidade,
     contaProducao: Boolean(unidade),
+    colheita: unidade === UNIDADE_COLHEITA,
     nome: op.nome,
     categoria: op.categoria || 'Aplicação',
   };
@@ -540,6 +557,30 @@ function temMaisDeUmTalhao() {
   return ids.length > 1 || (ids.length >= 1 && Boolean(estado.talhaoOutroMarcado));
 }
 
+function emQuilos() {
+  return perfilServicoAtual().colheita && estado.medida === 'quilos';
+}
+
+// Em que os números estão sendo escritos: a medida do serviço ou, na colheita
+// pesada na balança, quilos.
+function unidadeDigitada() {
+  return emQuilos() ? 'quilos' : (perfilServicoAtual().unidadeProducao || '');
+}
+
+// Quanto pesa hoje 1 alqueire do talhão, ou null se o escritório ainda não
+// preencheu.
+function kgPorAlqueire(talhaoId) {
+  const t = acharPorId('talhoes', talhaoId);
+  return t && t.kgPorAlqueire > 0 ? t.kgPorAlqueire : null;
+}
+
+// "perto de 12,65 alqueires": a conta certa quem faz é o servidor, com o peso
+// do dia da colheita.
+function pertoDeAlqueires(kg, talhaoIds) {
+  const peso = (talhaoIds || []).length === 1 ? kgPorAlqueire(talhaoIds[0]) : null;
+  return peso ? 'perto de ' + comUnidade(Math.round(kg / peso * 100) / 100, UNIDADE_COLHEITA) : '';
+}
+
 function deveMostrarQuantidadePessoa() {
   const p = perfilServicoAtual();
   return p.contaProducao && !temMaisDeUmTalhao();
@@ -552,7 +593,10 @@ function usaDetalhesProduto() {
 
 // ---------------- Rascunho (o que está sendo anotado) ----------------
 
-function pessoasPadrao() {
+// Quem anota o serviço quase sempre trabalhou nele. A colheita é diferente:
+// uma pessoa anota a turma inteira, e o que está marcado vira pagamento.
+function pessoasPadrao(naColheita) {
+  if (naColheita) return [];
   if (usandoPessoasEquipe()) {
     return lista('pessoas').filter((p) => p.euMesmo).map((p) => p.id);
   }
@@ -569,7 +613,9 @@ function estadoVazio() {
     aplicadores: [], aplicadorOutroMarcado: false, aplicadorOutro: '',
     pessoas: pessoasPadrao(),
     pessoasIniciadas: true,
+    pessoasEscolhidas: false, // true quando alguém mexeu na lista de pessoas
     quantidades: {},
+    medida: lerLocal(CHAVE_MEDIDA, UNIDADE_COLHEITA),
     outrasPessoas: [],
     // Campos antigos mantidos apenas para migração de rascunho/fila legada
     pessoaOutroMarcado: false, pessoaOutro: '',
@@ -593,6 +639,7 @@ function migrarRascunho(e) {
     e.produtos = [{ insumo: '', nome: '', qtd: '', unidade: '' }];
   }
   if (typeof e.unidadeProducaoOutro !== 'string') e.unidadeProducaoOutro = '';
+  if (e.medida !== 'quilos') e.medida = UNIDADE_COLHEITA;
   if (!e.pessoasIniciadas && !e.pessoas.length && !e.outrasPessoas.length) {
     e.pessoas = pessoasPadrao();
     e.pessoasIniciadas = true;
@@ -630,7 +677,7 @@ function atualizarProgressoFormulario() {
       ? Boolean(estado.operacaoOutro.trim())
       : Boolean(estado.operacao)],
     [areaOk ? 'o talhão' : 'onde foi', areaOk && talhaoOk],
-    ['quem trabalhou', temAlgumaPessoa()],
+    [perfil.colheita ? 'quem colheu' : 'quem trabalhou', temAlgumaPessoa()],
   ];
   if (perfil.usaInsumo === true) {
     partes.push(['o produto e quanto gastou', estado.produtos.length > 0 && estado.produtos.every((p) => {
@@ -722,7 +769,12 @@ function aplicarVisibilidadePerfil() {
     atualizarDicaChuva();
   }
 
-  if (perfil.contaProducao) {
+  $('bloco-medida').hidden = !perfil.colheita;
+  if (perfil.colheita) {
+    $('titulo-pessoas').textContent = 'Quem colheu e quanto?';
+    $('dica-pessoas').textContent = 'Toque no nome e escreva quanto a pessoa colheu. Se não souber, deixe em branco.';
+    mostrarMedida();
+  } else if (perfil.contaProducao) {
     $('titulo-pessoas').textContent = 'Quem trabalhou e quanto cada um fez?';
     $('dica-pessoas').textContent = 'Marque quem trabalhou. A quantidade é opcional.';
   } else {
@@ -807,11 +859,47 @@ function montarUnidadesProducaoOutro() {
   sel.value = estado.unidadeProducaoOutro || '';
 }
 
+// O serviço mudou: refaz o que depende de ele ser colheita ou não.
+function aoTrocarDeServico() {
+  const naColheita = perfilServicoAtual().colheita;
+  if (!estado.pessoasEscolhidas) estado.pessoas = pessoasPadrao(naColheita);
+  if (naColheita && temMaisDeUmTalhao()) {
+    estado.talhoes = [];
+    estado.talhaoOutroMarcado = false;
+  }
+  desenharTalhoes();
+  montarPessoas();
+  aplicarVisibilidadePerfil();
+  salvarRascunho();
+}
+
+// Na colheita, a escolha entre alqueires e quilos fica guardada: quem usa a
+// balança usa todo dia.
+function escolherMedida(medida) {
+  if (!estado) return;
+  estado.medida = medida;
+  gravarLocal(CHAVE_MEDIDA, medida);
+  aplicarVisibilidadePerfil();
+  salvarRascunho();
+}
+
+function mostrarMedida() {
+  $('medida-alqueires').setAttribute('aria-pressed', emQuilos() ? 'false' : 'true');
+  $('medida-quilos').setAttribute('aria-pressed', emQuilos() ? 'true' : 'false');
+  const el = $('peso-do-alqueire');
+  const talhao = acharPorId('talhoes', talhoesValidosMarcados()[0]);
+  el.hidden = !emQuilos() || !talhao;
+  if (el.hidden) return;
+  const peso = kgPorAlqueire(talhao.id);
+  el.textContent = peso
+    ? 'No talhão ' + talhao.nome + ', 1 alqueire pesa ' + formatarNumero(peso, 2) + ' kg.'
+    : 'O talhão ' + talhao.nome + ' ainda está sem o peso do alqueire. Pode anotar os quilos: a conta fica para o escritório.';
+}
+
 function selecionarOperacao(valor) {
   if (!estado) return;
   estado.operacao = String(valor || '');
-  aplicarVisibilidadePerfil();
-  salvarRascunho();
+  aoTrocarDeServico();
   // A lista some e a página encolhe: volta para a pergunta, para a resposta
   // e a pergunta seguinte ficarem à vista.
   $('bloco-trabalho').scrollIntoView({ block: 'start' });
@@ -831,8 +919,7 @@ function mostrarServicoEscolhido() {
 function trocarServico() {
   if (!estado) return;
   estado.operacao = '';
-  aplicarVisibilidadePerfil();
-  salvarRascunho();
+  aoTrocarDeServico();
   $('bloco-trabalho').scrollIntoView({ block: 'start' });
 }
 
@@ -927,6 +1014,9 @@ function desenharTalhoes() {
     return;
   }
   const visiveis = talhoesDaArea();
+  // Na colheita é um talhão por vez: o peso do alqueire muda de um para outro.
+  const umPorVez = perfilServicoAtual().colheita;
+  $('titulo-talhoes').textContent = umPorVez ? 'Qual talhão?' : 'Quais talhões?';
   if (areaOutra) {
     avisoVazio(caixa, 'Área fora da lista: escreva o nome do talhão abaixo.');
   } else if (!visiveis.length) {
@@ -940,13 +1030,17 @@ function desenharTalhoes() {
       t.nome + ' (' + detalhe + ')',
       estado.talhoes.includes(t.id),
       (marcado) => {
-        estado.talhoes = estado.talhoes.filter((x) => x !== t.id);
+        estado.talhoes = umPorVez ? [] : estado.talhoes.filter((x) => x !== t.id);
         if (marcado) estado.talhoes.push(t.id);
+        if (umPorVez) {
+          estado.talhaoOutroMarcado = false;
+          $('campo-talhao-outro').hidden = true;
+        }
         atualizarBotaoMarcarArea();
         atualizarResumoTalhoes();
         aplicarVisibilidadePerfil();
         salvarRascunho();
-      }));
+      }, { umPorVez: umPorVez }));
   }
   if (areaOutra) {
     estado.talhaoOutroMarcado = true;
@@ -954,12 +1048,14 @@ function desenharTalhoes() {
   } else {
     caixa.appendChild(caixaDeMarcar('talhao-outro', OUTRO, 'Outro talhão (não está na lista)',
       estado.talhaoOutroMarcado, (marcado) => {
+        if (umPorVez) estado.talhoes = [];
         estado.talhaoOutroMarcado = marcado;
         $('campo-talhao-outro').hidden = !marcado;
+        atualizarResumoTalhoes();
         aplicarVisibilidadePerfil();
         salvarRascunho();
         if (marcado) $('talhao-outro').focus();
-      }, true));
+      }, { umPorVez: umPorVez }));
     $('campo-talhao-outro').hidden = !estado.talhaoOutroMarcado;
   }
   $('talhao-outro').value = estado.talhaoOutro;
@@ -967,12 +1063,13 @@ function desenharTalhoes() {
   atualizarResumoTalhoes();
 }
 
-function caixaDeMarcar(nome, valor, texto, marcado, aoMudar, ehOutro) {
+// Com umPorVez, marcar uma opção desmarca as outras do mesmo grupo.
+function caixaDeMarcar(nome, valor, texto, marcado, aoMudar, { umPorVez = false } = {}) {
   const l = document.createElement('label');
-  l.className = 'marcar' + (ehOutro ? ' marcar--outro' : '');
+  l.className = 'marcar';
   const c = document.createElement('input');
-  c.type = 'checkbox';
-  c.name = nome;
+  c.type = umPorVez ? 'radio' : 'checkbox';
+  c.name = umPorVez ? 'talhao-da-colheita' : nome;
   c.value = String(valor);
   c.checked = Boolean(marcado);
   c.addEventListener('change', () => aoMudar(c.checked));
@@ -985,7 +1082,7 @@ function caixaDeMarcar(nome, valor, texto, marcado, aoMudar, ehOutro) {
 function atualizarBotaoMarcarArea() {
   const visiveis = talhoesDaArea();
   const botao = $('marcar-area');
-  if (visiveis.length < 2) { botao.hidden = true; return; }
+  if (visiveis.length < 2 || perfilServicoAtual().colheita) { botao.hidden = true; return; }
   const todos = visiveis.every((t) => estado.talhoes.includes(t.id));
   botao.textContent = todos ? 'Desmarcar todos' : 'Marcar todos';
   botao.hidden = false;
@@ -1023,12 +1120,15 @@ function montarMarcarAplicadores() {
       $('campo-aplicador-outro').hidden = !marcado;
       salvarRascunho();
       if (marcado) $('aplicador-outro').focus();
-    }, true));
+    }));
   $('campo-aplicador-outro').hidden = !estado.aplicadorOutroMarcado;
   $('aplicador-outro').value = estado.aplicadorOutro;
 }
 
 // ---------------- Pessoas e quantidade opcional ----------------
+
+// Fixo é o comum. Temporário também fica sem: na colheita seria a lista toda.
+const ROTULO_VINCULO = { diarista: ' (diarista)', empreita: ' (empreita)' };
 
 function pessoasDaLista() {
   if (usandoPessoasEquipe()) {
@@ -1050,9 +1150,7 @@ function montarPessoas() {
   estado.pessoas = (estado.pessoas || []).filter((id) => validos.has(id));
   if (!pessoas.length) avisoVazio(caixa, 'Ainda não há pessoas na lista. Use "Outra pessoa, fora da lista".');
 
-  const perfil = perfilServicoAtual();
   const mostrarQtd = deveMostrarQuantidadePessoa();
-  const unidade = perfil.unidadeProducao || '';
 
   for (const p of pessoas) {
     const ehVoce = Boolean(p.euMesmo || (!usandoPessoasEquipe() && usuario && p.id === usuario.id));
@@ -1060,13 +1158,17 @@ function montarPessoas() {
     const linha = document.createElement('div');
     linha.className = 'pessoa-linha';
     linha.dataset.pessoaId = String(p.id);
+    linha.dataset.busca = semAcento(p.nome);
 
-    const rotulo = ehVoce ? p.nome + ' (você)' : p.nome + (p.vinculo && p.vinculo !== 'fixo' ? ' (' + p.vinculo + ')' : '');
+    const rotulo = ehVoce ? p.nome + ' (você)' : p.nome + (ROTULO_VINCULO[p.vinculo] || '');
     const checkLabel = caixaDeMarcar('pessoas', p.id, rotulo, marcado, (m) => {
       estado.pessoas = estado.pessoas.filter((x) => x !== p.id);
       if (m) estado.pessoas.push(p.id);
+      estado.pessoasEscolhidas = true;
       const boxQtd = linha.querySelector('.pessoa-qtd');
-      if (boxQtd) boxQtd.hidden = !(m && deveMostrarQuantidadePessoa());
+      boxQtd.hidden = !(m && deveMostrarQuantidadePessoa());
+      // Na colheita se anota muita gente: o cursor já vai para a quantidade.
+      if (!boxQtd.hidden && perfilServicoAtual().colheita) boxQtd.querySelector('input').focus();
       atualizarTotalTurma();
       salvarRascunho();
     });
@@ -1077,34 +1179,63 @@ function montarPessoas() {
     boxQtd.hidden = !(marcado && mostrarQtd);
     const rotQtd = document.createElement('span');
     rotQtd.className = 'pessoa-qtd__rotulo';
-    rotQtd.textContent = perguntaDaMedida(unidade);
     const inputQtd = document.createElement('input');
     inputQtd.type = 'text';
     inputQtd.inputMode = 'decimal';
+    inputQtd.enterKeyHint = 'next';
     inputQtd.className = 'pessoa-qtd__entrada';
-    inputQtd.placeholder = 'se souber';
     inputQtd.value = estado.quantidades[String(p.id)] || '';
     inputQtd.addEventListener('input', () => {
       estado.quantidades[String(p.id)] = inputQtd.value;
       atualizarTotalTurma();
       salvarRascunho();
     });
+    inputQtd.addEventListener('keydown', irParaOProximo);
     boxQtd.append(rotQtd, inputQtd);
     linha.appendChild(boxQtd);
 
     caixa.appendChild(linha);
   }
 
+  $('campo-buscar-pessoa').hidden = pessoas.length <= MUITAS_PESSOAS;
+  $('buscar-pessoa').value = '';
+  filtrarPessoas();
   desenharOutrasPessoas();
-  atualizarTotalTurma();
+  atualizarSecaoPessoas();
+}
+
+// Esconde quem não tem o texto da busca no nome. Quem já foi marcado e saiu da
+// vista continua marcado: o total embaixo conta todo mundo.
+function filtrarPessoas() {
+  const termo = semAcento($('buscar-pessoa').value.trim());
+  const linhas = [...document.querySelectorAll('#lista-pessoas-aplicaram .pessoa-linha')];
+  for (const linha of linhas) linha.hidden = !linha.dataset.busca.includes(termo);
+  $('ninguem-com-esse-nome').hidden = !linhas.length || linhas.some((l) => !l.hidden);
+}
+
+// "Próximo" no teclado do celular: com busca, volta para ela e o nome seguinte
+// já pode ser escrito; sem busca, vai para a próxima quantidade à vista.
+function irParaOProximo(evento) {
+  if (evento.key !== 'Enter') return;
+  evento.preventDefault();
+  const busca = $('buscar-pessoa');
+  if (busca.value) {
+    busca.value = '';
+    filtrarPessoas();
+    busca.focus();
+    return;
+  }
+  const campos = [...document.querySelectorAll('#bloco-pessoas .pessoa-qtd__entrada')]
+    .filter((c) => c.offsetParent !== null);
+  const proximo = campos[campos.indexOf(evento.target) + 1];
+  if (proximo) proximo.focus();
+  else evento.target.blur();
 }
 
 function desenharOutrasPessoas() {
   const caixa = $('lista-outras-pessoas');
   caixa.replaceChildren();
-  const perfil = perfilServicoAtual();
   const mostrarQtd = deveMostrarQuantidadePessoa();
-  const unidade = perfil.unidadeProducao || '';
   const outras = estado.outrasPessoas || [];
 
   outras.forEach((op, idx) => {
@@ -1149,10 +1280,11 @@ function desenharOutrasPessoas() {
     boxQtd.hidden = !mostrarQtd;
     const rotQtd = document.createElement('span');
     rotQtd.className = 'pessoa-qtd__rotulo';
-    rotQtd.textContent = perguntaDaMedida(unidade);
+    rotQtd.textContent = perguntaDaMedida(unidadeDigitada());
     const inQtd = document.createElement('input');
     inQtd.type = 'text';
     inQtd.inputMode = 'decimal';
+    inQtd.enterKeyHint = 'next';
     inQtd.className = 'pessoa-qtd__entrada outra-pessoa__qtd';
     inQtd.placeholder = 'se souber';
     inQtd.value = op.qtd || '';
@@ -1161,6 +1293,7 @@ function desenharOutrasPessoas() {
       atualizarTotalTurma();
       salvarRascunho();
     });
+    inQtd.addEventListener('keydown', irParaOProximo);
     boxQtd.append(rotQtd, inQtd);
 
     card.append(topo, labNome, boxQtd);
@@ -1176,6 +1309,7 @@ function adicionarOutraPessoa() {
     return;
   }
   estado.outrasPessoas.push({ nome: '', qtd: '' });
+  estado.pessoasEscolhidas = true;
   desenharOutrasPessoas();
   salvarRascunho();
   const ultimo = $('lista-outras-pessoas').lastElementChild;
@@ -1188,16 +1322,19 @@ function adicionarOutraPessoa() {
 function atualizarSecaoPessoas() {
   const perfil = perfilServicoAtual();
   const mostrarQtd = deveMostrarQuantidadePessoa();
-  const unidade = perfil.unidadeProducao || '';
+  const unidade = unidadeDigitada();
+  $('lista-pessoas-aplicaram').classList.toggle('lista-marcar--colheita', perfil.colheita);
 
   for (const linha of document.querySelectorAll('#lista-pessoas-aplicaram .pessoa-linha')) {
     const id = linha.dataset.pessoaId;
     const marcado = estado.pessoas.some((x) => String(x) === id);
     const boxQtd = linha.querySelector('.pessoa-qtd');
-    if (!boxQtd) continue;
     boxQtd.hidden = !(marcado && mostrarQtd);
-    const rot = boxQtd.querySelector('.pessoa-qtd__rotulo');
-    if (rot) rot.textContent = perguntaDaMedida(unidade);
+    boxQtd.querySelector('.pessoa-qtd__rotulo').textContent = perguntaDaMedida(unidade);
+    // Na colheita a pergunta fica escondida e a medida aparece no campo.
+    boxQtd.querySelector('.pessoa-qtd__entrada').placeholder = !perfil.colheita
+      ? 'se souber'
+      : unidade === 'quilos' ? 'kg' : unidade;
   }
 
   for (const boxQtd of document.querySelectorAll('#lista-outras-pessoas .outra-pessoa__qtd-box')) {
@@ -1219,27 +1356,24 @@ function atualizarTotalTurma() {
     return;
   }
   let soma = 0;
-  let temAlgum = false;
-  for (const id of pessoasValidasMarcadas()) {
-    const n = numero(estado.quantidades[String(id)]);
+  let quantos = 0;
+  for (const texto of pessoasValidasMarcadas().map((id) => estado.quantidades[String(id)])
+    .concat((estado.outrasPessoas || []).map((op) => op.qtd))) {
+    const n = numero(texto);
     if (n !== null && !Number.isNaN(n) && n > 0) {
       soma += n;
-      temAlgum = true;
+      quantos++;
     }
   }
-  for (const op of (estado.outrasPessoas || [])) {
-    const n = numero(op.qtd);
-    if (n !== null && !Number.isNaN(n) && n > 0) {
-      soma += n;
-      temAlgum = true;
-    }
-  }
-  if (!temAlgum) {
+  if (!quantos) {
     el.hidden = true;
     el.textContent = '';
     return;
   }
-  el.textContent = 'Total da turma: ' + formatarNumero(soma, 2) + ' ' + perfil.unidadeProducao;
+  const partes = [comUnidade(soma, unidadeDigitada())];
+  if (emQuilos()) partes.push(pertoDeAlqueires(soma, talhoesValidosMarcados()));
+  if (perfil.colheita) partes.push(contar(quantos, 'pessoa', 'pessoas'));
+  el.textContent = 'Total da turma: ' + partes.filter(Boolean).join(', ');
   el.hidden = false;
 }
 
@@ -1305,7 +1439,7 @@ function atualizarPreviasDose() {
 function atualizarResumoTalhoes() {
   const resumo = $('resumo-talhoes');
   const marcados = talhoesDaArea().filter((t) => estado.talhoes.includes(t.id));
-  if (!marcados.length) {
+  if (!marcados.length || perfilServicoAtual().colheita) {
     resumo.hidden = true;
     atualizarPreviasDose();
     return;
@@ -1469,7 +1603,11 @@ function montarLancamento() {
 
   // 3. Pessoas e produção opcional
   const multiTalhao = temMaisDeUmTalhao();
+  if (perfil.colheita && multiTalhao) {
+    throw new ErroFormulario('Na colheita, escolha um talhão por vez.', 'bloco-onde');
+  }
   const incluirQtd = perfil.contaProducao && !multiTalhao;
+  const campoQtd = emQuilos() ? 'pesoKg' : 'quantidade';
 
   if (usandoPessoasEquipe()) {
     const pessoasPayload = [];
@@ -1480,7 +1618,7 @@ function montarLancamento() {
       const item = { pessoaId: Number(id) };
       if (incluirQtd) {
         const q = validarQtdProducao(e.quantidades[String(id)], nomeDe('pessoas', id));
-        if (q !== null) item.quantidade = q;
+        if (q !== null) item[campoQtd] = q;
       }
       pessoasPayload.push(item);
     }
@@ -1493,7 +1631,7 @@ function montarLancamento() {
       const item = { nomeOutro: nome };
       if (incluirQtd) {
         const q = validarQtdProducao(qtdTxt, nome);
-        if (q !== null) item.quantidade = q;
+        if (q !== null) item[campoQtd] = q;
       }
       pessoasPayload.push(item);
     }
@@ -1606,6 +1744,37 @@ function unidadeDeLancamento(d) {
   return null;
 }
 
+// Em que estão os números de uma anotação: quilos da balança ou a medida do
+// serviço.
+function medidaDeLancamento(d) {
+  return (d.pessoas || []).some((p) => p.pesoKg != null) ? 'quilos' : unidadeDeLancamento(d);
+}
+
+// Quanto a pessoa fez, na medida da anotação, ou null se não foi anotado.
+function quantoFez(p) {
+  const q = p.pesoKg ?? p.quantidade;
+  return typeof q === 'number' && q > 0 ? q : null;
+}
+
+// Colheita com um número que quase sempre é engano: a vírgula ou a medida.
+function avisosDaColheita(d, comNumero, unidade) {
+  const avisos = [];
+  const peso = (d.talhaoIds || []).length === 1 ? kgPorAlqueire(d.talhaoIds[0]) : null;
+  const limite = cadastro && cadastro.alqueiresPorDia;
+  for (const x of comNumero) {
+    const alqueires = unidade === 'quilos' ? (peso ? x.qtd / peso : 0) : x.qtd;
+    if (limite && alqueires > limite) {
+      avisos.push(x.nome + ' está com ' + comUnidade(x.qtd, unidade) + ' num dia só. Confira o número.');
+    }
+  }
+  // Num dia quase todo mundo passa de 1 alqueire.
+  const umAlqueire = peso || (cadastro && cadastro.kgPorAlqueireMinimo) || 0;
+  if (unidade === 'quilos' && comNumero.length && mediana(comNumero.map((x) => x.qtd)) < umAlqueire) {
+    avisos.push('Os números estão em quilos, mas parecem alqueires. Confira em "Como você mediu?".');
+  }
+  return avisos;
+}
+
 // Avisos que não impedem o envio, só pedem atenção.
 function avisosDoLancamento(d) {
   const avisos = [];
@@ -1613,22 +1782,25 @@ function avisosDoLancamento(d) {
   if (dias > 30) avisos.push('O dia do serviço é de mais de um mês atrás. Está certo?');
 
   // Produção: > 3x mediana da turma ou > talhao.plantas
-  const unidade = unidadeDeLancamento(d);
+  const unidade = medidaDeLancamento(d);
   if (unidade && Array.isArray(d.pessoas) && d.pessoas.length) {
     const comNumero = d.pessoas
       .map((p) => ({
         nome: p.pessoaId ? nomeDe('pessoas', p.pessoaId) : (p.nomeOutro || 'Outra pessoa'),
-        qtd: p.quantidade,
+        qtd: quantoFez(p),
       }))
-      .filter((x) => typeof x.qtd === 'number' && x.qtd > 0);
+      .filter((x) => x.qtd !== null);
+    if (unidadeDeLancamento(d) === UNIDADE_COLHEITA) {
+      avisos.push(...avisosDaColheita(d, comNumero, unidade));
+    }
     if (comNumero.length === 2) {
       const [a, b] = comNumero[0].qtd <= comNumero[1].qtd
         ? [comNumero[0], comNumero[1]]
         : [comNumero[1], comNumero[0]];
       if (a.qtd > 0 && b.qtd > 3 * a.qtd) {
         avisos.push(
-          b.nome + ' está com ' + formatarNumero(b.qtd, 2) + ' ' + unidade +
-          ', mais do que o triplo de ' + a.nome + ' (' + formatarNumero(a.qtd, 2) + ' ' + unidade + '). Confira o número.',
+          b.nome + ' está com ' + comUnidade(b.qtd, unidade) +
+          ', mais do que o triplo de ' + a.nome + ' (' + comUnidade(a.qtd, unidade) + '). Confira o número.',
         );
       }
     } else if (comNumero.length >= 3) {
@@ -1636,8 +1808,8 @@ function avisosDoLancamento(d) {
       for (const x of comNumero) {
         if (med > 0 && x.qtd > 3 * med) {
           avisos.push(
-            x.nome + ' está com ' + formatarNumero(x.qtd, 2) + ' ' + unidade +
-            ', mais do que o triplo do resto da turma (perto de ' + formatarNumero(med, 2) + ' ' + unidade +
+            x.nome + ' está com ' + comUnidade(x.qtd, unidade) +
+            ', mais do que o triplo do resto da turma (perto de ' + comUnidade(med, unidade) +
             ' cada um). Confira o número.',
           );
         }
@@ -1701,17 +1873,8 @@ function linhaResumo(dl, rotulo, valor) {
 }
 
 function totalDeLancamento(d) {
-  if (d.totalProducao != null) return Number(d.totalProducao);
-  if (!Array.isArray(d.pessoas)) return null;
-  let soma = 0;
-  let tem = false;
-  for (const p of d.pessoas) {
-    if (typeof p.quantidade === 'number' && p.quantidade > 0) {
-      soma += p.quantidade;
-      tem = true;
-    }
-  }
-  return tem ? soma : null;
+  const partes = (d.pessoas || []).map(quantoFez).filter((q) => q !== null);
+  return partes.length ? partes.reduce((s, q) => s + q, 0) : null;
 }
 
 // Quem trabalhou fica na tabela quando o serviço conta produção.
@@ -1764,32 +1927,35 @@ function renderizarTabelaProducaoConferir(d) {
     bloco.hidden = true;
     return;
   }
-  const unidade = unidadeDeLancamento(d);
-  let soma = 0;
-  let temAlgum = false;
+  const unidade = medidaDeLancamento(d);
+  const colheita = unidadeDeLancamento(d) === UNIDADE_COLHEITA;
+  $('coluna-quem').textContent = colheita ? 'Quem colheu' : 'Quem trabalhou';
+  $('coluna-quanto').textContent = colheita ? 'Quanto colheu' : 'Quanto fez';
   for (const p of d.pessoas) {
     const tr = document.createElement('tr');
     const tdNome = document.createElement('td');
     tdNome.textContent = nomePessoaLancamento(p);
     const tdQtd = document.createElement('td');
     tdQtd.className = 'numero';
-    if (typeof p.quantidade === 'number' && p.quantidade > 0) {
-      tdQtd.textContent = formatarNumero(p.quantidade, 2) + ' ' + unidade;
-      soma += p.quantidade;
-      temAlgum = true;
-    } else {
-      tdQtd.textContent = 'não informado';
-    }
+    const fez = quantoFez(p);
+    tdQtd.textContent = fez === null ? 'não informado' : comUnidade(fez, unidade);
     tr.append(tdNome, tdQtd);
     tbody.appendChild(tr);
   }
-  if (temAlgum) {
+  const total = totalDeLancamento(d);
+  if (total !== null) {
     const trTot = document.createElement('tr');
     const th = document.createElement('th');
     th.textContent = 'Total da turma';
     const td = document.createElement('td');
     td.className = 'numero';
-    td.textContent = formatarNumero(soma, 2) + ' ' + unidade;
+    td.textContent = comUnidade(total, unidade);
+    const perto = unidade === 'quilos' ? pertoDeAlqueires(total, d.talhaoIds) : '';
+    if (perto) {
+      const conta = document.createElement('small');
+      conta.textContent = perto;
+      td.appendChild(conta);
+    }
     trTot.append(th, td);
     tfoot.appendChild(trTot);
   }
@@ -1894,6 +2060,7 @@ function lancarMesmoServicoOutroTalhao() {
   }
   e.quantidades = {};
   e.pessoasIniciadas = true;
+  e.pessoasEscolhidas = true;
   gravarLocal(CHAVE_RASCUNHO, e);
   $('pos-envio').hidden = true;
   montarFormulario(false, true);
@@ -1987,10 +2154,10 @@ function nomesDosTalhoes(l) {
 // O dia e quanto deu: a segunda linha de cada lançamento.
 function resumoDoLancamento(l) {
   const partes = [diaEmTexto(l.data)];
-  const unidade = unidadeDeLancamento(l);
+  const unidade = medidaDeLancamento(l);
   const total = totalDeLancamento(l);
   if (unidade && total != null) {
-    partes.push(formatarNumero(total, 2) + ' ' + unidade);
+    partes.push(comUnidade(total, unidade));
   } else if (Array.isArray(l.itens) && l.itens.length) {
     partes.push(l.itens.map((i) => nomeProduto(i) + ' ' + formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join(', '));
   }
@@ -2046,8 +2213,12 @@ function preencherRascunhoDeLancamento(item) {
   e.outrasPessoas = [];
   if (Array.isArray(item.pessoas) && item.pessoas.length) {
     e.pessoas = [];
+    if (item.pessoas.some((p) => quantoFez(p) !== null)) {
+      e.medida = medidaDeLancamento(item) === 'quilos' ? 'quilos' : UNIDADE_COLHEITA;
+    }
     for (const p of item.pessoas) {
-      const qTxt = p.quantidade == null ? '' : String(p.quantidade).replace('.', ',');
+      const fez = quantoFez(p);
+      const qTxt = fez === null ? '' : String(fez).replace('.', ',');
       if (p.pessoaId != null) {
         e.pessoas.push(p.pessoaId);
         if (qTxt) e.quantidades[String(p.pessoaId)] = qTxt;
@@ -2064,6 +2235,7 @@ function preencherRascunhoDeLancamento(item) {
     }
   }
   e.pessoasIniciadas = true;
+  e.pessoasEscolhidas = true;
   e.produtos = (Array.isArray(item.itens) && item.itens.length)
     ? item.itens.map((i) => ({
       insumo: i.insumoId ? String(i.insumoId) : OUTRO,
@@ -2417,8 +2589,15 @@ async function iniciar() {
   $('unidade-producao-outro').addEventListener('change', () => {
     if (!estado) return;
     estado.unidadeProducaoOutro = $('unidade-producao-outro').value;
-    aplicarVisibilidadePerfil();
-    salvarRascunho();
+    aoTrocarDeServico();
+  });
+  $('medida-alqueires').addEventListener('click', () => escolherMedida(UNIDADE_COLHEITA));
+  $('medida-quilos').addEventListener('click', () => escolherMedida('quilos'));
+  $('buscar-pessoa').addEventListener('input', filtrarPessoas);
+  $('buscar-pessoa').addEventListener('keydown', (evento) => {
+    if (evento.key !== 'Enter') return;
+    evento.preventDefault();
+    evento.target.blur(); // fecha o teclado e mostra quem foi achado
   });
   ligarCampo('data', 'data', 'change');
   $('data').addEventListener('change', atualizarAtalhosData);

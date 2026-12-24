@@ -5,7 +5,10 @@ import 'package:caderno_fazenda/despesas/despesas_repository.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/despesas/planilha_despesas_csv.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:test/test.dart';
+
+import '../ajuda/gastos_exemplo.dart';
 
 // Os CSVs de exemplo têm o cabeçalho real da planilha, mas nomes e valores
 // inventados.
@@ -70,7 +73,9 @@ void main() {
       expect(FormaPagamento.ler('Débito'), FormaPagamento.debitoAutomatico);
       expect(FormaPagamento.ler('TED'), FormaPagamento.transferencia);
       expect(FormaPagamento.ler('PIX'), FormaPagamento.pix);
-      expect(FormaPagamento.ler('dinheiro'), isNull);
+      expect(FormaPagamento.ler('dinheiro'), FormaPagamento.dinheiro);
+      expect(FormaPagamento.ler('Cartão de débito'), FormaPagamento.cartao);
+      expect(FormaPagamento.ler('fiado'), isNull);
       expect(TipoConta.ler('variavel'), TipoConta.variavel);
       expect(TipoConta.ler('Fixa'), TipoConta.fixa);
       expect(TipoConta.ler('outra'), isNull);
@@ -259,6 +264,67 @@ void main() {
       expect(lido.contasDoMes, hasLength(4));
       expect(lido.pagamentos, hasLength(5));
       expect(File('${pasta.path}/pagamentos.csv').existsSync(), isTrue);
+    });
+
+    test(
+      'arquivo guarda tudo o que o gasto tem, e não só a planilha',
+      () async {
+        final pasta = await Directory.systemTemp.createTemp('gastos_');
+        addTearDown(() => pasta.delete(recursive: true));
+        final repo = DespesasRepositoryArquivo(pasta.path, agora: () => _hoje);
+        final dados = gastosDeTodoTipo();
+        final gravado = await repo.gravar(dados);
+        expect(gravado.contasDoMes.map((g) => g.id), [1, 2, 3]);
+        final lido = await DespesasRepositoryArquivo(pasta.path).carregar();
+        expect(dadosEmJson(lido), dadosEmJson(gravado));
+        expect(lido.contasDoMes[1].pessoas, dados.contasDoMes[1].pessoas);
+        expect(
+          lido.pagamentos.first.saidaDoBanco,
+          dados.saidasDoBanco.first.chave,
+        );
+      },
+    );
+
+    test('pasta de uma versão antiga (só os CSVs) ainda abre', () async {
+      final pasta = await Directory.systemTemp.createTemp('antiga_');
+      addTearDown(() => pasta.delete(recursive: true));
+      final dados = _exemplo();
+      File('${pasta.path}/contas_do_mes.csv')
+          .writeAsStringSync(escreverContasDoMes(dados, _hoje));
+      File('${pasta.path}/cadastro_de_contas.csv')
+          .writeAsStringSync(escreverCadastro(dados));
+      final repo = DespesasRepositoryArquivo(pasta.path, agora: () => _hoje);
+      final lido = await repo.carregar();
+      expect(lido.contasDoMes, hasLength(4));
+      expect(lido.contasDoMes.every((g) => g.origem!.daPlanilha), isTrue);
+      await repo.gravar(lido);
+      expect(File('${pasta.path}/gastos.json').existsSync(), isTrue);
+    });
+
+    test('gastos.json cortado no meio avisa em vez de começar vazio', () async {
+      final pasta = await Directory.systemTemp.createTemp('cortado_');
+      addTearDown(() => pasta.delete(recursive: true));
+      File('${pasta.path}/gastos.json').writeAsStringSync('{"contas": [{"no');
+      await expectLater(
+        DespesasRepositoryArquivo(pasta.path).carregar(),
+        throwsA(isA<PersistenciaException>()),
+      );
+    });
+
+    test('id de um gasto apagado não volta a ser usado', () async {
+      final repo = DespesasRepositoryMemoria(_exemplo());
+      final dados = await repo.carregar();
+      final ultimo = dados.contasDoMes.removeLast().id!;
+      await repo.gravar(dados);
+      final outra = (await repo.carregar())
+        ..contasDoMes.add(
+          const ContaDoMes(
+            conta: 'Drone',
+            mes: Competencia(2027, 1),
+            valor: 10,
+          ),
+        );
+      expect((await repo.gravar(outra)).contasDoMes.last.id, ultimo + 1);
     });
 
     test('memória devolve cópia (mexer na lista não grava)', () async {

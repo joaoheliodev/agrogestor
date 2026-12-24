@@ -399,7 +399,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
           AplicacaoInsumo(
             insumo: insumo,
             unidade: UnidadeDose.deTexto(dados['unidade_dose'].toString()),
-            dosePrevista: decimal(dados['dose_prevista']),
+            dosePrevista: _dosePedida(dados['dose_prevista']),
             doseRealizada: decimalOuNulo(dados['dose_realizada']),
           ),
         );
@@ -427,6 +427,14 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
       );
     }
     return aplicacoes;
+  }
+
+  /// A dose pedida. A versão de antes de 24/12/2026 gravava como zero uma dose
+  /// menor que 0,5 mL ou 0,5 g por hectare; ela é lida como 1 mL ou 1 g, porque
+  /// recusar uma linha dessas fechava o Início e o Histórico inteiros.
+  static double _dosePedida(Object? valor) {
+    final dose = decimal(valor);
+    return dose == 0 ? 0.001 : dose;
   }
 
   /// Horas até a chuva arredondadas para as 2 casas da coluna

@@ -1,17 +1,23 @@
-/// Os dados da planilha "Controle de despesas da fazenda" dentro do Caderno.
+/// Os gastos da fazenda: cada tipo de gasto, cada gasto e cada pagamento.
 ///
-/// A planilha tem três abas que guardam dados (o resto é fórmula):
-/// - "Cadastro de contas": cada tipo de despesa (Aluguel, Combustível...);
-/// - "Contas do mês": quanto cada conta custou em cada mês e quando vence;
+/// Nasceu da planilha "Controle de despesas da fazenda", e os nomes seguem os
+/// dela:
+/// - "Cadastro de contas": cada tipo de gasto (Aluguel, Combustível...);
+/// - "Contas do mês": cada gasto. Na planilha era uma linha por conta e mês;
+///   no sistema o mesmo tipo pode ter vários gastos no mês;
 /// - "Pagamentos": cada pagamento feito (cheque, pix, boleto...).
 ///
-/// As colunas "(automático)" da planilha não são guardadas: o Caderno calcula
-/// tudo de novo (ver `consultas_despesas.dart`), do mesmo jeito que as
-/// fórmulas, para não existirem dois valores diferentes para a mesma coisa.
+/// O que dá para calcular (situação, falta pagar, dias com o cheque...) não é
+/// guardado: `consultas_despesas.dart` faz a conta na hora, para não existirem
+/// dois valores diferentes para a mesma coisa.
 library;
 
-import 'package:caderno_fazenda/notas/numeros_br.dart';
+import 'package:caderno_fazenda/despesas/competencia.dart';
+import 'package:caderno_fazenda/despesas/modelos_gastos.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
+
+export 'package:caderno_fazenda/despesas/competencia.dart';
+export 'package:caderno_fazenda/despesas/modelos_gastos.dart';
 
 /// Conta fixa (todo mês igual, como aluguel) ou variável.
 enum TipoConta {
@@ -34,17 +40,23 @@ enum TipoConta {
   }
 }
 
-/// As formas de pagamento da aba "Formas de pagamento".
+/// As formas de pagamento.
 enum FormaPagamento {
   boleto('Boleto'),
   debitoAutomatico('Débito automático'),
   transferencia('Transferência'),
   pix('Pix'),
-  cheque('Cheque');
+  cheque('Cheque'),
+  dinheiro('Dinheiro'),
+  cartao('Cartão');
 
   final String texto;
 
   const FormaPagamento(this.texto);
+
+  /// Aparece no extrato do banco no dia do pagamento. Dinheiro não aparece, e
+  /// cartão só aparece depois, junto com o resto da fatura.
+  bool get saiNoExtrato => this != dinheiro && this != cartao;
 
   /// Lê a forma como está escrita na planilha. Aceita "debito", "TED"...
   static FormaPagamento? ler(String texto) {
@@ -57,6 +69,9 @@ enum FormaPagamento {
         return forma;
       }
     }
+    if (t.startsWith('CARTAO')) {
+      return cartao;
+    }
     if (t.startsWith('DEBITO')) {
       return debitoAutomatico;
     }
@@ -67,111 +82,16 @@ enum FormaPagamento {
   }
 }
 
-/// Um mês de referência (competência), como `2026-10`.
-class Competencia implements Comparable<Competencia> {
-  final int ano;
-  final int mes;
-
-  const Competencia(this.ano, this.mes);
-
-  /// O mês de uma data.
-  Competencia.de(DateTime data) : this(data.year, data.month);
-
-  static const List<String> _abreviados = [
-    'JAN',
-    'FEV',
-    'MAR',
-    'ABR',
-    'MAI',
-    'JUN',
-    'JUL',
-    'AGO',
-    'SET',
-    'OUT',
-    'NOV',
-    'DEZ',
-  ];
-
-  /// Lê o mês como aparece na planilha: `out./2026`, `out/2026`,
-  /// `outubro de 2026`, `2026-10`, `10/2026` ou uma data `01/10/2026`.
-  static Competencia? ler(String texto) {
-    final limpo = texto.trim();
-    if (limpo.isEmpty) {
-      return null;
-    }
-    final iso = RegExp(r'^(\d{4})-(\d{1,2})$').firstMatch(limpo);
-    if (iso != null) {
-      return _valida(int.parse(iso.group(1)!), int.parse(iso.group(2)!));
-    }
-    final br = RegExp(r'^(\d{1,2})/(\d{4})$').firstMatch(limpo);
-    if (br != null) {
-      return _valida(int.parse(br.group(2)!), int.parse(br.group(1)!));
-    }
-    final data = lerDataBr(limpo);
-    if (data != null) {
-      return Competencia.de(data);
-    }
-    final palavras = normalizar(limpo)
-        .split(' ')
-        .where((p) => p != 'DE')
-        .toList();
-    if (palavras.length == 2 && palavras[0].length >= 3) {
-      final indice = _abreviados.indexOf(palavras[0].substring(0, 3));
-      final ano = int.tryParse(palavras[1]);
-      if (indice >= 0 && ano != null) {
-        return _valida(ano, indice + 1);
-      }
-    }
-    return null;
-  }
-
-  static Competencia? _valida(int ano, int mes) {
-    if (mes < 1 || mes > 12 || ano < 1900 || ano > 2999) {
-      return null;
-    }
-    return Competencia(ano, mes);
-  }
-
-  /// `2026-10`, o formato da chave "Conta | 2026-10" da planilha.
-  String get iso => '$ano-${mes.toString().padLeft(2, '0')}';
-
-  /// `out./2026`, como a planilha mostra.
-  String get curto => '${nomesDosMeses[mes - 1].substring(0, 3)}./$ano';
-
-  /// `outubro de 2026`.
-  String get porExtenso => '${nomesDosMeses[mes - 1]} de $ano';
-
-  Competencia get seguinte =>
-      mes == 12 ? Competencia(ano + 1, 1) : Competencia(ano, mes + 1);
-
-  Competencia get anterior =>
-      mes == 1 ? Competencia(ano - 1, 12) : Competencia(ano, mes - 1);
-
-  bool contem(DateTime data) => data.year == ano && data.month == mes;
-
-  @override
-  int compareTo(Competencia outra) =>
-      ano != outra.ano ? ano.compareTo(outra.ano) : mes.compareTo(outra.mes);
-
-  @override
-  bool operator ==(Object other) =>
-      other is Competencia && other.ano == ano && other.mes == mes;
-
-  @override
-  int get hashCode => ano * 100 + mes;
-
-  @override
-  String toString() => iso;
-}
-
-/// Uma linha do "Cadastro de contas".
+/// Um tipo de gasto (uma linha do "Cadastro de contas").
 class ContaDespesa {
+  final int? id;
   final String nome;
   final TipoConta tipo;
   final bool emUso;
   final String observacao;
 
   const ContaDespesa({
+    this.id,
     required this.nome,
     this.tipo = TipoConta.variavel,
     this.emUso = true,
@@ -179,12 +99,14 @@ class ContaDespesa {
   });
 
   ContaDespesa copiar({
+    int? id,
     String? nome,
     TipoConta? tipo,
     bool? emUso,
     String? observacao,
   }) {
     return ContaDespesa(
+      id: id ?? this.id,
       nome: nome ?? this.nome,
       tipo: tipo ?? this.tipo,
       emUso: emUso ?? this.emUso,
@@ -193,33 +115,104 @@ class ContaDespesa {
   }
 }
 
-/// Uma linha de "Contas do mês": o que a [conta] custou no [mes].
+/// Um gasto: o que foi, de que tipo ([conta]), de qual [mes] e quanto custou.
 class ContaDoMes {
+  final int? id;
   final String conta;
   final Competencia mes;
+
+  /// 1, 2, 3...: diferencia os gastos do mesmo tipo no mesmo mês.
+  final int numero;
   final double valor;
   final DateTime? vencimento;
   final String observacao;
 
+  /// O que foi comprado ou pago ("200 litros de diesel"). Vazio no que veio
+  /// da planilha, que só tinha o tipo.
+  final String descricao;
+
+  /// O dia do gasto. Null no que veio da planilha, que só tinha o mês.
+  final DateTime? data;
+
+  /// Os funcionários a quem o gasto se refere, com a parte de cada um.
+  final List<PessoaDoGasto> pessoas;
+
+  /// Foi lançado sem ninguém saber o que é. Enquanto não tiver [explicacao],
+  /// aparece como aviso nas telas e no extrato.
+  final bool naoIdentificado;
+  final String explicacao;
+  final String explicadoPor;
+  final DateTime? explicadoEm;
+
+  /// Null no que foi digitado em "Lançar gasto".
+  final OrigemGasto? origem;
+  final String lancadoPor;
+  final DateTime? lancadoEm;
+
   const ContaDoMes({
+    this.id,
     required this.conta,
     required this.mes,
+    this.numero = 1,
     required this.valor,
     this.vencimento,
     this.observacao = '',
+    this.descricao = '',
+    this.data,
+    this.pessoas = const [],
+    this.naoIdentificado = false,
+    this.explicacao = '',
+    this.explicadoPor = '',
+    this.explicadoEm,
+    this.origem,
+    this.lancadoPor = '',
+    this.lancadoEm,
   });
 
-  /// A chave que a aba "Pagamentos" usa para dizer o que está pagando:
-  /// `Drone | 2026-10`.
+  /// A chave da planilha, que a aba "Pagamentos" usa para dizer o que está
+  /// pagando: `Drone | 2026-10`.
   String get chave => chaveDaConta(conta, mes);
 
-  ContaDoMes copiar({double? valor, DateTime? vencimento, String? observacao}) {
+  /// O que mostrar numa lista: a descrição, ou o tipo quando não há.
+  String get titulo => descricao.isEmpty ? conta : descricao;
+
+  /// O dia para pôr em ordem. Sem data, o vencimento; sem ele, o começo do
+  /// mês.
+  DateTime get dia => data ?? vencimento ?? DateTime(mes.ano, mes.mes);
+
+  /// Ninguém sabe o que foi, e ninguém explicou ainda.
+  bool get semExplicacao => naoIdentificado && explicacao.isEmpty;
+
+  ContaDoMes copiar({
+    int? id,
+    int? numero,
+    double? valor,
+    DateTime? vencimento,
+    String? observacao,
+    List<PessoaDoGasto>? pessoas,
+    String? explicacao,
+    String? explicadoPor,
+    DateTime? explicadoEm,
+    OrigemGasto? origem,
+  }) {
     return ContaDoMes(
+      id: id ?? this.id,
       conta: conta,
       mes: mes,
+      numero: numero ?? this.numero,
       valor: valor ?? this.valor,
       vencimento: vencimento ?? this.vencimento,
       observacao: observacao ?? this.observacao,
+      descricao: descricao,
+      data: data,
+      pessoas: pessoas ?? this.pessoas,
+      naoIdentificado: naoIdentificado,
+      explicacao: explicacao ?? this.explicacao,
+      explicadoPor: explicadoPor ?? this.explicadoPor,
+      explicadoEm: explicadoEm ?? this.explicadoEm,
+      origem: origem ?? this.origem,
+      lancadoPor: lancadoPor,
+      lancadoEm: lancadoEm,
     );
   }
 }
@@ -242,11 +235,14 @@ String chaveDaConta(String conta, Competencia mes) => '$conta | ${mes.iso}';
   return (conta, mes);
 }
 
-/// Uma linha de "Pagamentos".
+/// Um pagamento de um gasto (uma linha de "Pagamentos").
 class Pagamento {
-  /// A conta e o mês que este pagamento paga.
+  final int? id;
+
+  /// O gasto que este pagamento paga: conta, mês e número dele.
   final String conta;
   final Competencia mesDaConta;
+  final int numeroDaConta;
   final FormaPagamento forma;
   final double valor;
 
@@ -256,7 +252,14 @@ class Pagamento {
   /// Só para cheque.
   final String numeroCheque;
 
-  /// Quem recebeu o cheque (como foi escrito).
+  /// De qual banco é o cheque. Só para cheque.
+  final String chequeBanco;
+
+  /// O dia combinado com quem recebeu para descontar. É só um lembrete: quem
+  /// recebeu pode ir ao banco antes ou depois. Só para cheque.
+  final DateTime? bomPara;
+
+  /// Quem recebeu (como foi escrito).
   final String quemRecebeu;
 
   /// Dia em que o cheque foi descontado (saiu do banco). Null enquanto o
@@ -264,16 +267,24 @@ class Pagamento {
   final DateTime? dataDesconto;
   final String observacao;
 
+  /// A [SaidaDoBanco.chave] do extrato que confere com este pagamento.
+  final String? saidaDoBanco;
+
   const Pagamento({
+    this.id,
     required this.conta,
     required this.mesDaConta,
+    this.numeroDaConta = 1,
     required this.forma,
     required this.valor,
     this.data,
     this.numeroCheque = '',
+    this.chequeBanco = '',
+    this.bomPara,
     this.quemRecebeu = '',
     this.dataDesconto,
     this.observacao = '',
+    this.saidaDoBanco,
   });
 
   String get chave => chaveDaConta(conta, mesDaConta);
@@ -287,37 +298,97 @@ class Pagamento {
   /// (null se ainda não caiu); para o resto, a data do pagamento.
   DateTime? get saiuDoBanco => eCheque ? dataDesconto : data;
 
+  /// Já foi achado no extrato do banco.
+  bool get conferidoNoBanco => saidaDoBanco != null;
+
   /// O mesmo pagamento com o dia do desconto preenchido.
-  Pagamento descontadoEm(DateTime? dia) {
-    return Pagamento(
-      conta: conta,
-      mesDaConta: mesDaConta,
-      forma: forma,
-      valor: valor,
-      data: data,
-      numeroCheque: numeroCheque,
-      quemRecebeu: quemRecebeu,
-      dataDesconto: dia,
-      observacao: observacao,
-    );
-  }
+  Pagamento descontadoEm(DateTime? dia) =>
+      _com(dataDesconto: dia, saidaDoBanco: saidaDoBanco);
+
+  /// O mesmo pagamento ligado à linha [chave] do extrato (null desliga). Para
+  /// cheque, [dia] é quando o banco descontou.
+  Pagamento conferidoCom(String? chave, {DateTime? dia}) => _com(
+    dataDesconto: eCheque ? dia ?? dataDesconto : null,
+    saidaDoBanco: chave,
+  );
+
+  Pagamento comValor(double valor) => _com(
+    valor: valor,
+    dataDesconto: dataDesconto,
+    saidaDoBanco: saidaDoBanco,
+  );
+
+  Pagamento copiar({
+    int? id,
+    String? conta,
+    Competencia? mesDaConta,
+    int? numeroDaConta,
+  }) => _com(
+    id: id,
+    conta: conta,
+    mesDaConta: mesDaConta,
+    numeroDaConta: numeroDaConta,
+    dataDesconto: dataDesconto,
+    saidaDoBanco: saidaDoBanco,
+  );
+
+  Pagamento _com({
+    int? id,
+    String? conta,
+    Competencia? mesDaConta,
+    int? numeroDaConta,
+    double? valor,
+    required DateTime? dataDesconto,
+    required String? saidaDoBanco,
+  }) => Pagamento(
+    id: id ?? this.id,
+    conta: conta ?? this.conta,
+    mesDaConta: mesDaConta ?? this.mesDaConta,
+    numeroDaConta: numeroDaConta ?? this.numeroDaConta,
+    forma: forma,
+    valor: valor ?? this.valor,
+    data: data,
+    numeroCheque: numeroCheque,
+    chequeBanco: chequeBanco,
+    bomPara: bomPara,
+    quemRecebeu: quemRecebeu,
+    dataDesconto: dataDesconto,
+    observacao: observacao,
+    saidaDoBanco: saidaDoBanco,
+  );
 }
 
-/// Tudo o que a planilha de despesas guarda, de uma vez.
+/// Tudo o que o controle de gastos guarda, de uma vez.
 class DadosDespesas {
   final List<ContaDespesa> contas;
   final List<ContaDoMes> contasDoMes;
   final List<Pagamento> pagamentos;
+  final List<ValorFixo> valoresFixos;
+  final List<ExplicacaoFixo> explicacoesFixos;
+  final List<SaidaDoBanco> saidasDoBanco;
+  final List<SaldoDoBanco> saldos;
 
   DadosDespesas({
     List<ContaDespesa>? contas,
     List<ContaDoMes>? contasDoMes,
     List<Pagamento>? pagamentos,
+    List<ValorFixo>? valoresFixos,
+    List<ExplicacaoFixo>? explicacoesFixos,
+    List<SaidaDoBanco>? saidasDoBanco,
+    List<SaldoDoBanco>? saldos,
   }) : contas = contas ?? [],
        contasDoMes = contasDoMes ?? [],
-       pagamentos = pagamentos ?? [];
+       pagamentos = pagamentos ?? [],
+       valoresFixos = valoresFixos ?? [],
+       explicacoesFixos = explicacoesFixos ?? [],
+       saidasDoBanco = saidasDoBanco ?? [],
+       saldos = saldos ?? [];
 
-  bool get vazio => contas.isEmpty && contasDoMes.isEmpty && pagamentos.isEmpty;
+  bool get vazio =>
+      contas.isEmpty &&
+      contasDoMes.isEmpty &&
+      pagamentos.isEmpty &&
+      saidasDoBanco.isEmpty;
 
   /// A conta do cadastro com esse nome (sem ligar para acento e maiúscula).
   ContaDespesa? conta(String nome) {
@@ -330,23 +401,42 @@ class DadosDespesas {
     return null;
   }
 
-  /// A linha de "Contas do mês" dessa conta nesse mês.
-  ContaDoMes? contaDoMes(String conta, Competencia mes) {
+  /// Os gastos dessa conta nesse mês, do menor número para o maior.
+  List<ContaDoMes> gastosDe(String conta, Competencia mes) {
     final n = normalizar(conta);
+    return [
+      for (final c in contasDoMes)
+        if (c.mes == mes && normalizar(c.conta) == n) c,
+    ]..sort((a, b) => a.numero.compareTo(b.numero));
+  }
+
+  /// O primeiro gasto dessa conta nesse mês (o único, se veio da planilha).
+  ContaDoMes? contaDoMes(String conta, Competencia mes) =>
+      gastosDe(conta, mes).firstOrNull;
+
+  /// O número do próximo gasto dessa conta nesse mês.
+  int proximoNumero(String conta, Competencia mes) =>
+      (gastosDe(conta, mes).lastOrNull?.numero ?? 0) + 1;
+
+  /// O gasto com esse [id], ou null se não existir mais.
+  ContaDoMes? gastoComId(int id) {
     for (final c in contasDoMes) {
-      if (c.mes == mes && normalizar(c.conta) == n) {
+      if (c.id == id) {
         return c;
       }
     }
     return null;
   }
 
-  /// Os pagamentos de uma linha de "Contas do mês".
+  /// Os pagamentos de um gasto.
   List<Pagamento> pagamentosDe(ContaDoMes conta) {
     final n = normalizar(conta.conta);
     return [
       for (final p in pagamentos)
-        if (p.mesDaConta == conta.mes && normalizar(p.conta) == n) p,
+        if (p.mesDaConta == conta.mes &&
+            p.numeroDaConta == conta.numero &&
+            normalizar(p.conta) == n)
+          p,
     ];
   }
 
@@ -365,12 +455,16 @@ class DadosDespesas {
       contas: List.of(contas),
       contasDoMes: List.of(contasDoMes),
       pagamentos: List.of(pagamentos),
+      valoresFixos: List.of(valoresFixos),
+      explicacoesFixos: List.of(explicacoesFixos),
+      saidasDoBanco: List.of(saidasDoBanco),
+      saldos: List.of(saldos),
     );
   }
 }
 
-/// A mesma conta no mesmo mês, sem ligar para acento e maiúscula.
-typedef ChaveContaMes = (String conta, Competencia mes);
+/// Um gasto: a conta (sem ligar para acento e maiúscula), o mês e o número.
+typedef ChaveGasto = (String conta, Competencia mes, int numero);
 
 /// As buscas de [DadosDespesas] já respondidas, para quem passa por todas as
 /// linhas: procurando uma a uma, a tela "A pagar" levava 4 segundos com dez
@@ -379,34 +473,42 @@ typedef ChaveContaMes = (String conta, Competencia mes);
 /// É uma foto das listas. Se elas mudarem, faça outro índice.
 class IndiceDespesas {
   final _contas = <String, ContaDespesa>{};
-  final _contasDoMes = <ChaveContaMes, ContaDoMes>{};
-  final _pago = <ChaveContaMes, double>{};
+  final _gastos = <ChaveGasto, ContaDoMes>{};
+  final _pagamentos = <ChaveGasto, List<Pagamento>>{};
   final _nomes = <String, String>{};
 
   IndiceDespesas(DadosDespesas dados) {
     for (final c in dados.contas) {
-      _contas.putIfAbsent(_nome(c.nome), () => c);
+      _contas.putIfAbsent(nome(c.nome), () => c);
     }
     for (final c in dados.contasDoMes) {
-      _contasDoMes.putIfAbsent(chave(c.conta, c.mes), () => c);
+      _gastos.putIfAbsent(chave(c.conta, c.mes, c.numero), () => c);
     }
     for (final p in dados.pagamentos) {
-      final k = chave(p.conta, p.mesDaConta);
-      _pago[k] = (_pago[k] ?? 0) + p.valor;
+      (_pagamentos[chave(p.conta, p.mesDaConta, p.numeroDaConta)] ??= []).add(
+        p,
+      );
     }
   }
 
-  String _nome(String nome) => _nomes[nome] ??= normalizar(nome);
+  /// O [texto] pronto para comparar (sem acento, tudo maiúsculo).
+  String nome(String texto) => _nomes[texto] ??= normalizar(texto);
 
-  ChaveContaMes chave(String conta, Competencia mes) => (_nome(conta), mes);
+  ChaveGasto chave(String conta, Competencia mes, int numero) =>
+      (nome(conta), mes, numero);
 
   /// Como [DadosDespesas.conta].
-  ContaDespesa? conta(String nome) => _contas[_nome(nome)];
+  ContaDespesa? conta(String conta) => _contas[nome(conta)];
 
-  /// Como [DadosDespesas.contaDoMes].
-  ContaDoMes? contaDoMes(String conta, Competencia mes) =>
-      _contasDoMes[chave(conta, mes)];
+  /// O gasto que o pagamento [p] paga.
+  ContaDoMes? gastoDe(Pagamento p) =>
+      _gastos[chave(p.conta, p.mesDaConta, p.numeroDaConta)];
 
-  /// A soma dos pagamentos dessa conta nesse mês.
-  double pago(ContaDoMes conta) => _pago[chave(conta.conta, conta.mes)] ?? 0;
+  /// Como [DadosDespesas.pagamentosDe].
+  List<Pagamento> pagamentosDe(ContaDoMes gasto) =>
+      _pagamentos[chave(gasto.conta, gasto.mes, gasto.numero)] ?? const [];
+
+  /// A soma dos pagamentos desse gasto.
+  double pago(ContaDoMes gasto) =>
+      pagamentosDe(gasto).fold(0.0, (soma, p) => soma + p.valor);
 }

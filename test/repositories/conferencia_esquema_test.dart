@@ -82,15 +82,36 @@ void main() {
       'servico_pessoa',
     });
     final faltam = pecasQueFaltam(b.tabelas, b.colunas);
-    expect(faltam, hasLength(12));
+    expect(
+      faltam.where((p) => p.script == 'servicos_campo.sql'),
+      hasLength(12),
+    );
     expect(faltam.every((p) => p.obrigatoria), isTrue);
     final conferencia = ConferenciaEsquema(
       faltando: faltam,
       triggers: 14,
       fusoServidor: 'UTC',
     );
-    expect(conferencia.scriptsQueFaltam, ['servicos_campo.sql']);
+    // A colheita usa as mesmas tabelas, então o script dela vem depois.
+    expect(conferencia.scriptsQueFaltam, [
+      'servicos_campo.sql',
+      'colheita.sql',
+    ]);
     expect(conferencia.completo, isFalse);
+  });
+
+  test('banco com os serviços e sem a colheita: pede só o colheita.sql', () {
+    final daColheita = {
+      for (final p in pecasDoBanco)
+        if (p.script == 'colheita.sql') p.nome,
+    };
+    final b = _bancoSem(daColheita);
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect({for (final p in faltam) p.nome}, daColheita);
+    expect({for (final p in faltam) p.script}, {'colheita.sql'});
+    // Sem o script a tela Colheita e o celular dão erro: o instalador precisa
+    // parar antes de trocar a versão.
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
   });
 
   test('banco sem a cópia dos dados: pede o anos_de_uso.sql', () {

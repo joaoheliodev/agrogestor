@@ -372,20 +372,24 @@ a {
   }
 }
 
-/* Com mouse, a folga entre as linhas acompanha a altura da janela: as 17 telas
-   cabem sem rolar até num notebook de 1366 x 768 (uns 625 px de janela). O 44 é
+/* Com mouse, a folga entre as linhas acompanha a altura da janela: as 18 telas
+   cabem sem rolar até num notebook de 1366 x 768 (uns 625 px de janela). O 46 é
    quantas vezes a folga entra na altura do menu. */
 @media (min-width: 64rem) and (pointer: fine) {
   .cc-menu {
-    --folga: clamp(0rem, (100dvh - 39rem) / 44, 0.375rem);
+    --folga: clamp(0rem, (100dvh - 39rem) / 46, 0.375rem);
   }
 
   .cc-menu__cabeca {
-    padding-block: calc(0.375rem + var(--folga)) calc(0.125rem + var(--folga));
+    padding-block: calc(0.25rem + var(--folga)) calc(0.125rem + var(--folga));
+  }
+
+  .cc-menu .cc-marca__sinal {
+    height: 2.125rem;
   }
 
   .cc-menu__rolagem {
-    padding-block: 0.125rem 0.25rem;
+    padding-block: 0.125rem;
   }
 
   .cc-menu__lista a {
@@ -395,7 +399,7 @@ a {
   }
 
   .cc-menu__grupo {
-    padding-block: calc(0.25rem + var(--folga)) 0;
+    padding-block: calc(0.125rem + var(--folga)) 0;
     line-height: 1.2;
   }
 
@@ -404,7 +408,7 @@ a {
   }
 
   .cc-menu__pe {
-    padding-block: calc(0.25rem + var(--folga));
+    padding-block: calc(0.125rem + var(--folga));
   }
 
   .cc-menu__pe button {
@@ -534,6 +538,10 @@ a {
 
 .cc-abaixo {
   margin-top: 1rem;
+}
+
+.cc-depois {
+  margin-top: 2.5rem;
 }
 
 /* Lido em voz alta, mas fora da vista. */
@@ -1092,6 +1100,19 @@ fieldset.cc-parte {
   max-width: 9rem;
 }
 
+/* Número dentro da tabela, alinhado com a coluna. */
+.cc-input--numero {
+  width: 7.5rem;
+  text-align: right;
+}
+
+/* Peso e valor, lado a lado, cabem na tela do celular. */
+@media (max-width: 40rem) {
+  .cc-ficha--estreita .cc-input--numero {
+    width: 5.5rem;
+  }
+}
+
 textarea.cc-input {
   min-height: 5.5rem;
   resize: vertical;
@@ -1127,6 +1148,11 @@ textarea.cc-input {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
 }
 
+/* Quando só um dos campos tem explicação embaixo. */
+.cc-form-grid--topo {
+  align-items: start;
+}
+
 .cc-campo-curto {
   max-width: 14rem;
 }
@@ -1135,6 +1161,12 @@ textarea.cc-input {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
   gap: 0 1.25rem;
+}
+
+/* Escolhas de uma palavra, como a forma de pagamento. */
+.cc-check-grid--curto {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0 0.75rem;
 }
 
 .cc-check-card {
@@ -1162,7 +1194,7 @@ textarea.cc-input {
 
 /* Aparece quando o valor digitado foge do comum. */
 .cc-check-card.cc-conferi {
-  margin-bottom: 1rem;
+  margin-block: 0.75rem 1rem;
   padding: 0.5rem 0.75rem;
   background: var(--amarelo-claro);
 }
@@ -1296,7 +1328,7 @@ textarea.cc-input {
 }
 
 .cc-inline-baixa .cc-input {
-  width: 8.25rem;
+  width: 9.5rem;
   min-height: 2.5rem;
   padding: 0.25rem 0.5rem;
   font-size: 1rem;
@@ -1486,6 +1518,12 @@ textarea.cc-input {
   margin-bottom: 1rem;
 }
 
+.cc-campo-card .cc-selection-summary {
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+}
+
 .cc-dl {
   display: grid;
   grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
@@ -1647,6 +1685,220 @@ p.cc-alert-explain {
   border-bottom: 1px solid var(--linha);
 }
 
+/* ------------------------------------------------------------ colheita */
+
+/* Uma linha por pessoa, por dia ou por talhão, com o que se preenche no meio. */
+.cc-tabela--linhas td {
+  padding-block: 0.375rem;
+  vertical-align: middle;
+}
+
+/* O nome perto do número: o olho não se perde na linha. */
+.cc-tabela--curta {
+  max-width: 30rem;
+}
+
+.cc-tabela--linhas .cc-check-card {
+  margin-left: -0.375rem;
+}
+
+.cc-tabela--linhas .cc-check-card:has(input:checked) {
+  background: none;
+}
+
+/* O nome do campo e o campo, lado a lado, dentro de uma linha da lista. */
+.cc-campo-na-linha {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cc-campo-na-linha span {
+  flex: none;
+}
+
+.cc-campo-na-linha .cc-input {
+  min-width: 0;
+}
+
+/* O recibo: na tela é uma folha; no papel, a folha é o próprio papel. */
+.cc-recibo {
+  --fundo: var(--papel);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-width: 48rem;
+  padding: 2rem;
+  border: 1px solid var(--linha);
+  border-radius: calc(var(--raio) + 4px);
+  background: var(--papel);
+}
+
+.cc-recibo__cabeca,
+.cc-recibo__pagamento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+}
+
+.cc-recibo__cabeca :is(h1, h2) {
+  font-size: 1.5rem;
+}
+
+.cc-recibo + .cc-recibo {
+  margin-top: 1.5rem;
+}
+
+.cc-recibo__texto {
+  line-height: 1.8;
+}
+
+/* Espaço para escrever à mão. */
+.cc-recibo__linha {
+  display: inline-block;
+  width: 14rem;
+  max-width: 100%;
+  border-bottom: 1px solid var(--tinta);
+}
+
+/* A linha para assinar, com o nome embaixo, e o CPF ao lado. */
+.cc-recibo__assinatura {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-top: 3rem;
+}
+
+.cc-recibo__assinatura > p {
+  padding-top: 0.375rem;
+}
+
+.cc-recibo__assinatura > :first-child {
+  flex: 0 1 24rem;
+  border-top: 1px solid var(--tinta);
+}
+
+/* ------------------------------------------------------------ gastos */
+
+/* O texto de um lado e o que dá para fazer do outro. */
+.cc-linha-de-acao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+.cc-linha-de-acao > p {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+/* Um campo e o botão que salva só ele, na mesma linha. */
+.cc-explicar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem 1rem;
+  max-width: 48rem;
+  margin-top: 0.5rem;
+}
+
+.cc-explicar .cc-field {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+.cc-row-actions + .cc-explicar {
+  margin-top: 1rem;
+}
+
+.cc-explicar > a {
+  padding-block: 0.75rem;
+}
+
+/* Uma lista comprida dentro de um formulário rola por dentro. */
+.cc-lista-alta {
+  max-height: 22rem;
+  overflow-y: auto;
+  border-block: 1px solid var(--linha);
+}
+
+.cc-lista small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+}
+
+/* O valor fica do lado direito mesmo quando o texto é comprido. */
+.cc-lista > li:has(> .cc-num) {
+  flex-wrap: nowrap;
+}
+
+.cc-lista > li > .cc-num,
+.cc-inteiro {
+  white-space: nowrap;
+}
+
+/* O dia em que o cheque caiu e o botão, na mesma linha. */
+@media (min-width: 72rem) {
+  .cc-tabela .cc-inline-baixa {
+    min-width: 14.75rem;
+  }
+}
+
+.cc-tabela--barras {
+  max-width: 46rem;
+}
+
+.cc-tabela--barras td:first-child {
+  width: 100%;
+}
+
+.cc-na-linha--larga > form {
+  width: min(100%, 36rem);
+  justify-items: stretch;
+}
+
+.cc-na-linha--larga[open] {
+  flex-basis: 100%;
+}
+
+/* As fotos dos recibos, para reconhecer sem abrir. */
+.cc-recibos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-recibos img,
+.cc-recibos__pdf {
+  display: block;
+  width: 100%;
+  height: 10rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  object-fit: cover;
+  object-position: top;
+}
+
+.cc-recibos__pdf {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.cc-recibos a > span:last-child {
+  display: block;
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------------------------------------ abas, ajuda */
 
 .cc-tabs-bar {
@@ -1787,6 +2039,7 @@ code {
   /* Tabela larga vira uma ficha por linha, para não rolar de lado. */
   .cc-tabela--fichas,
   .cc-tabela--fichas tbody,
+  .cc-tabela--fichas tfoot,
   .cc-tabela--fichas tr,
   .cc-tabela--fichas td {
     display: block;
@@ -1835,6 +2088,36 @@ code {
     color: var(--tinta-2);
   }
 
+  /* Os dias do acerto: o dia e o valor em cima, o que colheu embaixo. */
+  .cc-tabela--dias,
+  .cc-tabela--dias tbody {
+    display: block;
+  }
+
+  .cc-tabela--dias thead {
+    display: none;
+  }
+
+  .cc-tabela--dias tr {
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) auto;
+    align-items: center;
+    column-gap: 0.75rem;
+    padding-block: 0.375rem;
+    border-bottom: 1px solid var(--linha);
+  }
+
+  .cc-tabela--dias td {
+    padding: 0;
+    border: 0;
+  }
+
+  .cc-tabela--dias td:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    padding-left: 2rem;
+  }
+
   .cc-btn-sm,
   .cc-btn--texto {
     min-height: 2.75rem;
@@ -1879,7 +2162,8 @@ code {
     min-height: 2.75rem;
   }
 
-  .cc-main .cc-row-actions a {
+  .cc-main .cc-row-actions a,
+  .cc-main .cc-na-linha > summary {
     display: inline-flex;
     align-items: center;
   }
@@ -1952,6 +2236,64 @@ code {
 
   .cc-impresso {
     display: flex;
+  }
+
+  /* Uma quinzena inteira cabe em uma folha, com a assinatura; de uma semana,
+     cabem dois recibos. */
+  .cc-recibo {
+    display: block;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 10.5pt;
+  }
+
+  .cc-recibo > * + * {
+    margin-top: 0.75rem;
+  }
+
+  .cc-recibo .cc-tabela {
+    font-size: 10pt;
+  }
+
+  .cc-recibo td {
+    padding-block: 0.125rem;
+  }
+
+  .cc-recibo td small {
+    display: inline;
+    margin-left: 0.375rem;
+    font-size: 9pt;
+    white-space: nowrap;
+  }
+
+  /* O total só no fim, e não no pé de cada folha. */
+  .cc-recibo tfoot {
+    display: table-row-group;
+  }
+
+  .cc-recibo__fim {
+    break-inside: avoid;
+  }
+
+  /* Os recibos da turma saem um embaixo do outro, com a linha de cortar. */
+  .cc-recibo:has(+ .cc-recibo),
+  .cc-recibo + .cc-recibo {
+    break-inside: avoid;
+  }
+
+  .cc-recibo:has(+ .cc-recibo) {
+    padding-bottom: 1.25rem;
+    border-bottom: 1px dashed #000000;
+  }
+
+  .cc-recibo + .cc-recibo {
+    margin-top: 1.25rem;
+  }
+
+  .cc-impresso:has(~ .cc-recibo + .cc-recibo) {
+    display: none;
   }
 
   .cc-main tr,

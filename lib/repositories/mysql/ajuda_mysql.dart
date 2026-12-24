@@ -36,6 +36,13 @@ String dataSql(DateTime data) {
   return '${data.year.toString().padLeft(4, '0')}-$mes-$dia';
 }
 
+/// Data e hora no formato `AAAA-MM-DD HH:MM:SS`, para uma coluna DATETIME.
+String dataHoraSql(DateTime quando) {
+  String dois(int n) => n.toString().padLeft(2, '0');
+  return '${dataSql(quando)} ${dois(quando.hour)}:${dois(quando.minute)}'
+      ':${dois(quando.second)}';
+}
+
 /// O [valor] escrito dentro de um comando SQL: número como está, texto entre
 /// aspas com tudo protegido, e `NULL`.
 ///

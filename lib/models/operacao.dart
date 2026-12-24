@@ -38,11 +38,16 @@ const categoriasDeServico = [
   'Outros',
 ];
 
+/// Medida da colheita do café. Todo serviço contado nela entra na tela
+/// Colheita, no acerto e no recibo (ver `lib/colheita/`).
+const unidadeColheita = 'alqueires';
+
 /// Medidas oficiais para produção por pessoa.
 const unidadesDeProducao = [
   'plantas',
   'mudas',
   'covas',
+  unidadeColheita,
   'medidas',
   'latas',
   'litros',
@@ -130,6 +135,9 @@ class Operacao extends Entidade {
 
   /// `true` quando o serviço aceita anotar produção por pessoa.
   bool get contaProducao => _unidadeProducao != null;
+
+  /// `true` quando a produção é café colhido, contado em alqueires.
+  bool get colheita => _unidadeProducao == unidadeColheita;
 
   /// Atualiza o perfil inteiro de uma vez, validando a combinação entre
   /// [usaInsumo] e [equipamento].

@@ -11,6 +11,7 @@
 | Todo ano, em janeiro | No console do RDS, ver se há manutenção pendente e conferir o backup automático (7 dias ou mais) e a proteção contra exclusão. |
 | Todo ano, em janeiro | Testar uma cópia: `banco/systemagro.sql` num banco vazio e `dart run tool/voltar_copia.dart arquivo.zip`. Cópia que ninguém testou não é cópia. |
 | Todo ano, em janeiro | Em **Equipe**, desativar quem saiu da fazenda. |
+| No fim da colheita | Em **Equipe > Temporários**, dar a saída de quem foi embora: a lista do celular fica curta. |
 
 Datas que já se sabe:
 
@@ -137,7 +138,7 @@ programa gravou e leu de volta em cada tabela nova.
 
 ```
 DB_HOST=127.0.0.1 DB_PORT=3306 DB_NAME=caderno_fazenda DB_USER=... \
-DB_PASSWORD=... DB_SSL_ENABLED=false dart test -t mysql
+DB_PASSWORD=... DB_SSL_ENABLED=false dart test -t mysql -j 1
 ```
 
 Os testes de despesas e folha trocam a tabela inteira: só rodam com

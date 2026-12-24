@@ -220,6 +220,7 @@ LeituraDespesas _lerLinhas(
             valor: valor,
             vencimento: data('Vence em'),
             observacao: campo('Observação'),
+            origem: OrigemGasto.planilha,
           ),
         );
       case AbaDespesas.pagamentos:
@@ -299,30 +300,67 @@ String escreverCadastro(DadosDespesas dados) {
 
 /// CSV da aba "Contas do mês", com as colunas automáticas já calculadas
 /// (servem para conferir; na planilha elas são fórmulas).
+///
+/// A planilha só aceita uma linha por conta e mês, então os gastos do mesmo
+/// tipo no mesmo mês saem somados.
 String escreverContasDoMes(DadosDespesas dados, DateTime hoje) {
+  final indice = IndiceDespesas(dados);
+  final grupos = <(String, Competencia), List<SituacaoConta>>{};
+  for (final s in situacaoDeTodos(dados, hoje, indice: indice)) {
+    (grupos[(indice.nome(s.conta.conta), s.conta.mes)] ??= []).add(s);
+  }
   return _montar(cabecalhoContasDoMes, [
-    for (final c in dados.contasDoMes)
+    for (final grupo in grupos.values)
       () {
-        final s = situacaoDaConta(dados, c, hoje);
+        double somar(double Function(SituacaoConta) de) =>
+            centavos(grupo.fold(0.0, (soma, s) => soma + de(s)));
+        final primeiro = grupo.first;
+        final pior = grupo.reduce(
+          (a, b) => _gravidade(b.estado) > _gravidade(a.estado) ? b : a,
+        );
+        final avisos = {
+          for (final s in grupo)
+            if (s.aviso.isNotEmpty) s.aviso,
+        };
         return [
-          c.chave,
-          c.conta,
-          c.mes.curto,
-          reais(c.valor),
-          _data(c.vencimento),
-          s.tipo?.texto ?? '',
-          reais(s.pago),
-          reais(s.falta),
-          s.estado.texto,
-          s.aviso.isEmpty ? 'OK' : s.aviso,
-          c.observacao,
+          primeiro.conta.chave,
+          primeiro.conta.conta,
+          primeiro.conta.mes.curto,
+          reais(somar((s) => s.conta.valor)),
+          _data(pior.conta.vencimento ?? primeiro.conta.vencimento),
+          primeiro.tipo?.texto ?? '',
+          reais(somar((s) => s.pago)),
+          reais(somar((s) => s.falta)),
+          pior.estado.texto,
+          avisos.isEmpty ? 'OK' : avisos.join('; '),
+          _observacaoDoGrupo(grupo),
         ];
       }(),
   ]);
 }
 
+/// Qual situação mostrar quando os gastos somados têm situações diferentes: a
+/// que mais precisa de atenção.
+int _gravidade(EstadoConta estado) => switch (estado) {
+  EstadoConta.paga => 0,
+  EstadoConta.aberta => 1,
+  EstadoConta.parcial => 2,
+  EstadoConta.pagaAMais => 3,
+  EstadoConta.vencida => 4,
+};
+
+String _observacaoDoGrupo(List<SituacaoConta> grupo) {
+  final textos = {
+    for (final s in grupo)
+      for (final t in [s.conta.descricao, s.conta.observacao])
+        if (t.isNotEmpty) t,
+  }.join('; ');
+  return textos.length <= 250 ? textos : '${textos.substring(0, 247)}...';
+}
+
 /// CSV da aba "Pagamentos", com as colunas automáticas já calculadas.
 String escreverPagamentos(DadosDespesas dados, DateTime hoje) {
+  final indice = IndiceDespesas(dados);
   final repetidos = <String>{};
   final vistos = <String>{};
   for (final p in dados.pagamentos) {
@@ -337,8 +375,7 @@ String escreverPagamentos(DadosDespesas dados, DateTime hoje) {
         final saiu = p.saiuDoBanco;
         final dias = diasComCheque(p, hoje);
         final avisos = [
-          if (dados.contaDoMes(p.conta, p.mesDaConta) == null)
-            'conta não está em Contas do mês',
+          if (indice.gastoDe(p) == null) 'conta não está em Contas do mês',
           if (repetidos.contains(p.numeroCheque.trim())) 'nº repetido',
         ];
         return [
@@ -354,7 +391,7 @@ String escreverPagamentos(DadosDespesas dados, DateTime hoje) {
           avisos.isEmpty ? 'OK' : avisos.join('; '),
           dias == null ? '' : '$dias',
           p.conta,
-          dados.conta(p.conta)?.tipo.texto ?? '',
+          indice.conta(p.conta)?.tipo.texto ?? '',
           p.observacao,
         ];
       }(),

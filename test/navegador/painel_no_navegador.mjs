@@ -98,8 +98,8 @@ await caso('o menu fica à esquerda, de alto a baixo, com todas as telas', async
     };
   });
   igual([m.esquerda, m.altura, m.aoLado, m.botao], [true, true, true, false], 'posição');
-  igual(m.telas, ['Início', 'Aprovações', 'Nova aplicação', 'Serviços', 'Histórico', 'Estoque',
-    'Compras e notas', 'Talhão e safra', 'Desperdício', 'Despesas', 'Cadastros', 'Equipe',
+  igual(m.telas, ['Início', 'Aprovações', 'Nova aplicação', 'Serviços', 'Colheita', 'Histórico',
+    'Estoque', 'Compras e notas', 'Talhão e safra', 'Desperdício', 'Gastos', 'Cadastros', 'Equipe',
     'Correções', 'Parâmetros', 'Cópia dos dados', 'Ajuda'], 'telas');
   igual(m.atual, 'Estoque', 'tela atual');
 });
@@ -277,43 +277,34 @@ await caso('compras abre no mesmo menu, com o período e o botão de imprimir', 
   verdade(await pa.locator('#periodo').isVisible(), 'sem a escolha do período');
 });
 
-console.log('\nPAINEL: Despesas, Correções e Parâmetros (desktop)');
+console.log('\nPAINEL: Gastos, Correções e Parâmetros (desktop)');
 
-await caso('despesas: cadastra conta, lança conta do mês, cheque e dá baixa', async () => {
-  await pa.goto(PAINEL + '/?aba=despesas&ver=contas');
-  await pa.fill('#desp_cad_nome', 'Energia Teste');
-  await pa.selectOption('#desp_cad_tipo', 'Fixa');
-  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/cadastrar-conta"] button[type=submit]')]);
-  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-
-  await pa.goto(PAINEL + '/?aba=despesas&ver=mes&mes=2026-12');
-  await pa.selectOption('#lc_conta', 'Energia Teste');
-  await pa.fill('#lc_mes', '2026-12');
-  await pa.fill('#lc_valor', '1.200,00');
-  await pa.fill('#lc_venc', '2026-12-15');
-  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-conta"] button[type=submit]')]);
-  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-
-  await pa.selectOption('#lp_conta', 'Energia Teste');
-  await pa.selectOption('#lp_forma', 'Cheque');
-  verdade(await pa.locator('#lp_num_cheque').isVisible(), 'campo cheque não apareceu');
-  await pa.fill('#lp_num_cheque', '000999');
-  await pa.fill('#lp_quem', 'Fulano');
-  await pa.fill('#lp_valor', '1.200,00');
-  await pa.fill('#lp_data', '2026-12-10');
-  await pa.fill('#lp_mes', '2026-12');
-  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/lancar-pagamento"] button[type=submit]')]);
-  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-
+await caso('gastos: um gasto pago em cheque espera em Cheques até cair na conta', async () => {
   await pa.goto(PAINEL + '/?aba=despesas');
-  igual((await pa.innerText('.cc-tabs-bar [aria-current=page]')).trim(), 'A pagar', 'Despesas não abriu no que falta pagar');
-  verdade(await pa.locator('text=000999').count() >= 1, 'cheque não apareceu');
-  await pa.click('summary:has-text("Dar baixa")');
-  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/despesas/dar-baixa"] button[type=submit]')]);
+  igual((await pa.innerText('.cc-tabs-bar [aria-current=page]')).trim(), 'Lançar gasto', 'Gastos não abriu em lançar');
+  await pa.fill('#lg_descricao', 'Conserto da bomba');
+  await pa.fill('#lg_conta_nova', 'Manutenção de máquina');
+  await pa.fill('#lg_valor', '1.200,00');
+  await pa.fill('#lg_data', HOJE);
+  verdade(!(await pa.locator('#lg_cheque').isVisible()), 'pediu o cheque antes de escolher cheque');
+  await pa.check('input[name=forma][value=Cheque]');
+  verdade(await pa.locator('#lg_cheque').isVisible(), 'campo do cheque não apareceu');
+  await pa.fill('#lg_cheque', '000999');
+  await pa.fill('#lg_banco', 'Banco do Brasil');
+  await pa.fill('#lg_quem', 'Oficina Teste');
+  await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/gastos/lancar"] button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
-  await foto(pa, 'painel-despesas');
-  for (const parte of ['mes', 'ano', 'planilha']) {
-    await pa.goto(PAINEL + `/?aba=despesas&ver=${parte}&mes=2026-12&ano=2026`);
+
+  await pa.goto(PAINEL + '/?aba=despesas&ver=cheques');
+  const cheque = pa.locator('tr', { hasText: '000999' });
+  verdade(/Conserto da bomba/.test(await cheque.innerText()), 'cheque sem o gasto que ele pagou');
+  await foto(pa, 'painel-gastos');
+  await Promise.all([pa.waitForNavigation(), cheque.locator('button', { hasText: 'Caiu' }).click()]);
+  verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
+  verdade(await pa.locator('text=Nenhum cheque esperando').count() === 1, 'o cheque que caiu continuou esperando');
+
+  for (const parte of ['resolver', 'extrato', 'banco', 'funcionarios', 'tipos']) {
+    await pa.goto(PAINEL + `/?aba=despesas&ver=${parte}`);
     igual(await pa.locator('.cc-tabs-bar [aria-current=page]').count(), 1, `parte ${parte}`);
   }
 });
@@ -488,6 +479,7 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
     '/?aba=inicio',
     '/?aba=aplicar',
     '/?aba=servicos',
+    ...['lancar', 'acerto', 'colhido', 'recibos', 'medidas'].map((v) => '/?aba=colheita&ver=' + v),
     '/?aba=aprovacoes',
     '/?aba=estoque',
     '/?aba=consumo',
@@ -495,7 +487,7 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
     '/?aba=historico',
     ...['areas', 'talhoes', 'produtos', 'equipamentos', 'servicos'].map((v) => '/?aba=cadastros&ver=' + v),
     '/?aba=correcoes',
-    ...['pagar', 'mes', 'ano', 'contas', 'planilha'].map((v) => '/?aba=despesas&ver=' + v),
+    ...['lancar', 'resolver', 'extrato', 'cheques', 'banco', 'funcionarios', 'tipos'].map((v) => '/?aba=despesas&ver=' + v),
     '/?aba=parametros',
     ...['celular', 'pessoas'].map((v) => '/?aba=equipe&ver=' + v),
     '/?aba=copia',
@@ -522,7 +514,7 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
     if (med.btnBaixos.length) {
       problemas.push(`${rota}: botões baixos (${med.btnBaixos.join(', ')})`);
     }
-    if (TELAS && ['/?aba=inicio', '/?aba=despesas&ver=pagar', '/?aba=correcoes', '/?aba=parametros'].includes(rota)) {
+    if (TELAS && ['/?aba=inicio', '/?aba=despesas&ver=lancar', '/?aba=correcoes', '/?aba=parametros'].includes(rota)) {
       await foto(mob, 'mobile-' + new URLSearchParams(rota.slice(2)).get('aba'));
     }
   }
