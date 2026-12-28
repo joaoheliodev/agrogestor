@@ -1247,9 +1247,13 @@ class ServidorPainel {
         req,
         aba: abaDestino,
         erro:
-            '${lancamento == null ? erro.mensagem : erro.frase}. Se está '
-            'certo, marque "Conferi" e '
-            '${lancamento == null ? 'salve' : 'aprove'} de novo.',
+            '${lancamento == null ? erro.mensagem : erro.frase}. Se está certo, '
+            '${switch (abaDestino) {
+              // No Histórico a dose é um campo só, sem lugar para a caixa.
+              'historico' => 'toque em "Corrigir" nessa aplicação e confirme lá',
+              'aprovacoes' => 'marque "Conferi" e aprove de novo',
+              _ => 'marque "Conferi" e salve de novo',
+            }}.',
         extra: {...parte, 'conferir': lancamento ?? '1'},
         ancora: lancamento == null ? null : 'lancamento-$lancamento',
       );
@@ -1321,7 +1325,12 @@ class ServidorPainel {
         : MotivoReaplicacao.deCodigo(motivoTexto);
     final observacaoBase = _campoOpcional(form, 'observacao');
     final observacao = _observacaoComEquipamentos(aplicadores, observacaoBase);
-    final unidade = _campo(form, 'unidade');
+    final unidade = _campoOpcional(form, 'unidade');
+    if (unidade == null) {
+      throw const FormatException(
+        'Escolha a medida da dose: mL, L, g ou kg por hectare.',
+      );
+    }
     final confirmado = _campoOpcional(form, 'confirmado') == 'sim';
 
     final servico = AplicacaoService(

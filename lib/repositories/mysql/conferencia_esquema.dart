@@ -6,6 +6,10 @@ class PecaDoBanco {
   final String tabela;
   final String? coluna;
 
+  /// Quantas casas decimais a coluna precisa ter, quando isso mudou depois que
+  /// ela foi criada. Com menos casas, um valor pequeno vira zero ao gravar.
+  final int? casas;
+
   /// Arquivo de `banco/` que cria esta parte.
   final String script;
 
@@ -20,6 +24,7 @@ class PecaDoBanco {
     this.script,
     this.paraQue, {
     this.coluna,
+    this.casas,
     this.obrigatoria = true,
   });
 
@@ -225,6 +230,20 @@ const List<PecaDoBanco> pecasDoBanco = [
   ),
   PecaDoBanco('gasto_anexo', 'gastos.sql', 'foto do recibo'),
   PecaDoBanco('gasto_anexo_conteudo', 'gastos.sql', 'foto do recibo'),
+  PecaDoBanco(
+    'aplicacao_insumo',
+    'dose_precisa.sql',
+    'dose pedida com 6 casas',
+    coluna: 'dose_prevista',
+    casas: 6,
+  ),
+  PecaDoBanco(
+    'aplicacao_insumo',
+    'dose_precisa.sql',
+    'dose aplicada com 6 casas',
+    coluna: 'dose_realizada',
+    casas: 6,
+  ),
 ];
 
 /// Resultado da conferência do banco.
@@ -256,17 +275,20 @@ class ConferenciaEsquema {
 /// Confere, só lendo, se o banco tem tudo o que o programa usa.
 Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
   return banco.usar('conferir as tabelas do banco', (conexao) async {
-    final colunas = <String>{};
+    final colunas = <String, int>{};
     final r = await conexao.execute(
       'SELECT CONVERT(table_name USING utf8mb4) AS t, '
-      'CONVERT(column_name USING utf8mb4) AS c '
+      'CONVERT(column_name USING utf8mb4) AS c, '
+      'COALESCE(numeric_scale, 0) AS casas '
       'FROM information_schema.columns WHERE table_schema = DATABASE()',
     );
     final tabelas = <String>{};
     for (final linha in r.rows) {
       final t = linha.colAt(0)!.toLowerCase();
       tabelas.add(t);
-      colunas.add('$t.${linha.colAt(1)!.toLowerCase()}');
+      colunas['$t.${linha.colAt(1)!.toLowerCase()}'] = int.parse(
+        linha.colAt(2)!,
+      );
     }
     final faltando = pecasQueFaltam(tabelas, colunas);
     final trig = await conexao.execute(
@@ -286,7 +308,8 @@ Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
 }
 
 /// O que falta, comparando [pecasDoBanco] com as [tabelas] e [colunas]
-/// (`tabela.coluna`, em minúsculas) que o banco tem.
+/// (`tabela.coluna`, em minúsculas, com as casas decimais de cada uma) que o
+/// banco tem.
 ///
 /// Banco sem nenhuma tabela: basta rodar `banco/systemagro.sql`, que já cria
 /// tudo de uma vez (sem nome de banco escrito dentro).
@@ -294,7 +317,10 @@ Future<ConferenciaEsquema> conferirEsquema(ConexaoMysql banco) {
 /// Banco sem nenhuma tabela do celular: basta o `lancamentos_campo.sql`, que
 /// já cria a versão completa. O `lancamentos_campo_atualizar.sql` é só para
 /// quem rodou a versão antiga, e daria "Duplicate" num banco novo.
-List<PecaDoBanco> pecasQueFaltam(Set<String> tabelas, Set<String> colunas) {
+List<PecaDoBanco> pecasQueFaltam(
+  Set<String> tabelas,
+  Map<String, int> colunas,
+) {
   if (tabelas.isEmpty) {
     return const [
       PecaDoBanco(
@@ -308,7 +334,7 @@ List<PecaDoBanco> pecasQueFaltam(Set<String> tabelas, Set<String> colunas) {
     for (final p in pecasDoBanco)
       if (p.coluna == null
           ? !tabelas.contains(p.tabela)
-          : !colunas.contains(p.nome))
+          : (colunas[p.nome] ?? -1) < (p.casas ?? 0))
         p,
   ];
   if (!tabelas.contains('lancamento_campo')) {

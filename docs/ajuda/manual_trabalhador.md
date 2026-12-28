@@ -396,7 +396,7 @@ Se misturou mais de um produto na mesma aplicação:
 O aplicativo avisa quando um número parece ter um zero a mais ou vírgula errada:
 - **Mais de 50 L ou kg por hectare** (ou **mais de 1.000 kg por hectare** no caso de adubo e corretivo sólidos): confira se você digitou o **total certo**, a **medida certa** (`mL` em vez de `L`, `g` em vez de `kg`) e se marcou **todos os talhões** onde aplicou.
 - **Data com mais de um mês atrás:** confira se o dia e o mês estão certos.
-- **Calda acima de 1.000 L/ha** ou **dose 10 vezes a prevista**: o administrador também verá o aviso na aprovação.
+- **Calda acima de 1.000 L/ha**, **dose 10 vezes a prevista** ou **dose menor que 1 mL ou 1 g por hectare**: o administrador também verá o aviso na aprovação.
 
 Os avisos **não bloqueiam** o envio — eles só pedem para você conferir com atenção antes de tocar em **Está certo, enviar**.
 

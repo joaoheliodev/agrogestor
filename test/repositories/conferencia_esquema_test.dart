@@ -2,16 +2,16 @@ import 'package:caderno_fazenda/repositories/mysql/conferencia_esquema.dart';
 import 'package:test/test.dart';
 
 /// Monta o que o banco "tem" a partir de [pecasDoBanco], tirando [sem].
-({Set<String> tabelas, Set<String> colunas}) _bancoSem(Set<String> sem) {
+({Set<String> tabelas, Map<String, int> colunas}) _bancoSem(Set<String> sem) {
   final tabelas = <String>{};
-  final colunas = <String>{};
+  final colunas = <String, int>{};
   for (final p in pecasDoBanco) {
     if (sem.contains(p.nome) || sem.contains(p.tabela)) {
       continue;
     }
     tabelas.add(p.tabela);
     if (p.coluna != null) {
-      colunas.add(p.nome);
+      colunas[p.nome] = p.casas ?? 0;
     }
   }
   return (tabelas: tabelas, colunas: colunas);
@@ -112,6 +112,21 @@ void main() {
     // Sem o script a tela Colheita e o celular dão erro: o instalador precisa
     // parar antes de trocar a versão.
     expect(faltam.every((p) => p.obrigatoria), isTrue);
+  });
+
+  test('dose com três casas: pede o dose_precisa.sql e não troca a versão', () {
+    final b = _bancoSem({});
+    b.colunas['aplicacao_insumo.dose_prevista'] = 3;
+    b.colunas['aplicacao_insumo.dose_realizada'] = 3;
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect({for (final p in faltam) p.script}, {'dose_precisa.sql'});
+    expect(faltam, hasLength(2));
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+
+    // Mais casas do que o programa usa não é problema.
+    b.colunas['aplicacao_insumo.dose_prevista'] = 8;
+    b.colunas['aplicacao_insumo.dose_realizada'] = 8;
+    expect(pecasQueFaltam(b.tabelas, b.colunas), isEmpty);
   });
 
   test('banco sem a cópia dos dados: pede o anos_de_uso.sql', () {

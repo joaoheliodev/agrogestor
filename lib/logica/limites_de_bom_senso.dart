@@ -11,6 +11,10 @@ const double taxaCaldaMaximaComum = 1000;
 /// sempre vírgula esquecida (300 em vez de 0,300).
 const double doseVezesPrevistaMaximaComum = 10;
 
+/// Dose abaixo disto (em L ou kg por hectare, ou seja, 1 mL ou 1 g) quase
+/// sempre é a medida errada: 0,4 mL/ha no lugar de 0,4 L/ha.
+const double doseMinimaComum = 0.001;
+
 /// Talhão maior que isto (ha) é quase sempre vírgula esquecida (28 mil em
 /// vez de 2,8).
 const double hectaresMaximoComum = 500;

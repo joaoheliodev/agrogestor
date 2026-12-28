@@ -460,6 +460,26 @@ await caso('cadastros: cadastra talhão com quantidade de plantas (pés)', async
 
 console.log('\nPAINEL: celular 360x740 (todas as abas)');
 
+await caso('Nova aplicação sem a medida: não salva, e o campo aparece abaixo da barra do topo', async () => {
+  const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 } });
+  const mob = await ctxMob.newPage();
+  mob.setDefaultTimeout(8000);
+  await mob.goto(PAINEL + '/?aba=aplicar');
+  igual(await mob.inputValue('#unidade'), '', 'a medida já veio escolhida');
+  await mob.locator('input[name=talhao_ids]:visible').first().check();
+  await mob.fill('#dose_prevista', '0,4');
+  igual(await mob.locator('#previa_calculo_aplicar').isHidden(), true, 'fez a conta sem a medida');
+  await mob.click('form[action="/acao/aplicar"] button[type=submit]');
+  await mob.waitForFunction(() => document.activeElement.id === 'unidade');
+  const [rotulo, barra] = await mob.evaluate(() => [
+    document.querySelector('label[for=unidade]').getBoundingClientRect().top,
+    document.querySelector('.cc-topo').getBoundingClientRect().bottom,
+  ]);
+  verdade(rotulo >= barra, `o campo ficou atrás da barra: ${rotulo} e ${barra}`);
+  verdade(/aba=aplicar$/.test(mob.url()), 'saiu da tela: ' + mob.url());
+  await ctxMob.close();
+});
+
 await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o lado', async () => {
   const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: TELAS ? 2 : 1 });
   const mob = await ctxMob.newPage();

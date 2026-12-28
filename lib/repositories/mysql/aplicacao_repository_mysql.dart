@@ -281,8 +281,13 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         {
           'aplicacao': id,
           'insumo': item.insumo.id,
-          'prevista': arredondar(item.dosePrevista, 3),
-          'realizada': realizada == null ? null : arredondar(realizada, 3),
+          'prevista': arredondar(
+            item.dosePrevista,
+            AplicacaoInsumo.casasNoBanco,
+          ),
+          'realizada': realizada == null
+              ? null
+              : arredondar(realizada, AplicacaoInsumo.casasNoBanco),
           'unidade': item.unidade.texto,
         },
       );

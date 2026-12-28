@@ -2,6 +2,12 @@
 
 ### Adicionado
 
+- **Medida e dose na Nova aplicação (24/12/2026):** precisa de `banco/dose_precisa.sql`, que não muda nenhuma dose: o site antigo continua abrindo o banco.
+  - A medida (mL, L, g ou kg) não vem mais escolhida: antes vinha em mL, e quem escrevia 0,4 pensando em litros gravava 0,4 mL.
+  - A dose é guardada com seis casas, e não três: vai até 0,001 mL ou 0,001 g por hectare. A dose que sai do total anotado no celular também fica mais exata.
+  - Dose menor que 1 mL ou 1 g por hectare pergunta antes de gravar, em vez de ser recusada.
+  - Na tela pequena, o campo que falta preencher não fica mais atrás da barra do topo.
+
 - **Gastos, cheques e extrato da fazenda (24/12/2026):** guia em `docs/despesas/LEIA-ME.md`. Precisa de `banco/gastos.sql`, que não apaga nada: o site antigo continua abrindo o banco.
   - A tela **Despesas** virou **Gastos**, em sete partes: Lançar gasto, Para resolver, Extrato, Cheques, Banco, Funcionários e Tipos e fixos. Cada gasto é uma linha, com o que foi, o dia, como pagou, de quem é e a foto do recibo.
   - **Gasto que vem todo mês** tem valor combinado, com a data em que passou a valer. O mês que veio diferente, ou que ninguém lançou, avisa em Para resolver e no Início até alguém explicar.

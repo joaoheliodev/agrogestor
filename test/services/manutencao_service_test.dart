@@ -401,11 +401,14 @@ void main() {
         () => corrigir(
           aplicacao.id!,
           data: DateTime(2026, 11, 7),
-          dosesRealizadas: {orkestra.id!: 0.0003},
+          dosesRealizadas: {orkestra.id!: 0.0000004},
         ),
       );
 
-      expect(mensagem, startsWith('Dado inválido: dose aplicada (dá menos'));
+      expect(
+        mensagem,
+        startsWith('Dado inválido: dose aplicada (número pequeno'),
+      );
       final gravada = await aplicacoes.buscarPorId(aplicacao.id!);
       expect(gravada?.data, DateTime(2026, 11, 6));
       expect(gravada?.insumos.first.doseRealizada, closeTo(0.31, 1e-9));

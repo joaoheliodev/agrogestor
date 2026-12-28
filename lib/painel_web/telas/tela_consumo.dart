@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
@@ -94,7 +95,7 @@ String _volume(double total, double porHa, String medida, double maior) {
   }
   final largura = larguraPercentual(total, maior).toStringAsFixed(1);
   return '<td class="cc-num">${formatarNumeroBr(total)} $medida'
-      '<small>${formatarNumeroBr(porHa, maximoCasas: 3)} $medida/ha</small>'
+      '<small>${escreverDose(porHa)} $medida/ha</small>'
       '<span class="cc-table-bar-track"><span class="cc-table-bar-fill" style="width:$largura%"></span></span></td>';
 }
 

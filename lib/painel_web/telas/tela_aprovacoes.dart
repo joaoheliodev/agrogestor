@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
@@ -231,7 +232,7 @@ void _detalhes(
         : null;
     final porHa = dose?.dosePorHa == null
         ? ''
-        : ', dá <strong>${formatarNumeroBr(dose!.dosePorHa!, maximoCasas: 3)} ${esc(dose.unidade)}</strong>';
+        : ', dá <strong>${escreverDose(dose!.dosePorHa!)} ${esc(dose.unidade)}</strong>';
     linha(
       'Produto',
       '${esc(nomes.produto(item))}: ${formatarCompacto(item.quantidade)} ${esc(item.unidade)}$porHa',

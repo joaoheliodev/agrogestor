@@ -22,6 +22,8 @@ import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart'
+    show porQueADoseEPequena;
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
@@ -773,21 +775,26 @@ class AcoesCorrecoes {
         continue;
       }
       doses[insumoId] = convertida.valor;
-      final depois = '${formatarCompacto(convertida.valor)} $base';
+      final depois = '${escreverDose(convertida.valor)} $base';
       mudancas.add(
         MudancaRegistro(
           'dose realizada de ${item.insumo.nome}',
           atual == null
               ? 'ainda não informada'
-              : '${formatarCompacto(atual)} $base',
-          '$depois (${formatarCompacto(digitada)} $un)',
+              : '${escreverDose(atual)} $base',
+          '$depois (${formatarCompacto(digitada, 6)} $un)',
         ),
       );
+      final pequena = porQueADoseEPequena(convertida.valor, item.unidade);
+      if (pequena != null) {
+        suspeita = true;
+        avisos.add('Dose aplicada de ${item.insumo.nome}: $pequena.');
+      }
       if (convertida.valor > item.dosePrevista * 10) {
         suspeita = true;
         avisos.add(
           'A dose realizada de ${item.insumo.nome} ($depois) é mais de 10 vezes '
-          'a prevista (${formatarCompacto(item.dosePrevista)} $base). '
+          'a prevista (${escreverDose(item.dosePrevista)} $base). '
           'Confira a unidade.',
         );
       }

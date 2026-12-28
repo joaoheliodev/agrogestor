@@ -623,6 +623,65 @@ void main() {
     expect(await repos.aplicacoes.listarTodos(), hasLength(1));
   });
 
+  test('Nova aplicação: a pessoa escolhe a medida da dose', () async {
+    final base = Uri.parse(servidor.url!);
+    await _requisitar(
+      cliente,
+      'POST',
+      base.resolve('/acao/exemplo'),
+      corpoForm: '',
+    );
+    final tela = await _requisitar(
+      cliente,
+      'GET',
+      base.replace(queryParameters: {'aba': 'aplicar'}),
+    );
+    final medida = RegExp(
+      '<select id="unidade".*?</select>',
+      dotAll: true,
+    ).firstMatch(tela.corpo)![0]!;
+    expect(medida, contains('required'));
+    expect(medida, isNot(contains('selected')));
+    // A primeira opção é a que o navegador deixa marcada.
+    expect(RegExp('<option value="([^"]*)"').firstMatch(medida)![1], isEmpty);
+    expect(medida, contains('>Escolha a medida<'));
+
+    Future<String> aplicar(String resto) async {
+      final r = await _requisitar(
+        cliente,
+        'POST',
+        base.resolve('/acao/aplicar'),
+        corpoForm:
+            'operacao_id=1&aplicador_ids=1&talhao_ids=1&data=2026-12-14'
+            '&taxa=10&insumo_id=1&$resto',
+      );
+      expect(r.status, HttpStatus.seeOther);
+      return Uri.decodeQueryComponent(r.location!);
+    }
+
+    for (final sem in ['dose_prevista=0.4', 'unidade=&dose_prevista=0.4']) {
+      expect(await aplicar(sem), contains('Escolha a medida da dose'));
+    }
+    expect(await repos.aplicacoes.listarTodos(), isEmpty);
+
+    // 0,4 mL é quase sempre 0,4 L: pergunta antes de gravar.
+    const pequena = 'unidade=mL%2Fha&dose_prevista=0%2C4';
+    final aviso = await aplicar(pequena);
+    expect(aviso, contains('0,4 mL por hectare é muito pouco'));
+    expect(aviso, contains('marque "Conferi"'));
+    expect(await repos.aplicacoes.listarTodos(), isEmpty);
+
+    expect(await aplicar('$pequena&confirmado=sim'), isNot(contains('erro=')));
+    final salva = (await repos.aplicacoes.listarTodos()).single;
+    expect(salva.insumos.single.dosePrevista, closeTo(0.0004, 1e-12));
+    final historico = await _requisitar(
+      cliente,
+      'GET',
+      base.replace(queryParameters: {'aba': 'historico'}),
+    );
+    expect(historico.corpo, contains('0,0004 L&#47;ha'));
+  });
+
   test(
     'data que não existe e texto gigante voltam com uma frase curta',
     () async {
