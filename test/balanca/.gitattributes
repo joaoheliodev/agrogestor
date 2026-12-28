@@ -1,0 +1,2 @@
+# O arquivo da balança vem em Latin-1 e com CRLF: o git não pode mexer.
+*.csv -text

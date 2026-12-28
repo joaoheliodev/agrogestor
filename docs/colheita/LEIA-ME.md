@@ -110,6 +110,5 @@ continuar abrindo depois de rodar o `colheita.sql`.
 
 ## O que falta
 
-- **A planilha da balança.** Quando ela chegar, a leitura entra como mais uma
-  forma de lançar: cada linha vira quilos de uma pessoa num talhão e dia, com
-  as mesmas regras de `ColheitaService.lancar`.
+- **A leitura do arquivo da balança.** Como o arquivo é, e por que a conta sai
+  de cada pesagem e não dos quilos do dia, está em [`balanca.md`](balanca.md).
