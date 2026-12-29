@@ -2,11 +2,14 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
 
 /// Quantas anotações cabem numa página: a pendente vem com o formulário
 /// inteiro, a já decidida é só uma linha.
@@ -97,10 +100,12 @@ void _cartao(
 ) {
   final id = l.id ?? 0;
   final sugestao = dados.sugestoesCampo[id];
-  final operacao = nomes.operacao(l);
-  final usaInsumo = operacao?.usaInsumo ?? l.itens.isNotEmpty;
-  final fora = l.foraDoCadastro;
-  final taxa = sugestao?.taxaSugeridaLPorHa;
+  final usaInsumo = nomes.operacao(l)?.usaInsumo ?? l.itens.isNotEmpty;
+  final colheita =
+      !usaInsumo &&
+      l.formatoNovo &&
+      (l.emQuilos || nomes.medida(l) == unidadeColheita);
+  final fora = colheita ? l.itensForaDoCadastro : l.foraDoCadastro;
 
   buffer.writeln('''
 <article class="cc-campo-card" id="lancamento-$id">
@@ -119,8 +124,46 @@ void _cartao(
           '<a href="/?aba=equipe">Equipe</a>.',
     );
   }
-  _detalhes(buffer, l, sugestao, nomes, usaInsumo: usaInsumo);
+  _detalhes(
+    buffer,
+    l,
+    sugestao,
+    nomes,
+    usaInsumo: usaInsumo,
+    colheita: colheita,
+  );
+  if (colheita) {
+    AprovarColheita(
+      l,
+      nomes: nomes,
+      talhoes: dados.talhoes,
+      servicos: dados.operacoes,
+      medidas: dados.medidasAlqueire,
+      pedirConferencia: dados.conferirLancamento == id,
+    ).desenhar(
+      buffer,
+      escreverEquipamentos: (buffer) =>
+          _equipamentos(buffer, l, dados, nomes, usaInsumo: usaInsumo),
+    );
+  } else {
+    _formulario(buffer, l, dados, nomes, sugestao, usaInsumo: usaInsumo);
+  }
+  _recusar(buffer, id, usaInsumo: usaInsumo);
+  buffer.writeln('</article>');
+}
 
+/// Aprovar um serviço ou uma aplicação, corrigindo antes se for preciso.
+void _formulario(
+  StringBuffer buffer,
+  LancamentoCampo l,
+  DadosTelaPainel dados,
+  NomesDoCampo nomes,
+  SugestaoAprovacao? sugestao, {
+  required bool usaInsumo,
+}) {
+  final id = l.id ?? 0;
+  final fora = l.foraDoCadastro;
+  final taxa = sugestao?.taxaSugeridaLPorHa;
   buffer.writeln('''
   <form method="post" action="/acao/aprovar-campo" id="aprovar-$id" data-rascunho>
     <input type="hidden" name="lancamento_id" value="$id">
@@ -144,7 +187,6 @@ void _cartao(
     ${caixaConferi(mostrar: dados.conferirLancamento == id, texto: 'Conferi: os valores estão certos mesmo fora do comum')}
     <button type="submit" class="cc-btn cc-btn--principal">${usaInsumo ? 'Aprovar aplicação' : 'Aprovar serviço'}</button>
   </form>''');
-  _recusar(buffer, id, usaInsumo: usaInsumo);
   // Formulários à parte: um formulário não pode ficar dentro do outro.
   for (var i = 0; i < l.pessoas.length; i++) {
     final nome = l.pessoas[i].nomeOutro?.trim() ?? '';
@@ -157,7 +199,6 @@ void _cartao(
   </form>''');
     }
   }
-  buffer.writeln('</article>');
 }
 
 void _detalhes(
@@ -166,6 +207,7 @@ void _detalhes(
   SugestaoAprovacao? sugestao,
   NomesDoCampo nomes, {
   required bool usaInsumo,
+  required bool colheita,
 }) {
   final equipamentos = nomes.equipamentos(l);
   final area = sugestao?.areaTotalHa ?? 0;
@@ -190,7 +232,7 @@ void _detalhes(
         : null;
     final porHa = dose?.dosePorHa == null
         ? ''
-        : ', dá <strong>${formatarNumeroBr(dose!.dosePorHa!, maximoCasas: 3)} ${esc(dose.unidade)}</strong>';
+        : ', dá <strong>${escreverDose(dose!.dosePorHa!)} ${esc(dose.unidade)}</strong>';
     linha(
       'Produto',
       '${esc(nomes.produto(item))}: ${formatarCompacto(item.quantidade)} ${esc(item.unidade)}$porHa',
@@ -202,12 +244,15 @@ void _detalhes(
   if (l.tanques != null) {
     linha('Tanques', formatarCompacto(l.tanques!));
   }
-  linha('Quem trabalhou', esc(nomes.quemTrabalhou(l).join(', ')));
-  if (medida != null && l.pessoas.any((p) => p.quantidade != null)) {
-    linha(
-      'Total da turma',
-      '<strong class="cc-tabular">${formatarNumeroBr(produzido)} ${esc(medida)}</strong>',
-    );
+  // Na colheita, quem trabalhou e a soma já estão no formulário.
+  if (!colheita) {
+    linha('Quem trabalhou', esc(nomes.quemTrabalhou(l).join(', ')));
+    if (medida != null && l.pessoas.any((p) => p.quantidade != null)) {
+      linha(
+        'Total da turma',
+        '<strong class="cc-tabular">${formatarNumeroBr(produzido)} ${esc(medida)}</strong>',
+      );
+    }
   }
   if (usaInsumo) {
     linha(
@@ -232,7 +277,6 @@ void _camposDeCorrecao(
   required bool usaInsumo,
 }) {
   final id = l.id ?? 0;
-  final operacao = nomes.operacao(l);
   buffer.writeln(
     '''
 <div class="cc-field">
@@ -254,8 +298,24 @@ void _camposDeCorrecao(
     marcados: l.talhaoIds.toSet(),
     nomeCampo: 'talhao_ids',
   );
+  _equipamentos(buffer, l, dados, nomes, usaInsumo: usaInsumo);
+  if (l.pessoas.isNotEmpty) {
+    _tabelaDePessoas(buffer, l, dados, nomes);
+  }
+  if (usaInsumo || l.itens.isNotEmpty) {
+    _tabelaDeProdutos(buffer, l, dados, sugestao);
+  }
+}
 
-  final modo = operacao?.equipamento ?? UsoEquipamento.obrigatorio;
+/// Os equipamentos para marcar, quando o serviço usa.
+void _equipamentos(
+  StringBuffer buffer,
+  LancamentoCampo l,
+  DadosTelaPainel dados,
+  NomesDoCampo nomes, {
+  required bool usaInsumo,
+}) {
+  final modo = nomes.operacao(l)?.equipamento ?? UsoEquipamento.obrigatorio;
   if (usaInsumo ||
       modo != UsoEquipamento.nao ||
       l.aplicadorIds.isNotEmpty ||
@@ -273,12 +333,6 @@ void _camposDeCorrecao(
       );
     }
     buffer.writeln('</div>');
-  }
-  if (l.pessoas.isNotEmpty) {
-    _tabelaDePessoas(buffer, l, dados, nomes);
-  }
-  if (usaInsumo || l.itens.isNotEmpty) {
-    _tabelaDeProdutos(buffer, l, dados, sugestao);
   }
 }
 
@@ -449,6 +503,8 @@ void _tabela(
       SituacaoLancamento.aprovado =>
         l.aplicacaoId != null
             ? '<a href="${linkDaAplicacao(l.aplicacaoId)}">Aplicação #${l.aplicacaoId}</a>'
+            : servicoId != null && nomes.medida(l) == unidadeColheita
+            ? '<a href="${linkDaColheita('lancar', mais: {'id': '$servicoId'})}">Ver na Colheita</a>'
             : servicoId != null
             ? 'Serviço #$servicoId'
             : 'Aprovada',

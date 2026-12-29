@@ -275,6 +275,11 @@ class ManutencaoService {
       if (!dose.isFinite || dose < 0) {
         throw DoseInvalidaException(dose, item.unidade.texto);
       }
+      AplicacaoInsumo.conferirSeCabeNoBanco(
+        dose,
+        item.unidade,
+        'dose aplicada',
+      );
       if (!confirmado) {
         conferirDoseRealizada(item, dose);
       }

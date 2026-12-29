@@ -1,9 +1,9 @@
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
-import 'package:caderno_fazenda/servicos/servico.dart'
-    show quantidadeProducaoMaxima;
+import 'package:caderno_fazenda/servicos/servico.dart' show conferirProducao;
 
 /// Situação de um lançamento que veio do celular.
 enum SituacaoLancamento {
@@ -117,9 +117,7 @@ class ItemLancamento {
     if (!quantidade.isFinite || quantidade <= 0) {
       throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
     }
-    if (quantidade > quantidadeMaxima) {
-      throw DadoInvalidoException('quantidade', 'número grande demais');
-    }
+    cabeNaColuna(quantidade, 'quantidade', casas: 3, maximo: quantidadeMaxima);
     if ((this.produtoOutro?.length ?? 0) > 80) {
       throw DadoInvalidoException('nome do produto', 'use até 80 letras');
     }
@@ -139,8 +137,9 @@ class ItemLancamento {
       (unidade == 'mL' || unidade == 'g') ? quantidade / 1000 : quantidade;
 }
 
-/// Maior quantidade de pessoas aceita num lançamento de campo.
-const maximoPessoasLancamento = 60;
+/// Maior quantidade de pessoas aceita num lançamento de campo. Na colheita
+/// uma turma passa fácil de 60.
+const maximoPessoasLancamento = 200;
 
 /// Uma pessoa que trabalhou no serviço e, opcionalmente, quanto ela fez.
 class PessoaLancamento {
@@ -153,8 +152,16 @@ class PessoaLancamento {
   /// Produção individual (opcional). Quando preenchida: > 0 e <= 1.000.000.
   final double? quantidade;
 
-  PessoaLancamento({this.pessoaId, String? nomeOutro, this.quantidade})
-    : nomeOutro = textoOpcional(nomeOutro) {
+  /// Colheita: quilos que a balança marcou, no lugar da [quantidade] em
+  /// alqueires.
+  final double? pesoKg;
+
+  PessoaLancamento({
+    this.pessoaId,
+    String? nomeOutro,
+    this.quantidade,
+    this.pesoKg,
+  }) : nomeOutro = textoOpcional(nomeOutro) {
     final temId = pessoaId != null;
     final temOutro = this.nomeOutro != null;
     if (temId == temOutro) {
@@ -169,17 +176,23 @@ class PessoaLancamento {
     if ((this.nomeOutro?.length ?? 0) > 80) {
       throw DadoInvalidoException('nome da pessoa', 'use até 80 letras');
     }
-    if (quantidade != null) {
-      if (!quantidade!.isFinite || quantidade! <= 0) {
-        throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
-      }
-      if (quantidade! > quantidadeProducaoMaxima) {
-        throw DadoInvalidoException(
-          'quantidade',
-          'número grande demais (máximo 1.000.000)',
-        );
-      }
-    }
+    conferirProducao(quantidade, 'quantidade');
+    conferirProducao(pesoKg, 'quilos');
+  }
+
+  /// `true` quando há produção anotada, na medida do serviço ou em quilos.
+  bool get temProducao => quantidade != null || pesoKg != null;
+}
+
+/// Na colheita, ou todo mundo está em alqueires ou todo mundo em quilos: a
+/// conta e o total são de uma medida só.
+void conferirUmaMedidaSo(Iterable<PessoaLancamento> pessoas) {
+  if (pessoas.any((p) => p.pesoKg != null) &&
+      pessoas.any((p) => p.quantidade != null)) {
+    throw DadoInvalidoException(
+      'colheita',
+      'anote todo mundo em alqueires ou todo mundo em quilos',
+    );
   }
 }
 
@@ -364,6 +377,7 @@ class LancamentoCampo extends Entidade {
           );
         }
       }
+      conferirUmaMedidaSo(this.pessoas);
       if (temQuantidadeProducao) {
         final maisDeUmTalhao =
             this.talhaoIds.length > 1 ||
@@ -396,9 +410,7 @@ class LancamentoCampo extends Entidade {
     if (tanques != null && (!tanques!.isFinite || tanques! <= 0)) {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
     }
-    if (tanques != null && tanques! > 999999.99) {
-      throw DadoInvalidoException('tanques', 'número grande demais');
-    }
+    cabeNaColuna(tanques, 'tanques', casas: 2, maximo: 999999.99);
     if (horasAteChuva != null &&
         (!horasAteChuva!.isFinite || horasAteChuva! < 0)) {
       throw DadoInvalidoException('horas até a chuva', 'não pode ser negativa');
@@ -432,7 +444,14 @@ class LancamentoCampo extends Entidade {
   bool get formatoNovo => pessoas.isNotEmpty;
 
   /// `true` quando alguma pessoa tem quantidade informada.
-  bool get temQuantidadeProducao => pessoas.any((p) => p.quantidade != null);
+  bool get temQuantidadeProducao => pessoas.any((p) => p.temProducao);
+
+  /// `true` quando a colheita foi anotada em quilos da balança.
+  bool get emQuilos => pessoas.any((p) => p.pesoKg != null);
+
+  /// Soma dos quilos da balança; `null` se não foi anotado em quilos.
+  double? get totalKg =>
+      emQuilos ? somar([for (final p in pessoas) p.pesoKg ?? 0]) : null;
 
   /// Soma da produção de quem tem quantidade; `null` se ninguém informou.
   double? get totalProducao {
@@ -487,18 +506,29 @@ class LancamentoCampo extends Entidade {
         '${operacao.descricao} não conta produção; deixe as quantidades em branco',
       );
     }
+    if (emQuilos && !operacao.colheita) {
+      throw DadoInvalidoException(
+        'quantidade',
+        '${operacao.descricao} não é anotado em quilos da balança',
+      );
+    }
   }
 
   /// O que veio escrito à mão ("Outro") e o administrador precisa ligar a um
   /// cadastro antes de aprovar. No formato antigo, quem aplicou junto não
   /// entra (vai na observação). No formato novo, "Outra pessoa" entra.
   List<String> get foraDoCadastro => [
+    ...itensForaDoCadastro,
+    for (final p in pessoas)
+      if (p.pessoaId == null) 'pessoa "${p.nomeOutro}"',
+  ];
+
+  /// O mesmo que [foraDoCadastro], sem as pessoas.
+  List<String> get itensForaDoCadastro => [
     if (areaOutro != null) 'área "$areaOutro"',
     if (talhaoOutro != null) 'talhão "$talhaoOutro"',
     if (operacaoOutro != null) 'trabalho "$operacaoOutro"',
     if (aplicadorOutro != null) 'equipamento "$aplicadorOutro"',
-    for (final p in pessoas)
-      if (p.pessoaId == null) 'pessoa "${p.nomeOutro}"',
     for (final i in itens)
       if (i.insumoId == null) 'produto "${i.produtoOutro}"',
   ];

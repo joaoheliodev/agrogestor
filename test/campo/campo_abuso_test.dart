@@ -234,6 +234,7 @@ void main() {
       'NaN',
       'Infinity',
       '1e999',
+      0.0004,
       '',
     ]) {
       test('quantidade "$q" é recusada', () async {
@@ -245,7 +246,7 @@ void main() {
         expect(await enviar(lanc(unidade: u)), 400);
       });
     }
-    for (final t in [0, -1, 'x']) {
+    for (final t in [0, -1, 0.001, 1e6, 'x']) {
       test('tanques "$t" é recusado', () async {
         expect(await enviar(lanc(tanques: t)), 400);
       });

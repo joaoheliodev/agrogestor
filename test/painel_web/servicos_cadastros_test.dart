@@ -223,6 +223,53 @@ void main() {
   });
 
   group('B4 — Cadastros de serviço, equipe e plantas do talhão', () {
+    test(
+      'nome com dois espaços é o mesmo cadastro, e a tela diz qual',
+      () async {
+        Future<String?> recado(String caminho, String form) async {
+          final r = await _req(
+            cliente,
+            'POST',
+            base.resolve(caminho),
+            corpoForm: form,
+          );
+          expect(r.status, 303);
+          return Uri.parse(r.location!).queryParameters['erro'];
+        }
+
+        const area = '/acao/cadastro-area';
+        expect(await recado(area, 'nome=Sede+Nova'), isNull);
+        expect(
+          await recado(area, 'nome=Sede++Nova'),
+          contains('Já existe a área "Sede Nova"'),
+        );
+
+        final id = (await repos.areas.buscarPorNome('Sede Nova'))!.id;
+        const talhao = '/acao/cadastro-talhao';
+        final resto = '&area_id=$id&hectares=2';
+        expect(await recado(talhao, 'nome=Chico+Um$resto'), isNull);
+        expect(
+          await recado(talhao, 'nome=Chico++Um$resto'),
+          contains('já existe nesta área'),
+        );
+
+        const servico = '/acao/cadastro-operacao';
+        const perfil = '&tem_perfil=1&categoria=Outros&equipamento=nao';
+        expect(await recado(servico, 'descricao=Limpar+cerca$perfil'), isNull);
+        expect(
+          await recado(servico, 'descricao=Limpar++cerca$perfil'),
+          contains('Já existe o serviço "Limpar cerca"'),
+        );
+
+        const pessoa = '/acao/equipe/nova-pessoa';
+        expect(await recado(pessoa, 'nome=Ana+Teste&vinculo=fixo'), isNull);
+        expect(
+          await recado(pessoa, 'nome=Ana++Teste&vinculo=fixo'),
+          contains('Já existe "Ana Teste" na equipe'),
+        );
+      },
+    );
+
     test('cadastra, valida equipamento obrigatório e desativa serviço', () async {
       // Cadastro inválido: usa produto sem equipamento obrigatório -> erro
       final invalido = await _req(

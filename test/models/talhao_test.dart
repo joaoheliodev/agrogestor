@@ -39,6 +39,19 @@ void main() {
       }
     });
 
+    test('numero que nao cabe no banco e recusado com o motivo', () {
+      for (var hectares in [0.001, 1e9]) {
+        expect(
+          () => Talhao(nome: "Chico1", hectares: hectares, area: sede),
+          recusaNome,
+        );
+      }
+      expect(
+        () => Talhao(nome: "A", hectares: 1, plantas: 3000000000, area: sede),
+        recusaHectares,
+      );
+    });
+
     test('a mensagem cita o valor e o motivo', () {
       var mensagem = mensagemDoErro(() {
         Talhao(nome: "Chico1", hectares: -3, area: sede);

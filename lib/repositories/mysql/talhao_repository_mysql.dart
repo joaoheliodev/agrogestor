@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -63,7 +64,7 @@ class TalhaoRepositoryMysql implements TalhaoRepository {
       final lista = await _consultar(
         conexao,
         'WHERE t.id_area = :area AND t.nome = :nome',
-        {'area': areaId, 'nome': nome.trim()},
+        {'area': areaId, 'nome': umEspacoSo(nome)},
       );
       return lista.firstOrNull;
     });

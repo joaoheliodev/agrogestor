@@ -143,7 +143,7 @@ void main() {
     for (final u in unidadesOk) {
       test('unidade "$u" é entendida', () async {
         expect(
-          await registrar(doses: [dose(0.3, u)]),
+          await registrar(doses: [dose(1, u)]),
           isNot(isA<SystemAgroException>()),
         );
       });

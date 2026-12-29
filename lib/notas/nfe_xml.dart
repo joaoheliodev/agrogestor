@@ -138,8 +138,10 @@ NotaXml lerNotaXml(String conteudo) {
   final XmlDocument documento;
   try {
     documento = XmlDocument.parse(conteudo.trim());
-  } on XmlException catch (erro) {
-    throw NotaInvalidaException('O arquivo não é um XML válido ($erro).');
+  } on XmlException {
+    throw const NotaInvalidaException(
+      'O arquivo não é um XML ou veio cortado. Baixe a nota de novo.',
+    );
   }
   final inf = _primeiro(documento, 'infNFe');
   if (inf == null) {

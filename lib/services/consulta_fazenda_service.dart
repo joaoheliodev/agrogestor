@@ -12,6 +12,7 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/leitor_consulta_mysql.dart';
@@ -236,9 +237,15 @@ class ItemHistoricoAplicacao {
   });
 }
 
+/// Quantas mudanças o Histórico mostra de uma vez.
+const mudancasPorVez = 30;
+
 /// Resultado da aba Histórico: aplicações filtradas e trilha de auditoria.
 class HistoricoFazenda {
   final List<ItemHistoricoAplicacao> aplicacoes;
+
+  /// As mudanças, da mais nova para a mais antiga. Vem uma a mais que
+  /// [mudancasPorVez] quando há outras mais antigas.
   final List<EventoAuditoria> auditoria;
 
   const HistoricoFazenda({required this.aplicacoes, required this.auditoria});
@@ -278,6 +285,12 @@ class ConsultaFazendaService {
         'use L, mL, kg, g ou ton para entrada de estoque',
       );
     }
+    cabeNaColuna(
+      convertida.quantidadeBase,
+      'quantidade',
+      casas: 3,
+      maximo: 999999999.999,
+    );
 
     final medida = convertida.unidadeDoseBase.split('/').first;
     final textoQuantidade = quantidade == quantidade.truncateToDouble()
@@ -740,7 +753,8 @@ class ConsultaFazendaService {
   }
 
   /// Consulta o histórico de aplicações (mais recentes primeiro) com filtros e
-  /// a trilha de auditoria disponível (triggers do MySQL ou eventos locais).
+  /// a trilha de auditoria disponível (triggers do MySQL ou eventos locais), a
+  /// partir da mudança [mudancasAntesDe] para trás.
   Future<HistoricoFazenda> consultarHistorico({
     String? safra,
     int? talhaoId,
@@ -748,6 +762,7 @@ class ConsultaFazendaService {
     DateTime? de,
     DateTime? ate,
     bool apenasAlertas = false,
+    int? mudancasAntesDe,
   }) async {
     final inicio = de == null ? null : DateTime(de.year, de.month, de.day);
     final fim = ate == null ? null : DateTime(ate.year, ate.month, ate.day);
@@ -802,8 +817,14 @@ class ConsultaFazendaService {
 
     final leitor = _repositorios.leitorConsultaMysql;
     final auditoria = leitor != null
-        ? await leitor.lerHistoricoAlteracoes()
-        : _repositorios.auditoria.listar();
+        ? await leitor.lerHistoricoAlteracoes(
+            limite: mudancasPorVez + 1,
+            antesDe: mudancasAntesDe,
+          )
+        : _repositorios.auditoria.listar(
+            limite: mudancasPorVez + 1,
+            antesDe: mudancasAntesDe,
+          );
 
     return HistoricoFazenda(aplicacoes: itens, auditoria: auditoria);
   }

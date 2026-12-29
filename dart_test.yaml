@@ -1,4 +1,5 @@
 # Declara a tag usada pelos testes que falam com o MySQL de verdade.
-# Rode com: dart test -t mysql (com as variáveis DB_* exportadas).
+# Rode com: dart test -t mysql -j 1 (com as variáveis DB_* exportadas). O -j 1
+# roda um arquivo por vez: todos usam o mesmo banco, e o da cópia o esvazia.
 tags:
   mysql:

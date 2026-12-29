@@ -36,6 +36,7 @@ void main() {
     expect(reais(867530.24), 'R\$ 867.530,24');
     expect(reais(0.5), 'R\$ 0,50');
     expect(reais(-10), '-R\$ 10,00');
+    expect(reais(1e307), 'R\$ —');
     expect(quantidadeBr(4000), '4.000');
     expect(quantidadeBr(25.11), '25,11');
     expect(quantidadeParaPlanilha(4000), '4000');

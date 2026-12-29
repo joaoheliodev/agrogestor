@@ -16,4 +16,7 @@ class DadoInvalidoException extends SystemAgroException {
   /// Cria a exceção com o [campo] recusado e o [motivo] da recusa.
   DadoInvalidoException(this.campo, this.motivo)
     : super('Dado inválido: $campo ($motivo)');
+
+  /// O mesmo com as palavras da tela: `Chave Pix: o CPF não confere`.
+  String get frase => '${campo[0].toUpperCase()}${campo.substring(1)}: $motivo';
 }

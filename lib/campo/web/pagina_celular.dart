@@ -129,7 +129,7 @@ String paginaCelular({
         <input class="campo-form__entrada" id="area-outro" type="text" maxlength="120" placeholder="Escreva o nome da área">
       </label>
       <div class="lado-a-lado" id="cabecalho-talhoes" hidden>
-        <p class="campo-form__rotulo">Quais talhões?</p>
+        <p class="campo-form__rotulo" id="titulo-talhoes">Quais talhões?</p>
         <button type="button" class="botao" id="marcar-area" hidden>Marcar todos</button>
       </div>
       <div class="lista-marcar" id="lista-talhoes"></div>
@@ -142,9 +142,22 @@ String paginaCelular({
 
     <fieldset class="grupo" id="bloco-pessoas">
       <legend class="grupo__titulo" id="titulo-pessoas">Quem trabalhou?</legend>
+      <div class="medida" id="bloco-medida" role="group" aria-labelledby="titulo-medida" hidden>
+        <p class="campo-form__rotulo" id="titulo-medida">Como você mediu?</p>
+        <div class="dia">
+          <button type="button" class="botao" id="medida-alqueires" aria-pressed="false">Alqueires</button>
+          <button type="button" class="botao" id="medida-quilos" aria-pressed="false">Quilos da balança</button>
+        </div>
+        <p id="peso-do-alqueire" hidden></p>
+      </div>
       <p class="dica" id="dica-pessoas"></p>
       <p class="recado" id="aviso-multi-talhao" hidden>Para anotar quanto cada um fez, marque um talhão só.</p>
+      <label class="campo-form" id="campo-buscar-pessoa" hidden>
+        <span class="campo-form__rotulo">Buscar pessoa</span>
+        <input class="campo-form__entrada" id="buscar-pessoa" type="search" autocomplete="off" enterkeyhint="search">
+      </label>
       <div class="lista-marcar" id="lista-pessoas-aplicaram"></div>
+      <p class="vazio" id="ninguem-com-esse-nome" hidden>Ninguém com esse nome. Se a pessoa é nova, use "Outra pessoa, fora da lista".</p>
       <div id="lista-outras-pessoas"></div>
       <button type="button" class="botao" id="mais-outra-pessoa">Outra pessoa, fora da lista</button>
       <p class="soma" id="total-turma" hidden aria-live="polite"></p>
@@ -215,7 +228,7 @@ String paginaCelular({
   <div id="bloco-producao-conferir" hidden>
     <table class="tabela">
       <thead>
-        <tr><th>Quem trabalhou</th><th class="numero">Quanto fez</th></tr>
+        <tr><th id="coluna-quem">Quem trabalhou</th><th class="numero" id="coluna-quanto">Quanto fez</th></tr>
       </thead>
       <tbody id="corpo-conferir-producao"></tbody>
       <tfoot id="rodape-conferir-producao"></tfoot>

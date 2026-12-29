@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/models/area.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -54,7 +55,7 @@ class AreaRepositoryMysql implements AreaRepository {
       final resultado = await conexao.execute(
         'SELECT $_colunas FROM area WHERE nome = :nome '
         'ORDER BY id_area LIMIT 1',
-        {'nome': nome.trim()},
+        {'nome': umEspacoSo(nome)},
       );
       final linha = resultado.rows.firstOrNull;
       return linha == null ? null : _paraArea(linha.assoc());

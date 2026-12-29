@@ -41,15 +41,22 @@ abstract class Aplicador extends Entidade {
   double? get capacidadeMaximaL => _capacidadeMaximaL;
 
   set capacidadeMaximaL(double? valor) {
-    _capacidadeMaximaL = positivoOuNulo(valor, 'capacidade máxima (L)');
+    _capacidadeMaximaL = _capacidade(valor, 'capacidade máxima (L)');
   }
 
   /// Capacidade máxima em quilos; nula quando ainda não foi levantada.
   double? get capacidadeMaximaKg => _capacidadeMaximaKg;
 
   set capacidadeMaximaKg(double? valor) {
-    _capacidadeMaximaKg = positivoOuNulo(valor, 'capacidade máxima (kg)');
+    _capacidadeMaximaKg = _capacidade(valor, 'capacidade máxima (kg)');
   }
+
+  static double? _capacidade(double? valor, String campo) => cabeNaColuna(
+    positivoOuNulo(valor, campo),
+    campo,
+    casas: 2,
+    maximo: 99999999.99,
+  );
 
   /// Tipo do aplicador, com o mesmo texto usado no banco:
   /// `trator`, `drone` ou `bomba costal`.

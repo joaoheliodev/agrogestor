@@ -2,9 +2,9 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
-import 'package:caderno_fazenda/despesas/despesas_service.dart';
-import 'package:caderno_fazenda/despesas/modelos_despesas.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
@@ -15,17 +15,17 @@ import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_despesas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
+import 'package:caderno_fazenda/painel_web/carregador_gastos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aprovacoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_despesas.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
@@ -54,8 +54,8 @@ class CarregadorDeTelas {
   final ParametrosOperacionais Function() parametros;
   final CampoRepository campo;
   final AprovacaoService aprovacao;
-  final DespesasService despesas;
-  final AcoesDespesas acoesDespesas;
+  final CarregadorColheita colheita;
+  final CarregadorGastos gastos;
   final AcoesCorrecoes acoesCorrecoes;
   final AcoesFolha acoesFolha;
   final RegistroCopias copias;
@@ -71,8 +71,8 @@ class CarregadorDeTelas {
     required this.parametros,
     required this.campo,
     required this.aprovacao,
-    required this.despesas,
-    required this.acoesDespesas,
+    required this.colheita,
+    required this.gastos,
     required this.acoesCorrecoes,
     required this.acoesFolha,
     required this.copias,
@@ -102,7 +102,14 @@ class CarregadorDeTelas {
         ? await campo.listarUsuarios()
         : const <UsuarioCampo>[];
     final pessoas =
-        const {'inicio', 'aprovacoes', 'equipe', 'servicos'}.contains(aba)
+        const {
+          'inicio',
+          'aprovacoes',
+          'equipe',
+          'servicos',
+          'colheita',
+          'despesas',
+        }.contains(aba)
         ? await _repos.pessoas.listar()
         : const <PessoaEquipe>[];
     final usaSafra = const {
@@ -119,6 +126,7 @@ class CarregadorDeTelas {
     final insumoId = int.tryParse(q['insumo_id'] ?? '');
     final aplicacaoId = int.tryParse(q['aplicacao_id'] ?? '');
     final apenasAlertas = q['alertas'] == '1';
+    final mudancasAntesDe = int.tryParse(q['mudancas_antes'] ?? '');
     final pagina = _pagina(q['pagina']);
     final aprovacoes = aba == 'aprovacoes'
         ? await _aprovacoes(q['situacao'], pagina, contagem, cadastros)
@@ -146,6 +154,7 @@ class CarregadorDeTelas {
       filtroInsumoId: insumoId,
       filtroAplicacaoId: aplicacaoId,
       filtroApenasAlertas: apenasAlertas,
+      mudancasAntesDe: mudancasAntesDe,
       pagina: aprovacoes?.pagina ?? pagina,
       ver: q['ver'],
       pedirConferencia: q['conferir'] == '1',
@@ -159,12 +168,22 @@ class CarregadorDeTelas {
       filtroSituacaoCampo: aprovacoes?.situacao ?? 'pendente',
       lancamentosCampo: aprovacoes?.lancamentos ?? const [],
       sugestoesCampo: aprovacoes?.sugestoes ?? const {},
+      medidasAlqueire: aprovacoes?.medidas ?? const [],
       servicosPorLancamento: aprovacoes?.servicos ?? const {},
       inicio: aba == 'inicio'
           ? await _inicio(contagem, cadastros, usuarios, pessoas, hoje)
           : null,
       servicosTela: aba == 'servicos'
           ? await _servicos(q, cadastros, pessoas, hoje, pagina)
+          : null,
+      colheita: aba == 'colheita'
+          ? await colheita.carregar(
+              q,
+              hoje: hoje,
+              talhoes: cadastros.talhoes,
+              pessoas: pessoas,
+              pagina: pagina,
+            )
           : null,
       equipe: aba == 'equipe'
           ? DadosTelaEquipe(
@@ -175,6 +194,15 @@ class CarregadorDeTelas {
               agora: hoje,
               pessoas: pessoas,
               ver: q['ver'],
+              pessoaId: int.tryParse(q['pessoa_id'] ?? ''),
+              paraReceber: q['ver'] == 'temporarios'
+                  ? await _repos.colheita.porPessoa(
+                      const FiltroColheita(soEmAberto: true),
+                    )
+                  : const {},
+              adiantado: q['ver'] == 'temporarios'
+                  ? await _repos.colheita.saldosDeAdiantamento()
+                  : const {},
             )
           : null,
       estoque: aba == 'estoque'
@@ -198,8 +226,11 @@ class CarregadorDeTelas {
               talhaoId: talhaoId,
               insumoId: insumoId,
               apenasAlertas: apenasAlertas,
+              mudancasAntesDe: mudancasAntesDe,
             ),
-      despesas: aba == 'despesas' ? await _despesas(q, hoje) : null,
+      gastos: aba == 'despesas'
+          ? await gastos.carregar(q, equipe: pessoas, pagina: pagina)
+          : null,
       folha: aba == 'folha' ? await _folha(logado, sessao, q) : null,
       correcoes: aba == 'correcoes' ? await _correcoes(q, pagina) : null,
       parametrosTela: aba == 'parametros'
@@ -253,6 +284,7 @@ class CarregadorDeTelas {
       int pagina,
       List<LancamentoCampo> lancamentos,
       Map<int, SugestaoAprovacao> sugestoes,
+      List<MedidaAlqueire> medidas,
       Map<int, int> servicos,
     })
   >
@@ -290,6 +322,9 @@ class CarregadorDeTelas {
       for (final l in lancamentos)
         if (l.situacao == SituacaoLancamento.aprovado) ?l.id,
     ];
+    final medidas = pendentes
+        ? await _repos.colheita.listarMedidas()
+        : const <MedidaAlqueire>[];
     return (
       situacao: situacao,
       pagina: atual,
@@ -301,8 +336,10 @@ class CarregadorDeTelas {
               l,
               talhoesPorId: talhoes,
               aplicadoresPorId: aplicadores,
+              medidas: medidas,
             ),
       },
+      medidas: medidas,
       servicos: aprovados.isEmpty
           ? const <int, int>{}
           : await _repos.servicos.buscarIdsPorLancamentos(aprovados),
@@ -370,6 +407,7 @@ class CarregadorDeTelas {
       ),
       // Numa fazenda que acabou de começar ainda não há o que perder.
       copiaAtrasada: copia.atrasada && ultimas.isNotEmpty ? copia : null,
+      gastos: await gastos.paraResolver(),
     );
   }
 
@@ -408,31 +446,6 @@ class CarregadorDeTelas {
       pessoasPorId: porId,
       talhoesPorId: talhoes,
       pagina: pagina,
-    );
-  }
-
-  Future<DadosTelaDespesas> _despesas(
-    Map<String, String> q,
-    DateTime agora,
-  ) async {
-    final hoje = DateTime(agora.year, agora.month, agora.day);
-    final ano = int.tryParse(q['ano'] ?? '');
-    final token = q['previa'];
-    final aviso = acoesDespesas.buscarAviso(q['aviso']);
-    return DadosTelaDespesas(
-      hoje: hoje,
-      dados: await despesas.carregar(),
-      mesSelecionado: Competencia.ler(q['mes'] ?? '') ?? Competencia.de(hoje),
-      anoSelecionado: ano != null && ano >= 1900 && ano <= 2999
-          ? ano
-          : hoje.year,
-      ver: q['ver'],
-      contaParaPagar: q['pagar'],
-      previaToken: token,
-      previaImportacao: acoesDespesas.buscarPrevia(token),
-      avisoConfirmacao: aviso?.avisoConfirmacao,
-      formularioAviso: aviso?.formularioAviso,
-      valoresForm: aviso?.valoresForm ?? const {},
     );
   }
 

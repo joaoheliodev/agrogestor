@@ -52,6 +52,20 @@ void main() {
     expect(volta.data, item.data);
   });
 
+  test('a linha que o banco não guarda fica de fora, com o motivo', () {
+    final lida = lerPlanilha(
+      'Produto,Quantidade,Valor total\n'
+      '${'P' * 200},1,10\n'
+      'Diesel,99999999999999,10\n'
+      'Adubo,2,20\n',
+    );
+    expect([for (final i in lida.itens) i.produto], ['Adubo']);
+    expect(lida.avisos, [
+      allOf(startsWith('Linha 2 (PPP'), contains('use até 150 letras')),
+      'Linha 3 (Diesel): ficou de fora, quantidade: número grande demais.',
+    ]);
+  });
+
   test('escreve na ordem de colunas da planilha', () {
     final csv = escreverPlanilha(lerPlanilha(texto).itens);
     expect(csv.split('\n').first, cabecalhoDaPlanilha.join(','));

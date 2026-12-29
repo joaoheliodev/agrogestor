@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 
 /// As unidades aceitas pelo dropdown "Unidade medida" da planilha.
@@ -70,6 +73,21 @@ class ItemNota extends Entidade {
     }
     if (valorUnidade != null && valorUnidade! < 0) {
       throw DadoInvalidoException('valor unidade', 'não pode ser negativo');
+    }
+    // O que cabe na tabela nota_fiscal_item.
+    dentroDoLimite(this.produto, 'nome do produto', 150);
+    dentroDoLimite(this.unidade, 'unidade', 20);
+    dentroDoLimite(this.especie, 'tipo', 60);
+    dentroDoLimite(this.descricao, 'detalhe', 80);
+    dentroDoLimite(this.loja, 'loja', 120);
+    dentroDoLimite(this.numeroNf, 'número da nota', 50);
+    dentroDoLimite(this.origem, 'origem', 40);
+    dentroDoLimite(this.link, 'link', 500);
+    if ((quantidade ?? 0) > 9999999999.9999) {
+      throw DadoInvalidoException('quantidade', 'número grande demais');
+    }
+    if (max(valorTotal ?? 0, valorUnidade ?? 0) > 999999999999.99) {
+      throw DadoInvalidoException('valor', 'número grande demais');
     }
   }
 

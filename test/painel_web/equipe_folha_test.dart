@@ -775,6 +775,39 @@ void main() {
       },
     );
 
+    test(
+      'repetido: o nome aparece na conferência e nunca no endereço',
+      () async {
+        final sessao = await entrar(dono, 'senha-forte-1');
+        await abrirFolha(sessao);
+        final dados = _folhaDeTeste();
+        final repetida = DadosFolha(
+          lancamentos: [...dados.lancamentos, dados.lancamentos.first],
+        );
+        final nome = dados.lancamentos.first.funcionario;
+        var r = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/acao/folha/importar-previa'),
+          sessao: sessao,
+          multipart: _envioCsv('x.csv', escreverFolha(repetida)),
+        );
+        final token = Uri.parse(r.location!).queryParameters['previa'];
+        final previa = await tela('folha', sessao, '&previa=$token');
+        expect(previa, contains('Repetido: $nome duas vezes em'));
+
+        r = await _pedir(
+          cliente,
+          'POST',
+          base.resolve('/acao/folha/importar-confirmar'),
+          form: 'previa=$token',
+          sessao: sessao,
+        );
+        expect(_mensagem(r, 'erro'), contains('tem 1 repetição.'));
+        expect(Uri.decodeFull(r.location!), isNot(contains(nome)));
+      },
+    );
+
     test('arquivo que não é a folha é recusado sem gravar', () async {
       final sessao = await entrar(dono, 'senha-forte-1');
       await abrirFolha(sessao);
@@ -811,7 +844,9 @@ void main() {
       final erros = File(RegistroErros.caminho).existsSync()
           ? File(RegistroErros.caminho).readAsStringSync()
           : '';
-      for (final texto in [log, erros]) {
+      // Sem a hora: os microssegundos podem calhar de ter "2345".
+      final hora = RegExp(r'\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?');
+      for (final texto in [log, erros].map((t) => t.replaceAll(hora, ''))) {
         expect(texto, isNot(contains('Exemplo Um')));
         expect(texto, isNot(contains('2345')));
         expect(texto, isNot(contains('2.345')));

@@ -140,6 +140,29 @@ String plural(int quantidade, String singular, String plural) {
   return quantidade == 1 ? singular : plural;
 }
 
+/// "Ana", "Ana e Bento", "Ana, Bento e Cida", "Ana, Bento e mais 5".
+String nomesJuntos(List<String> nomes) => switch (nomes) {
+  [] => '',
+  [final um] => um,
+  [final a, final b] => '$a e $b',
+  [final a, final b, final c] => '$a, $b e $c',
+  _ => '${nomes.take(2).join(', ')} e mais ${nomes.length - 2}',
+};
+
+/// [frase] com ponto no fim, sem dobrar o que ela já tem.
+String comPonto(String frase) =>
+    RegExp(r'[.?!]$').hasMatch(frase) ? frase : '$frase.';
+
+/// O que a pessoa escreveu, entre aspas, para ela achar o engano. De um texto
+/// enorme, colado no campo errado, vai só o começo.
+String entreAspas(String escrito) {
+  const maximo = 40;
+  final letras = escrito.runes;
+  return letras.length <= maximo
+      ? '"$escrito"'
+      : '"${String.fromCharCodes(letras.take(maximo))}..."';
+}
+
 /// Um insumo em uma linha: `Orkestra SC (Fungicida)` ou, com marca,
 /// `Orkestra SC (Fungicida, BASF)`.
 String descreverInsumo(Insumo insumo) {

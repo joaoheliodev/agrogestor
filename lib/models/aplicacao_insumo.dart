@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
@@ -55,5 +56,35 @@ class AplicacaoInsumo {
   /// em caso de falha de persistência).
   void limparDoseRealizada() {
     _doseRealizada = null;
+  }
+
+  /// Casas decimais da dose no banco (`DECIMAL(13,6)`, `banco/dose_precisa.sql`).
+  ///
+  /// Em litros ou quilos, seis casas são 0,001 mL ou 0,001 g por hectare.
+  static const int casasNoBanco = 6;
+
+  /// Maior dose que cabe no banco.
+  static const double _doseMaxima = 9999999.999999;
+
+  /// Recusa a [dose] (já em [unidade]) que o banco não consegue guardar.
+  ///
+  /// Uma dose menor que a última casa do banco viraria zero ao gravar, e as
+  /// telas que leem as aplicações deixariam de abrir. Zero de verdade (nada
+  /// aplicado) continua valendo.
+  static void conferirSeCabeNoBanco(
+    double dose,
+    UnidadeDose unidade,
+    String campo,
+  ) {
+    if (dose > 0 && double.parse(dose.toStringAsFixed(casasNoBanco)) == 0) {
+      throw DadoInvalidoException(
+        campo,
+        'número pequeno demais: o menor é 0,001 ${unidade.medidaPequena} por '
+        'hectare',
+      );
+    }
+    if (dose > _doseMaxima) {
+      throw DadoInvalidoException(campo, 'número grande demais');
+    }
   }
 }

@@ -7,9 +7,12 @@ import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
 String _n(double valor) => formatarNumeroBr(valor);
 
-/// Quantidade que passou do pedido: vazia quando não passou.
+/// Quantidade que passou do pedido: vazia quando não passou, ou passou tão
+/// pouco que apareceria como 0.
 String _aMais(double valor, String medida) =>
-    valor > 0 ? '<strong>${_n(valor)} $medida</strong>' : '';
+    _passou(valor) ? '<strong>${_n(valor)} $medida</strong>' : '';
+
+bool _passou(double valor) => valor > 0 && _n(valor) != '0';
 
 /// **Desperdício** (`/?aba=desperdicio`): o que saiu do galpão a mais do que
 /// o agrônomo pediu, por produto, talhão e equipamento.
@@ -44,7 +47,7 @@ void renderizarAbaDesperdicio(StringBuffer buffer, DadosTelaPainel dados) {
     final u = esc(t.unidade.split('/').first);
     buffer.writeln(
       '<div><dt>A mais em ${u == 'L' ? 'líquidos' : 'sólidos'}</dt>'
-      '<dd${t.volumeDesperdicado > 0 ? ' class="cc-ruim"' : ''}>${_n(t.volumeDesperdicado)} $u'
+      '<dd${_passou(t.volumeDesperdicado) ? ' class="cc-ruim"' : ''}>${_n(t.volumeDesperdicado)} $u'
       '<small>${formatarNumero(t.percentual, 1)}% acima do pedido, de ${_n(t.totalRealizado)} $u aplicados</small></dd></div>',
     );
   }
@@ -88,7 +91,7 @@ void _porProduto(StringBuffer buffer, RelatorioDesperdicio rel) {
       '<td class="cc-num">${_n(d.previsto)} $u</td>'
       '<td class="cc-num">${_n(d.realizado)} $u</td>'
       '<td class="cc-num">${_aMais(d.desperdicado, u)}</td>'
-      '<td class="cc-num">${d.desperdicado > 0 ? '${formatarNumero(d.percentual, 1)}%' : ''}</td>'
+      '<td class="cc-num">${_passou(d.desperdicado) ? '${formatarNumero(d.percentual, 1)}%' : ''}</td>'
       '<td class="cc-table-bar-cell"><span class="cc-table-bar-track"><span class="cc-table-bar-fill cc-fill-3" style="width:${largura.toStringAsFixed(1)}%"></span></span></td></tr>',
     );
   }

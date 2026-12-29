@@ -17,12 +17,14 @@ void main() {
         toleranciaSobredosePercentual: 15,
         limiteChuvaHoras: 4.5,
         fatorCompra: 0.92,
+        nomeFazenda: 'Fazenda Teste',
       );
       await repo.gravar(novos);
       final lido = await repo.carregar();
       expect(lido.toleranciaSobredosePercentual, 15);
       expect(lido.limiteChuvaHoras, 4.5);
       expect(lido.fatorCompra, 0.92);
+      expect(lido.nomeFazenda, 'Fazenda Teste');
     },
   );
 

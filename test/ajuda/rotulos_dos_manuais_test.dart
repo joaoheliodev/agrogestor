@@ -11,7 +11,7 @@ const _excecoesTrabalhador = <String>{
   'A turma de diarista / empreita trabalhou sem celular. Como anoto?',
   'Arranquei / desbrotei tantos pés de café. Coloco onde?',
   'Caiu a internet / estou sem sinal. Perdi o lançamento?',
-  'Colhi tantos panos / latas / balaios. Coloco onde?',
+  'Colhi tantos alqueires / quilos. Coloco onde?',
   'Fiz 12 carreiras / ruas de roçada. Coloco onde?',
   'O que tem no menu de baixo?',
   'Onde anoto o veneno / remédio / adubo?',
@@ -98,6 +98,13 @@ void main() {
                 '${faq.pergunta}: $rotulo',
       ];
       expect(faltando, isEmpty);
+    });
+
+    // Quem exporta de um cofre sem as notas novas perderia estas partes.
+    test('os dois manuais ensinam a colheita', () {
+      expect(manualTrabalhador, contains('# Ajuda - Colheita do café'));
+      expect(manualAdministrador, contains('# Admin Ajuda - Colheita do café'));
+      expect(manualTrabalhador, isNot(contains('`medidas`')));
     });
 
     test('as 14 operações e medidas de banco/servicos_campo.sql constam no manual do trabalhador', () {

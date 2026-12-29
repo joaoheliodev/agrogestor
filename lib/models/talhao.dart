@@ -12,6 +12,9 @@ class Talhao extends Entidade {
   /// Área da propriedade a que o talhão pertence.
   final Area area;
 
+  /// Maior número que cabe na coluna `INT` do banco.
+  static const int _plantasMaximo = 2147483647;
+
   late String _nome;
   late double _hectares;
   int? _plantas;
@@ -52,6 +55,7 @@ class Talhao extends Entidade {
       const motivo = 'área deve ser maior que zero';
       throw TalhaoInvalidoException('$valor ha', motivo: motivo);
     }
+    cabeNaColuna(valor, 'hectares', casas: 2, maximo: 99999999.99);
     _hectares = valor;
   }
 
@@ -63,6 +67,12 @@ class Talhao extends Entidade {
       throw TalhaoInvalidoException(
         '$valor plantas',
         motivo: 'quantidade de plantas deve ser maior que zero',
+      );
+    }
+    if (valor != null && valor > _plantasMaximo) {
+      throw TalhaoInvalidoException(
+        '$valor plantas',
+        motivo: 'número grande demais',
       );
     }
     _plantas = valor;

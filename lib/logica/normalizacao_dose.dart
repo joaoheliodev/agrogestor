@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:caderno_fazenda/logica/calculos_calda.dart';
 
 /// Dose já convertida para a base do banco.
@@ -60,3 +62,21 @@ DoseNormalizada normalizarDoseInformada(
   }
   throw UnidadeDesconhecidaException(unidadeDose);
 }
+
+/// A dose em `L/ha` ou `kg/ha` do jeito que se lê: até três casas (`0,3`,
+/// `1,25`) e, na dose pequena, as casas que faltam para mostrar três
+/// algarismos (`0,0124`, `0,0004`). Assim 0,4 mL não aparece como `0`.
+String escreverDose(double valor) {
+  final tamanho = valor.abs();
+  final casas = tamanho == 0 || tamanho >= 0.1
+      ? 3
+      : min(6, 2 - (log(tamanho) / ln10).floor());
+  final texto = valor.toStringAsFixed(casas).replaceAll(RegExp(r'\.?0+$'), '');
+  return texto.replaceAll('.', ',');
+}
+
+/// Se a dose aplicada é a pedida. A dose que veio do celular sai de uma
+/// divisão (2 L em 26,6 ha), então uma diferença menor que 0,5% é só o
+/// arredondamento de quem escreveu a dose pedida.
+bool mesmaDose(double pedida, double aplicada) =>
+    (aplicada - pedida).abs() <= pedida * 0.005;

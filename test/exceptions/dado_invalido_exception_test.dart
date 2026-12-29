@@ -15,6 +15,7 @@ void main() {
 
       expect(excecao.mensagem, 'Dado inválido: nome da área (vazio)');
       expect(excecao.toString(), 'Dado inválido: nome da área (vazio)');
+      expect(excecao.frase, 'Nome da área: vazio');
       expect(excecao.campo, 'nome da área');
       expect(excecao.motivo, 'vazio');
     });

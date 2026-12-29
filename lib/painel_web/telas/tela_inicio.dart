@@ -1,7 +1,10 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/despesas/pendencias.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/gastos/para_resolver.dart';
+import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
@@ -33,6 +36,9 @@ class DadosTelaInicio {
   /// Só quando já passou da hora de guardar outra cópia dos dados.
   final DadosTelaCopia? copiaAtrasada;
 
+  /// O que falta resolver nos gastos.
+  final PendenciasDosGastos gastos;
+
   const DadosTelaInicio({
     required this.pendentesCampo,
     required this.pendentes,
@@ -40,15 +46,17 @@ class DadosTelaInicio {
     required this.ultimas,
     this.servicosSemana = const [],
     this.copiaAtrasada,
+    this.gastos = const PendenciasDosGastos(),
   });
 }
 
-/// O que pede atenção hoje: o que veio do celular, o que falta no galpão, o
-/// serviço da semana e as últimas aplicações.
+/// O que pede atenção hoje: o que veio do celular, os gastos por resolver, o
+/// que falta no galpão, o serviço da semana e as últimas aplicações.
 void renderizarAbaInicio(StringBuffer buffer, DadosTelaInicio tela) {
   buffer.writeln('<div class="cc-grid-2 cc-grid-inicio">');
   buffer.writeln('<div class="cc-stack">');
   _pendentes(buffer, tela);
+  _gastos(buffer, tela.gastos);
   _servicosDaSemana(buffer, tela);
   buffer.writeln('</div>');
   buffer.writeln('<div class="cc-stack">');
@@ -103,6 +111,23 @@ void _pendentes(StringBuffer buffer, DadosTelaInicio tela) {
     </ul>
     <p class="cc-actions-row"><a class="cc-btn cc-btn--principal" href="/?aba=aprovacoes">Conferir anotações</a></p>
   </section>''');
+}
+
+void _gastos(StringBuffer buffer, PendenciasDosGastos pendencias) {
+  final total = pendencias.total;
+  if (total == 0) {
+    return;
+  }
+  _abrirSecao(
+    buffer,
+    id: 'titulo-gastos-inicio',
+    titulo:
+        '$total ${plural(total, 'coisa para resolver', 'coisas para resolver')} '
+        'nos gastos',
+    link: linkDosGastos('resolver'),
+    textoDoLink: 'Resolver',
+  );
+  buffer.writeln('<p>${esc(resumoDasPendencias(pendencias))}.</p></section>');
 }
 
 void _servicosDaSemana(StringBuffer buffer, DadosTelaInicio tela) {

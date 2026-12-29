@@ -24,7 +24,7 @@ double? decimalOuNulo(Object? valor) => valor == null ? null : decimal(valor);
 String? textoOuNulo(Object? valor) => valor?.toString();
 
 /// Arredonda [valor] para [casas] casas decimais, no formato da coluna
-/// DECIMAL. Evita enviar `0.30000000000000004` para uma coluna `DECIMAL(10,3)`.
+/// DECIMAL. Evita enviar `0.30000000000000004` para uma coluna `DECIMAL(12,2)`.
 double arredondar(double valor, int casas) {
   return double.parse(valor.toStringAsFixed(casas));
 }
@@ -34,6 +34,13 @@ String dataSql(DateTime data) {
   final mes = data.month.toString().padLeft(2, '0');
   final dia = data.day.toString().padLeft(2, '0');
   return '${data.year.toString().padLeft(4, '0')}-$mes-$dia';
+}
+
+/// Data e hora no formato `AAAA-MM-DD HH:MM:SS`, para uma coluna DATETIME.
+String dataHoraSql(DateTime quando) {
+  String dois(int n) => n.toString().padLeft(2, '0');
+  return '${dataSql(quando)} ${dois(quando.hour)}:${dois(quando.minute)}'
+      ':${dois(quando.second)}';
 }
 
 /// O [valor] escrito dentro de um comando SQL: número como está, texto entre

@@ -130,6 +130,7 @@ class AplicacaoService {
 
     if (!confirmado) {
       for (final item in aplicacao.insumos) {
+        conferirDosePrevista(item);
         conferirDoseRealizada(item, item.doseRealizada);
       }
       await _conferirRepetida(aplicacao);
@@ -277,9 +278,22 @@ class AplicacaoService {
     if (informada != null) {
       realizado = _normalizar(informada, dose.unidade, taxa).valor;
     }
+    final unidade = UnidadeDose.deTexto(previsto.unidade);
+    AplicacaoInsumo.conferirSeCabeNoBanco(
+      previsto.valor,
+      unidade,
+      'dose prevista',
+    );
+    if (realizado != null) {
+      AplicacaoInsumo.conferirSeCabeNoBanco(
+        realizado,
+        unidade,
+        'dose aplicada',
+      );
+    }
     return AplicacaoInsumo(
       insumo: insumo,
-      unidade: UnidadeDose.deTexto(previsto.unidade),
+      unidade: unidade,
       dosePrevista: previsto.valor,
       doseRealizada: realizado,
     );
@@ -431,21 +445,46 @@ void conferirDataDaAplicacao(DateTime data, {DateTime? hoje}) {
   }
 }
 
+/// Por que a [dose] (já em [unidade]) parece pequena demais, ou null se é uma
+/// dose comum. Quase sempre é a medida errada: mL no lugar de L.
+String? porQueADoseEPequena(double dose, UnidadeDose unidade) {
+  if (dose <= 0 || dose >= doseMinimaComum) {
+    return null;
+  }
+  final grande = unidade == UnidadeDose.litrosPorHectare ? 'litros' : 'quilos';
+  return '${escreverDose(dose * 1000)} ${unidade.medidaPequena} por hectare é '
+      'muito pouco; confira se não era em $grande';
+}
+
+/// Dose pedida menor que [doseMinimaComum]: lança [ValorForaDoComumException].
+void conferirDosePrevista(AplicacaoInsumo item) {
+  final motivo = porQueADoseEPequena(item.dosePrevista, item.unidade);
+  if (motivo != null) {
+    throw ValorForaDoComumException('dose de ${item.insumo.nome}', motivo);
+  }
+}
+
 /// Dose aplicada mais de [doseVezesPrevistaMaximaComum] vezes a prevista é
-/// quase sempre vírgula esquecida: lança [ValorForaDoComumException].
+/// quase sempre vírgula esquecida, e a pequena demais, a medida errada: lança
+/// [ValorForaDoComumException]. Se a pedida já era pequena, não pergunta de
+/// novo.
 void conferirDoseRealizada(AplicacaoInsumo item, double? realizada) {
+  if (realizada != null && item.dosePrevista >= doseMinimaComum) {
+    final motivo = porQueADoseEPequena(realizada, item.unidade);
+    if (motivo != null) {
+      throw ValorForaDoComumException(
+        'dose aplicada de ${item.insumo.nome}',
+        motivo,
+      );
+    }
+  }
   if (realizada != null &&
       realizada > item.dosePrevista * doseVezesPrevistaMaximaComum) {
     throw ValorForaDoComumException(
       'dose de ${item.insumo.nome}',
-      'a aplicada (${_numero(realizada)} ${item.unidade.texto}) é mais de '
+      'a aplicada (${escreverDose(realizada)} ${item.unidade.texto}) é mais de '
           '${doseVezesPrevistaMaximaComum.toInt()} vezes a prevista '
-          '(${_numero(item.dosePrevista)}); confira a vírgula',
+          '(${escreverDose(item.dosePrevista)}); confira a vírgula',
     );
   }
-}
-
-String _numero(double v) {
-  final texto = v.toStringAsFixed(3).replaceAll(RegExp(r'\.?0+$'), '');
-  return texto.replaceAll('.', ',');
 }

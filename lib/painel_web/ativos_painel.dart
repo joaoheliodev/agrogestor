@@ -91,6 +91,12 @@ String enderecoDoAtivo(String arquivo) {
   return '/assets/${versao == null ? arquivo : nomeComVersao(arquivo, versao)}';
 }
 
+/// O conteúdo de um arquivo de `assets/`, para o programa usar (a letra do
+/// PDF). Pela internet ele só sai se estiver na lista lá de cima.
+Uint8List lerAtivo(String arquivo) =>
+    _ler(arquivo)?.bytes ??
+    (throw StateError('Falta o arquivo $arquivo na pasta assets'));
+
 /// Tenta responder um pedido `GET` ou `HEAD` com um arquivo fixo.
 ///
 /// Devolve `true` se o [caminho] é de um deles e a resposta já foi enviada.

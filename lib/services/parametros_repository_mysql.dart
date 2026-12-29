@@ -19,8 +19,8 @@ class ParametrosRepositoryMysql implements ParametrosRepository {
   Future<ParametrosOperacionais> carregar() {
     return _banco.usar('ler parâmetros da fazenda', (conexao) async {
       final res = await conexao.execute(
-        'SELECT tolerancia_sobredose_pct, limite_chuva_horas, fator_compra '
-        'FROM parametros_fazenda WHERE id_parametros = 1',
+        'SELECT tolerancia_sobredose_pct, limite_chuva_horas, fator_compra, '
+        'nome_fazenda FROM parametros_fazenda WHERE id_parametros = 1',
       );
       if (res.rows.isEmpty) {
         return _padrao;
@@ -32,6 +32,7 @@ class ParametrosRepositoryMysql implements ParametrosRepository {
         ),
         limiteChuvaHoras: decimal(linha['limite_chuva_horas']),
         fatorCompra: decimal(linha['fator_compra']),
+        nomeFazenda: linha['nome_fazenda'],
       );
     });
   }
@@ -41,16 +42,19 @@ class ParametrosRepositoryMysql implements ParametrosRepository {
     await _banco.usar('gravar parâmetros da fazenda', (conexao) async {
       await conexao.execute(
         'INSERT INTO parametros_fazenda '
-        '(id_parametros, tolerancia_sobredose_pct, limite_chuva_horas, fator_compra) '
-        'VALUES (1, :tolerancia, :chuva, :fator) '
+        '(id_parametros, tolerancia_sobredose_pct, limite_chuva_horas, '
+        'fator_compra, nome_fazenda) '
+        'VALUES (1, :tolerancia, :chuva, :fator, :nome) '
         'ON DUPLICATE KEY UPDATE '
         'tolerancia_sobredose_pct = VALUES(tolerancia_sobredose_pct), '
         'limite_chuva_horas = VALUES(limite_chuva_horas), '
-        'fator_compra = VALUES(fator_compra)',
+        'fator_compra = VALUES(fator_compra), '
+        'nome_fazenda = VALUES(nome_fazenda)',
         {
           'tolerancia': arredondar(parametros.toleranciaSobredosePercentual, 2),
           'chuva': arredondar(parametros.limiteChuvaHoras, 2),
           'fator': arredondar(parametros.fatorCompra, 4),
+          'nome': parametros.nomeFazenda,
         },
       );
     });

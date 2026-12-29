@@ -119,6 +119,7 @@ class CampoRepositoryMysql implements CampoRepository {
             'quantidade': p.quantidade == null
                 ? null
                 : arredondar(p.quantidade!, 2),
+            'peso_kg': p.pesoKg == null ? null : arredondar(p.pesoKg!, 2),
           });
         }
         for (final item in lancamento.itens) {
@@ -331,8 +332,8 @@ class CampoRepositoryMysql implements CampoRepository {
 
     final pessoasEquipePorLanc = <int, List<PessoaLancamento>>{};
     final pessoasEquipeRes = await conexao.execute(
-      'SELECT id_lancamento_campo, id_pessoa_equipe, pessoa_outro, quantidade '
-      'FROM lancamento_campo_pessoa '
+      'SELECT id_lancamento_campo, id_pessoa_equipe, pessoa_outro, '
+      'quantidade, peso_kg FROM lancamento_campo_pessoa '
       'WHERE id_lancamento_campo IN ($listaIn) '
       'ORDER BY id_lancamento_campo, id_lancamento_campo_pessoa',
     );
@@ -346,6 +347,7 @@ class CampoRepositoryMysql implements CampoRepository {
               pessoaId: _inteiroOuNulo(mapa['id_pessoa_equipe']),
               nomeOutro: textoOuNulo(mapa['pessoa_outro']),
               quantidade: decimalOuNulo(mapa['quantidade']),
+              pesoKg: decimalOuNulo(mapa['peso_kg']),
             ),
           );
     }

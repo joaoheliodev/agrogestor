@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -104,10 +105,12 @@ class LeitorConsultaMysql {
     });
   }
 
-  /// Lê as últimas alterações registradas pelos triggers na tabela
-  /// `historico_alteracoes`.
+  /// Lê as últimas linhas de `historico_alteracoes`: as que os triggers
+  /// escrevem e as que os gastos escrevem com o nome de quem fez. Com
+  /// [antesDe], só as que vieram antes desse número.
   Future<List<EventoAuditoria>> lerHistoricoAlteracoes({
     int limite = 30,
+    int? antesDe,
   }) async {
     final seguro = limite < 1 ? 1 : (limite > 200 ? 200 : limite);
     try {
@@ -115,10 +118,17 @@ class LeitorConsultaMysql {
         conexao,
       ) async {
         final resultado = await conexao.execute(
-          'SELECT id_historico, tabela_afetada, chave_registro, acao, '
-          'usuario, data_hora '
-          'FROM historico_alteracoes ORDER BY id_historico DESC LIMIT :limite',
-          {'limite': seguro},
+          'SELECT id_historico, tabela_afetada, chave_registro, acao, usuario, '
+          // CAST porque o driver entrega texto tirado de JSON como bytes.
+          "data_hora, CAST(COALESCE(NULLIF(dados->>'\$.descricao', ''), "
+          "dados->>'\$.conta', dados->>'\$.historico', dados->>'\$.nome') "
+          "AS CHAR(160)) AS nome, CAST(dados->>'\$.valor' AS CHAR(30)) AS valor "
+          'FROM (SELECT *, COALESCE(dados_novos, dados_anteriores) AS dados '
+          'FROM historico_alteracoes '
+          '${antesDe == null ? '' : 'WHERE id_historico < :antes '}'
+          'ORDER BY id_historico DESC LIMIT :limite) AS mudancas '
+          'ORDER BY id_historico DESC',
+          {'limite': seguro, 'antes': ?antesDe},
         );
         return [for (final linha in resultado.rows) _paraEvento(linha.assoc())];
       });
@@ -126,6 +136,19 @@ class LeitorConsultaMysql {
       return const [];
     }
   }
+
+  /// Como cada tabela do histórico aparece na tela.
+  static const _registros = {
+    'aplicacao': 'Aplicação',
+    'aplicacao_insumo': 'Produto da aplicação',
+    'aplicacao_talhao': 'Talhão da aplicação',
+    'insumo': 'Produto',
+    'conta_mes': 'Gasto',
+    'pagamento_despesa': 'Pagamento',
+    'conta_fixa_valor': 'Gasto fixo',
+    'banco_lancamento': 'Saída do banco',
+    'gasto_anexo': 'Recibo',
+  };
 
   EventoAuditoria _paraEvento(Map<String, dynamic> linha) {
     final tabela = linha['tabela_afetada'].toString();
@@ -137,13 +160,23 @@ class LeitorConsultaMysql {
       'DELETE' => 'EXCLUSÃO',
       _ => acaoBruta,
     };
+    final registro = _registros[tabela] ?? tabela;
+    final detalhes = [
+      ?textoOuNulo(linha['nome']),
+      if (double.tryParse('${linha['valor']}') case final valor?) reais(valor),
+    ].join(', ');
     return EventoAuditoria(
       id: inteiro(linha['id_historico']),
       dataHora: DateTime.parse(linha['data_hora'].toString()),
       tabela: tabela,
       chaveRegistro: chave,
       acao: acao,
-      resumo: '$acao em $tabela (registro $chave)',
+      resumo: [
+        int.tryParse(chave) == null
+            ? '$registro ($chave)'
+            : '$registro nº $chave',
+        if (detalhes.isNotEmpty) detalhes,
+      ].join(': '),
       origem: linha['usuario'].toString(),
     );
   }

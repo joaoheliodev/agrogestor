@@ -41,6 +41,7 @@ class AcoesParametros {
       toleranciaSobredosePercentual: tolerancia,
       limiteChuvaHoras: limiteChuva,
       fatorCompra: fatorCompra,
+      nomeFazenda: form['nome_fazenda']?.firstOrNull,
     );
     await _repo.gravar(novos);
     _aoAtualizar(novos);
@@ -51,7 +52,8 @@ class AcoesParametros {
         'chuva: ${formatarCompacto(atuais.limiteChuvaHoras)} h -> '
         '${formatarCompacto(novos.limiteChuvaHoras)} h; '
         'fator: ${formatarCompacto(atuais.fatorCompra, 4)} -> '
-        '${formatarCompacto(novos.fatorCompra, 4)}';
+        '${formatarCompacto(novos.fatorCompra, 4)}'
+        '${novos.nomeFazenda == atuais.nomeFazenda ? '' : '; fazenda: ${atuais.nomeFazenda ?? 'sem nome'} -> ${novos.nomeFazenda ?? 'sem nome'}'}';
     _auditoria.registrar(
       tabela: 'parametros_fazenda',
       chaveRegistro: '1',

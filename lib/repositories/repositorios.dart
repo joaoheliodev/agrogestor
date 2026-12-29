@@ -1,3 +1,5 @@
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
@@ -48,6 +50,9 @@ class Repositorios {
   /// Serviços aprovados (com ou sem aplicação de insumo).
   final ServicoRepository servicos;
 
+  /// Peso e valor do alqueire de cada talhão e pagamentos da colheita.
+  final ColheitaRepository colheita;
+
   /// Entradas manuais de insumos no galpão informadas na sessão atual.
   final EstoqueMemoria entradasEstoque;
 
@@ -68,12 +73,16 @@ class Repositorios {
     required this.aplicacoes,
     PessoaEquipeRepository? pessoas,
     ServicoRepository? servicos,
+    ColheitaRepository? colheita,
     this.avisoOffline,
     EstoqueMemoria? entradasEstoque,
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
   }) : pessoas = pessoas ?? PessoaEquipeRepositoryMemoria(),
-       servicos = servicos ?? ServicoRepositoryMemoria(),
+       servicos = servicos ??= ServicoRepositoryMemoria(),
+       colheita =
+           colheita ??
+           ColheitaRepositoryMemoria(servicos as ServicoRepositoryMemoria),
        entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
        auditoria = auditoria ?? AuditoriaMemoria();
 
@@ -121,6 +130,7 @@ class Repositorios {
       ),
       pessoas: PessoaEquipeRepositoryMysql(banco),
       servicos: ServicoRepositoryMysql(banco, operacoes: operacoes),
+      colheita: ColheitaRepositoryMysql(banco),
       leitorConsultaMysql: LeitorConsultaMysql(banco),
     );
   }

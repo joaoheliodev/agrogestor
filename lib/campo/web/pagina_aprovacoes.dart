@@ -313,6 +313,16 @@ String paginaAprovacoes({required String estilo, required String script}) =>
       <fieldset class="grupo cartao__grupo-pessoas" hidden>
         <legend class="grupo__titulo cartao__titulo-pessoas">Quem trabalhou</legend>
         <p class="recado recado--atencao cartao__aviso-producao" hidden></p>
+        <div class="cartao__medida" hidden>
+          <label class="campo-form">
+            <span class="campo-form__rotulo">Os números são</span>
+            <select class="campo-form__entrada cartao__em">
+              <option value="alqueires">Alqueires</option>
+              <option value="quilos">Quilos da balança</option>
+            </select>
+          </label>
+          <p class="cartao__alqueire"></p>
+        </div>
         <table class="tabela">
           <thead>
             <tr>

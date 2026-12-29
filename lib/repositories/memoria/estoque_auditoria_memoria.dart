@@ -108,9 +108,12 @@ class AuditoriaMemoria {
     );
   }
 
-  /// Lista os eventos mais recentes primeiro.
-  List<EventoAuditoria> listar({int limite = 50}) {
-    final lista = _eventos.reversed.take(limite).toList();
-    return List.unmodifiable(lista);
-  }
+  /// Lista os eventos mais recentes primeiro. Com [antesDe], só os que vieram
+  /// antes desse número.
+  List<EventoAuditoria> listar({int limite = 50, int? antesDe}) =>
+      List.unmodifiable(
+        _eventos.reversed
+            .where((e) => antesDe == null || e.id < antesDe)
+            .take(limite),
+      );
 }

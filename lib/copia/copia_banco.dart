@@ -20,6 +20,10 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// cópia, senhas e PINs são cadastrados de novo.
 const colunasForaDaCopia = {'segredo_hash'};
 
+/// Tabelas que não vão na cópia. As fotos dos recibos encheriam a memória do
+/// servidor de uma vez: elas são baixadas à parte, um mês por vez.
+const tabelasForaDaCopia = {'gasto_anexo_conteudo'};
+
 /// Quantas linhas são lidas do banco por vez.
 const _linhasPorPedaco = 5000;
 
@@ -59,7 +63,9 @@ Future<CopiaPronta> copiarBanco(ConexaoMysql banco, {DateTime? agora}) {
       final zip = EscritorZip(quando: feitaEm);
       final linhas = <String, int>{};
       for (final tabela in await _tabelasDoBanco(conexao)) {
-        linhas[tabela] = await _copiarTabela(conexao, zip, tabela);
+        if (!tabelasForaDaCopia.contains(tabela)) {
+          linhas[tabela] = await _copiarTabela(conexao, zip, tabela);
+        }
       }
       zip
         ..escreverTexto(
@@ -413,7 +419,10 @@ String _leiaMe(DateTime feitaEm, Map<String, int> linhas) {
     'Cada arquivo .csv é uma tabela do sistema e abre no Excel, no LibreOffice',
     'ou no Google Planilhas. São ${linhas.length} tabelas e $total linhas.',
     '',
-    'O que não vai aqui: a folha de pagamento, as senhas e os PINs.',
+    'O que não vai aqui: a folha de pagamento, as senhas e os PINs. As fotos',
+    'dos recibos também não: continue guardando os recibos de papel.',
+    '',
+    'As chaves Pix da equipe vão aqui: guarde o arquivo onde só você abre.',
     '',
     'Para voltar esta cópia num banco novo e vazio, na pasta do projeto:',
     '  dart run tool/aplicar_sql.dart banco/systemagro.sql',

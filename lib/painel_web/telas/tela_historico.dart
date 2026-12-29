@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
@@ -60,7 +61,7 @@ void renderizarAbaHistorico(StringBuffer buffer, DadosTelaPainel dados) {
     );
     buffer.writeln('</section>');
   }
-  _alteracoes(buffer, hist);
+  _alteracoes(buffer, dados);
   buffer.writeln('</div>');
 }
 
@@ -159,12 +160,12 @@ void _dose(
   ({double pedida, double? aplicada, String unidade}) dose,
 ) {
   final u = esc(dose.unidade);
-  final pedida = formatarCompacto(dose.pedida);
+  final pedida = escreverDose(dose.pedida);
   final aplicada = dose.aplicada;
   if (aplicada != null) {
-    final texto = aplicada == dose.pedida
+    final texto = mesmaDose(dose.pedida, aplicada)
         ? '$pedida $u, como pedido'
-        : '${formatarCompacto(aplicada)} $u (pedido $pedida)';
+        : '${escreverDose(aplicada)} $u (pedido $pedida)';
     buffer.writeln(
       '<p><strong>${esc(produto)}</strong>: <span class="cc-tabular">$texto</span></p>',
     );
@@ -182,29 +183,56 @@ void _dose(
 </form>''');
 }
 
-void _alteracoes(StringBuffer buffer, HistoricoFazenda hist) {
-  if (hist.auditoria.isEmpty) {
+/// As mudanças feitas no sistema, com quem fez.
+void _alteracoes(StringBuffer buffer, DadosTelaPainel dados) {
+  final todas = dados.historico!.auditoria;
+  final antigas = dados.mudancasAntesDe != null;
+  if (todas.isEmpty && !antigas) {
     return;
   }
+  String link(int? antesDe) => linkDaAba(
+    'historico',
+    parametros: {
+      ...dados.filtrosDoHistorico,
+      'mudancas_antes': antesDe?.toString(),
+    },
+    ancora: 'mudancas',
+  );
+  final mostradas = todas.take(mudancasPorVez);
   buffer.writeln(
     '''
-<details class="cc-abrir">
-  <summary>Últimas alterações registradas no sistema</summary>
-  <div class="cc-table-scroll"><table class="cc-tabela">
+<details class="cc-abrir" id="mudancas"${antigas ? ' open' : ''}>
+  <summary>${antigas ? 'Alterações mais antigas' : 'Últimas alterações registradas no sistema'}</summary>
+  <div><div class="cc-table-scroll"><table class="cc-tabela">
     <thead><tr><th>Dia</th><th>O que aconteceu</th><th>Registro</th><th>Quem</th></tr></thead><tbody>''',
   );
-  for (final ev in hist.auditoria.take(15)) {
+  for (final ev in mostradas) {
     final acao = switch (ev.acao) {
       'CADASTRO' => 'Novo registro',
+      'LANCAMENTO' => 'Lançamento',
       'ALTERACAO' || 'ALTERAÇÃO' => 'Correção',
       'EXCLUSAO' || 'EXCLUSÃO' => 'Exclusão',
       'ENTRADA' => 'Entrada no galpão',
-      _ => ev.acao,
+      'BAIXA_CHEQUE' => 'Cheque caiu',
+      'IMPORTACAO' => 'Arquivo trazido',
+      'COPIA' => 'Cópia dos dados',
+      _ => 'Mudança',
     };
     buffer.writeln(
       '<tr><td class="cc-tabular">${formatarData(ev.dataHora)}</td>'
       '<td>${esc(acao)}</td><td>${esc(ev.resumo)}</td><td>${esc(ev.origem)}</td></tr>',
     );
   }
-  buffer.writeln('</tbody></table></div></details>');
+  buffer.writeln('</tbody></table></div>');
+  final caminhos = [
+    if (antigas) '<a href="${link(null)}">Voltar para as últimas</a>',
+    if (todas.length > mudancasPorVez)
+      '<a href="${link(mostradas.last.id)}">Ver as mais antigas</a>',
+  ];
+  if (caminhos.isNotEmpty) {
+    buffer.writeln(
+      '<p class="cc-row-actions cc-abaixo cc-no-print">${caminhos.join()}</p>',
+    );
+  }
+  buffer.writeln('</div></details>');
 }

@@ -40,9 +40,12 @@ double? lerValorBr(String? texto) {
   return double.parse(limpo);
 }
 
+/// Fora disto o ano só pode ser erro de digitação: 0026, 9999.
+bool anoPossivel(int ano) => ano >= 1900 && ano <= 2100;
+
 /// Lê uma data `dd/mm/aaaa` (ou `dd/mm/aa`) ou `aaaa-mm-dd` (como vem do XML e
 /// do banco). Devolve null se a data não existir (`31/02/2026`) ou se o ano
-/// for absurdo (antes de 1900 ou depois de 2100).
+/// não for possível ([anoPossivel]).
 DateTime? lerDataBr(String? texto) {
   if (texto == null) {
     return null;
@@ -69,8 +72,8 @@ DateTime? lerDataBr(String? texto) {
   } else {
     return null;
   }
-  if (ano < 1900 || ano > 2100) {
-    return null; // 0026, 9999: erro de digitação
+  if (!anoPossivel(ano)) {
+    return null;
   }
   final data = DateTime(ano, mes, dia);
   if (data.day != dia || data.month != mes || data.year != ano) {
@@ -129,13 +132,14 @@ String _milhares(String inteiro) {
 
 /// Dinheiro como se escreve no Brasil: `R$ 1.234,56`, `-R$ 10,00`.
 String reais(double valor) {
-  if (!valor.isFinite) {
-    // Conta que deu errado (divisão por zero): mostra um traço em vez de
-    // derrubar a tela.
+  final vezesCem = valor.abs() * 100;
+  if (!vezesCem.isFinite) {
+    // Conta que deu errado (divisão por zero) ou número absurdo: mostra um
+    // traço em vez de derrubar a tela.
     return 'R\$ —';
   }
   final negativo = valor < 0;
-  final centavos = (valor.abs() * 100).round();
+  final centavos = vezesCem.round();
   final inteiro = _milhares((centavos ~/ 100).toString());
   final resto = (centavos % 100).toString().padLeft(2, '0');
   return '${negativo ? '-' : ''}R\$ $inteiro,$resto';

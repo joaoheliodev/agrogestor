@@ -1,10 +1,12 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
-import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_equipe_pessoas.dart';
 
 /// Dados da tela **Equipe** (`/?aba=equipe`).
 class DadosTelaEquipe {
@@ -25,8 +27,18 @@ class DadosTelaEquipe {
   /// Pessoas da equipe (com e sem login no celular, sem dados salariais).
   final List<PessoaEquipe> pessoas;
 
-  /// A parte escolhida: `celular`, `pessoas`, `administradores` ou `senha`.
+  /// A parte escolhida: `celular`, `pessoas`, `temporarios`,
+  /// `administradores` ou `senha`.
   final String? ver;
+
+  /// A pessoa que está sendo corrigida em Equipe toda.
+  final int? pessoaId;
+
+  /// Quanto cada pessoa tem de colheita para receber, para Temporários.
+  final Map<int, TotalColheita> paraReceber;
+
+  /// Adiantamento que falta descontar de cada pessoa, para Temporários.
+  final Map<int, double> adiantado;
 
   const DadosTelaEquipe({
     required this.usuarios,
@@ -36,6 +48,9 @@ class DadosTelaEquipe {
     required this.agora,
     this.pessoas = const [],
     this.ver,
+    this.pessoaId,
+    this.paraReceber = const {},
+    this.adiantado = const {},
   });
 
   bool get logadoEhDono => ehDonoDaFazenda(logado, dono);
@@ -44,6 +59,7 @@ class DadosTelaEquipe {
   List<({String codigo, String texto})> get partes => [
     (codigo: 'celular', texto: 'Usam o celular'),
     (codigo: 'pessoas', texto: 'Equipe toda'),
+    (codigo: 'temporarios', texto: 'Temporários'),
     (codigo: 'administradores', texto: 'Administradores'),
     if (online && logado != null) (codigo: 'senha', texto: 'Minha senha'),
   ];
@@ -69,7 +85,9 @@ void renderizarAbaEquipe(StringBuffer buffer, DadosTelaEquipe tela) {
   );
   switch (parte) {
     case 'pessoas':
-      _pessoas(buffer, tela);
+      renderizarPessoasDaEquipe(buffer, tela);
+    case 'temporarios':
+      renderizarTemporarios(buffer, tela);
     case 'administradores':
       _administradores(buffer, tela);
     case 'senha':
@@ -79,13 +97,15 @@ void renderizarAbaEquipe(StringBuffer buffer, DadosTelaEquipe tela) {
   }
 }
 
-List<T> _porNome<T>(Iterable<T> itens, String Function(T) nome) =>
+/// Os itens em ordem de nome, sem diferença de acento nem de maiúscula.
+List<T> porNome<T>(Iterable<T> itens, String Function(T) nome) =>
     itens.toList()
-      ..sort((a, b) => nome(a).toLowerCase().compareTo(nome(b).toLowerCase()));
+      ..sort((a, b) => normalizar(nome(a)).compareTo(normalizar(nome(b))));
 
 /// Uma tabela com os ativos e, fechada embaixo, a dos desativados.
-void _comDesativados<T>(
+void comDesativados<T>(
   StringBuffer buffer, {
+  String? id,
   required String cabecalho,
   required List<T> ativos,
   required List<T> desativados,
@@ -96,7 +116,7 @@ void _comDesativados<T>(
     buffer.writeln('<p>$vazio</p>');
   } else {
     buffer.writeln(
-      '<div class="cc-table-scroll"><table class="cc-tabela"><thead><tr>$cabecalho</tr></thead><tbody>',
+      '<div class="cc-table-scroll"><table class="cc-tabela"${id == null ? '' : ' id="$id"'}><thead><tr>$cabecalho</tr></thead><tbody>',
     );
     ativos.forEach(linha);
     buffer.writeln('</tbody></table></div>');
@@ -112,7 +132,8 @@ void _comDesativados<T>(
   }
 }
 
-String _botaoAlternar({
+/// O botão que desativa ou reativa um cadastro.
+String botaoAlternar({
   required String acao,
   required String campo,
   required int? id,
@@ -129,7 +150,7 @@ String _botaoAlternar({
 // ---------------------------------------------------------- Usam o celular
 
 void _usamOCelular(StringBuffer buffer, DadosTelaEquipe tela) {
-  final trabalhadores = _porNome(
+  final trabalhadores = porNome(
     tela.usuarios.where((u) => !u.administrador),
     (u) => u.nome,
   );
@@ -139,7 +160,7 @@ void _usamOCelular(StringBuffer buffer, DadosTelaEquipe tela) {
 <section id="sec-trabalhadores" aria-label="Quem usa o celular">
   <p class="cc-antes">Desativar tira a pessoa de todos os aparelhos na hora. Use quando ela sair da fazenda ou perder o celular.</p>''',
   );
-  _comDesativados(
+  comDesativados(
     buffer,
     cabecalho:
         '<th>Nome</th><th class="cc-no-print">PIN</th>'
@@ -189,7 +210,7 @@ void _linhaDoTrabalhador(StringBuffer buffer, UsuarioCampo u, DateTime agora) {
   buffer.writeln(
     '<tr><td><strong>${esc(u.nome)}</strong>${_foraDoNormal(u, agora, 'Dê um PIN novo para liberar.')}</td>'
     '<td class="cc-no-print">$trocarPin</td>'
-    '<td class="cc-no-print">${_botaoAlternar(acao: '/acao/equipe/alternar-trabalhador', campo: 'usuario_id', id: u.id, nome: u.nome, ativo: u.ativo)}</td></tr>',
+    '<td class="cc-no-print">${botaoAlternar(acao: '/acao/equipe/alternar-trabalhador', campo: 'usuario_id', id: u.id, nome: u.nome, ativo: u.ativo)}</td></tr>',
   );
 }
 
@@ -210,75 +231,11 @@ String _foraDoNormal(UsuarioCampo u, DateTime agora, String comoLiberar) {
   return '';
 }
 
-// ------------------------------------------------------------- Equipe toda
-
-void _pessoas(StringBuffer buffer, DadosTelaEquipe tela) {
-  final logins = {
-    for (final u in tela.usuarios)
-      if (u.id != null) u.id!: u,
-  };
-  final pessoas = _porNome(tela.pessoas, (p) => p.nome);
-  buffer.writeln(
-    '''
-<div class="cc-grid-2 cc-grid-lista">
-<section id="sec-pessoas-equipe" aria-label="Equipe toda">
-  <p class="cc-antes">Quem pode aparecer num serviço, com ou sem celular. É desta lista que se escolhe quem trabalhou.</p>''',
-  );
-  _comDesativados(
-    buffer,
-    cabecalho:
-        '<th>Nome</th><th>Vínculo</th>'
-        '<th class="cc-no-print"><span class="cc-so-leitor">Na lista</span></th>',
-    ativos: pessoas.where((p) => p.ativo).toList(),
-    desativados: pessoas.where((p) => !p.ativo).toList(),
-    linha: (p) {
-      final login = logins[p.usuarioCampoId];
-      final celular = login == null
-          ? ''
-          : login.nome == p.nome
-          ? '<small>Usa o celular</small>'
-          : '<small>Usa o celular como ${esc(login.nome)}</small>';
-      buffer.writeln(
-        '<tr><td><strong>${esc(p.nome)}</strong>$celular</td>'
-        '<td>${esc(rotuloVinculo(p.vinculo))}</td>'
-        '<td class="cc-no-print">${_botaoAlternar(acao: '/acao/equipe/alternar-pessoa', campo: 'pessoa_id', id: p.id, nome: p.nome, ativo: p.ativo)}</td></tr>',
-      );
-    },
-    vazio: 'Ninguém na equipe ainda.',
-  );
-  buffer.writeln('''
-</section>
-<section class="cc-ficha cc-no-print" id="sec-nova-pessoa">
-  <h2 class="cc-section-title">Acrescentar pessoa</h2>
-  <p class="cc-section-subtitle">Para quem trabalha e não usa o celular.</p>
-  <form method="post" action="/acao/equipe/nova-pessoa" id="form-nova-pessoa" autocomplete="off">
-    <div class="cc-field">
-      <label class="cc-label" for="pe_nome">Nome</label>
-      <input id="pe_nome" class="cc-input" type="text" name="nome" maxlength="80" required>
-    </div>
-    <div class="cc-field">
-      <label class="cc-label" for="pe_vinculo">Vínculo</label>
-      <select id="pe_vinculo" class="cc-select" name="vinculo">''');
-  escreverOpcoes(
-    buffer,
-    VinculoPessoa.values,
-    valor: (v) => v.codigo,
-    texto: rotuloVinculo,
-  );
-  buffer.writeln('''
-      </select>
-    </div>
-    <button type="submit" class="cc-btn cc-btn--principal">Acrescentar pessoa</button>
-  </form>
-</section>
-</div>''');
-}
-
 // --------------------------------------------------------- Administradores
 
 void _administradores(StringBuffer buffer, DadosTelaEquipe tela) {
   final dono = tela.dono?.trim() ?? '';
-  final administradores = _porNome(
+  final administradores = porNome(
     tela.usuarios.where((u) => u.administrador),
     (u) => u.nome,
   );

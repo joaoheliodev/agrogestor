@@ -594,7 +594,7 @@ void _previa(StringBuffer buffer, PreviaFolha p, String token) {
       buffer,
       tom: Tom.pendente,
       titulo:
-          '$total ${plural(total, 'campo com problema, que fica em branco ou zero', 'campos com problema, que ficam em branco ou zero')}',
+          '$total ${plural(total, 'campo com problema. Veja como ele vai ficar', 'campos com problema. Veja como cada um vai ficar')}',
       detalheHtml: [
         for (final a in p.avisos.take(30)) esc(a),
         if (total > 30) 'E mais ${total - 30}.',

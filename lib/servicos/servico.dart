@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
+import 'package:caderno_fazenda/colheita/medir_colheita_mysql.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -13,29 +15,100 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// Maior produção aceita para uma pessoa em um serviço.
 const double quantidadeProducaoMaxima = 1000000;
 
+/// Confere a produção de uma pessoa, na medida do serviço ou em quilos, como
+/// ela cabe no banco: com duas casas, até [quantidadeProducaoMaxima].
+void conferirProducao(double? numero, String campo) {
+  if (numero == null) {
+    return;
+  }
+  if (numero > quantidadeProducaoMaxima) {
+    throw DadoInvalidoException(
+      campo,
+      'número grande demais (máximo 1.000.000)',
+    );
+  }
+  if (!numero.isFinite || numero <= 0) {
+    throw DadoInvalidoException(campo, 'deve ser maior que zero');
+  }
+  cabeNaColuna(numero, campo, casas: 2, maximo: quantidadeProducaoMaxima);
+}
+
 /// Produção de uma pessoa da equipe em um serviço aprovado.
 class ProducaoPessoa {
   final int pessoaId;
 
   /// Quantidade feita (ex.: 350 plantas), ou `null` quando não informada.
+  ///
+  /// Na colheita são alqueires. Quando a balança marcou quilos ([pesoKg]), é a
+  /// conta com o peso do alqueire do talhão, e fica nula enquanto o talhão não
+  /// tem esse peso.
   final double? quantidade;
 
-  ProducaoPessoa({required this.pessoaId, this.quantidade}) {
+  /// Colheita: quilos que a balança marcou, ou `null` quando foi contada
+  /// direto em alqueires.
+  final double? pesoKg;
+
+  /// Colheita: quanto pesava e quanto valia 1 alqueire do talhão naquele dia.
+  /// Quem preenche é o repositório, ao salvar.
+  final double? pesoAlqueireKg;
+  final double? valorAlqueire;
+
+  /// Colheita: pagamento em que esta produção já foi acertada.
+  final int? pagamentoId;
+
+  ProducaoPessoa({
+    required this.pessoaId,
+    this.quantidade,
+    this.pesoKg,
+    this.pesoAlqueireKg,
+    this.valorAlqueire,
+    this.pagamentoId,
+  }) {
     if (pessoaId <= 0) {
       throw DadoInvalidoException('pessoa', 'id de pessoa inválido');
     }
-    if (quantidade != null) {
-      if (!quantidade!.isFinite || quantidade! <= 0) {
-        throw DadoInvalidoException('quantidade', 'deve ser maior que zero');
-      }
-      if (quantidade! > quantidadeProducaoMaxima) {
-        throw DadoInvalidoException(
-          'quantidade',
-          'número grande demais (máximo 1.000.000)',
-        );
-      }
-    }
+    conferirProducao(quantidade, 'quantidade');
+    conferirProducao(pesoKg, 'quilos');
   }
+
+  /// `true` quando há produção anotada, em alqueires ou em quilos.
+  bool get temProducao => quantidade != null || pesoKg != null;
+
+  /// Colheita: quanto esta produção vale, ou `null` enquanto falta o peso ou o
+  /// valor do alqueire do talhão.
+  double? get valor {
+    final q = quantidade;
+    final v = valorAlqueire;
+    return q == null || v == null ? null : valorDosAlqueires(q, v);
+  }
+
+  bool get pago => pagamentoId != null;
+
+  /// Colheita: esta mesma produção com o peso e o valor do alqueire em vigor.
+  ProducaoPessoa medida({double? pesoAlqueireKg, double? valorAlqueire}) {
+    final kg = pesoKg;
+    return ProducaoPessoa(
+      pessoaId: pessoaId,
+      pesoKg: kg,
+      quantidade: kg == null
+          ? quantidade
+          : pesoAlqueireKg == null
+          ? null
+          : alqueiresDosQuilos(kg, pesoAlqueireKg),
+      pesoAlqueireKg: pesoAlqueireKg,
+      valorAlqueire: valorAlqueire,
+    );
+  }
+
+  /// Colheita: esta mesma produção paga em [pagamentoId] (nulo = em aberto).
+  ProducaoPessoa paga(int? pagamentoId) => ProducaoPessoa(
+    pessoaId: pessoaId,
+    quantidade: quantidade,
+    pesoKg: pesoKg,
+    pesoAlqueireKg: pesoAlqueireKg,
+    valorAlqueire: valorAlqueire,
+    pagamentoId: pagamentoId,
+  );
 }
 
 /// Serviço aprovado (ex.: desbrota, colheita, pulverização), com ou sem
@@ -91,6 +164,24 @@ class Servico extends Entidade {
     }
   }
 
+  /// `true` quando é café colhido, contado em alqueires.
+  bool get colheita => unidadeProducao == unidadeColheita;
+
+  /// Este serviço com outras [pessoas], mantendo o resto.
+  Servico comPessoas(List<ProducaoPessoa> pessoas) => Servico(
+    operacao: operacao,
+    data: data,
+    talhaoIds: talhaoIds,
+    pessoas: pessoas,
+    unidadeProducao: unidadeProducao,
+    observacao: observacao,
+    lancamentoCampoId: lancamentoCampoId,
+    aplicacaoId: aplicacaoId,
+    criadoPor: criadoPor,
+    criadoEm: criadoEm,
+    id: id,
+  );
+
   /// Soma da produção de quem tem quantidade preenchida; `null` quando ninguém
   /// informou quantidade.
   double? get totalProducao {
@@ -128,7 +219,16 @@ class FiltroServicos {
 
 /// Onde ficam os serviços aprovados (`servico`, `servico_talhao`, `servico_pessoa`).
 abstract interface class ServicoRepository {
+  /// Grava o serviço e devolve como ficou.
+  ///
+  /// Na colheita, cada pessoa volta com o peso e o valor do alqueire do dia e
+  /// os alqueires calculados. Ao regravar um serviço, quem já recebeu fica
+  /// como estava: só muda o que ainda não foi pago.
   Future<Servico> salvar(Servico servico);
+
+  /// Apaga o serviço [id]. Devolve `false` se ele não existe e recusa quando
+  /// alguém já recebeu por ele.
+  Future<bool> remover(int id);
 
   Future<Servico?> buscarPorId(int id);
 
@@ -145,11 +245,30 @@ abstract interface class ServicoRepository {
   ]);
 }
 
+DadoInvalidoException _jaPago() => DadoInvalidoException(
+  'colheita',
+  'alguém já recebeu por este lançamento; desfaça o acerto antes',
+);
+
+/// Com alguém já pago, o serviço continua no mesmo dia, talhão e trabalho.
+void _exigirMesmoTrabalho(Servico antes, Servico depois) {
+  if (antes.data != depois.data ||
+      antes.operacao.id != depois.operacao.id ||
+      antes.talhaoIds.length != depois.talhaoIds.length ||
+      !antes.talhaoIds.toSet().containsAll(depois.talhaoIds)) {
+    throw _jaPago();
+  }
+}
+
 /// Repositório em memória de serviços aprovados.
 class ServicoRepositoryMemoria implements ServicoRepository {
   final _registros = <int, Servico>{};
   int _proximoId = 1;
   bool bancoIndisponivel = false;
+
+  /// Põe o peso e o valor do alqueire em um serviço de colheita. Quem liga é
+  /// o repositório da colheita, dono dessas medidas.
+  Servico Function(Servico servico)? medirColheita;
 
   void _exigirBanco(String operacao) {
     if (bancoIndisponivel) {
@@ -183,12 +302,51 @@ class ServicoRepositoryMemoria implements ServicoRepository {
       }
     }
     final id = servico.id ?? _proximoId;
+    var gravado = servico;
+    final pagos = [
+      for (final p in _registros[id]?.pessoas ?? const <ProducaoPessoa>[])
+        if (p.pago) p,
+    ];
+    if (pagos.isNotEmpty) {
+      _exigirMesmoTrabalho(_registros[id]!, servico);
+      final jaPagos = {for (final p in pagos) p.pessoaId};
+      gravado = servico.comPessoas([
+        ...pagos,
+        for (final p in servico.pessoas)
+          if (!jaPagos.contains(p.pessoaId)) p,
+      ]);
+    }
+    if (gravado.colheita && medirColheita != null) {
+      gravado = medirColheita!(gravado);
+    }
     servico.definirId(id);
-    _registros[id] = servico;
+    gravado.definirId(id);
+    _registros[id] = gravado;
     if (id >= _proximoId) {
       _proximoId = id + 1;
     }
-    return servico;
+    return gravado;
+  }
+
+  /// Troca as pessoas do serviço [id] sem passar pelas regras de [salvar]
+  /// (marcar como pago, refazer a conta).
+  void trocarPessoas(int id, List<ProducaoPessoa> pessoas) {
+    _exigirBanco('salvar serviço');
+    _registros[id] = _registros[id]!.comPessoas(pessoas);
+  }
+
+  @override
+  Future<bool> remover(int id) async {
+    _exigirBanco('remover serviço');
+    final servico = _registros[id];
+    if (servico == null) {
+      return false;
+    }
+    if (servico.pessoas.any((p) => p.pago)) {
+      throw _jaPago();
+    }
+    _registros.remove(id);
+    return true;
   }
 
   @override
@@ -303,10 +461,20 @@ class ServicoRepositoryMysql implements ServicoRepository {
           'criado_por': servico.criadoPor,
         };
         int id;
+        var jaPagos = const <int>{};
         if (servico.id == null) {
           id = await inserirLinha(t, 'servico', valores);
         } else {
           id = servico.id!;
+          jaPagos = await _pessoasPagas(t, id);
+          if (jaPagos.isNotEmpty) {
+            final antes = await t.execute(
+              'SELECT * FROM servico WHERE id_servico = :id',
+              {'id': id},
+            );
+            final atual = await _carregarEmLote(t, [antes.rows.first.assoc()]);
+            _exigirMesmoTrabalho(atual.single, servico);
+          }
           await atualizarLinha(
             t,
             'servico',
@@ -318,9 +486,11 @@ class ServicoRepositoryMysql implements ServicoRepository {
           await t.execute('DELETE FROM servico_talhao WHERE id_servico = :id', {
             'id': id,
           });
-          await t.execute('DELETE FROM servico_pessoa WHERE id_servico = :id', {
-            'id': id,
-          });
+          await t.execute(
+            'DELETE FROM servico_pessoa '
+            'WHERE id_servico = :id AND id_pagamento_colheita IS NULL',
+            {'id': id},
+          );
         }
         for (final talhaoId in servico.talhaoIds) {
           await t.execute(
@@ -330,19 +500,62 @@ class ServicoRepositoryMysql implements ServicoRepository {
           );
         }
         for (final pessoa in servico.pessoas) {
+          if (jaPagos.contains(pessoa.pessoaId)) {
+            continue;
+          }
           await inserirLinha(t, 'servico_pessoa', {
             'id_servico': id,
             'id_pessoa_equipe': pessoa.pessoaId,
             'quantidade': pessoa.quantidade == null
                 ? null
                 : arredondar(pessoa.quantidade!, 2),
+            'peso_kg': pessoa.pesoKg == null
+                ? null
+                : arredondar(pessoa.pesoKg!, 2),
           });
+        }
+        if (servico.colheita) {
+          await medirColheita(t, servicoId: id);
         }
         return id;
       });
       servico.definirId(novoId);
-      return servico;
+      if (!servico.colheita) {
+        return servico;
+      }
+      final r = await conexao.execute(
+        'SELECT * FROM servico WHERE id_servico = :id',
+        {'id': novoId},
+      );
+      return (await _carregarEmLote(conexao, [r.rows.first.assoc()])).single;
     });
+  }
+
+  @override
+  Future<bool> remover(int id) {
+    return _banco.usar('remover serviço', (conexao) {
+      return conexao.transactional((t) async {
+        if ((await _pessoasPagas(t, id)).isNotEmpty) {
+          throw _jaPago();
+        }
+        // Os talhões e as pessoas do serviço saem junto (ON DELETE CASCADE).
+        final r = await t.execute(
+          'DELETE FROM servico WHERE id_servico = :id',
+          {'id': id},
+        );
+        return r.affectedRows.toInt() > 0;
+      });
+    });
+  }
+
+  /// Quem já recebeu por este serviço. Trava as linhas até o fim da transação.
+  Future<Set<int>> _pessoasPagas(MySQLConnection t, int servicoId) async {
+    final r = await t.execute(
+      'SELECT id_pessoa_equipe FROM servico_pessoa '
+      'WHERE id_servico = :id AND id_pagamento_colheita IS NOT NULL FOR UPDATE',
+      {'id': servicoId},
+    );
+    return {for (final l in r.rows) inteiro(l.colAt(0))};
   }
 
   @override
@@ -489,7 +702,9 @@ class ServicoRepositoryMysql implements ServicoRepository {
 
     final pessoasPorServico = <int, List<ProducaoPessoa>>{};
     final pessoasRes = await conexao.execute(
-      'SELECT id_servico, id_pessoa_equipe, quantidade FROM servico_pessoa '
+      'SELECT id_servico, id_pessoa_equipe, quantidade, peso_kg, '
+      'peso_alqueire_kg, valor_alqueire, id_pagamento_colheita '
+      'FROM servico_pessoa '
       'WHERE id_servico IN ($inClause) ORDER BY id_servico, id_servico_pessoa',
     );
     for (final linha in pessoasRes.rows) {
@@ -501,6 +716,12 @@ class ServicoRepositoryMysql implements ServicoRepository {
             ProducaoPessoa(
               pessoaId: inteiro(m['id_pessoa_equipe']),
               quantidade: decimalOuNulo(m['quantidade']),
+              pesoKg: decimalOuNulo(m['peso_kg']),
+              pesoAlqueireKg: decimalOuNulo(m['peso_alqueire_kg']),
+              valorAlqueire: decimalOuNulo(m['valor_alqueire']),
+              pagamentoId: m['id_pagamento_colheita'] == null
+                  ? null
+                  : inteiro(m['id_pagamento_colheita']),
             ),
           );
     }

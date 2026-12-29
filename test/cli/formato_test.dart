@@ -284,4 +284,22 @@ void main() {
       },
     );
   });
+
+  test('comPonto não dobra o ponto', () {
+    expect(comPonto('Confira o ano'), 'Confira o ano.');
+    expect(comPonto('Confira o ano.'), 'Confira o ano.');
+    expect(comPonto('Foi em 10/08/2026?'), 'Foi em 10/08/2026?');
+  });
+
+  group('entreAspas', () {
+    test('mostra o que a pessoa escreveu', () {
+      expect(entreAspas('dez'), '"dez"');
+      expect(entreAspas('9' * 40), '"${'9' * 40}"');
+    });
+
+    test('de um texto enorme mostra só o começo, sem quebrar um emoji', () {
+      expect(entreAspas('9' * 41), '"${'9' * 40}..."');
+      expect(entreAspas('☕🌱' * 5000), '"${'☕🌱' * 20}..."');
+    });
+  });
 }

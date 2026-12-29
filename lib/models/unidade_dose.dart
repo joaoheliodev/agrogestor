@@ -17,6 +17,9 @@ enum UnidadeDose {
 
   const UnidadeDose(this.texto);
 
+  /// A milésima parte da base: `mL` ou `g`.
+  String get medidaPequena => this == litrosPorHectare ? 'mL' : 'g';
+
   /// Converte o texto do banco (`L/ha` ou `kg/ha`) na unidade correspondente.
   ///
   /// Lança [DadoInvalidoException] para qualquer outro texto.

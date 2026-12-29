@@ -259,6 +259,17 @@ void main() {
         ),
         throwsA(isA<DadoInvalidoException>()),
       );
+      // Os números que o banco não guarda: 0,1 mL e um bilhão de litros.
+      for (final (quantidade, unidade) in [(0.1, 'mL'), (1e9, 'L')]) {
+        await expectLater(
+          consultas.registrarEntradaGalpao(
+            insumoId: ex.orkestra.id!,
+            quantidade: quantidade,
+            unidade: unidade,
+          ),
+          throwsA(isA<DadoInvalidoException>()),
+        );
+      }
     });
 
     test('o estoque se compara com os últimos 12 meses', () async {

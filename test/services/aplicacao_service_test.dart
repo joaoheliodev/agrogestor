@@ -83,6 +83,7 @@ void main() {
     int? comOperacao,
     double? comChuva,
     MotivoReaplicacao? comMotivo,
+    bool confirmado = false,
   }) {
     return servico.registrar(
       data: DateTime(2026, 11, 6),
@@ -93,6 +94,7 @@ void main() {
       taxaLitrosPorHa: comTaxa,
       horasAteChuva: comChuva,
       motivoReaplicacao: comMotivo,
+      confirmado: confirmado,
     );
   }
 
@@ -661,6 +663,124 @@ void main() {
       });
 
       expect(mensagem, 'Dose inválida: -5.0 mL/ha');
+    });
+
+    // Uma dose que virava 0 no banco fazia o Início e o Histórico deixarem
+    // de abrir.
+    test('dose que o banco arredondaria para zero', () async {
+      Future<String?> aoRegistrar(DoseInformada dose) => mensagemDoErroAsync(
+        () => registrar(comDoses: [dose], confirmado: true),
+      );
+
+      expect(
+        await aoRegistrar(
+          DoseInformada(
+            insumoId: idOrkestra,
+            dosePrevista: 0.0004,
+            unidade: 'mL/ha',
+          ),
+        ),
+        'Dado inválido: dose prevista (número pequeno demais: o menor é 0,001 '
+        'mL por hectare)',
+      );
+      expect(
+        await aoRegistrar(
+          DoseInformada(
+            insumoId: idBoro,
+            dosePrevista: 0.0003,
+            unidade: 'g/ha',
+          ),
+        ),
+        'Dado inválido: dose prevista (número pequeno demais: o menor é 0,001 '
+        'g por hectare)',
+      );
+      expect(
+        await aoRegistrar(liquida(real: 0.0004)),
+        startsWith('Dado inválido: dose aplicada (número pequeno demais'),
+      );
+      expect(await aplicacoes.listarTodos(), isEmpty);
+    });
+
+    test('dose com menos de 1 mL ou 1 g pede para conferir', () async {
+      Future<String?> aoRegistrar(DoseInformada dose) =>
+          mensagemDoErroAsync(() => registrar(comDoses: [dose]));
+
+      expect(
+        await aoRegistrar(
+          DoseInformada(
+            insumoId: idOrkestra,
+            dosePrevista: 0.4,
+            unidade: 'mL/ha',
+          ),
+        ),
+        contains(
+          'dose de Orkestra SC (0,4 mL por hectare é muito pouco; confira se '
+          'não era em litros)',
+        ),
+      );
+      expect(
+        await aoRegistrar(
+          DoseInformada(insumoId: idBoro, dosePrevista: 0.3, unidade: 'g/ha'),
+        ),
+        contains(
+          '0,3 g por hectare é muito pouco; confira se não era em '
+          'quilos',
+        ),
+      );
+      expect(
+        await aoRegistrar(liquida(real: 0.345)),
+        contains('dose aplicada de Orkestra SC (0,345 mL por hectare'),
+      );
+      expect(await aplicacoes.listarTodos(), isEmpty);
+    });
+
+    test('dose pequena confirmada é guardada inteira', () async {
+      await registrar(
+        comDoses: [
+          DoseInformada(
+            insumoId: idOrkestra,
+            dosePrevista: 0.4,
+            doseRealizada: 0.425,
+            unidade: 'mL/ha',
+          ),
+        ],
+        confirmado: true,
+      );
+
+      final item = (await aplicacoes.listarTodos()).single.insumos.single;
+      expect(item.dosePrevista, closeTo(0.0004, 1e-12));
+      expect(item.doseRealizada, closeTo(0.000425, 1e-12));
+    });
+
+    test('dose pequena que ainda cabe no banco, e zero aplicado', () async {
+      await registrar(
+        comDoses: [
+          DoseInformada(
+            insumoId: idBoro,
+            dosePrevista: 3,
+            doseRealizada: 0,
+            unidade: 'g/ha',
+          ),
+        ],
+      );
+
+      expect(await aplicacoes.listarTodos(), hasLength(1));
+    });
+
+    test('dose maior do que cabe no banco', () async {
+      final mensagem = await mensagemDoErroAsync(
+        () => registrar(
+          comDoses: [
+            DoseInformada(
+              insumoId: idOrkestra,
+              dosePrevista: 10000000,
+              unidade: 'L/ha',
+            ),
+          ],
+        ),
+      );
+
+      expect(mensagem, 'Dado inválido: dose prevista (número grande demais)');
     });
   });
 
