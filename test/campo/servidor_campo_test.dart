@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/logs/registro_seguranca.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:test/test.dart';
 
@@ -464,6 +465,20 @@ void main() {
       );
       expect(r.status, 503, reason: '${r.json}');
       expect((r.json as Map)['erro'], contains('guardado no celular'));
+
+      // Só a anotação fica no celular: quem cadastra tem de tentar de novo.
+      (a.repos.areas as AreaRepositoryMemoria).bancoIndisponivel = true;
+      final cadastro = await a.servidor.responder(
+        PedidoCampo(
+          'POST',
+          '/api/admin/cadastros/area',
+          sessao: await entrar(a.admin.id!, 'senha-forte'),
+          corpo: jsonEncode({'nome': 'Sem banco'}),
+        ),
+      );
+      expect(cadastro.status, 503, reason: '${cadastro.json}');
+      expect((cadastro.json as Map)['erro'], semConexaoComOBanco);
+      (a.repos.areas as AreaRepositoryMemoria).bancoIndisponivel = false;
 
       // O banco voltou: o mesmo lançamento entra normalmente.
       (a.repos.talhoes as TalhaoRepositoryMemoria).bancoIndisponivel = false;

@@ -20,6 +20,7 @@ import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/telas/gastos/campos_do_gasto.dart';
 import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 
 /// O que a pessoa mandou para a tela Gastos e ainda não foi guardado.
@@ -142,7 +143,7 @@ class AcoesGastos {
     } on DadoInvalidoException catch (erro) {
       return voltar(comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
-      return voltar(erro.mensagem);
+      return voltar(fraseNaTela(erro));
     } on FormatException catch (erro) {
       return voltar(erro.message);
     }

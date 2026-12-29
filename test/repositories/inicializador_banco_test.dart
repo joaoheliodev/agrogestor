@@ -339,4 +339,31 @@ DB_PASSWORD=123
       );
     });
   });
+
+  group('fraseNaTela', () {
+    test('banco que caiu: diz o que fazer, sem prometer que nada entrou', () {
+      final frase = fraseNaTela(
+        PersistenciaException(
+          'salvar talhão',
+          causa: const SocketException('Connection reset by peer'),
+        ),
+      );
+      expect(frase, semConexaoComOBanco);
+      expect(frase, isNot(contains('persistência')));
+      expect(frase, isNot(contains('nada foi')));
+    });
+
+    test('outro erro do banco também não mostra texto técnico', () {
+      final frase = fraseNaTela(
+        PersistenciaException('salvar talhão', causa: 'Data too long'),
+      );
+      expect(frase, isNot(contains('persistência')));
+      expect(frase, contains('tente de novo'));
+    });
+
+    test('erro que a pessoa pode arrumar continua com a frase dele', () {
+      final erro = DadoInvalidoException('hectares', 'deve ser maior que zero');
+      expect(fraseNaTela(erro), erro.mensagem);
+    });
+  });
 }

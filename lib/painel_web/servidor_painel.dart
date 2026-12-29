@@ -27,6 +27,7 @@ import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -421,13 +422,21 @@ class ServidorPainel {
       // O detalhe vai para logs/erros.log; a tela não mostra texto do erro
       // (pode ter dado digitado pelo usuário ou detalhe do banco).
       RegistroErros.registrar('painel ${req.method} $caminho', erro, pilha);
+      final semBanco =
+          erro is PersistenciaException && falhaDeConexaoComBanco(erro);
       await _enviarAviso(
         req,
-        status: HttpStatus.internalServerError,
-        titulo: 'Não deu para abrir esta tela',
-        texto:
-            'O problema ficou anotado. Tente de novo; se continuar, avise '
-            'quem cuida do sistema.',
+        status: semBanco
+            ? HttpStatus.serviceUnavailable
+            : HttpStatus.internalServerError,
+        titulo: semBanco
+            ? 'O sistema está sem conexão com o banco'
+            : 'Não deu para abrir esta tela',
+        texto: semBanco
+            ? 'O que já estava guardado continua lá. Espere um minuto e tente '
+                  'de novo; se continuar, avise quem cuida do sistema.'
+            : 'O problema ficou anotado. Tente de novo; se continuar, avise '
+                  'quem cuida do sistema.',
         link: (href: '/', texto: 'Voltar ao início'),
       );
     }
@@ -756,7 +765,7 @@ class ServidorPainel {
     } on DadoInvalidoException catch (erro) {
       await voltar(comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
-      await voltar(erro.mensagem);
+      await voltar(fraseNaTela(erro));
     } on FormatException catch (erro) {
       await voltar(erro.message);
     }
@@ -1303,7 +1312,7 @@ class ServidorPainel {
             erro is DadoInvalidoException &&
                 const {'aprovacoes', 'equipe'}.contains(abaDestino)
             ? '${erro.frase}.'
-            : erro.mensagem,
+            : fraseNaTela(erro),
         extra: parte,
       );
     } on FormatException catch (erro) {
@@ -1972,7 +1981,12 @@ class ServidorPainel {
     } on FormatException catch (erro) {
       await _redirecionar(req, aba: 'folha', erro: erro.message, extra: parte);
     } on SystemAgroException catch (erro) {
-      await _redirecionar(req, aba: 'folha', erro: erro.mensagem, extra: parte);
+      await _redirecionar(
+        req,
+        aba: 'folha',
+        erro: fraseNaTela(erro),
+        extra: parte,
+      );
     } catch (erro) {
       // Só o tipo do erro vai para o log: a mensagem pode ter um pedaço da
       // planilha (salário, nome).

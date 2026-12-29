@@ -1552,6 +1552,12 @@ function textoOutro(texto, rotulo, bloco) {
   return t;
 }
 
+// O sistema guarda até [casas] casas depois da vírgula. Um número menor que
+// isso viraria zero, e o servidor recusa: avisa já, sem esperar o envio.
+function pequenoDemais(valor, casas) {
+  return valor > 0 && Math.round(valor * 10 ** casas) === 0;
+}
+
 function validarQtdProducao(texto, nomePessoa) {
   const n = numero(texto);
   if (n === null) return null;
@@ -1563,6 +1569,9 @@ function validarQtdProducao(texto, nomePessoa) {
   }
   if (n > LIMITE_PRODUCAO) {
     throw new ErroFormulario('Quantidade de ' + nomePessoa + ' grande demais (máximo 1.000.000).', 'bloco-pessoas');
+  }
+  if (pequenoDemais(n, 2)) {
+    throw new ErroFormulario('Quantidade de ' + nomePessoa + ' pequena demais: o menor é 0,01. Confira a vírgula.', 'bloco-pessoas');
   }
   return n;
 }
@@ -1681,6 +1690,7 @@ function montarLancamento() {
       if (Number.isNaN(qtd)) throw new ErroFormulario('"' + p.qtd + '" não é um número' + n + '. Use só números e vírgula, ex.: 1,5', 'bloco-produtos');
       if (!(qtd > 0)) throw new ErroFormulario('A quantidade gasta precisa ser maior que zero' + n + '.', 'bloco-produtos');
       if (qtd > LIMITE_QTD) throw new ErroFormulario('Quantidade grande demais' + n + '. Confira.', 'bloco-produtos');
+      if (pequenoDemais(qtd, 3)) throw new ErroFormulario('Quantidade pequena demais' + n + ': o menor é 0,001. Confira a vírgula e a medida.', 'bloco-produtos');
       const item = { quantidade: qtd, unidade: p.unidade || 'L' };
       let chave;
       if (p.insumo === OUTRO) {
@@ -1712,6 +1722,7 @@ function montarLancamento() {
         throw new ErroFormulario('Bombas ou tanques: use um número maior que zero, ou deixe em branco.', 'bloco-tanques');
       }
       if (tanques > 999999) throw new ErroFormulario('Número de tanques grande demais. Confira.', 'bloco-tanques');
+      if (pequenoDemais(tanques, 2)) throw new ErroFormulario('Número de tanques pequeno demais: o menor é 0,01. Confira a vírgula.', 'bloco-tanques');
       d.tanques = tanques;
     }
     if (e.choveu === 'sim') {

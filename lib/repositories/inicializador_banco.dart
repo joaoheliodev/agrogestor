@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
+import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -136,6 +137,24 @@ bool falhaDeConexaoComBanco(Object erro) {
     'closed',
   ].any(texto.contains);
 }
+
+/// O que a tela diz quando o banco não responde. Não promete que nada foi
+/// gravado: a conexão pode cair depois de o banco guardar e antes de ele
+/// responder.
+const semConexaoComOBanco =
+    'O sistema ficou sem conexão com o banco. Espere um minuto e, antes de '
+    'salvar de novo, veja se já ficou guardado.';
+
+/// A frase de um [erro] para quem usa o site. O texto de
+/// [PersistenciaException] ("Erro de persistência: salvar talhão") serve para
+/// o terminal, e o detalhe dele já está em `logs/erros.log`.
+String fraseNaTela(SystemAgroException erro) => switch (erro) {
+  PersistenciaException() when falhaDeConexaoComBanco(erro) =>
+    semConexaoComOBanco,
+  PersistenciaException() =>
+    'Não deu certo agora. O problema ficou anotado; tente de novo.',
+  _ => erro.mensagem,
+};
 
 /// Traduz falhas técnicas de configuração ou conexão AWS em mensagem clara em
 /// português para o usuário rural e para a equipe.

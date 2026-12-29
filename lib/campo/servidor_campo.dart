@@ -269,11 +269,13 @@ class ServidorCampo {
         // depois. Com 400 ele marcaria como recusado e pararia de tentar.
         return RespostaCampo.erro(
           503,
-          'O servidor está sem o banco agora. O que você anotou fica '
-          'guardado no celular e vai sozinho depois.',
+          p.caminho == '/api/lancamentos'
+              ? 'O servidor está sem o banco agora. O que você anotou fica '
+                    'guardado no celular e vai sozinho depois.'
+              : semConexaoComOBanco,
         );
       }
-      return RespostaCampo.erro(400, e.mensagem);
+      return RespostaCampo.erro(400, fraseNaTela(e));
     } on SystemAgroException catch (e) {
       return RespostaCampo.erro(400, e.mensagem);
     } on FormatException catch (e) {

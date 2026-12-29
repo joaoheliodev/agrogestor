@@ -224,6 +224,12 @@ await caso('quantidade de produto com letra é recusada com explicação', async
   verdade((await msg()).includes('não é um número'), await msg());
 });
 
+await caso('quantidade pequena demais avisa na hora, sem esperar o envio', async () => {
+  await cel.fill('.produto__qtd >> nth=0', '0,0002');
+  await conferir();
+  verdade((await msg()).includes('o menor é 0,001'), await msg());
+});
+
 await caso('quantidade zero ou negativa é recusada', async () => {
   await cel.fill('.produto__qtd >> nth=0', '0');
   await conferir();

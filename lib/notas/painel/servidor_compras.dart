@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/util/um_por_vez.dart';
 
 /// As compras no navegador: a tela "Compras e notas" (resumo, notas, gastos,
@@ -150,7 +151,9 @@ class ServidorCompras {
     } on _ErroDoPedido catch (erro) {
       _escreverJson(resposta, erro.status, {'erro': erro.mensagem});
     } on SystemAgroException catch (erro) {
-      _escreverJson(resposta, HttpStatus.badRequest, {'erro': erro.mensagem});
+      _escreverJson(resposta, HttpStatus.badRequest, {
+        'erro': fraseNaTela(erro),
+      });
     } catch (erro, pilha) {
       // O detalhe fica no registro de erros: pode ter dado digitado.
       RegistroErros.registrar('compras ${pedido.method} $caminho', erro, pilha);
