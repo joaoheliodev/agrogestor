@@ -2,6 +2,8 @@
 /// importar com acento, maiúscula ou pontuação.
 library;
 
+import 'package:caderno_fazenda/models/validacoes.dart' show umEspacoSo;
+
 const Map<String, String> _semAcento = {
   'á': 'a', 'à': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', //
   'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', //
@@ -32,13 +34,12 @@ String normalizar(String? texto) {
       .trim();
 }
 
-String _semAcentoNemEspacoSobrando(String texto) => texto
-    .trim()
-    .toLowerCase()
-    .split('')
-    .map((letra) => _semAcento[letra] ?? letra)
-    .join()
-    .replaceAll(_espacos, ' ');
+String _semAcentoNemEspacoSobrando(String texto) =>
+    umEspacoSo(texto)
+        .toLowerCase()
+        .split('')
+        .map((letra) => _semAcento[letra] ?? letra)
+        .join();
 
 /// Se dois nomes são o mesmo para o banco, que não diferencia acento nem
 /// maiúscula: `São José` e `SAO JOSE`. A pontuação conta, ao contrário de

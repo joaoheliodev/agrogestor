@@ -4,13 +4,21 @@ import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 
 final RegExp _espacos = RegExp(r'\s+');
 
-/// [texto] sem espaço nas pontas e com um só entre as palavras, que é como os
-/// nomes são gravados ([textoObrigatorio]). Quem procura um nome digitado
-/// passa por aqui, senão "Sede  Nova" não acha a "Sede Nova" que já existe.
-String umEspacoSo(String texto) => texto.trim().replaceAll(_espacos, ' ');
+/// O que vem colado de uma mensagem ou de um PDF e não aparece na tela: as
+/// letras de controle e as que só mudam o lado ou a junção do texto.
+final RegExp _invisiveis = RegExp(
+  r'[\p{Cf}\u0000-\u0008\u000E-\u001F\u007F-\u009F]',
+  unicode: true,
+);
 
-/// Tira os espaços das pontas de [valor], deixa um só entre as palavras e
-/// recusa texto nulo ou vazio.
+/// [texto] sem espaço nas pontas, com um só entre as palavras e sem letra que
+/// não aparece, que é como os nomes são gravados ([textoObrigatorio]). Quem
+/// procura um nome digitado passa por aqui, senão "Sede  Nova" não acha a
+/// "Sede Nova" que já existe.
+String umEspacoSo(String texto) =>
+    texto.replaceAll(_invisiveis, '').trim().replaceAll(_espacos, ' ');
+
+/// O [valor] como [umEspacoSo] deixa. Recusa texto nulo ou vazio.
 ///
 /// Dois espaços seguidos não aparecem na tela: "São  José" virava um segundo
 /// cadastro igual a "São José" para quem olha.

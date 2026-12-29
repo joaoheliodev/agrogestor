@@ -586,10 +586,13 @@ void main() {
           lancar('Adubo 1a parcela'),
           recusa('Tipo de gasto: já existe um com esse nome'),
         );
-        await expectLater(
-          lancar('Uniforme', pessoas: [2147483647]),
-          recusa('Funcionário: um dos marcados não está mais na equipe'),
-        );
+        // O segundo nem cabe na coluna.
+        for (final ninguem in [2147483647, 9223372036854775807]) {
+          await expectLater(
+            lancar('Uniforme', pessoas: [ninguem]),
+            recusa('Funcionário: um dos marcados não está mais na equipe'),
+          );
+        }
         for (final (conta, valor) in [
           ('Cooperativa São José', 900.0),
           ('COOPERATIVA SAO JOSE', 950.0),

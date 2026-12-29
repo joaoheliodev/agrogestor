@@ -423,8 +423,9 @@ class _Gravacao {
     } on MySQLServerException catch (erro) {
       // O gasto já está gravado nesta transação: quem falta é o funcionário.
       // Vai pelo número do erro porque, conforme a versão e as permissões do
-      // usuário, o MySQL não diz o nome da regra (1216, e não 1452).
-      if (erro.errorCode case 1452 || 1216) {
+      // usuário, o MySQL não diz o nome da regra (1216, e não 1452). O 1264 é
+      // de um número que nem cabe na coluna.
+      if (erro.errorCode case 1452 || 1216 || 1264) {
         throw DadoInvalidoException(
           'funcionário',
           'um dos marcados não está mais na equipe. Marque de novo',

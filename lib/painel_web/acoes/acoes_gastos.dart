@@ -348,7 +348,9 @@ class AcoesGastos {
       mes: _mes(form, 'mes'),
       vencimento: vencimento,
       pessoas: [
-        for (final p in form['pessoas'] ?? const <String>[]) ?int.tryParse(p),
+        for (final p in form['pessoas'] ?? const <String>[])
+          int.tryParse(p) ??
+              (throw const FormatException('Escolha um funcionário da lista.')),
       ],
       observacao: form.texto('observacao') ?? '',
       forma: forma,

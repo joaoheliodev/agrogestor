@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
+import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:mysql_client_plus/exception.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Usuários e lançamentos do celular no MySQL (script
@@ -21,23 +23,38 @@ class CampoRepositoryMysql implements CampoRepository {
   @override
   Future<UsuarioCampo> salvarUsuario(UsuarioCampo usuario) {
     return _banco.usar('salvar usuário do celular', (conexao) async {
-      await gravarLinha(
-        conexao,
-        usuario,
-        tabela: 'usuario_campo',
-        colunaId: 'id_usuario_campo',
-        nomeEntidade: 'usuário',
-        valores: {
-          'nome': usuario.nome,
-          'papel': usuario.papel.codigo,
-          'segredo_hash': usuario.segredoHash,
-          'ativo': usuario.ativo ? 1 : 0,
-          'tentativas_erradas': usuario.tentativasErradas,
-          'bloqueado_ate': _dataHora(usuario.bloqueadoAte),
-          'bloqueios': usuario.bloqueios,
-          'versao_sessao': usuario.versaoSessao,
-        },
-      );
+      try {
+        await gravarLinha(
+          conexao,
+          usuario,
+          tabela: 'usuario_campo',
+          colunaId: 'id_usuario_campo',
+          nomeEntidade: 'usuário',
+          valores: {
+            'nome': usuario.nome,
+            'papel': usuario.papel.codigo,
+            'segredo_hash': usuario.segredoHash,
+            'ativo': usuario.ativo ? 1 : 0,
+            'tentativas_erradas': usuario.tentativasErradas,
+            'bloqueado_ate': _dataHora(usuario.bloqueadoAte),
+            'bloqueios': usuario.bloqueios,
+            'versao_sessao': usuario.versaoSessao,
+          },
+        );
+      } on MySQLServerException catch (erro) {
+        if (erro.errorCode != 1062) {
+          rethrow;
+        }
+        // Para o banco, "2º" e "2o" ou "ß" e "ss" são o mesmo nome.
+        final r = await conexao.execute(
+          'SELECT nome FROM usuario_campo WHERE nome = :nome',
+          {'nome': usuario.nome},
+        );
+        throw DadoInvalidoException(
+          'nome do usuário',
+          'já existe "${r.rows.first.colAt(0)}"',
+        );
+      }
       return usuario;
     });
   }
