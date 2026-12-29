@@ -15,6 +15,7 @@
 --   * registro pelo celular (usuario_campo, lancamento_campo e 5 ligações);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
 --   * colheita do café (talhao_alqueire, pagamento_colheita);
+--   * balança da colheita (importacao_balanca, pesagem_balanca, balanca_pessoa, balanca_talhao);
 --   * parâmetros operacionais (parametros_fazenda);
 --   * quando foi baixada cada cópia dos dados (copia_dados);
 --   * os 14 triggers de auditoria e imutabilidade do histórico (sem DEFINER);
@@ -649,7 +650,30 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_pessoa (
     CONSTRAINT ck_lcpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
 );
 
--- Serviço aprovado (com ou sem produto/aplicação).
+-- Um arquivo da balança da colheita que foi guardado. Desfeito,
+-- continua na lista, sem as pesagens.
+CREATE TABLE IF NOT EXISTS importacao_balanca (
+    id_importacao_balanca INT           NOT NULL AUTO_INCREMENT,
+    id_operacao           INT           NULL,
+    primeiro_dia          DATE          NOT NULL,
+    ultimo_dia            DATE          NOT NULL,
+    pesagens              INT           NOT NULL,
+    pessoas               INT           NOT NULL,
+    quilos                DECIMAL(14,2) NOT NULL,
+    alqueires             DECIMAL(14,2) NOT NULL,
+    criado_por            VARCHAR(80)   NOT NULL,
+    criado_em             DATETIME      NOT NULL,
+    desfeito_por          VARCHAR(80)   NULL,
+    desfeito_em           DATETIME      NULL,
+
+    CONSTRAINT pk_importacao_balanca PRIMARY KEY (id_importacao_balanca),
+    CONSTRAINT fk_impbalanca_operacao
+        FOREIGN KEY (id_operacao) REFERENCES operacao (id_operacao)
+        ON DELETE SET NULL
+);
+
+-- Serviço aprovado (com ou sem produto/aplicação). O que veio da
+-- balança diz de qual arquivo.
 CREATE TABLE IF NOT EXISTS servico (
     id_servico          INT          NOT NULL AUTO_INCREMENT,
     id_operacao         INT          NOT NULL,
@@ -660,6 +684,7 @@ CREATE TABLE IF NOT EXISTS servico (
     id_aplicacao        INT          NULL,
     criado_por          INT          NULL,
     criado_em           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id_importacao_balanca INT        NULL,
 
     CONSTRAINT pk_servico PRIMARY KEY (id_servico),
     CONSTRAINT uq_servico_lancamento UNIQUE (id_lancamento_campo),
@@ -677,6 +702,9 @@ CREATE TABLE IF NOT EXISTS servico (
     CONSTRAINT fk_servico_criado_por
         FOREIGN KEY (criado_por)
         REFERENCES usuario_campo (id_usuario_campo),
+    CONSTRAINT fk_servico_balanca
+        FOREIGN KEY (id_importacao_balanca)
+        REFERENCES importacao_balanca (id_importacao_balanca),
     INDEX idx_servico_data (data_servico),
     INDEX idx_servico_operacao (id_operacao)
 );
@@ -793,6 +821,71 @@ CREATE TABLE IF NOT EXISTS servico_pessoa (
     CONSTRAINT ck_serpessoa_quantidade
         CHECK (quantidade IS NULL OR quantidade > 0),
     CONSTRAINT ck_serpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
+);
+
+-- Cada pesagem como a balança escreveu, de quem é, em que talhão e em
+-- que serviço entrou. Sem serviço, foi tirada da conta.
+CREATE TABLE IF NOT EXISTS pesagem_balanca (
+    id_pesagem_balanca    INT           NOT NULL AUTO_INCREMENT,
+    id_importacao_balanca INT           NOT NULL,
+    linha                 INT           NOT NULL,
+    pesada_em             DATETIME      NOT NULL,  -- hora da balança, sem fuso
+    numero                INT           NOT NULL,
+    codigo_pessoa         VARCHAR(20)   NOT NULL,
+    nome_pessoa           VARCHAR(80)   NOT NULL,
+    usuario               VARCHAR(80)   NOT NULL,
+    nome_talhao           VARCHAR(80)   NOT NULL,
+    bruto_kg              DECIMAL(10,2) NOT NULL,
+    liquido_kg            DECIMAL(10,2) NOT NULL,
+    tara_kg               DECIMAL(10,2) NOT NULL,
+    peso_alqueire_kg      DECIMAL(6,2)  NOT NULL,
+    id_pessoa_equipe      INT           NOT NULL,
+    id_talhao             INT           NULL,
+    alqueires             DECIMAL(12,2) NOT NULL,
+    id_servico            INT           NULL,
+    motivo                VARCHAR(255)  NULL,
+    mudada_por            VARCHAR(80)   NULL,
+
+    CONSTRAINT pk_pesagem_balanca PRIMARY KEY (id_pesagem_balanca),
+    CONSTRAINT uq_pesagem_balanca UNIQUE (pesada_em, numero),
+    CONSTRAINT fk_pesagem_importacao
+        FOREIGN KEY (id_importacao_balanca)
+        REFERENCES importacao_balanca (id_importacao_balanca),
+    CONSTRAINT fk_pesagem_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe),
+    CONSTRAINT fk_pesagem_talhao
+        FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
+        ON DELETE SET NULL,
+    CONSTRAINT fk_pesagem_servico
+        FOREIGN KEY (id_servico) REFERENCES servico (id_servico),
+    CONSTRAINT ck_pesagem_liquido CHECK (liquido_kg > 0),
+    CONSTRAINT ck_pesagem_alqueire CHECK (peso_alqueire_kg > 0),
+    CONSTRAINT ck_pesagem_alqueires CHECK (alqueires > 0)
+);
+
+-- Quem é cada nome da balança, para não perguntar de novo.
+CREATE TABLE IF NOT EXISTS balanca_pessoa (
+    codigo           VARCHAR(20) COLLATE utf8mb4_0900_as_cs NOT NULL,
+    nome             VARCHAR(80) COLLATE utf8mb4_0900_as_cs NOT NULL,
+    id_pessoa_equipe INT NOT NULL,
+
+    CONSTRAINT pk_balanca_pessoa PRIMARY KEY (codigo, nome),
+    CONSTRAINT fk_balpessoa_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe)
+        ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS balanca_talhao (
+    usuario   VARCHAR(80) COLLATE utf8mb4_0900_as_cs NOT NULL,
+    nome      VARCHAR(80) COLLATE utf8mb4_0900_as_cs NOT NULL,
+    id_talhao INT NOT NULL,
+
+    CONSTRAINT pk_balanca_talhao PRIMARY KEY (usuario, nome),
+    CONSTRAINT fk_baltalhao_talhao
+        FOREIGN KEY (id_talhao) REFERENCES talhao (id_talhao)
+        ON DELETE CASCADE
 );
 
 -- ============================================================

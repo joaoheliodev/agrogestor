@@ -125,7 +125,7 @@ Future<List<int>> inserirLinhas(
   List<Map<String, Object?>> linhas,
 ) async {
   final ids = <int>[];
-  for (final lote in _emLotes(linhas)) {
+  for (final lote in emLotes(linhas)) {
     final colunas = lote.first.keys;
     final valores = [
       for (final linha in lote)
@@ -149,14 +149,15 @@ Future<void> apagarLinhas(
   String colunaId,
   List<int> ids,
 ) async {
-  for (final lote in _emLotes(ids)) {
+  for (final lote in emLotes(ids)) {
     await conexao.execute(
       'DELETE FROM $tabela WHERE $colunaId IN (${lote.join(', ')})',
     );
   }
 }
 
-Iterable<List<T>> _emLotes<T>(List<T> itens) sync* {
+/// Parte [itens] em pedaços que cabem num comando.
+Iterable<List<T>> emLotes<T>(List<T> itens) sync* {
   for (var i = 0; i < itens.length; i += _linhasPorComando) {
     yield itens.sublist(i, min(i + _linhasPorComando, itens.length));
   }

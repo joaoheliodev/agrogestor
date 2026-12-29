@@ -1,3 +1,5 @@
+import 'package:caderno_fazenda/balanca/balanca_repository.dart';
+import 'package:caderno_fazenda/balanca/balanca_repository_mysql.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -53,6 +55,9 @@ class Repositorios {
   /// Peso e valor do alqueire de cada talhão e pagamentos da colheita.
   final ColheitaRepository colheita;
 
+  /// Arquivos da balança da colheita e quem é quem neles.
+  final BalancaRepository balanca;
+
   /// Entradas manuais de insumos no galpão informadas na sessão atual.
   final EstoqueMemoria entradasEstoque;
 
@@ -61,6 +66,8 @@ class Repositorios {
 
   /// Leitor somente-leitura do MySQL (estoque físico e histórico de triggers).
   final LeitorConsultaMysql? leitorConsultaMysql;
+
+  final ConexaoMysql? _banco;
 
   Repositorios({
     required this.origem,
@@ -74,15 +81,18 @@ class Repositorios {
     PessoaEquipeRepository? pessoas,
     ServicoRepository? servicos,
     ColheitaRepository? colheita,
+    BalancaRepository? balanca,
     this.avisoOffline,
     EstoqueMemoria? entradasEstoque,
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
+    this._banco,
   }) : pessoas = pessoas ?? PessoaEquipeRepositoryMemoria(),
        servicos = servicos ??= ServicoRepositoryMemoria(),
        colheita =
            colheita ??
            ColheitaRepositoryMemoria(servicos as ServicoRepositoryMemoria),
+       balanca = balanca ?? BalancaRepositoryMemoria(),
        entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
        auditoria = auditoria ?? AuditoriaMemoria();
 
@@ -131,7 +141,15 @@ class Repositorios {
       pessoas: PessoaEquipeRepositoryMysql(banco),
       servicos: ServicoRepositoryMysql(banco, operacoes: operacoes),
       colheita: ColheitaRepositoryMysql(banco),
+      balanca: BalancaRepositoryMysql(banco),
       leitorConsultaMysql: LeitorConsultaMysql(banco),
+      banco: banco,
     );
   }
+
+  /// Faz [tudo] de uma vez só: se algo der errado no meio, nada do que os
+  /// repositórios gravaram fica. Na memória não há como voltar atrás, então
+  /// quem chama confere tudo antes de gravar.
+  Future<T> juntos<T>(String operacao, Future<T> Function() tudo) =>
+      _banco?.transacao(operacao, (_) => tudo()) ?? tudo();
 }

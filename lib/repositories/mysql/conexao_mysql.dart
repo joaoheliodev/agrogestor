@@ -8,6 +8,9 @@ import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
+/// A vez de um pedido na fila, com a conexão que ele usa do começo ao fim.
+typedef _Vez = ({ConexaoMysql banco, MySQLConnection conexao});
+
 /// Conexão com o MySQL (AWS RDS) compartilhada pelos repositórios MySQL.
 ///
 /// Abre a conexão com TLS por padrão, conferindo o certificado do servidor
@@ -56,10 +59,13 @@ class ConexaoMysql {
   /// Fim do pedido que está usando a conexão agora (a fila de [usar]).
   Future<void> _fila = Future<void>.value();
 
-  /// Marca, na zona do Dart, que o código já está dentro de um [usar] desta
-  /// conexão (um repositório chamando outro): aí não entra na fila de novo,
-  /// senão esperaria por ele mesmo para sempre.
-  static final Object _chaveDentroDeUsar = Object();
+  /// Guarda, na zona do Dart, a vez do pedido que está usando a conexão. Quem
+  /// já está dentro de um [usar] (um repositório chamando outro) não entra na
+  /// fila de novo, senão esperaria por ele mesmo para sempre.
+  static final Object _chaveDaVez = Object();
+
+  /// Guarda, na zona do Dart, a conexão que está numa [transacao].
+  static final Object _chaveDaTransacao = Object();
 
   ConexaoMysql._(
     this._conexao,
@@ -173,35 +179,57 @@ class ConexaoMysql {
   ///
   /// Um [usar] por vez: se outro pedido está usando a conexão, este espera a
   /// vez. Um [usar] dentro de outro (um repositório chamando outro) roda na
-  /// hora, na vez do de fora.
+  /// hora, na vez do de fora e na mesma conexão: se ela cair no meio, o pedido
+  /// inteiro falha, em vez de continuar em outra e gravar só um pedaço.
   Future<T> usar<T>(
     String operacao,
     Future<T> Function(MySQLConnection conexao) acao,
   ) async {
-    if (identical(Zone.current[_chaveDentroDeUsar], this)) {
-      return _executar(operacao, acao, aplicarTimeout: false);
+    if (Zone.current[_chaveDaVez] case final _Vez vez
+        when identical(vez.banco, this)) {
+      return _executar(vez.conexao, operacao, acao, aplicarTimeout: false);
     }
     final anterior = _fila;
     final minhaVez = Completer<void>();
     _fila = minhaVez.future;
     await anterior;
     try {
+      await _garantirConectado();
+      final conexao = _conexao;
       return await runZoned(
-        () => _executar(operacao, acao, aplicarTimeout: true),
-        zoneValues: {_chaveDentroDeUsar: this},
+        () => _executar(conexao, operacao, acao, aplicarTimeout: true),
+        zoneValues: {_chaveDaVez: (banco: this, conexao: conexao)},
       );
     } finally {
       minhaVez.complete();
     }
   }
 
+  /// Como [usar], mas grava tudo ou nada: se [acao] falhar, nada fica.
+  ///
+  /// Uma [transacao] dentro de outra (um repositório chamando outro) entra na
+  /// de fora. No MySQL, começar uma dentro da outra fecharia a primeira.
+  Future<T> transacao<T>(
+    String operacao,
+    Future<T> Function(MySQLConnection t) acao,
+  ) => usar(
+    operacao,
+    (conexao) => identical(Zone.current[_chaveDaTransacao], conexao)
+        ? acao(conexao)
+        : conexao.transactional(
+            (t) => runZoned(
+              () => acao(t),
+              zoneValues: {_chaveDaTransacao: conexao},
+            ),
+          ),
+  );
+
   Future<T> _executar<T>(
+    MySQLConnection conexaoAtual,
     String operacao,
     Future<T> Function(MySQLConnection conexao) acao, {
     required bool aplicarTimeout,
   }) async {
-    await _garantirConectado();
-    final conexaoAtual = _conexao;
     Future<T>? futuro;
     try {
       final emExecucao = acao(conexaoAtual);

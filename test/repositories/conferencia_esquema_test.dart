@@ -92,10 +92,12 @@ void main() {
       triggers: 14,
       fusoServidor: 'UTC',
     );
-    // A colheita usa as mesmas tabelas, então o script dela vem depois.
+    // A colheita e a balança usam as mesmas tabelas, então os scripts delas
+    // vêm depois.
     expect(conferencia.scriptsQueFaltam, [
       'servicos_campo.sql',
       'colheita.sql',
+      'balanca.sql',
     ]);
     expect(conferencia.completo, isFalse);
   });
@@ -111,6 +113,19 @@ void main() {
     expect({for (final p in faltam) p.script}, {'colheita.sql'});
     // Sem o script a tela Colheita e o celular dão erro: o instalador precisa
     // parar antes de trocar a versão.
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+  });
+
+  test('banco com a colheita e sem a balança: pede só o balanca.sql', () {
+    final daBalanca = {
+      for (final p in pecasDoBanco)
+        if (p.script == 'balanca.sql') p.nome,
+    };
+    final b = _bancoSem(daBalanca);
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect({for (final p in faltam) p.nome}, daBalanca);
+    expect({for (final p in faltam) p.script}, {'balanca.sql'});
+    // Todo serviço gravado passa pela coluna nova: sem ela o site não salva.
     expect(faltam.every((p) => p.obrigatoria), isTrue);
   });
 
