@@ -588,7 +588,7 @@ class AprovacaoService {
         chegando[provisorio] = nome;
         return provisorio;
       });
-      if (!_estavaNoDia(equipe[id]!, dia)) {
+      if (!equipe[id]!.estavaNoDia(dia)) {
         chegando[id] = nome;
       }
       return id;
@@ -650,11 +650,6 @@ class AprovacaoService {
         else
           p,
     ];
-  }
-
-  static bool _estavaNoDia(PessoaEquipe pessoa, DateTime dia) {
-    final saida = pessoa.dataSaida;
-    return pessoa.ativo || (saida != null && !saida.isBefore(dia));
   }
 
   static List<ProducaoPessoa> _resolverPessoasParaServico(
