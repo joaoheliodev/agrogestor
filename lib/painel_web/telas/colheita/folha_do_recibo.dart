@@ -195,7 +195,7 @@ void _linha(StringBuffer buffer, LinhaColheita l, Map<int, Talhao> talhoes) {
   final peso = quantidadeBr(q.pesoAlqueireKg ?? 0, 2);
   final balanca = kg == null
       ? ''
-      : '<small>${quantidadeBr(kg, 2)} kg${l.daBalanca ? ' na balança, média de $peso kg' : ', a $peso kg'} o alqueire</small>';
+      : '<small>${quantidadeBr(kg, 2)} kg${l.daBalanca ? ' na balança, média de $peso&nbsp;kg' : ', a $peso kg'} o alqueire</small>';
   buffer.writeln(
     '<tr><td>${formatarData(l.data)}</td>'
     '<td>${esc(talhoes[l.talhaoId]?.nome ?? '#${l.talhaoId}')}$balanca</td>'

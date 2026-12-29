@@ -16,7 +16,7 @@ import 'package:caderno_fazenda/painel_web/pecas_painel.dart' show esc;
 import 'package:caderno_fazenda/painel_web/telas/colheita/arquivo_da_balanca.dart'
     show pesagensPorPagina;
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart'
-    show linkDaColheita;
+    show linkDaColheita, linkDoPesoEValor;
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:test/test.dart';
 
@@ -648,7 +648,7 @@ void main() {
       final recibo = await painel.abrir('$acerto');
       expect(
         recibo,
-        contains('505,5 kg na balança, média de 28,61 kg o alqueire'),
+        contains('505,5 kg na balança, média de 28,61&nbsp;kg o alqueire'),
       );
     });
 
@@ -758,6 +758,17 @@ void main() {
             contains(esc('7 (sete) Baixo')),
           ),
         );
+        // O aviso já abre no dia em que o arquivo começa.
+        final link = linkDoPesoEValor(atras(3));
+        expect(await painel.abrir('$foi'), contains(link));
+        await c.medida(c.talhoes['Usuario 12']!, valor: 28, desde: atras(60));
+        expect(
+          await painel.abrir(
+            '/?aba=colheita&ver=medidas&desde=${dataIso(atras(3))}',
+          ),
+          contains('name="desde" value="${dataIso(atras(3))}"'),
+        );
+
         for (final t in c.talhoes.values) {
           await c.medida(t, valor: 30, peso: 20, desde: atras(30));
         }

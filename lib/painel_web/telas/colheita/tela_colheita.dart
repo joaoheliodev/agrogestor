@@ -56,6 +56,11 @@ String linkDaColheita(
 }) =>
     linkDaAba('colheita', parametros: {'ver': parte, ...mais}, ancora: ancora);
 
+/// Endereço de **Peso e valor** para preencher o que falta [desde] um dia. Sem
+/// ele a tela abre no dia de hoje, e o que já foi colhido continuaria sem.
+String linkDoPesoEValor(DateTime desde) =>
+    linkDaColheita('medidas', mais: {'desde': dataIso(desde)});
+
 /// Endereço do recibo de cada um dos [pagamentos], para imprimir.
 String linkDosRecibos(Iterable<int?> pagamentos) =>
     '/colheita/recibo?id=${pagamentos.join(',')}';

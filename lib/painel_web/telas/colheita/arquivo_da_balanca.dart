@@ -89,7 +89,7 @@ class ArquivoDaBalanca extends ParteDaColheita {
           titulo: 'Falta o valor do alqueire',
           detalheHtml:
               'Em ${esc(nomesJuntos([for (final id in aberto.semValor) _nomeDoTalhao(id)]..sort()))}. '
-              'Preencha em <a href="${linkDaColheita('medidas')}">Peso e valor</a>.',
+              'Preencha em <a href="${linkDoPesoEValor(_arquivo.primeiroDia)}">Peso e valor</a>.',
         );
       }
       _porDia(buffer);
@@ -114,8 +114,7 @@ class ArquivoDaBalanca extends ParteDaColheita {
 <section aria-labelledby="titulo-balanca-dia">
   <div class="cc-table-header"><h2 id="titulo-balanca-dia">Por dia e talhão</h2></div>
   <div class="cc-table-scroll${grupos.length > 12 ? ' cc-lista-alta' : ''}"><table class="cc-tabela"><thead><tr>
-    <th>Dia</th><th>Talhão</th><th class="cc-num">Pessoas</th><th class="cc-num">Alqueires</th>
-    <th class="cc-no-print"><span class="cc-so-leitor">Pesagens</span></th></tr></thead><tbody>''',
+    <th>Dia</th><th>Talhão</th><th class="cc-num cc-hide-mobile">Pessoas</th><th class="cc-num">Alqueires</th></tr></thead><tbody>''',
     );
     final ordem = grupos.keys.toList()
       ..sort(
@@ -129,10 +128,10 @@ class ArquivoDaBalanca extends ParteDaColheita {
       final soma = somarGuardadas(grupos[chave]!);
       final nome = _nomeDoTalhao(talhaoId);
       buffer.writeln(
-        '<tr><td>${formatarData(dia)}</td><td><strong>${esc(nome)}</strong></td>'
-        '<td class="cc-num">${soma.pessoas}</td>'
-        '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)} kg</small></td>'
-        '<td class="cc-no-print"><a href="${_link(dia: dia, talhaoId: talhaoId)}" aria-label="Ver as pesagens de ${esc(nome)}, ${formatarData(dia)}">Ver pesagens</a></td></tr>',
+        '<tr><td>${formatarData(dia)}</td>'
+        '<td><a href="${_link(dia: dia, talhaoId: talhaoId)}" aria-label="Ver as pesagens de ${esc(nome)}, ${formatarData(dia)}"><strong>${esc(nome)}</strong></a></td>'
+        '<td class="cc-num cc-hide-mobile">${soma.pessoas}</td>'
+        '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)}&nbsp;kg</small></td></tr>',
       );
     }
     buffer.writeln('</tbody></table></div></section>');
@@ -210,7 +209,7 @@ class ArquivoDaBalanca extends ParteDaColheita {
       return;
     }
     buffer.writeln('''
-<form method="get" action="/" class="cc-filtros cc-no-print">
+<form method="get" action="/" class="cc-filtros cc-antes cc-no-print">
   <input type="hidden" name="aba" value="colheita">
   <input type="hidden" name="ver" value="balanca">
   <input type="hidden" name="arquivo" value="${_arquivo.id}">''');

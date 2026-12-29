@@ -50,7 +50,8 @@ class AcoesColheita {
       'de': ?form.texto('de'),
       'ate': ?form.texto('ate'),
     },
-    'medidas' || 'tirar-medida' => const {'ver': 'medidas'},
+    'medidas' ||
+    'tirar-medida' => {'ver': 'medidas', 'desde': ?form.texto('era_desde')},
     _ when acao.startsWith('balanca-') => AcoesBalanca.aoDarErrado(form),
     _ => const {'ver': 'recibos'},
   };

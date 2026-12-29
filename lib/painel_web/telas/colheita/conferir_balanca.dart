@@ -139,7 +139,7 @@ class ConferirBalanca extends ParteDaColheita {
         '<td><strong>${esc(nome ?? talhao.nome)}</strong>'
         '<small>${esc(nome == null ? talhao.usuario : talhao.nome)}</small></td>'
         '<td class="cc-num cc-hide-mobile">${soma.pessoas}</td>'
-        '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)} kg</small></td></tr>',
+        '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)}&nbsp;kg</small></td></tr>',
       );
     }
     buffer.writeln('</tbody></table></div>');
@@ -240,7 +240,7 @@ class ConferirBalanca extends ParteDaColheita {
 
   static String _quanto(SomaDaBalanca soma) =>
       '${alqueiresPorExtenso(soma.alqueires)}'
-      '<small>${contar(soma.pesagens, 'pesagem', 'pesagens')}, ${quantidadeBr(soma.quilos, 2)} kg</small>';
+      '<small>${contar(soma.pesagens, 'pesagem', 'pesagens')}, ${quantidadeBr(soma.quilos, 2)}&nbsp;kg</small>';
 
   void _talhoes(StringBuffer buffer) {
     final novos = [

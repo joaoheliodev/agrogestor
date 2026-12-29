@@ -58,6 +58,7 @@ class CarregadorColheita {
         hoje: hoje,
         talhoes: talhoes,
         medidas: await _colheita.listarMedidas(),
+        desde: lerDataIsoOpcional(q['desde']),
         pagina: pagina,
         pedirConferencia: conferir,
       ),
