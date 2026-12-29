@@ -574,7 +574,9 @@ class BalancaService {
     if (mudadas.isEmpty) {
       throw DadoInvalidoException(
         'correção',
-        'escolha a pessoa ou o talhão certo, ou diga se a pesagem conta',
+        pessoaId == null && talhaoId == null && naConta == null
+            ? 'escolha a pessoa ou o talhão certo, ou diga se a pesagem conta'
+            : 'as pesagens marcadas já estão assim',
       );
     }
     return mudadas;

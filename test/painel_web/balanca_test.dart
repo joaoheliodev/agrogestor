@@ -586,7 +586,15 @@ void main() {
       );
       expect(
         await erro({'pesagem': caixas(tela).first, 'motivo': 'x'}),
-        startsWith('Correção: '),
+        startsWith('Correção: escolha a pessoa ou o talhão certo'),
+      );
+      expect(
+        await erro({
+          'pesagem': caixas(tela).first,
+          'motivo': 'x',
+          'conta': 'voltar',
+        }),
+        'Correção: as pesagens marcadas já estão assim.',
       );
       expect(
         await erro({

@@ -104,6 +104,7 @@ void main() {
     test('os dois manuais ensinam a colheita', () {
       expect(manualTrabalhador, contains('# Ajuda - Colheita do café'));
       expect(manualAdministrador, contains('# Admin Ajuda - Colheita do café'));
+      expect(manualAdministrador, contains('### Com o arquivo da balança'));
       expect(manualTrabalhador, isNot(contains('`medidas`')));
     });
 

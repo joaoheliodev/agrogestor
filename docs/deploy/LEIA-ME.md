@@ -159,6 +159,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/gastos.sql
    dart run tool/aplicar_sql.dart banco/colheita.sql
    dart run tool/aplicar_sql.dart banco/dose_precisa.sql
+   dart run tool/aplicar_sql.dart banco/balanca.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -487,6 +488,24 @@ site que está no ar continua funcionando depois deles.
 
 O celular dos funcionários pega a tela nova sozinho na próxima vez que abrir com
 sinal. Os serviços da colheita passam a contar em `alqueires`.
+
+### Arquivo da balança (dezembro de 2026)
+
+Esta versão precisa do `banco/balanca.sql`, que guarda os arquivos da balança e
+quem é quem neles. Ele vem depois do `banco/colheita.sql`, só acrescenta, pode
+rodar de novo, e o site que está no ar continua funcionando depois dele.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/balanca.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                   # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
+4. Confira os talhões em **Cadastros** antes do primeiro arquivo: a tela pergunta
+   qual é cada talhão da balança, e ele precisa estar na lista.
 
 ### Menu do lado esquerdo, tela inicial e cópia dos dados (23/12/2026)
 

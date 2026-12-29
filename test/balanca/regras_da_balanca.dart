@@ -571,7 +571,7 @@ void regrasDaBalanca({
       await expectLater(c.corrigir(id, [109]), recusa('escolha a pessoa'));
       await expectLater(
         c.corrigir(id, [109], talhao: seteBaixo),
-        recusa('escolha a pessoa'),
+        recusa('já estão assim'),
       );
       await expectLater(
         c.corrigir(id, [109], talhao: seteCima, motivo: 'a' * 256),

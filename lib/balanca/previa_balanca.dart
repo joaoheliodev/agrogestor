@@ -421,7 +421,8 @@ List<String> avisosDaBalanca(
       'Tem dia de mais de $diasAtrasColheitaComum dias atrás: '
           '${formatarData(velhos.first)}'
           '${velhos.length == 1 ? '' : ' até ${formatarData(velhos.last)}'}. '
-          'Confira se não é um arquivo antigo.',
+          'Confira se não é um arquivo antigo: colheita que já foi paga '
+          'apareceria para pagar de novo.',
     if (pesos.isNotEmpty)
       'Alqueire de ${nomesJuntos([for (final p in pesos) '${quantidadeBr(p, 2)} kg'])} '
           'é fora do comum. Confira o peso que a balança estava usando.',

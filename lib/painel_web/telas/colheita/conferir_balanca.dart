@@ -384,8 +384,8 @@ class ConferirBalanca extends ParteDaColheita {
   static String _eAMesma(String campo, bool? resposta, {bool varias = false}) =>
       '''
 <div class="cc-check-grid cc-check-grid--curto">
-  <label class="cc-check-card"><input type="radio" name="$campo" value="sim"${resposta == true ? ' checked' : ''}><span>${varias ? 'São as mesmas' : 'É a mesma'}, não somar</span></label>
-  <label class="cc-check-card"><input type="radio" name="$campo" value="nao"${resposta == false ? ' checked' : ''}><span>${varias ? 'São outras' : 'É outra'}, somar</span></label>
+  <label class="cc-check-card"><input type="radio" name="$campo" value="sim"${resposta == true ? ' checked' : ''}><span>${varias ? 'São as mesmas, não somar' : 'É a mesma, não somar'}</span></label>
+  <label class="cc-check-card"><input type="radio" name="$campo" value="nao"${resposta == false ? ' checked' : ''}><span>${varias ? 'São outras, somar' : 'É outra, somar'}</span></label>
 </div>''';
 
   void _recusadas(StringBuffer buffer, {bool perguntar = true}) {
@@ -403,7 +403,7 @@ class ConferirBalanca extends ParteDaColheita {
     if (perguntar) {
       buffer.writeln(
         '<label class="cc-check-card cc-conferi"><input type="checkbox" name="sem_recusadas" value="sim"${conferindo.escolhas.semAsRecusadas ? ' checked' : ''}>'
-        '<span>Guardar sem ${recusadas.length == 1 ? 'essa linha' : 'essas linhas'}</span></label>',
+        '<span>${recusadas.length == 1 ? 'Guardar sem essa linha' : 'Guardar sem essas linhas'}</span></label>',
       );
     }
     buffer.writeln('</section>');

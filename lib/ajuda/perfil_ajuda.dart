@@ -322,6 +322,24 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'cada pessoa.',
   ),
   PerguntaFrequente(
+    'Como lanço a colheita com o arquivo da balança?',
+    'Em "Colheita", na parte "Balança", com o arquivo CSV que ela exporta.\n'
+        '1. Escolha o arquivo, sem abrir e salvar no Excel, e toque em '
+        '"Conferir o arquivo".\n'
+        '2. Diga quem é cada nome e qual é cada talhão. Quem o sistema já '
+        'conhece vem certo.\n'
+        '3. Confira o "Total" e toque em "Guardar na colheita".\n'
+        'Pode mandar um arquivo que repete dias: nada entra em dobro.',
+  ),
+  PerguntaFrequente(
+    'Uma pesagem da balança saiu no nome errado. Como arrumo?',
+    'Em "Colheita", na parte "Balança", tocando nos dias do arquivo.\n'
+        '1. Em "Pesagens", ache as erradas e marque.\n'
+        '2. Em "Corrigir", escolha a "Pessoa certa" ou o "Talhão certo".\n'
+        '3. Escreva o "Motivo" e toque em "Salvar correção".\n'
+        'Se a pessoa já recebeu por ela, desfaça antes o acerto em "Recibos".',
+  ),
+  PerguntaFrequente(
     'O valor ou o peso do alqueire mudou. Onde troco?',
     'Em "Colheita", na parte "Peso e valor".\n'
         '1. Em "Vale a partir de", escolha o dia em que passou a valer.\n'

@@ -30,7 +30,7 @@ Os cadastros ficam em dois lugares e valem para os dois: no painel, em **"Cadast
 
 # Admin Ajuda - Colheita do café
 
-A tela **"Colheita"**, no menu, cuida da colheita inteira: quanto cada pessoa colheu, quanto isso vale e o que já foi pago. Ela tem cinco partes: **"Lançar"**, **"Acerto"**, **"Colhido"**, **"Recibos"** e **"Peso e valor"**.
+A tela **"Colheita"**, no menu, cuida da colheita inteira: quanto cada pessoa colheu, quanto isso vale e o que já foi pago. Ela tem seis partes: **"Lançar"**, **"Balança"**, **"Acerto"**, **"Colhido"**, **"Recibos"** e **"Peso e valor"**.
 
 ## 1. Antes de começar a colheita
 1. **Peso e valor do alqueire:** em **"Colheita"**, parte **"Peso e valor"**, escreva quanto pesa (em quilos) e quanto vale 1 alqueire de cada talhão. Cada talhão tem o seu. Se o valor for igual em todos, escreva em **"Mesmo valor em todos"** e toque em **"Repetir em todos"**.
@@ -55,6 +55,33 @@ O funcionário anota a colheita no celular e você confere em **"Aprovações"**
 - **Nome que não está na equipe:** se for **"Pessoa nova"**, ela entra em Temporários quando você aprovar. Se já tem cadastro com outro nome, escolha o nome certo na lista. Para deixar de fora, escolha **"Tirar da lista"**.
 - Dia, talhão ou medida errados: abra **"Corrigir o dia, o talhão ou a medida"** antes de aprovar.
 - Só depois de aprovada a colheita entra nas contas e no acerto.
+
+### Com o arquivo da balança
+A parte **"Balança"** lê o arquivo que a balança exporta e lança tudo de uma vez: quem colheu, em qual talhão, em que dia e quantos alqueires.
+1. Tire o arquivo da balança, em CSV. Não abra e salve no Excel, porque isso estraga as horas e os pesos.
+2. Em **"Colheita"**, parte **"Balança"**, escolha o arquivo e toque em **"Conferir o arquivo"**. A tela mostra o que tem nele, e nada foi guardado ainda.
+3. Em **"Quem é cada um"**, escolha na lista a pessoa de cada nome da balança. Os nomes parecidos vêm primeiro. Para quem não está na equipe, escolha **"Cadastrar pessoa nova"** e confira o nome.
+4. Em **"Qual é cada talhão"**, faça o mesmo com os talhões. A balança corta os nomes compridos.
+5. Confira o **"Total"** e o **"Serviço"** e toque em **"Guardar na colheita"**. Se faltar alguma resposta, a tela diz qual é, e o que você já respondeu continua lá.
+
+Você só responde uma vez: nos próximos arquivos, quem o sistema já conhece vem certo. Pode mandar um arquivo que repete dias, porque a pesagem que já está guardada não entra de novo. Não traga arquivo de colheita que já foi paga por fora: ela apareceria para pagar outra vez.
+
+Os alqueires saem de cada pesagem, com o peso do alqueire que estava na balança naquela hora. O valor do alqueire continua sendo o de **"Peso e valor"**.
+
+O que a tela pode perguntar:
+- **"Já tinha colheita anotada"**: alguém já anotou, à mão ou pelo celular, a colheita da mesma pessoa no mesmo dia e talhão. Escolha **"São as mesmas, não somar"**, para não pagar duas vezes, ou **"São outras, somar"**. Dá para responder um por um.
+- **"Fora do comum"**: dia muito antigo, peso do alqueire estranho ou alguém com alqueires demais. Confira e, se for isso mesmo, marque **"Conferi, está certo"**.
+- **Linhas que não deram para ler:** a tela diz qual é a linha e o motivo. Para guardar o resto, marque **"Guardar sem essas linhas"**.
+- **Ainda não sei quem é:** escolha **"Deixar de fora por enquanto"**. Quando souber, mande o mesmo arquivo de novo: só entra o que faltou.
+- **Dois talhões que ficam com o mesmo nome na balança** (como 7 (sete) Cima e 7 (sete) Baixo): a tela pergunta em todo arquivo qual é. Se o arquivo tiver pesagens dos dois, guarde em um e depois corrija as outras.
+
+### Corrigir o que veio da balança
+1. Em **"Balança"**, na lista **"Arquivos guardados"**, toque nos dias do arquivo. O **"Corrigir"** de um lançamento da balança leva para o mesmo lugar.
+2. Em **"Pesagens"**, escolha o dia, o talhão ou a pessoa, toque em **"Mostrar"** e marque as pesagens erradas.
+3. Em **"Corrigir"**, escolha a **"Pessoa certa"** ou o **"Talhão certo"**. Se a pesagem não vale, escolha **"Tirar da colheita"** em **"Entra na colheita?"**.
+4. Escreva o **"Motivo"** e toque em **"Salvar correção"**. Se a balança vai repetir o mesmo engano, marque antes **"Já vir assim nos próximos arquivos"**.
+
+Se trouxe o arquivo errado, abra ele e toque em **"Desfazer este arquivo"**: tudo o que veio dele sai da colheita, e dá para mandar de novo. Quando alguém já recebeu por ele, desfaça antes o acerto, em **"Recibos"**.
 
 ## 3. O valor ou o peso mudou no meio da colheita
 Em **"Peso e valor"**, escreva o número novo e, em **"Vale a partir de"**, o dia em que passou a valer. O que foi colhido antes desse dia continua com o peso e o valor antigos, e o que já foi pago não muda.
@@ -102,6 +129,7 @@ Em **"Colhido"**, escolha **"Esta semana"**, **"Este mês"** ou a colheita do an
 - **"Falta o valor"** ou **"A soma ainda não está completa"**: algum talhão está sem o peso ou o valor do alqueire. Preencha em **"Peso e valor"**.
 - **"Conferi"**: aparece quando um número está fora do comum (alguém com alqueires demais num dia, peso ou valor do alqueire muito diferente). Confira e, se estiver certo, marque a caixa e salve de novo.
 - **"Não entrou nos gastos"**, em **"Recibos"**: toque em **"Lançar nos gastos"**.
+- **"Escolha o arquivo de novo"**, em **"Balança"**: a conferência ficou aberta por mais de uma hora, ou o arquivo já foi guardado. Se foi guardado, ele está na lista logo abaixo.
 
 ---
 
@@ -220,7 +248,7 @@ Ele funciona de dois jeitos:
 ## Resumo das principais telas
 - **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Se der erro, o que você digitou continua na tela.
 - **"Aprovações":** a fila do celular, da mais antiga para a mais nova. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
-- **"Colheita":** quanto cada pessoa colheu, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
+- **"Colheita":** quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
 - **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado.
@@ -403,7 +431,7 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 | `Aprovações` | O que veio do celular: aprovar, corrigir antes de aprovar ou recusar com motivo. |
 | `Nova aplicação` | Anotar uma aplicação pelo escritório, com a conta de área, calda e produto aparecendo enquanto você digita. |
 | `Serviços` | O que já foi aprovado, por talhão, por pessoa e por semana, com **"Baixar planilha"** e **"Imprimir"**. |
-| `Colheita` | Quanto cada pessoa colheu, o peso e o valor do alqueire de cada talhão, o acerto por dias e os recibos. |
+| `Colheita` | Quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto por dias e os recibos. |
 | `Histórico` | As aplicações, com o motivo de cada alerta, e as últimas alterações feitas no sistema. |
 | `Estoque` | Saldo do galpão, planejado, quanto comprar e **"Anotar entrada"**. |
 | `Compras e notas` | Compras, notas fiscais (XML da NF-e), gastos e preços por período. **"Trazer nota"** lê o XML. |

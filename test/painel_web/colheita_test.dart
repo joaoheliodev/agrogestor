@@ -958,6 +958,19 @@ void main() {
         ),
       );
     }
+    for (final (acao, campo) in [
+      ('lancar', 'data'),
+      ('acerto', 'pessoa_id'),
+      ('turma', 'de'),
+      ('medidas', 'era_desde'),
+      ('balanca-guardar', 'previa'),
+      ('balanca-corrigir', 'arquivo'),
+      ('balanca-desfazer', 'arquivo'),
+    ]) {
+      final foi = await painel.mandar('colheita/$acao', {campo: colado});
+      expect('$foi'.length, lessThan(3000), reason: acao);
+      expect((await painel.pedir('$foi')).status, 200, reason: acao);
+    }
   });
 
   test('nome com sinal de HTML não vira página', () async {

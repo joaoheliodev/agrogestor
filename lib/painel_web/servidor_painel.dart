@@ -2237,11 +2237,14 @@ class ServidorPainel {
     final destino = Uri(
       path: '/',
       queryParameters: {
-        ..._lugarNaTela(req, aba),
-        ...extra,
-        'aba': aba,
-        'ok': ?ok,
-        'erro': ?_curta(erro),
+        for (final MapEntry(:key, :value) in {
+          ..._lugarNaTela(req, aba),
+          ...extra,
+          'aba': aba,
+          'ok': ?ok,
+          'erro': ?erro,
+        }.entries)
+          key: _curto(value),
       },
       fragment: ancora,
     );
@@ -2254,10 +2257,10 @@ class ServidorPainel {
     await req.response.close();
   }
 
-  /// A frase de erro repete o que foi digitado: um texto colado por engano não
-  /// pode ir inteiro no endereço da página.
-  static String? _curta(String? erro) =>
-      erro == null || erro.length <= 500 ? erro : '${erro.substring(0, 499)}…';
+  /// O recado e o lugar da tela repetem o que foi digitado: um texto colado por
+  /// engano não pode ir inteiro no endereço da página.
+  static String _curto(String texto) =>
+      texto.length <= 500 ? texto : '${texto.substring(0, 499)}…';
 
   /// Os filtros e a página da lista de onde o pedido saiu, para a pessoa
   /// voltar ao mesmo lugar depois de salvar.
