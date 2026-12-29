@@ -153,11 +153,12 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   administrador aprovando, 29 do painel do escritório (menu, calculadora,
   rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
   parâmetros, tela de 360 px, página de outro site), 22 do sistema online
-  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 31
+  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 41
   da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
-  temporários) e 31 dos gastos (lançar com foto, cheque, extrato do banco, para
-  resolver, funcionários, PDFs). Precisa de Node e Playwright, e cada servidor
-  recém-aberto:
+  temporários), 31 do arquivo da balança (conferir, dizer quem é quem, guardar,
+  corrigir, desfazer) e 31 dos gastos (lançar com foto, cheque, extrato do
+  banco, para resolver, funcionários, PDFs). Precisa de Node e Playwright, e
+  cada servidor recém-aberto:
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -171,6 +172,9 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
   dart run test/navegador/colheita_servidor.dart &
   node test/navegador/colheita.mjs
+
+  dart run test/navegador/balanca_servidor.dart &
+  node test/navegador/balanca.mjs
 
   dart run test/navegador/gastos_servidor.dart &
   node test/navegador/gastos.mjs
@@ -191,6 +195,7 @@ lib/
   painel_web/   painel, tela inicial, login e app instalável; assets/ tem a logo, a letra e o CSS (nada vem de fora)
   notas/        NF-e XML, planilha de notas, compras
   colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
+  balanca/      o arquivo que a balança exporta: leitura, prévia e guardar na colheita
   despesas/     gastos, cheques, o que vem todo mês, recibos e extrato do banco
   extrato_pdf/  os PDFs dos gastos: o da dona da fazenda e o da lista filtrada
   folha/        folha de pagamento (banco separado)
@@ -227,7 +232,8 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
   tolerância de sobredose, doses sólidas por 1000 L (`g/1000L`, `kg/1000L`) e a
   capacidade do trator.
 - **Celular:** foto opcional.
-- **Colheita:** ler a planilha da balança, quando ela chegar.
+- **Balança da colheita:** falta a fazenda dizer se paga por pesagem ou por um
+  peso só no dia (veja [`docs/colheita/balanca.md`](docs/colheita/balanca.md)).
 - **Gastos:** conferir a leitura do extrato com um arquivo OFX de verdade do
   banco da fazenda.
 - **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
