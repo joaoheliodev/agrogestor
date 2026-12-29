@@ -112,6 +112,43 @@ corrigido e com teste:
 | R8 | A correção de um administrador desfazia, sem avisar, a que outro salvou no meio. | Pede para olhar de novo. |
 | R9 | Folha: o que não cabe no banco passava pela prévia e dava "tente de novo em alguns minutos". | Aparece na conferência, com a linha. |
 
+## Terceira rodada (28 e 29/12/2026)
+
+A colheita, os gastos, a medida e a dose, e a leitura da balança, na mesma cópia
+local com MySQL 8.4. Nenhuma tela caiu e nada errado foi gravado. Sobraram
+recados ruins, todos corrigidos e com teste:
+
+| # | O que acontecia | Como ficou |
+|---|---|---|
+| R10 | Cadastro com um nome que o banco acha igual a outro e a gente não vê ("Mª" e "Ma", letra invisível copiada do WhatsApp): "Erro de persistência". | A letra invisível sai ao gravar, e o recado diz qual nome já existe. |
+| R11 | Gasto com funcionário que não existe, em pedido montado à mão: "Erro de persistência". | Pede para escolher um funcionário da lista. |
+| R12 | Folha: o mesmo funcionário escrito de dois jeitos ("Strauß" e "Strauss") passava pela prévia e dava erro ao gravar. | Aparece como repetido na prévia. Em meses diferentes, é o mesmo funcionário. |
+| R13 | Compras: pedido montado à mão, com texto no lugar de número, virava erro no registro. | Recusado com uma frase. |
+| R14 | Texto enorme colado num campo voltava inteiro no endereço do recado, e a página podia não abrir. | Só voltam as primeiras 500 letras. |
+
+O que aguentou na leitura da balança:
+
+- 98 arquivos absurdos (vazio, cortado, de outro programa, números e datas
+  impossíveis) e 1.404 respostas absurdas na tela de conferir.
+- Duas pessoas guardando, corrigindo, desfazendo e acertando ao mesmo tempo, em
+  132 disputas: as contas no banco bateram depois de cada uma.
+- O banco caindo, congelando ou perdendo a conexão no meio, 45 vezes: ou o
+  arquivo entra inteiro, ou não entra nada.
+- 150 mil pesagens em dez anos: todas as telas abrem em menos de meio segundo.
+  A cópia dos dados leva 5 segundos e volta igual.
+- O site antigo continua funcionando com as tabelas novas no banco.
+
+E nos encontros entre as partes:
+
+- **Acerto da turma enquanto o valor do alqueire muda:** ou paga pelo valor
+  conferido, ou avisa que a conta mudou e não salva nada.
+- **Desfazer um acerto que já bateu com o extrato do banco:** é recusado, e o
+  recado diz para desfazer antes a ligação na aba Banco.
+- **Cópia dos dados com gente lançando:** cada cópia sai inteira, sem gasto
+  separado do pagamento dele.
+- **Virada do ano com telas abertas:** o que foi aberto em 31/12 e enviado em
+  01/01 fica no dia certo, e o acerto junta dias dos dois anos.
+
 ## Como rodar
 
 ```

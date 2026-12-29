@@ -9,6 +9,11 @@
   - Pesagem no nome errado se corrige com o motivo, e o arquivo inteiro pode ser desfeito. Quem já recebeu não muda sem desfazer o acerto.
   - O aviso de que falta o valor do alqueire abre **Peso e valor** no dia em que falta, e não mais no de hoje, também no acerto.
 
+- **Recados que ainda saíam técnicos (29/12/2026):** o que a terceira rodada dos testes de abuso achou, em `docs/durabilidade/testes_de_abuso.md`.
+  - Nome que o banco acha igual a outro ("Mª" e "Ma", letra invisível copiada do WhatsApp) volta dizendo qual já existe, e não com "Erro de persistência". Na folha, aparece como repetido na prévia.
+  - Gasto com funcionário que não existe e pedido inválido em Compras são recusados com uma frase.
+  - Texto enorme colado num campo não volta mais inteiro no endereço da página.
+
 - **Medida e dose na Nova aplicação (24/12/2026):** precisa de `banco/dose_precisa.sql`, que não muda nenhuma dose: o site antigo continua abrindo o banco.
   - A medida (mL, L, g ou kg) não vem mais escolhida: antes vinha em mL, e quem escrevia 0,4 pensando em litros gravava 0,4 mL.
   - A dose é guardada com seis casas, e não três: vai até 0,001 mL ou 0,001 g por hectare. A dose que sai do total anotado no celular também fica mais exata.
