@@ -452,8 +452,18 @@ class ServidorCompras {
     };
   }
 
+  /// A lista que a tela mandou no [corpo].
+  static List<Map<String, dynamic>> _lista(String corpo) {
+    final lista = jsonDecode(corpo);
+    if (lista is List && lista.every((l) => l is Map<String, dynamic>)) {
+      return lista.cast();
+    }
+    throw const FormatException();
+  }
+
   static ItemNota _deJson(Map<String, dynamic> j) {
-    double? n(Object? v) => v == null ? null : (v as num).toDouble();
+    double? n(Object? v) =>
+        v is num? ? v?.toDouble() : throw const FormatException();
     return ItemNota(
       produto: (j['produto'] ?? '').toString(),
       data: lerDataBr(j['data']?.toString()),
@@ -471,7 +481,7 @@ class ServidorCompras {
   }
 
   Object _previaXml(String corpo, List<ItemNota> todos) {
-    final arquivos = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
+    final arquivos = _lista(corpo);
     final historico = HistoricoCompras(todos);
     final escolhidas = <String>{};
     return [
@@ -513,7 +523,7 @@ class ServidorCompras {
   }
 
   Future<Object> _gravarLinhas(String corpo, List<ItemNota> todos) async {
-    final linhas = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
+    final linhas = _lista(corpo);
     final itens = [for (final l in linhas) _deJson(l)];
     // Entre a prévia e o botão, outra pessoa pode ter guardado a mesma nota, ou
     // a internet caiu depois de gravar e a pessoa apertou de novo.
@@ -566,7 +576,10 @@ class ServidorCompras {
   }
 
   Future<Object> _gravarPlanilha(String corpo, List<ItemNota> todos) async {
-    final pedido = jsonDecode(corpo) as Map<String, dynamic>;
+    final pedido = jsonDecode(corpo);
+    if (pedido is! Map) {
+      throw const FormatException();
+    }
     final leitura = lerPlanilha(pedido['csv'].toString());
     _recusarVazia(leitura);
     final (limpos, _) = semDuplicadas(leitura.itens);

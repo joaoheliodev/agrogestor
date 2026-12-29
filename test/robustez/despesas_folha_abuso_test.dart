@@ -246,13 +246,20 @@ void main() {
       expect(p, isEmpty);
     });
     test('funcionário repetido no mês é apontado', () {
-      final p = conferirFolha(
-        DadosFolha(lancamentos: [l('Fulano'), l('FULANO ')]),
-      );
-      expect(
-        p.map((x) => x.tipo),
-        contains(TipoProblemaFolha.funcionarioRepetido),
-      );
+      for (final (nome, outro) in [
+        ('Fulano', 'FULANO '),
+        ('Strauß', 'Strauss'),
+        ('Mª Inventada', 'Ma Inventada'),
+        ('Andr\u00e9', 'Andre\u0301'),
+      ]) {
+        final folha = DadosFolha(lancamentos: [l(nome), l(outro)]);
+        expect(
+          conferirFolha(folha).map((x) => x.tipo),
+          contains(TipoProblemaFolha.funcionarioRepetido),
+          reason: '$nome e $outro',
+        );
+        expect(ligacoesDaFolhaQueFaltam(folha), hasLength(1));
+      }
     });
     test('trazer o mesmo mês de novo troca, não duplica', () {
       final base = DadosFolha(lancamentos: [l('Fulano')]);

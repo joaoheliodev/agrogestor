@@ -90,9 +90,12 @@ class LancamentoFolha {
   /// + FGTS (o INSS da empresa entra no resumo do mês, pela guia).
   double get custo => proventos - afastamentoInss + fgts;
 
-  /// Para comparar nomes sem ligar para acento e maiúscula.
-  String get chaveFuncionario => normalizar(funcionario);
+  String get chaveFuncionario => chaveDoFuncionario(funcionario);
 }
+
+/// Para comparar nomes sem ligar para acento, maiúscula e pontuação. Dois nomes
+/// iguais para o banco têm a mesma chave: ele não guarda os dois.
+String chaveDoFuncionario(String nome) => normalizar(comoNoBanco(nome));
 
 /// As guias de um mês (tabela 1 da aba): não são de um funcionário só.
 class GuiasDoMes {

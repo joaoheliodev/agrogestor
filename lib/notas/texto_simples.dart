@@ -13,6 +13,18 @@ const Map<String, String> _semAcento = {
   'ç': 'c', 'ñ': 'n',
 };
 
+/// O que o banco acha igual sem ser só um acento. As últimas vêm de texto
+/// copiado de um PDF.
+const Map<String, String> _igualNoBanco = {
+  ..._semAcento,
+  'å': 'a', 'ý': 'y', 'ÿ': 'y', 'ø': 'o', 'đ': 'd', 'ł': 'l', //
+  'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ª': 'a', 'º': 'o', //
+  'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl',
+};
+
+/// O acento escrito como uma letra a mais, depois da que ele acentua.
+final RegExp _acentoSolto = RegExp('[\u0300-\u036f]');
+
 final RegExp _naoAlfanumerico = RegExp(r'[^A-Z0-9 ]');
 final RegExp _espacos = RegExp(r'\s+');
 final RegExp _soDigitos = RegExp(r'^\d+$');
@@ -34,18 +46,19 @@ String normalizar(String? texto) {
       .trim();
 }
 
-String _semAcentoNemEspacoSobrando(String texto) =>
-    umEspacoSo(texto)
+/// O [nome] como o banco compara, que não diferencia acento nem maiúscula:
+/// `São José` e `SAO JOSE`, `Mª Inês` e `Ma Ines`. A pontuação conta, ao
+/// contrário de [normalizar].
+String comoNoBanco(String nome) =>
+    umEspacoSo(nome)
         .toLowerCase()
+        .replaceAll(_acentoSolto, '')
         .split('')
-        .map((letra) => _semAcento[letra] ?? letra)
+        .map((letra) => _igualNoBanco[letra] ?? letra)
         .join();
 
-/// Se dois nomes são o mesmo para o banco, que não diferencia acento nem
-/// maiúscula: `São José` e `SAO JOSE`. A pontuação conta, ao contrário de
-/// [normalizar].
-bool mesmoNome(String a, String b) =>
-    _semAcentoNemEspacoSobrando(a) == _semAcentoNemEspacoSobrando(b);
+/// Se dois nomes são o mesmo para o banco.
+bool mesmoNome(String a, String b) => comoNoBanco(a) == comoNoBanco(b);
 
 /// As palavras que servem para comparar: três letras ou mais, sem número
 /// puro (`ROCADEIRA 2 FACAS STIHL` dá `ROCADEIRA`, `FACAS`, `STIHL`).

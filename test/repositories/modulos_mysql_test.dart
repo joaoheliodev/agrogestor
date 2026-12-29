@@ -949,6 +949,29 @@ void main() {
         expect(dois.ocorrencias.single.texto, 'Férias');
         expect(await _idsDaFolha(inicio.conexao!), containsAll(idAntes));
 
+        // De um mês para o outro o nome veio escrito de outro jeito, mas para o
+        // banco é o mesmo.
+        await inicio.repositorio.gravar(
+          dois.juntar(
+            DadosFolha(
+              lancamentos: const [
+                LancamentoFolha(
+                  mes: Competencia(2026, 3),
+                  funcionario: 'Mª Só',
+                ),
+                LancamentoFolha(
+                  mes: Competencia(2026, 4),
+                  funcionario: 'Ma So',
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(
+          (await inicio.repositorio.carregar()).funcionarios,
+          hasLength(3),
+        );
+
         // Sai uma pessoa inteira.
         await inicio.repositorio.gravar(
           DadosFolha(

@@ -143,6 +143,33 @@ void main() {
     expect(notas[2]['linhas'], hasLength(3));
   });
 
+  test('pedido que não veio da tela é recusado sem gravar nada', () async {
+    for (final (caminho, corpos) in [
+      ('/api/xml/previa', ['', '{}', 'null', '[1]', '[null]']),
+      (
+        '/api/xml/gravar',
+        [
+          '{}',
+          'null',
+          '[1]',
+          '[{"produto":"X","quantidade":"dez"}]',
+          '[{"produto":"X","valorUnidade":[1]}]',
+          '[{"produto":"X","valorTotal":true}]',
+        ],
+      ),
+      ('/api/planilha/gravar', ['', '[]', 'null', '"texto"', '{}']),
+    ]) {
+      for (final corpo in corpos) {
+        await expectLater(
+          post(caminho, corpo),
+          throwsA(isA<Exception>()),
+          reason: '$caminho com $corpo',
+        );
+      }
+    }
+    expect(await compras.listarTodos(), isEmpty);
+  });
+
   test('planilha sem nenhuma compra não troca nem apaga nada', () async {
     await post(
       '/api/planilha/gravar',

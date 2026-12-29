@@ -6,7 +6,6 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/consultas_folha.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
-import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -158,7 +157,7 @@ class FolhaRepositoryMysql implements FolhaRepository {
           ),
       ],
       nova: pessoas.values,
-      chave: (f) => normalizar(f.nome),
+      chave: (f) => chaveDoFuncionario(f.nome),
       conteudo: (f) => f,
     );
     final lancamentos = Diferenca(
@@ -197,7 +196,7 @@ class FolhaRepositoryMysql implements FolhaRepository {
 
     final ids = {
       for (final f in funcionariosAntes.rows.map((r) => r.assoc()))
-        normalizar(f['nome'].toString()): inteiro(f['id_folha_funcionario']),
+        chaveDoFuncionario('${f['nome']}'): inteiro(f['id_folha_funcionario']),
     };
     for (final f in funcionarios.alterar) {
       await atualizarLinha(
@@ -214,7 +213,7 @@ class FolhaRepositoryMysql implements FolhaRepository {
         {'nome': f.nome, 'codigo': f.codigo},
     ]);
     for (final (i, f) in funcionarios.inserir.indexed) {
-      ids[normalizar(f.nome)] = novos[i];
+      ids[chaveDoFuncionario(f.nome)] = novos[i];
     }
 
     for (final l in lancamentos.alterar) {
