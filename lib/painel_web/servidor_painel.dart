@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
+import 'package:caderno_fazenda/balanca/balanca_service.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
@@ -41,6 +42,7 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_balanca.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
@@ -49,6 +51,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -119,6 +122,7 @@ class ServidorPainel {
   late final AcoesGastos _acoesGastos;
   late final ArquivosDosGastos _arquivosDosGastos;
   late final ColheitaService _colheita;
+  late final AcoesBalanca _acoesBalanca;
   late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
@@ -221,7 +225,15 @@ class ServidorPainel {
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
-    _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
+    final balanca = BalancaService(_repos);
+    final arquivosDaBalanca = EmEspera<ArquivoParaConferir>(maximo: 5);
+    _acoesBalanca = AcoesBalanca(balanca, _repos.auditoria, arquivosDaBalanca);
+    _acoesColheita = AcoesColheita(
+      _colheita,
+      _repos,
+      _campoRepo,
+      _acoesBalanca,
+    );
     _arquivosDosGastos = ArquivosDosGastos(
       gastos,
       _recibos,
@@ -268,7 +280,12 @@ class ServidorPainel {
       parametros: () => this.parametros,
       campo: _campoRepo,
       aprovacao: _aprovacaoCampo,
-      colheita: CarregadorColheita(_repos, _colheita),
+      colheita: CarregadorColheita(
+        _repos,
+        _colheita,
+        balanca,
+        arquivosDaBalanca,
+      ),
       gastos: CarregadorGastos(gastos, _recibos, envios),
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
@@ -572,6 +589,8 @@ class ServidorPainel {
     switch (req.uri.path) {
       case final caminho when caminho.startsWith(_acaoDosGastos):
         await _receberGastos(req, admin);
+      case '${_acaoDaColheita}balanca-previa':
+        await _receberBalanca(req);
       case '/acao/folha/importar-previa':
         await _tratarUploadFolha(req, admin);
       case '/acao/copia':
@@ -623,6 +642,25 @@ class ServidorPainel {
         ),
       ),
     );
+  }
+
+  /// Lê o arquivo da balança e abre a tela de conferir. Ainda não grava nada.
+  Future<void> _receberBalanca(HttpRequest req) async {
+    try {
+      final senha = await _acoesBalanca.receber(req);
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        extra: {'ver': 'balanca', 'previa': senha},
+      );
+    } on FormatException catch (erro) {
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        erro: erro.message,
+        extra: const {'ver': 'balanca'},
+      );
+    }
   }
 
   /// Monta o arquivo com tudo o que está no banco e manda para baixar.

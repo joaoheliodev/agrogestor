@@ -16,6 +16,7 @@ abstract class ParteDaColheita {
   /// chega a hora de pagar.
   static const abas = [
     (codigo: padrao, texto: 'Lançar'),
+    (codigo: 'balanca', texto: 'Balança'),
     (codigo: 'acerto', texto: 'Acerto'),
     (codigo: 'colhido', texto: 'Colhido'),
     (codigo: 'recibos', texto: 'Recibos'),

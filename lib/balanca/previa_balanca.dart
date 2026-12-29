@@ -101,7 +101,7 @@ class TalhaoNaPrevia {
   final List<Talhao> parecidos;
 
   /// Os talhões que ficam com este nome quando a balança corta, se houver mais
-  /// de um: só quem estava lá sabe qual é.
+  /// de um. O da outra vez pode não ser o de agora: a tela pergunta sempre.
   final List<Talhao> cortadosIguais;
 
   const TalhaoNaPrevia({
@@ -284,28 +284,32 @@ List<TalhaoNaPrevia> resolverTalhoes(
   required Map<TalhaoNaBalanca, int> ligados,
   required List<Talhao> talhoes,
 }) {
-  final ids = {for (final t in talhoes) t.id!};
+  final porId = {for (final t in talhoes) t.id!: t};
   final porNome = <String, Set<int>>{};
   for (final MapEntry(key: talhao, value: id) in ligados.entries) {
     porNome.putIfAbsent(talhao.nome, () => {}).add(id);
   }
 
   TalhaoNaPrevia resolver(TalhaoNaBalanca nome, List<Pesagem> dele) {
-    final antes = ligados[nome] ?? porNome[nome.nome]?.singleOrNull;
-    final conhecido = ids.contains(antes);
+    final antes = porId[ligados[nome] ?? porNome[nome.nome]?.singleOrNull];
+    final iguais = _cortadosIguais(nome.nome, talhoes);
+    final conhecido = antes != null && iguais.isEmpty;
     final escolhido = escolhas.containsKey(nome)
         ? escolhas[nome]
         : conhecido
-        ? antes
+        ? antes.id
         : null;
     return TalhaoNaPrevia(
       nome: nome,
       soma: somarPesagens(dele),
-      talhaoId: ids.contains(escolhido) ? escolhido : null,
+      talhaoId: porId[escolhido]?.id,
       deFora: escolhas.containsKey(nome) && escolhido == null,
       conhecido: conhecido,
-      parecidos: parecidosCom(nome.nome, talhoes, _nomesDoTalhao),
-      cortadosIguais: _cortadosIguais(nome.nome, talhoes),
+      parecidos: {
+        ?antes,
+        ...parecidosCom(nome.nome, talhoes, _nomesDoTalhao),
+      }.toList(),
+      cortadosIguais: iguais,
     );
   }
 

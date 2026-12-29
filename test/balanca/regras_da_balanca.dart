@@ -146,7 +146,7 @@ void regrasDaBalanca({
     });
 
     test('as pesagens ficam ligadas ao serviço em que entraram', () async {
-      final (:importacao, cadastradas: _, deFora: _) = await c.guardar();
+      final importacao = (await c.guardar()).importacao;
       final aberto = await c.abrir(importacao.id!);
 
       expect(aberto.pesagens, hasLength(16));
@@ -345,6 +345,7 @@ void regrasDaBalanca({
       );
 
       expect(guardado.importacao.soma.pesagens, 13);
+      expect(guardado.jaAnotadas, 3);
       expect(await colheu('Fulano'), [
         (10, jabuticaba.id, null, 10.0),
         (11, morro.id, 333.5, 11.5),
@@ -702,7 +703,7 @@ void regrasDaBalanca({
       // Quem é quem continua sabido.
       final previa = await c.balanca.previa(c.exemplo);
       expect(previa.novas, hasLength(16));
-      expect(previa.escolhidas, hasLength(16));
+      expect(previa.pessoas.every((p) => p.resolvida), isTrue);
       final outra = await c.guardar();
       expect(outra.importacao.id, isNot(id));
       expect(await total(), (3968.0, 131.7));

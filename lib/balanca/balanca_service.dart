@@ -23,6 +23,9 @@ typedef ArquivoGuardado = ({
   /// Quem foi cadastrado agora.
   List<PessoaEquipe> cadastradas,
 
+  /// Quantas pesagens não somaram, porque a colheita já estava anotada.
+  int jaAnotadas,
+
   /// Quantas pesagens esperam a pessoa ou o talhão que ficou de fora.
   int deFora,
 });
@@ -35,10 +38,14 @@ class ArquivoAberto {
   /// Os números das pesagens de quem já recebeu por elas.
   final Set<int> pagas;
 
+  /// Os talhões em que ainda falta o valor do alqueire.
+  final Set<int> semValor;
+
   const ArquivoAberto({
     required this.importacao,
     required this.pesagens,
     required this.pagas,
+    required this.semValor,
   });
 
   /// Muda quando alguém corrige ou desfaz o arquivo.
@@ -262,6 +269,7 @@ class BalancaService {
     return (
       importacao: importacao,
       cadastradas: cadastradas.values.toList(),
+      jaAnotadas: pesagens.where((p) => !p.naConta).length,
       deFora: previa.novas.length - previa.escolhidas.length,
     );
   });
@@ -407,11 +415,16 @@ class BalancaService {
       return null;
     }
     final pesagens = await _balanca.pesagens(id);
-    final receberam = {
+    final servicos = {for (final p in pesagens) ?p.servicoId};
+    final colhido = [
       for (final l in await _repos.colheita.linhas(
         FiltroColheita(de: importacao.primeiroDia, ate: importacao.ultimoDia),
       ))
-        if (l.daBalanca && l.producao.pago) (l.servicoId, l.producao.pessoaId),
+        if (servicos.contains(l.servicoId)) l,
+    ];
+    final receberam = {
+      for (final l in colhido)
+        if (l.producao.pago) (l.servicoId, l.producao.pessoaId),
     };
     return ArquivoAberto(
       importacao: importacao,
@@ -419,6 +432,10 @@ class BalancaService {
       pagas: {
         for (final p in pesagens)
           if (receberam.contains((p.servicoId, p.pessoaId))) p.id!,
+      },
+      semValor: {
+        for (final l in colhido)
+          if (l.producao.valor == null) l.talhaoId,
       },
     );
   }

@@ -190,10 +190,12 @@ void _linha(StringBuffer buffer, LinhaColheita l, Map<int, Talhao> talhoes) {
   final q = l.producao;
   final kg = q.pesoKg;
   // Quem foi lançado em quilos confere a conta: o que a balança deu e quanto
-  // pesa o alqueire do talhão.
+  // pesa o alqueire do talhão. No arquivo da balança esse peso muda de uma
+  // pesagem para outra, e aqui vai a média.
+  final peso = quantidadeBr(q.pesoAlqueireKg ?? 0, 2);
   final balanca = kg == null
       ? ''
-      : '<small>${quantidadeBr(kg, 2)} kg, a ${quantidadeBr(q.pesoAlqueireKg!, 2)} kg o alqueire</small>';
+      : '<small>${quantidadeBr(kg, 2)} kg${l.daBalanca ? ' na balança, média de $peso kg' : ', a $peso kg'} o alqueire</small>';
   buffer.writeln(
     '<tr><td>${formatarData(l.data)}</td>'
     '<td>${esc(talhoes[l.talhaoId]?.nome ?? '#${l.talhaoId}')}$balanca</td>'

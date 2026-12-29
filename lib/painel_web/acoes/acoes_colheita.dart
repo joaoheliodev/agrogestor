@@ -7,6 +7,7 @@ import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/colheita/pagamento_colheita.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart' show quantidadeBr, reais;
+import 'package:caderno_fazenda/painel_web/acoes/acoes_balanca.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show dataIso, lerDataIsoOpcional, protegerCelulaCsv;
 import 'package:caderno_fazenda/painel_web/acoes/campos_do_formulario.dart';
@@ -27,8 +28,9 @@ class AcoesColheita {
   final ColheitaService _colheita;
   final Repositorios _repos;
   final CampoRepository _campo;
+  final AcoesBalanca _balanca;
 
-  const AcoesColheita(this._colheita, this._repos, this._campo);
+  const AcoesColheita(this._colheita, this._repos, this._campo, this._balanca);
 
   /// Para onde a tela volta quando [acao] não dá certo.
   Map<String, String> aoDarErrado(
@@ -49,6 +51,7 @@ class AcoesColheita {
       'ate': ?form.texto('ate'),
     },
     'medidas' || 'tirar-medida' => const {'ver': 'medidas'},
+    _ when acao.startsWith('balanca-') => AcoesBalanca.aoDarErrado(form),
     _ => const {'ver': 'recibos'},
   };
 
@@ -68,6 +71,13 @@ class AcoesColheita {
     'adiantar' => await _adiantar(form, por: por),
     'desfazer' => await _desfazer(form, por: por),
     'relancar' => await _relancar(form, por: por),
+    'balanca-guardar' => await _balanca.guardar(
+      form,
+      por: por,
+      criadoPor: criadoPor,
+    ),
+    'balanca-corrigir' => await _balanca.corrigir(form, por: por),
+    'balanca-desfazer' => await _balanca.desfazer(form, por: por),
     _ => null,
   };
 

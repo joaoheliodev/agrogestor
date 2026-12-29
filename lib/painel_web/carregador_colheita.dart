@@ -1,13 +1,19 @@
+import 'package:caderno_fazenda/balanca/balanca_service.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_balanca.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
-    show lerDataIsoOpcional;
+    show dataIso, lerDataIsoOpcional;
+import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/acerto_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/acerto_da_turma.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/arquivo_da_balanca.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/balanca_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/colhido.dart';
+import 'package:caderno_fazenda/painel_web/telas/colheita/conferir_balanca.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/lancar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/peso_e_valor.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/recibos_colheita.dart';
@@ -19,8 +25,17 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 class CarregadorColheita {
   final Repositorios _repos;
   final ColheitaService servico;
+  final BalancaService _balanca;
 
-  const CarregadorColheita(this._repos, this.servico);
+  /// Os arquivos da balança que alguém está conferindo.
+  final EmEspera<ArquivoParaConferir> _emEspera;
+
+  const CarregadorColheita(
+    this._repos,
+    this.servico,
+    this._balanca,
+    this._emEspera,
+  );
 
   ColheitaRepository get _colheita => _repos.colheita;
 
@@ -34,6 +49,7 @@ class CarregadorColheita {
   }) async {
     final conferir = q['conferir'] == '1';
     return switch (q['ver']) {
+      'balanca' => await _daBalanca(q, talhoes, pessoas, pagina, conferir),
       'acerto' => await _acerto(q, hoje, talhoes, pessoas),
       'turma' => await _acertoDaTurma(q, hoje, talhoes, conferir),
       'colhido' => await _colhido(q, hoje, talhoes, pessoas, pagina),
@@ -49,7 +65,74 @@ class CarregadorColheita {
     };
   }
 
-  Future<LancarColheita> _lancar(
+  // -------------------------------------------------------------- balança
+
+  Future<ParteDaColheita> _daBalanca(
+    Map<String, String> q,
+    List<Talhao> talhoes,
+    List<PessoaEquipe> pessoas,
+    int pagina,
+    bool conferir,
+  ) async {
+    final senha = q['previa'];
+    if (_emEspera.ver(senha) case final conferindo?) {
+      return _conferirBalanca(senha!, conferindo, talhoes, pessoas);
+    }
+    final aberto = await _balanca.abrir(int.tryParse(q['arquivo'] ?? '') ?? 0);
+    if (aberto != null) {
+      return ArquivoDaBalanca(
+        aberto: aberto,
+        talhoes: {for (final t in talhoes) t.id!: t},
+        pessoas: {for (final p in pessoas) p.id!: p},
+        filtro: (
+          dia: lerDataIsoOpcional(q['dia']),
+          talhaoId: int.tryParse(q['talhao_id'] ?? ''),
+          pessoaId: int.tryParse(q['pessoa_id'] ?? ''),
+        ),
+        pagina: pagina,
+        pedirConferencia: conferir,
+      );
+    }
+    final total = await _repos.balanca.contarImportacoes();
+    final atual = _ultimaPagina(pagina, total, arquivosPorPagina);
+    return BalancaDaColheita(
+      arquivos: await _repos.balanca.importacoes(
+        limite: arquivosPorPagina,
+        pular: (atual - 1) * arquivosPorPagina,
+      ),
+      total: total,
+      pagina: atual,
+      passouDaHora: senha != null,
+    );
+  }
+
+  Future<ConferirBalanca> _conferirBalanca(
+    String senha,
+    ArquivoParaConferir conferindo,
+    List<Talhao> talhoes,
+    List<PessoaEquipe> pessoas,
+  ) async {
+    final previa = await _balanca.previa(
+      conferindo.arquivo,
+      conferindo.escolhas,
+    );
+    conferindo.repetidas = [for (final r in previa.repetidas) r.qual];
+    final ultimo = await _repos.balanca.importacoes(limite: 1);
+    return ConferirBalanca(
+      senha: senha,
+      conferindo: conferindo,
+      previa: previa,
+      pessoas: pessoas,
+      talhoes: talhoes,
+      servicos: await servico.servicosDeColheita(),
+      servicoId:
+          conferindo.escolhas.operacaoId ?? ultimo.firstOrNull?.operacaoId,
+    );
+  }
+
+  // --------------------------------------------------------------- lançar
+
+  Future<ParteDaColheita> _lancar(
     Map<String, String> q,
     DateTime hoje,
     List<Talhao> talhoes,
@@ -57,6 +140,19 @@ class CarregadorColheita {
     bool conferir,
   ) async {
     final corrigindo = await _lancamento(int.tryParse(q['id'] ?? ''));
+    if (corrigindo?.importacaoBalancaId case final arquivo?) {
+      return _daBalanca(
+        {
+          'arquivo': '$arquivo',
+          'dia': dataIso(corrigindo!.data),
+          'talhao_id': '${corrigindo.talhaoIds.first}',
+        },
+        talhoes,
+        pessoas,
+        1,
+        conferir,
+      );
+    }
     final pedido = lerDataIsoOpcional(q['dia']);
     final dia = pedido == null || pedido.isAfter(hoje)
         ? DateTime(hoje.year, hoje.month, hoje.day)
@@ -92,12 +188,18 @@ class CarregadorColheita {
     return achado != null && achado.colheita ? achado : null;
   }
 
+  /// O último anotado à mão ou no celular, para a tela abrir na mesma medida.
   Future<Servico?> _ultimoLancamento() async {
     final ultimos = await _colheita.lancamentos(
       const FiltroColheita(),
-      limite: 1,
+      limite: 50,
     );
-    return _lancamento(ultimos.firstOrNull?.servicoId);
+    return _lancamento(
+      ultimos
+          .where((l) => l.importacaoBalancaId == null)
+          .firstOrNull
+          ?.servicoId,
+    );
   }
 
   static bool _emQuilos(Servico? servico) =>
