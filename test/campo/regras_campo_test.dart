@@ -112,6 +112,42 @@ void main() {
       expect((r.json as Map)['erro'], contains('não é da área'));
     });
 
+    test('talhões de áreas diferentes vão juntos, sem uma área só', () async {
+      final r = await enviar(
+        base(
+          mais: {
+            'areaId': null,
+            'talhaoIds': [a.dados.chico1.id, encosta.id],
+          },
+        ),
+      );
+      expect(r.status, 200, reason: '${r.json}');
+      final id = (r.json as Map)['id'] as int;
+      final l = await pendente(id);
+      expect(l['areaId'], isNull);
+      expect(l['talhaoIds'], [a.dados.chico1.id, encosta.id]);
+
+      // 1,5 L nos 2,8 ha do Chico1 e nos 4 ha da Encosta.
+      final ok = await aprovar(id);
+      expect(ok.status, 200, reason: '${ok.json}');
+      final app = (await a.repos.aplicacoes.listarTodos()).single;
+      expect(app.areaTotalHa, closeTo(6.8, 1e-9));
+      expect(app.insumos.single.doseRealizada, closeTo(1.5 / 6.8, 1e-6));
+    });
+
+    test('com talhão escrito, a área diz onde ele fica', () async {
+      final r = await enviar(
+        base(
+          mais: {
+            'areaId': bela.id,
+            'talhaoIds': [a.dados.chico1.id],
+            'talhaoOutro': 'Baixada',
+          },
+        ),
+      );
+      expect(r.status, 200, reason: '${r.json}');
+    });
+
     test('talhões da área certa passam', () async {
       final r = await enviar(
         base(
@@ -160,6 +196,59 @@ void main() {
     test('área escolhida e área escrita ao mesmo tempo é recusado', () async {
       final r = await enviar(base(mais: {'areaOutro': 'Retiro'}));
       expect(r.status, 400);
+    });
+  });
+
+  group('receita e total de calda', () {
+    Map<String, Object?> com(Map<String, Object?> item, [Object? calda]) =>
+        base(
+          mais: {
+            'caldaTotal': calda,
+            'itens': [
+              {
+                'insumoId': a.dados.orkestra.id,
+                'quantidade': 1.5,
+                'unidade': 'L',
+                ...item,
+              },
+            ],
+          },
+        );
+
+    test('vão e voltam como foram escritos', () async {
+      final r = await enviar(
+        com({'receita': 500, 'receitaMedida': 'mL/100L'}, 300),
+      );
+      expect(r.status, 200, reason: '${r.json}');
+      final l = await pendente((r.json as Map)['id'] as int);
+      expect(l['caldaTotal'], 300);
+      final item = ((l['itens'] as List).single as Map);
+      expect(item['receita'], 500);
+      expect(item['receitaMedida'], 'mL/100L');
+    });
+
+    test('o celular com a tela antiga continua enviando', () async {
+      final r = await enviar(base());
+      expect(r.status, 200, reason: '${r.json}');
+      final l = await pendente((r.json as Map)['id'] as int);
+      expect(l['caldaTotal'], isNull);
+      expect(((l['itens'] as List).single as Map)['receita'], isNull);
+    });
+
+    test('o que não serve é recusado', () async {
+      for (final d in [
+        com({'receita': 0, 'receitaMedida': 'L/1000L'}),
+        com({'receita': 5, 'receitaMedida': 'L/500L'}),
+        com({'receita': 5, 'receitaMedida': null}),
+        com({'receita': 5, 'receitaMedida': 'kg/1000L'}),
+        com({'receita': 1e9, 'receitaMedida': 'L/1000L'}),
+        com({}, 0),
+        com({}, 1e12),
+        com({}, 'muita'),
+      ]) {
+        final r = await enviar(d);
+        expect(r.status, 400, reason: '$d');
+      }
     });
   });
 

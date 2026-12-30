@@ -411,8 +411,10 @@ function cartao(l) {
   ].filter(Boolean).join(', ');
 
   const dl = no.querySelector('.cartao__dados');
-  const area = l.areaId ? nomeDe(lista('areas'), l.areaId) : l.areaOutro;
-  dado(dl, 'Área', area, Boolean(l.areaOutro));
+  const areas = new Set((l.talhaoIds || []).map((id) => (lista('talhoes').find((t) => t.id === id) || {}).area).filter(Boolean));
+  if (l.areaId) areas.add(nomeDe(lista('areas'), l.areaId));
+  if (l.areaOutro) areas.add(l.areaOutro);
+  dado(dl, areas.size > 1 ? 'Áreas' : 'Área', Array.from(areas).join(' e '), Boolean(l.areaOutro));
   const daArea = (l.talhaoIds || []).every((id) => (lista('talhoes').find((t) => t.id === id) || {}).areaId === l.areaId);
   const talhoes = (l.talhaoIds || []).map(daArea ? (id) => nomeDe(lista('talhoes'), id) : nomeTalhaoComArea);
   if ((l.talhaoIds || []).length && l.sugestao && l.sugestao.areaTotalHa > 0) {
@@ -456,9 +458,11 @@ function cartao(l) {
   if (Array.isArray(l.itens) && l.itens.length) {
     dado(dl, 'Produtos', l.itens.map((i) =>
       (i.insumoId ? nomeDe(lista('insumos'), i.insumoId) : '"' + i.produtoOutro + '"') +
-      ': ' + formatar(i.quantidade) + ' ' + i.unidade).join('; '),
+      ': ' + formatar(i.quantidade) + ' ' + i.unidade +
+      (i.receita ? ' (receita: ' + formatar(i.receita) + ' ' + textoDaMedida(i.receitaMedida) + ')' : '')).join('; '),
       l.itens.some((i) => !i.insumoId));
   }
+  dado(dl, 'Total de calda', l.caldaTotal == null ? null : formatar(l.caldaTotal, 2) + ' L');
   dado(dl, 'Tanques', l.tanques === null ? null : formatar(l.tanques));
   if (Array.isArray(l.itens) && l.itens.length) {
     dado(dl, 'Chuva', l.horasAteChuva === null ? 'não choveu' : formatar(l.horasAteChuva) + ' h depois');
@@ -1024,11 +1028,20 @@ function montarDecisao(no, l) {
     const varios = usaProd && marcadas.length > 1;
     const dividindo = varios && !semDivisao.checked;
     blocoDivisao.hidden = !varios;
-    blocoCalda.hidden = !usaProd || dividindo;
+    // O sólido só vai em calda quando tem receita.
+    const produtos = Array.from(no.querySelectorAll('.linha-produto'), (p) => ({
+      nome: p.querySelector('.linha-produto__insumo').selectedOptions[0].textContent,
+      gasto: numero(p.querySelector('.linha-produto__qtd').value),
+      unidade: p.querySelector('.linha-produto__unidade').value,
+      receita: numero(p.querySelector('.linha-produto__receita').value),
+      medida: p.querySelector('.linha-produto__receita-medida').value,
+    }));
+    const semCalda = produtos.length > 0
+      && produtos.every((p) => (p.unidade === 'kg' || p.unidade === 'g') && !(p.receita > 0));
+    blocoCalda.hidden = !usaProd || dividindo || semCalda;
     campoCaldaTotal.required = !blocoCalda.hidden;
-    // Produto sólido não vai em calda.
-    const medidas = Array.from(no.querySelectorAll('.linha-produto__unidade'), (u) => u.value);
-    const semCalda = medidas.length > 0 && medidas.every((m) => m === 'kg' || m === 'g');
+    no.querySelector('.cartao__so-calda').hidden = semCalda;
+    no.querySelector('.cartao__sem-calda').hidden = !semCalda;
     for (const p of partes) {
       p.linha.hidden = !dividindo || !p.marca.checked;
       p.campoCalda.hidden = semCalda;
@@ -1042,6 +1055,13 @@ function montarDecisao(no, l) {
     if (!(total > 0)) porHa.textContent = '';
     else if (!area) porHa.textContent = 'Marque os talhões para ver quanto dá por hectare.';
     else porHa.textContent = 'Dá ' + formatar(total / area, 2) + ' L/ha nos ' + formatar(area, 2) + ' ha marcados.';
+
+    const litros = dividindo
+      ? marcadas.reduce((s, p) => s + (numero(p.calda.value) || 0), 0)
+      : total;
+    const daReceita = no.querySelector('.cartao__pela-receita');
+    daReceita.textContent = usaProd && litros > 0 ? pelaReceita(produtos, litros) : '';
+    daReceita.hidden = !daReceita.textContent;
 
     const soma = no.querySelector('.cartao__soma');
     soma.hidden = !dividindo;
@@ -1093,7 +1113,7 @@ function montarDecisao(no, l) {
     grupos.get(t.areaId).itens.push(t);
   }
   const blocosArea = new Map();
-  // À vista fica só a área anotada; as outras abrem quando a pessoa errou.
+  // À vista ficam só as áreas anotadas; as outras abrem quando a pessoa errou.
   const outrasAreas = no.querySelector('.cartao__outras-areas');
   const novaArea = (areaId, nome) => {
     const bloco = document.createElement('div');
@@ -1112,7 +1132,7 @@ function montarDecisao(no, l) {
     for (const t of g.itens) {
       marcarItem(blocosArea.get(areaId), t.id, t.nome + ' (' + formatar(t.hectares, 2) + ' ha)', (l.talhaoIds || []).includes(t.id));
     }
-    if (areaId === l.areaId) {
+    if (areaId === l.areaId || g.itens.some((t) => (l.talhaoIds || []).includes(t.id))) {
       talhoes.appendChild(bloco);
     } else {
       outrasAreas.appendChild(bloco);
@@ -1289,9 +1309,24 @@ function montarDecisao(no, l) {
     const d = l.sugestao && l.sugestao.doses ? l.sugestao.doses[i] : null;
     dose.textContent = textoDose(d);
     const prevista = entrada('linha-produto__prevista', '');
-    prevista.placeholder = 'igual';
+    prevista.placeholder = item.receita == null ? 'igual' : 'Pela receita';
+    const receita = entrada('linha-produto__receita', item.receita == null ? '' : formatar(item.receita));
+    receita.placeholder = 'Ex.: 5';
+    const medida = document.createElement('select');
+    medida.className = 'campo-form__entrada linha-produto__receita-medida';
+    for (const agua of ['1000L', '100L']) {
+      for (const u of ['L', 'mL', 'kg', 'g']) {
+        const o = document.createElement('option');
+        o.value = u + '/' + agua;
+        o.textContent = textoDaMedida(o.value);
+        o.selected = o.value === (item.receitaMedida || item.unidade + '/1000L');
+        medida.appendChild(o);
+      }
+    }
+    const campoMedida = comRotulo('Medida da receita', medida);
+    campoMedida.classList.add('linha-produto__campo--receita');
     linhaDoItem.append(celProduto, comRotulo('Gasto', qtd), comRotulo('Medida', unidade),
-      comRotulo('Dose', dose), comRotulo('Dose pedida', prevista), foraDoCadastro);
+      comRotulo('Dose', dose), comRotulo('Pedida por ha', prevista), comRotulo('Receita', receita), campoMedida, foraDoCadastro);
     corpo.appendChild(linhaDoItem);
   });
 
@@ -1350,6 +1385,26 @@ function montarDecisao(no, l) {
 }
 
 // Um campo da linha do produto, com o nome dele em cima.
+// 'mL/100L' como se lê: 'mL a cada 100 L'.
+function textoDaMedida(medida) {
+  const [unidade, agua] = medida.split('/');
+  return unidade + ' a cada ' + formatar(parseInt(agua, 10)) + ' L';
+}
+
+// Quanto produto a receita manda para tantos litros de calda, e quanto foi.
+// Igual ao painel (ui-shell.js).
+function pelaReceita(produtos, litros) {
+  const miudo = (u) => u === 'mL' || u === 'g';
+  const partes = produtos.filter((p) => p.receita > 0).map((p) => {
+    const [unidade, agua] = p.medida.split('/');
+    const certo = p.receita * (miudo(unidade) ? 0.001 : 1) * litros / parseInt(agua, 10);
+    const medida = unidade === 'L' || unidade === 'mL' ? 'L' : 'kg';
+    return formatar(certo) + ' ' + medida + ' de ' + p.nome
+      + (p.gasto > 0 ? ' (gastou ' + formatar(p.gasto * (miudo(p.unidade) ? 0.001 : 1)) + ')' : '');
+  });
+  return partes.length ? 'Pela receita, ' + formatar(litros, 2) + ' L de calda levam ' + partes.join(' e ') + '.' : '';
+}
+
 function comRotulo(rotulo, campo) {
   const l = document.createElement('label');
   l.className = 'linha-produto__campo';
@@ -1412,7 +1467,14 @@ function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
       const qtd = numero(tr.querySelector('.linha-produto__qtd').value);
       if (!insumo) throw new Error('Escolha no cadastro todos os produtos antes de aprovar.');
       if (!(qtd > 0)) throw new Error('A quantidade gasta precisa ser maior que zero.');
-      itens.push({ insumoId: Number(insumo), quantidade: qtd, unidade: tr.querySelector('.linha-produto__unidade').value });
+      const item = { insumoId: Number(insumo), quantidade: qtd, unidade: tr.querySelector('.linha-produto__unidade').value };
+      const receita = numero(tr.querySelector('.linha-produto__receita').value);
+      if (receita !== null) {
+        if (!(receita > 0)) throw new Error('A receita precisa ser um número maior que zero, ou ficar em branco.');
+        item.receita = receita;
+        item.receitaMedida = tr.querySelector('.linha-produto__receita-medida').value;
+      }
+      itens.push(item);
     }
     const ids = itens.map((i) => i.insumoId);
     if (new Set(ids).size !== ids.length) throw new Error('O mesmo produto aparece duas vezes: some as quantidades numa linha.');
@@ -1489,8 +1551,9 @@ async function aprovar(no, l, resolvidos, pessoasEdit) {
   };
 
   if (perfil.usaInsumo) {
-    if (!correcao.divisao.length) {
-      const litros = numero(no.querySelector('.cartao__calda').value);
+    const campoCalda = no.querySelector('.cartao__calda');
+    if (campoCalda.required) {
+      const litros = numero(campoCalda.value);
       if (!(litros > 0)) {
         mensagem('Escreva o total de calda em litros, maior que zero.', 'erro');
         return;

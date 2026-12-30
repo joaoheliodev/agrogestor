@@ -546,6 +546,7 @@ CREATE TABLE IF NOT EXISTS lancamento_campo (
     trabalhador_outro   VARCHAR(120)  NULL,
     unidade_producao    VARCHAR(20)   NULL,
     tanques             DECIMAL(8,2)  NULL,
+    calda_total_l       DECIMAL(12,2) NULL,
     horas_ate_chuva     DECIMAL(6,2)  NULL,
     observacao          VARCHAR(255)  NULL,
     enviado_em          DATETIME      NOT NULL,
@@ -573,6 +574,8 @@ CREATE TABLE IF NOT EXISTS lancamento_campo (
     CONSTRAINT fk_lancamento_aplicacao
         FOREIGN KEY (id_aplicacao) REFERENCES aplicacao (id_aplicacao)
         ON DELETE SET NULL,
+    CONSTRAINT ck_lancamento_calda
+        CHECK (calda_total_l IS NULL OR calda_total_l > 0),
     CONSTRAINT ck_lancamento_operacao
         CHECK (id_operacao IS NOT NULL OR operacao_outro IS NOT NULL),
     CONSTRAINT ck_lancamento_tanques CHECK (tanques IS NULL OR tanques > 0),
@@ -653,6 +656,9 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_item (
     produto_outro            VARCHAR(80)   NULL,
     quantidade               DECIMAL(10,3) NOT NULL,
     unidade                  ENUM('L', 'mL', 'kg', 'g') NOT NULL,
+    receita                  DECIMAL(10,3) NULL,
+    receita_medida           ENUM('L/1000L', 'mL/1000L', 'kg/1000L', 'g/1000L',
+                                  'L/100L', 'mL/100L', 'kg/100L', 'g/100L') NULL,
 
     CONSTRAINT pk_lancamento_campo_item
         PRIMARY KEY (id_lancamento_campo_item),
@@ -663,6 +669,9 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_item (
     CONSTRAINT fk_lcitem_insumo
         FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
     CONSTRAINT ck_lcitem_quantidade CHECK (quantidade > 0),
+    CONSTRAINT ck_lcitem_receita
+        CHECK ((receita IS NULL AND receita_medida IS NULL)
+            OR (receita > 0 AND receita_medida IS NOT NULL)),
     CONSTRAINT ck_lcitem_produto
         CHECK (id_insumo IS NOT NULL OR produto_outro IS NOT NULL)
 );

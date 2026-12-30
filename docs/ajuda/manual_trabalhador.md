@@ -185,7 +185,7 @@ O menu de baixo tem 3 botões: **"Anotar"**, **"Meus"** e **"Ajuda"**. O **"Sair
 
 1. Escolha a área da fazenda.
 2. Marque um ou mais talhões daquela área.
-3. Só dá para lançar uma área por vez. Se trabalhou em duas áreas diferentes, faça dois lançamentos.
+3. Trabalhou em mais de uma área? Marque os talhões da primeira e depois escolha a outra: os que você já marcou continuam valendo, e aparecem escritos embaixo da lista. Na colheita é um talhão por vez.
 
 ---
 
@@ -317,9 +317,9 @@ Quando todas as fotos chegaram, aparece quantas são ao lado de **"Esperando apr
 Respostas curtas para as dúvidas mais comuns na roça.
 
 1. **Posso colocar duas áreas no mesmo lançamento?**
-   Não. Um lançamento é de uma área só. Para duas áreas, faça dois lançamentos separados.
+   Sim, menos na colheita. Marque os talhões da primeira área, escolha a outra em **"Área da fazenda"** e marque os dela. Se quiser anotar quanto cada pessoa fez em cada talhão, faça um lançamento para cada um.
 2. **Por que meus talhões sumiram quando troquei a área?**
-   Porque cada área só mostra os talhões dela. Trocar a área desmarca os anteriores para evitar erro.
+   Porque a lista mostra só os talhões da área escolhida. Os que você marcou antes continuam marcados: eles aparecem escritos embaixo da lista. Só saem se você escolher **"Outra área (não está na lista)"**.
 3. **E se o talhão, produto, equipamento, serviço ou pessoa não estiver na lista?**
    Escolha **"Outro"** (ou **"Outra pessoa, fora da lista"** para pessoas, e **"Outro serviço"** para serviço) e escreva o nome. O administrador resolve antes de aprovar.
 4. **Duas pessoas trabalharam juntas. Cada uma precisa lançar?**
@@ -339,7 +339,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 11. **Errei o PIN e bloqueou. O que faço?**
     No celular onde você já entrou (mesmo navegador, sem limpar os dados), errar o PIN 5 vezes bloqueia só aquele celular (15 min, 30 min, 1 h e assim por diante, sem travar de vez). Em outro celular, navegador limpo ou depois de trocar o PIN, valem as regras da conta: 5 erros bloqueiam por 15 min, o tempo dobra a cada bloqueio seguido e no 5º bloqueio trava até o administrador trocar o PIN.
 12. **Posso perguntar ao ajudante qual produto ou dose devo usar na lavoura?**
-    Não. O ajudante só explica como usar o aplicativo. Para receita, dose ou dúvida técnica da lavoura, fale com o agrônomo ou com o administrador.
+    Não. O ajudante só explica como usar o aplicativo. Para saber qual é a receita ou a dose, fale com o agrônomo ou com o administrador. Para saber onde escrever a receita, veja a parte **Receita: quanto produto vai na água**.
 13. **Como lançar desbrota da turma?**
     Em **"Anotar serviço"**, toque em `Desbrota`, na parte `Tratos culturais`. Escolha a área e marque **um talhão só**. Marque quem trabalhou (pode desmarcar **"Você"** se não trabalhou) e anote as `plantas` de cada um.
 14. **Posso deixar a quantidade em branco?**
@@ -349,7 +349,7 @@ Respostas curtas para as dúvidas mais comuns na roça.
 16. **Errei a quantidade de uma pessoa. Como corrijo?**
     Antes de enviar, toque em **"Voltar e corrigir"** e mude o número. Depois de enviado, se for recusado, vá em **"Meus"** → **"Corrigir e enviar de novo"**.
 17. **Fiz o mesmo serviço em dois talhões. Preciso digitar tudo de novo?**
-    Na colheita, faça um lançamento para cada talhão. Nos outros serviços, se não precisar anotar produção separada por talhão e os dois forem da mesma área, marque os dois no mesmo lançamento (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão (ou se forem de áreas diferentes), envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
+    Na colheita, faça um lançamento para cada talhão. Nos outros serviços, se não precisar anotar produção separada por talhão, marque os dois no mesmo lançamento, mesmo que sejam de áreas diferentes (as caixas de quantidade ficam escondidas). Se precisar anotar quanto cada um fez por talhão, envie o primeiro talhão e depois toque em **"Lançar o mesmo serviço em outro talhão"** — ele copia o serviço, o dia e as pessoas, e zera talhão e quantidades.
 18. **Trabalharam várias pessoas sem celular (diaristas ou empreita). Como anoto todas?**
     Se estiverem na lista da equipe, é só marcar. Para quem não está na lista, use **"Outra pessoa, fora da lista"** — dá para acrescentar várias pessoas fora da lista, cada uma com nome e quantidade opcional.
 19. **Como anoto a colheita da turma?**
@@ -376,7 +376,7 @@ Os campos se ajustam ao serviço escolhido.
 2. **"O que você fez?":** toque no serviço (eles aparecem separados por categoria: `Colheita`, `Tratos culturais`, `Aplicação`, `Plantio`, `Pós-colheita`, `Manutenção` e `Outros`). Para mudar, toque em **"Trocar"**. Se não estiver na lista, escolha **"Outro serviço"** e escreva qual foi (e, se quiser, a medida da produção).
 3. **"Onde?":** escolha a **"Área da fazenda"** e responda **"Quais talhões?"**.
 4. **"Quem trabalhou?":** marque todos que trabalharam no serviço. **"Você"** já vem marcado (menos na colheita), mas pode ser desmarcado se você só lançou para a turma. Para quem não estiver na lista, use **"Outra pessoa, fora da lista"** (pode incluir várias pessoas). Em serviços que contam produção e com 1 talhão marcado, aparece o campo de quantidade de cada pessoa (opcional).
-5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
+5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escreva o **Total de calda, água mais produto (L)**, se o produto vai na água, escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Se você tem a receita, o celular faz a conta: veja a parte **Receita: quanto produto vai na água**. Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
 6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
 8. **Foto (se quiser):** veja abaixo como tirar.
@@ -407,6 +407,15 @@ No campo **Quanto gastou no total**, coloque tudo o que foi gasto na aplicação
 - Medidas disponíveis: **L** (litro), **mL** (mililitro), **kg** (quilo) e **g** (grama).
 - Atenção à vírgula: `1,5` L é diferente de `15` L, e `300` mL é diferente de `300` L.
 
+## Receita: quanto produto vai na água
+Cada produto tem a receita dele, e ela é opcional. O celular faz a conta:
+1. Em **Total de calda, água mais produto (L)**, some todos os tanques.
+2. No produto, em **Receita (se tiver)**, escreva a quantidade e a **Medida**. Em **"A cada"**, escolha **"1.000 litros de água"** ou **"100 litros de água"**.
+3. A tela diz quanto dá. Exemplo: 5 litros a cada 1.000 litros, em 2.000 L de calda, dá 10 L.
+4. **Quanto gastou no total** se preenche sozinho com essa conta. Se gastou diferente, escreva o que gastou de verdade: vale o que você escrever.
+- Se não souber o total de calda, escreva **Quantas bombas ou tanques**: quando o equipamento tem a capacidade cadastrada, o celular usa os tanques cheios na conta.
+- Adubo que não vai na água não tem receita nem calda: deixe os dois em branco.
+
 ## Vários produtos na mesma aplicação
 Se misturou mais de um produto na mesma aplicação:
 1. Preencha o primeiro produto normalmente.
@@ -427,7 +436,7 @@ Os avisos **não bloqueiam** o envio — eles só pedem para você conferir com 
 - Em **Choveu depois de aplicar?**, se escolher **Sim**, diga **Quantas horas depois choveu?** (ex.: `2,5`). Se choveu em menos de 3 horas, aparece um aviso lembrando que pode ter impacto no serviço.
 
 ## Importante: dúvidas de receita ou dose
-O ajudante do app **não recomenda produto nem dose**. Para saber quanto aplicar ou se precisa reaplicar depois da chuva, confirme com o **agrônomo** ou o **administrador**.
+O ajudante do app **não recomenda produto nem dose**. Se já lhe passaram a receita, escreva em **Receita (se tiver)**, e o celular calcula quanto produto dá. Para saber quanto aplicar ou se precisa reaplicar depois da chuva, confirme com o **agrônomo** ou o **administrador**.
 
 ---
 
@@ -466,12 +475,12 @@ Enquanto houver aviso de anotação ou de foto guardada no celular, **não apagu
 
 # Ajuda - Área, talhões e Outro
 
-## Uma área por lançamento
+## Uma área ou mais
 - Primeiro você escolhe a **Área da fazenda**.
 - Só aparecem os **talhões daquela área**.
-- Se você trocar a área, os talhões marcados antes são desmarcados para evitar erro.
+- **Trabalhei em duas áreas:** marque os talhões da primeira e depois escolha a outra. Os que você já marcou continuam valendo, e a tela escreve embaixo da lista quais são e de que área.
 - Para marcar todos os talhões da área escolhida de uma vez, toque em **Marcar todos**. Na colheita é um talhão por vez.
-- **Trabalhei em duas áreas diferentes:** faça **dois lançamentos separados**, um para cada área.
+- **Área que não está na lista** vai num lançamento só dela: ao escolher essa opção, os talhões marcados antes são desmarcados, e a tela avisa.
 
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:

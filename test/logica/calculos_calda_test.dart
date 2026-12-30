@@ -59,6 +59,10 @@ void main() {
       expect(normalizarDose(1, 'L/1000L', 40), closeTo(0.04, 1e-12));
     });
 
+    test('normal: 1 L/100 L com taxa 40 retorna 0.4 L/ha', () {
+      expect(normalizarDose(1, 'L/100L', 40), closeTo(0.4, 1e-12));
+    });
+
     test('limite: dose zero permanece zero', () {
       expect(normalizarDose(0, 'L/ha', 40), equals(0));
     });

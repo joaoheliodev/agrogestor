@@ -286,6 +286,18 @@ const List<PecaDoBanco> pecasDoBanco = [
     'total de calda da aplicação',
     coluna: 'calda_total_l',
   ),
+  PecaDoBanco(
+    'lancamento_campo',
+    'receita_celular.sql',
+    'total de calda da anotação do celular',
+    coluna: 'calda_total_l',
+  ),
+  PecaDoBanco(
+    'lancamento_campo_item',
+    'receita_celular.sql',
+    'receita do produto',
+    coluna: 'receita',
+  ),
   PecaDoBanco('preco_insumo', 'preco_insumo.sql', 'preço dos produtos'),
   PecaDoBanco(
     'pessoa_equipe',

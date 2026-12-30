@@ -283,6 +283,29 @@ await caso('calculadora: sólido não tem calda e conta viagens por kg', async (
   igual([await pa.locator('#calda_total').isVisible(), await pa.inputValue('#calda_total')], [true, '28'], 'a calda não voltou');
 });
 
+await caso('talhões de duas áreas na mesma aplicação', async () => {
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=areas');
+  await pa.fill('#c_area_nome', 'Várzea');
+  await Promise.all([pa.waitForNavigation(), pa.click('button:text-is("Cadastrar área")')]);
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=talhoes');
+  await pa.selectOption('#c_tal_area', { label: 'Várzea' });
+  await pa.fill('#c_tal_nome', 'Brejo');
+  await pa.fill('#c_tal_ha', '3,2');
+  await Promise.all([pa.waitForNavigation(), pa.click('button:text-is("Cadastrar talhão")')]);
+  await prepararAplicar();
+  await pa.selectOption('#filtro_area_aplicar', { label: 'Várzea' });
+  igual(await pa.locator('input[name=talhao_ids]:visible').count(), 1, 'talhões à vista');
+  await pa.locator('input[name=talhao_ids]:visible').check();
+  igual(await pa.innerText('#resumo_talhoes_aplicar'), '2 talhões, 6 ha. Sede: Chico1; Várzea: Brejo');
+  await pa.fill('#calda_total', '600');
+  igual(await pa.innerText('#por_ha_calda_total'), 'Dá 100 L/ha nos 6 ha marcados.');
+  // Dose por 100 litros: 600 L levam 1,2 L.
+  await pa.selectOption('#unidade', 'L/100L');
+  await pa.fill('#dose_prevista', '0,2');
+  verdade(/Vai sair do galpão 1,2 L/.test(await previa()), await previa());
+  await foto(pa, 'painel-duas-areas');
+});
+
 await caso('"Marcar todos desta área" marca e desmarca', async () => {
   await prepararAplicar();
   const grupo = pa.locator('[data-area-group]:not([hidden])');
@@ -654,6 +677,7 @@ await caso('Nova aplicação sem a medida: não salva, e o campo aparece abaixo 
   mob.setDefaultTimeout(8000);
   await mob.goto(PAINEL + '/?aba=aplicar');
   igual(await mob.inputValue('#unidade'), '', 'a medida já veio escolhida');
+  await mob.selectOption('#filtro_area_aplicar', { index: 1 });
   await mob.locator('input[name=talhao_ids]:visible').first().check();
   await mob.fill('#dose_prevista', '0,4');
   igual(await mob.locator('#previa_calculo_aplicar').isHidden(), true, 'fez a conta sem a medida');
@@ -796,6 +820,19 @@ await caso('dois equipamentos: a secretária aprova o que veio do celular', asyn
   igual(await porHa.innerText(), 'Dá 500 L/ha nos 2,8 ha marcados.');
   await foto(pa, 'painel-aprovar-calda-total');
   await cartao.locator('summary', { hasText: 'Corrigir antes de aprovar' }).click();
+  // A receita diz quanto devia ter ido. Em quilos e sem receita, sai a calda.
+  const receita = cartao.locator('input[name=item_receita_0]');
+  await receita.fill('1');
+  verdade(/^Pela receita, 1\.400 L de calda levam 1,4 L de .+ \(gastou 1,4\)\.$/.test(await cartao.locator('[data-pela-receita]').innerText()),
+    await cartao.locator('[data-pela-receita]').innerText());
+  await foto(pa, 'painel-aprovar-receita');
+  await receita.fill('');
+  verdade(await cartao.locator('[data-pela-receita]').isHidden(), 'conta sem a receita');
+  await cartao.locator('select[name=item_un_0]').selectOption('kg');
+  verdade(await total.isHidden(), 'pediu calda para quilos');
+  igual(await cartao.locator('label:has(input[name=sem_divisao])').innerText(), 'Não sei quanto cada um fez.');
+  await cartao.locator('select[name=item_un_0]').selectOption('L');
+  verdade(await total.isVisible(), 'a calda não voltou');
   await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.5"]').check();
   igual(await porHa.innerText(), 'Dá 264,15 L/ha nos 5,3 ha marcados.', 'outro talhão');
   await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.5"]').uncheck();

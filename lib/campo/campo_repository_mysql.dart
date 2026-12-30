@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
@@ -102,6 +103,7 @@ class CampoRepositoryMysql implements CampoRepository {
           'trabalhador_outro': lancamento.trabalhadorOutro,
           'unidade_producao': lancamento.unidadeProducaoOutro,
           'tanques': lancamento.tanques,
+          'calda_total_l': lancamento.caldaTotalL,
           'horas_ate_chuva': lancamento.horasAteChuva,
           'observacao': lancamento.observacao,
           'enviado_em': _dataHora(lancamento.enviadoEm),
@@ -146,6 +148,8 @@ class CampoRepositoryMysql implements CampoRepository {
             'produto_outro': item.produtoOutro,
             'quantidade': item.quantidade,
             'unidade': item.unidade,
+            'receita': item.receita?.quantidade,
+            'receita_medida': item.receita?.medida,
           });
         }
         for (final foto in lancamento.codigosFotos) {
@@ -445,6 +449,7 @@ class CampoRepositoryMysql implements CampoRepository {
       unidadeProducaoOutro: textoOuNulo(l['unidade_producao']),
       itens: itens,
       tanques: decimalOuNulo(l['tanques']),
+      caldaTotalL: decimalOuNulo(l['calda_total_l']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
       observacao: textoOuNulo(l['observacao']),
       enviadoEm: _parseDataHoraUtc(l['enviado_em'].toString()),
@@ -462,6 +467,10 @@ class CampoRepositoryMysql implements CampoRepository {
       produtoOutro: textoOuNulo(linha['produto_outro']),
       quantidade: decimal(linha['quantidade']),
       unidade: linha['unidade'].toString(),
+      receita: Receita.ouNula(
+        decimalOuNulo(linha['receita']),
+        textoOuNulo(linha['receita_medida']),
+      ),
     );
   }
 

@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -103,12 +104,16 @@ class ItemLancamento {
   /// Uma de [unidadesDeQuantidade].
   final String unidade;
 
+  /// A receita do agrônomo, se o trabalhador escreveu.
+  final Receita? receita;
+
   /// Cria o item. Lança [DadoInvalidoException] para quantidade ou medida
   /// inválida, ou se não houver nem insumo nem nome do produto.
   ItemLancamento({
     required this.insumoId,
     required this.quantidade,
     required this.unidade,
+    this.receita,
     String? produtoOutro,
   }) : produtoOutro = textoOpcional(produtoOutro) {
     if (insumoId == null && this.produtoOutro == null) {
@@ -127,7 +132,17 @@ class ItemLancamento {
         'use ${unidadesDeQuantidade.join(', ')}',
       );
     }
+    if (receita != null && receita!.liquido != liquido) {
+      throw DadoInvalidoException(
+        'receita',
+        'use litros ou quilos, igual à quantidade gasta',
+      );
+    }
   }
+
+  /// Produto líquido vai na calda. O sólido só vai quando a receita diz quanto
+  /// pôr na água: o adubo, sem receita, não vai.
+  bool get vaiEmCalda => liquido || receita != null;
 
   /// `true` se a medida é de volume (L ou mL); `false` se é de massa.
   bool get liquido => unidade == 'L' || unidade == 'mL';
@@ -216,7 +231,8 @@ class LancamentoCampo extends Entidade {
   /// Dia da aplicação, sem horário.
   final DateTime data;
 
-  /// Área escolhida no celular. Nula quando o trabalhador escolheu "Outra"
+  /// Área escolhida no celular. Nula quando os talhões são de áreas
+  /// diferentes, quando o trabalhador escolheu "Outra"
   /// e escreveu o nome em [areaOutro] (ou em lançamentos antigos).
   final int? areaId;
 
@@ -270,6 +286,9 @@ class LancamentoCampo extends Entidade {
   /// Quantas bombas ou tanques foram usados, se o trabalhador informou.
   final double? tanques;
 
+  /// Litros de calda ao todo, água mais produto, se o trabalhador informou.
+  final double? caldaTotalL;
+
   /// Horas entre o fim da aplicação e a chuva; nulo se não choveu.
   final double? horasAteChuva;
 
@@ -317,6 +336,7 @@ class LancamentoCampo extends Entidade {
     List<String> codigosFotos = const [],
     required this.enviadoEm,
     this.tanques,
+    this.caldaTotalL,
     this.horasAteChuva,
     String? observacao,
     this.situacao = SituacaoLancamento.pendente,
@@ -420,6 +440,13 @@ class LancamentoCampo extends Entidade {
       throw DadoInvalidoException('tanques', 'deve ser maior que zero');
     }
     cabeNaColuna(tanques, 'tanques', casas: 2, maximo: 999999.99);
+    positivoOuNulo(caldaTotalL, 'total de calda');
+    cabeNaColuna(
+      caldaTotalL,
+      'total de calda',
+      casas: 2,
+      maximo: 9999999999.99,
+    );
     if (horasAteChuva != null &&
         (!horasAteChuva!.isFinite || horasAteChuva! < 0)) {
       throw DadoInvalidoException('horas até a chuva', 'não pode ser negativa');

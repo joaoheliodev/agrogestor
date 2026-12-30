@@ -201,6 +201,17 @@ void main() {
     expect(falta.obrigatoria, isTrue);
   });
 
+  test('banco sem a receita do celular: pede o receita_celular.sql', () {
+    final b = _bancoSem({
+      'lancamento_campo.calda_total_l',
+      'lancamento_campo_item.receita',
+    });
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam.map((p) => p.script).toSet(), {'receita_celular.sql'});
+    // Toda anotação do celular é lida e gravada com elas.
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+  });
+
   test('falta a coluna da reaplicação: pede o ALTER', () {
     final b = _bancoSem({'aplicacao.horas_ate_chuva'});
     final faltam = pecasQueFaltam(b.tabelas, b.colunas);

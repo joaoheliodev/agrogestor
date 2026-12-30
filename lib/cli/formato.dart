@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicacao_aplicador.dart';
@@ -217,6 +218,16 @@ String? descreverCalda(Aplicacao aplicacao) {
       ? '$total (${quantidadeBr(litros / aplicacao.areaTotalHa, 2)} L/ha)'
       : '$total, somando todos';
 }
+
+/// A receita do agrônomo: `5 L a cada 1.000 L`.
+String descreverReceita(Receita receita) =>
+    '${formatarCompacto(receita.quantidade)} '
+    '${descreverMedidaDaReceita(receita.medida)}';
+
+/// `mL/100L` como se lê: `mL a cada 100 L`.
+String descreverMedidaDaReceita(String medida) => medida
+    .replaceFirst('/1000L', ' a cada 1.000 L')
+    .replaceFirst('/100L', ' a cada 100 L');
 
 /// Uma aplicação em uma linha, para escolher em uma lista:
 /// `06/11/2026 | Pulverização | drone | Chico1, Chico2 (6,60 ha) | 2 insumos`.

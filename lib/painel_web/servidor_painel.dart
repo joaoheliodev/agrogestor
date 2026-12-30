@@ -13,6 +13,7 @@ import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/fotos_campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -1795,9 +1796,8 @@ class ServidorPainel {
     // Por hectare só chega da tela que ficou aberta desde antes de a pergunta
     // virar o total.
     final taxa = _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
-    final calda = precisaInsumo && divisao.isEmpty && taxa == null
-        ? _campoNumero(form, 'calda_total', 'total de calda')
-        : _campoNumeroOpcional(form, 'calda_total', 'total de calda');
+    // Quem diz se falta é a aprovação: produto em quilos não vai em calda.
+    final calda = _campoNumeroOpcional(form, 'calda_total', 'total de calda');
 
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
@@ -1819,7 +1819,15 @@ class ServidorPainel {
           'dose prevista ${i + 1}',
         );
         itens.add(
-          ItemLancamento(insumoId: insumoId, quantidade: qtd, unidade: unidade),
+          ItemLancamento(
+            insumoId: insumoId,
+            quantidade: qtd,
+            unidade: unidade,
+            receita: Receita.ouNula(
+              _campoNumeroOpcional(form, 'item_receita_$i', 'receita ${i + 1}'),
+              _campoOpcional(form, 'item_receita_medida_$i'),
+            ),
+          ),
         );
         if (prev != null) {
           previstas[insumoId] = prev;
