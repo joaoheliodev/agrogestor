@@ -29,6 +29,10 @@
 # do RDS, chave das sessões) e apaga as linhas DB_ADMIN_*: a senha de
 # administrador do banco não fica no servidor. Nas atualizações, o .env que
 # já está lá não é tocado.
+#
+# Sem o PC de casa: deploy/pela_aws.sh faz tudo pelo navegador, no CloudShell
+# da AWS. Ele chama este script duas vezes, com ETAPA=compilar (só compila) e
+# depois ETAPA=mandar (copia e instala o que já está compilado).
 set -euo pipefail
 
 DESTINO="${1:-}"
@@ -36,6 +40,7 @@ DOMINIO="${2:-}"
 CHAVE_SSH="${3:-$HOME/systemagro.pem}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PACOTE="$REPO/build/publicar/systemagro"
+ETAPA="${ETAPA:-tudo}"
 
 parar() { echo "ERRO: $*" >&2; exit 1; }
 passo() { echo; echo "==> $*"; }
@@ -63,6 +68,8 @@ TIRAR_ENDERECO="${TIRAR_ENDERECO:-}"
 [[ "$TIRAR_ENDERECO" =~ ^[a-z0-9.,-]*$ ]] ||
   parar "TIRAR_ENDERECO inválido: $TIRAR_ENDERECO (sem https://, separados por vírgula)."
 [[ -f "$CHAVE_SSH" ]] || parar "não achei a chave SSH $CHAVE_SSH."
+[[ "$ETAPA" == tudo || "$ETAPA" == compilar || "$ETAPA" == mandar ]] ||
+  parar "ETAPA inválida: $ETAPA (compilar ou mandar)."
 command -v dart >/dev/null ||
   parar "falta o Dart oficial do Google (veja \"Dart oficial\" em docs/deploy/LEIA-ME.md)."
 # O dart do pacman (Arch) é compilado para o glibc do Arch, mais novo que o do
@@ -76,18 +83,24 @@ if [[ -n "${ENV_SERVIDOR:-}" && ! -f "$ENV_SERVIDOR" ]]; then
 fi
 
 cd "$REPO"
-passo "Compilando (painel, celular e teste de conexão)"
-dart pub get >/dev/null
-rm -rf "$REPO/build/publicar"
-mkdir -p "$PACOTE"
-dart compile exe bin/painel.dart -o "$PACOTE/painel" >/dev/null
-dart compile exe bin/campo.dart -o "$PACOTE/campo" >/dev/null
-dart compile exe bin/testar_conexao.dart -o "$PACOTE/testar_conexao" >/dev/null
-cp -r lib/painel_web/assets "$PACOTE/assets"
-cp deploy/systemagro.service deploy/Caddyfile deploy/cloudflare-faixas.txt \
-  deploy/instalar_no_servidor.sh \
-  deploy/amazon-cloudwatch-agent.json "$PACOTE/"
-tar -C "$REPO/build/publicar" -czf "$REPO/build/systemagro.tar.gz" systemagro
+if [[ "$ETAPA" != mandar ]]; then
+  passo "Compilando (painel, celular e teste de conexão)"
+  dart pub get >/dev/null
+  rm -rf "$REPO/build/publicar"
+  mkdir -p "$PACOTE"
+  dart compile exe bin/painel.dart -o "$PACOTE/painel" >/dev/null
+  dart compile exe bin/campo.dart -o "$PACOTE/campo" >/dev/null
+  dart compile exe bin/testar_conexao.dart -o "$PACOTE/testar_conexao" >/dev/null
+  cp -r lib/painel_web/assets "$PACOTE/assets"
+  cp deploy/systemagro.service deploy/Caddyfile deploy/cloudflare-faixas.txt \
+    deploy/instalar_no_servidor.sh \
+    deploy/amazon-cloudwatch-agent.json "$PACOTE/"
+  tar -C "$REPO/build/publicar" -czf "$REPO/build/systemagro.tar.gz" systemagro
+fi
+if [[ "$ETAPA" == compilar ]]; then
+  exit 0
+fi
+[[ -f "$REPO/build/systemagro.tar.gz" ]] || parar "nada compilado para mandar."
 
 passo "Copiando para $DESTINO"
 SSH_OPCOES=(-i "$CHAVE_SSH" -o StrictHostKeyChecking=accept-new)
