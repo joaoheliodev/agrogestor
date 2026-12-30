@@ -371,6 +371,37 @@ segundos.
 
 Em menos de um minuto, `https://fazenda-cafe.duckdns.org/` abre com cadeado.
 
+### Sem o PC de casa: pelo navegador, no CloudShell da AWS
+
+Quando o computador com o Dart, o `.env` e a chave SSH não está por perto, dá
+para publicar de qualquer outro, só com o navegador. Precisa da entrada na conta
+da AWS e da senha do administrador do banco.
+
+1. Entre em <https://us-east-2.console.aws.amazon.com/cloudshell/home?region=us-east-2>.
+   É o terminal da própria AWS, e abre na página.
+2. Quando aparecer uma linha terminando em `$`, cole e aperte Enter:
+
+   ```bash
+   bash <(curl -fsSL https://raw.githubusercontent.com/joaoheliodev/agrogestor/main/deploy/pela_aws.sh)
+   ```
+3. Em uns 5 minutos ele pede a senha do administrador do banco. Ela não aparece
+   enquanto se digita. No fim, tem que aparecer **PRONTO**.
+
+O `deploy/pela_aws.sh` publica o que está na `main` do GitHub:
+
+- baixa o Dart oficial e compila ali mesmo (cabe na memória do CloudShell);
+- abre a porta 22 da EC2 só para o endereço daquele CloudShell, com a descrição
+  "publicar pela AWS (sai sozinha)", e tira a regra no fim, mesmo se parar no
+  meio. Se a página fechar de repente e a regra ficar, a próxima vez tira;
+- entra com o EC2 Instance Connect, que já vem no Ubuntu da AWS, com uma chave
+  feita na hora. A `systemagro.pem` não sai do computador de casa;
+- muda o banco a partir do servidor, que já alcança o RDS. A senha vai pela
+  conexão cifrada direto para o programa, sem ficar em arquivo nenhum. A lista
+  dos scripts da versão está em `BANCO`, no começo do arquivo: **quem criar um
+  script novo em `banco/` atualiza essa lista**;
+- instala com o mesmo `deploy/instalar_no_servidor.sh`: se o banco não estiver
+  pronto, o site continua na versão antiga.
+
 ## 5. Primeiro administrador
 
 Na primeira vez, o instalador avisa que falta administrador. Crie o seu (a
