@@ -66,7 +66,7 @@ A parte **"Balança"** lê o arquivo que a balança exporta e lança tudo de uma
 
 Você só responde uma vez: nos próximos arquivos, quem o sistema já conhece vem certo. Pode mandar um arquivo que repete dias, porque a pesagem que já está guardada não entra de novo. Não traga arquivo de colheita que já foi paga por fora: ela apareceria para pagar outra vez.
 
-Os alqueires saem de cada pesagem, com o peso do alqueire que estava na balança naquela hora. O valor do alqueire continua sendo o de **"Peso e valor"**.
+Os alqueires saem de cada pesagem, com o peso do alqueire que estava na balança naquela hora. Se pagaram com outro peso, corrija depois de guardar (veja logo abaixo). O valor do alqueire continua sendo o de **"Peso e valor"**.
 
 O que a tela pode perguntar:
 - **"Já tinha colheita anotada"**: alguém já anotou, à mão ou pelo celular, a colheita da mesma pessoa no mesmo dia e talhão. Escolha **"São as mesmas, não somar"**, para não pagar duas vezes, ou **"São outras, somar"**. Dá para responder um por um.
@@ -78,8 +78,8 @@ O que a tela pode perguntar:
 ### Corrigir o que veio da balança
 1. Em **"Balança"**, na lista **"Arquivos guardados"**, toque nos dias do arquivo. O **"Corrigir"** de um lançamento da balança leva para o mesmo lugar.
 2. Em **"Pesagens"**, escolha o dia, o talhão ou a pessoa, toque em **"Mostrar"** e marque as pesagens erradas.
-3. Em **"Corrigir"**, escolha a **"Pessoa certa"** ou o **"Talhão certo"**. Se a pesagem não vale, escolha **"Tirar da colheita"** em **"Entra na colheita?"**.
-4. Escreva o **"Motivo"** e toque em **"Salvar correção"**. Se a balança vai repetir o mesmo engano, marque antes **"Já vir assim nos próximos arquivos"**.
+3. Em **"Corrigir"**, escolha a **"Pessoa certa"** ou o **"Talhão certo"**. Se a pesagem não vale, escolha **"Tirar da colheita"** em **"Entra na colheita?"**. Se o alqueire foi pago com outro peso, escreva em **"Peso certo de 1 alqueire (kg)"**: os alqueires e o valor das pesagens marcadas são refeitos, e o peso que veio da balança continua aparecendo ao lado.
+4. Escreva o **"Motivo"** e toque em **"Salvar correção"**. Se a balança vai repetir o mesmo engano, marque antes **"Já vir com essa pessoa e esse talhão nos próximos arquivos"**. O peso não se repete: ele vale só para as pesagens marcadas.
 
 Se trouxe o arquivo errado, abra ele e toque em **"Desfazer este arquivo"**: tudo o que veio dele sai da colheita, e dá para mandar de novo. Quando alguém já recebeu por ele, desfaça antes o acerto, em **"Recibos"**.
 

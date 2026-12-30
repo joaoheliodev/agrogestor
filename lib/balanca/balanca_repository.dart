@@ -44,6 +44,10 @@ class ImportacaoBalanca extends Entidade {
 class PesagemGuardada {
   final int? id;
   final Pesagem pesagem;
+
+  /// Quanto pesa 1 alqueire na conta desta pesagem. É o que a balança
+  /// escreveu, até alguém corrigir.
+  final double pesoAlqueireKg;
   final double alqueires;
   final int pessoaId;
 
@@ -63,6 +67,7 @@ class PesagemGuardada {
   const PesagemGuardada({
     this.id,
     required this.pesagem,
+    required this.pesoAlqueireKg,
     required this.alqueires,
     required this.pessoaId,
     required this.talhaoId,
@@ -75,6 +80,8 @@ class PesagemGuardada {
   /// Esta pesagem com o que vier preenchido no lugar do que tinha.
   PesagemGuardada com({
     int? id,
+    double? pesoAlqueireKg,
+    double? alqueires,
     int? pessoaId,
     int? talhaoId,
     bool? naConta,
@@ -86,7 +93,8 @@ class PesagemGuardada {
     return PesagemGuardada(
       id: id ?? this.id,
       pesagem: pesagem,
-      alqueires: alqueires,
+      pesoAlqueireKg: pesoAlqueireKg ?? this.pesoAlqueireKg,
+      alqueires: alqueires ?? this.alqueires,
       pessoaId: pessoaId ?? this.pessoaId,
       talhaoId: talhaoId ?? this.talhaoId,
       naConta: conta,
@@ -127,7 +135,8 @@ abstract interface class BalancaRepository {
     List<PesagemGuardada> pesagens,
   );
 
-  /// Grava de quem é, o talhão, o serviço e o motivo de cada pesagem.
+  /// Grava de quem é, o talhão, o peso do alqueire, o serviço e o motivo de
+  /// cada pesagem.
   Future<void> mudarPesagens(List<PesagemGuardada> mudadas);
 
   Future<void> apagarPesagens(int importacaoId);

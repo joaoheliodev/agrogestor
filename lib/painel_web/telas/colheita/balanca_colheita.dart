@@ -123,3 +123,11 @@ String somaPorExtenso(SomaDaBalanca soma) =>
     '${contar(soma.pesagens, 'pesagem', 'pesagens')}, '
     '${quantidadeBr(soma.quilos, 2)} kg, '
     '${alqueiresPorExtenso(soma.alqueires)}';
+
+/// Quanto pesou 1 alqueire nessas pesagens: `32 kg` ou `26 a 33 kg`.
+String pesoDoAlqueire(List<double> pesos) {
+  final emOrdem = [...pesos]..sort();
+  final menor = quantidadeBr(emOrdem.first, 2);
+  final maior = quantidadeBr(emOrdem.last, 2);
+  return menor == maior ? '$menor&nbsp;kg' : '$menor a $maior&nbsp;kg';
+}

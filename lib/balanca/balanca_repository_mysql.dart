@@ -139,7 +139,6 @@ class BalancaRepositoryMysql implements BalancaRepository {
             {
               'id_importacao_balanca': importacaoId,
               ..._colunasDaBalanca(guardada.pesagem),
-              'alqueires': guardada.alqueires,
               ..._colunasQueMudam(guardada),
             },
         ]);
@@ -169,6 +168,8 @@ class BalancaRepositoryMysql implements BalancaRepository {
   static Map<String, Object?> _colunasQueMudam(PesagemGuardada p) => {
     'id_pessoa_equipe': p.pessoaId,
     'id_talhao': p.talhaoId,
+    'peso_na_conta_kg': p.pesoAlqueireKg,
+    'alqueires': p.alqueires,
     'id_servico': p.servicoId,
     'motivo': p.motivo,
     'mudada_por': p.mudadaPor,
@@ -277,6 +278,7 @@ class BalancaRepositoryMysql implements BalancaRepository {
       PesagemGuardada(
         id: inteiro(l['id_pesagem_balanca']),
         pesagem: _paraPesagem(l),
+        pesoAlqueireKg: decimal(l['peso_na_conta_kg']),
         alqueires: decimal(l['alqueires']),
         pessoaId: inteiro(l['id_pessoa_equipe']),
         talhaoId: _inteiroOuNulo(l['id_talhao']),

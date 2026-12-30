@@ -128,17 +128,19 @@ class ConferirBalanca extends ParteDaColheita {
     buffer.writeln(
       '''
 <div class="cc-table-scroll${ordem.length > 12 ? ' cc-lista-alta' : ''}"><table class="cc-tabela"><thead><tr>
-  <th>Dia</th><th>Talhão</th><th class="cc-num cc-hide-mobile">Pessoas</th><th class="cc-num">Alqueires</th></tr></thead><tbody>''',
+  <th>Dia</th><th>Talhão</th><th class="cc-num cc-hide-mobile">Pessoas</th><th class="cc-num cc-hide-mobile">1 alqueire</th><th class="cc-num">Alqueires</th></tr></thead><tbody>''',
     );
     for (final chave in ordem) {
       final (dia, talhao) = chave;
-      final soma = somarPesagens(grupos[chave]!);
+      final pesagens = grupos[chave]!;
+      final soma = somarPesagens(pesagens);
       final nome = nomes[escolhido[talhao]];
       buffer.writeln(
         '<tr><td>${formatarData(dia)}</td>'
         '<td><strong>${esc(nome ?? talhao.nome)}</strong>'
         '<small>${esc(nome == null ? talhao.usuario : talhao.nome)}</small></td>'
         '<td class="cc-num cc-hide-mobile">${soma.pessoas}</td>'
+        '<td class="cc-num cc-hide-mobile">${pesoDoAlqueire([for (final p in pesagens) p.pesoAlqueireKg])}</td>'
         '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)}&nbsp;kg</small></td></tr>',
       );
     }

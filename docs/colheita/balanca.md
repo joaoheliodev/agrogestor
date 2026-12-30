@@ -55,14 +55,18 @@ e o resto só é guardado se a pessoa marcar que é sem essas linhas.
 - "Usuario" **não** é o número do talhão. Ele serve para reconhecer o mesmo nome
   da balança outra vez, e não para dizer sozinho qual talhão é.
 - A varrição não passa na balança.
+- O peso do alqueire usado no pagamento **varia**: às vezes usam o último peso
+  medido, até de outro talhão (30/12/2026). Combina com o arquivo visto, em que o
+  peso muda de uma linha para outra no mesmo talhão. Por isso a conta é de cada
+  pesagem, com o peso escrito nela, e a secretária pode trocar o peso das que
+  foram pagas com outro.
+- A fazenda não sabe dizer, pelo arquivo, qual pesagem é do 7 (sete) Cima e qual
+  é do 7 (sete) Baixo. A tela pergunta em todo arquivo.
 
-Falta responder:
+Sem resposta, e nada depende dela:
 
-- se o pagamento sai de **cada pesagem**, como está feito, ou de um peso só por
-  talhão e dia. **A leitura só vai para o site depois dessa resposta.** Se for
-  um peso só, muda a conta, que está toda em
-  [`lib/balanca/contas_balanca.dart`](../../lib/balanca/contas_balanca.dart);
-- se o repasse passa na balança;
+- se o repasse passa na balança: a secretária não sabe, e a tela pergunta de qual
+  serviço é o arquivo;
 - como sai um peso de mil quilos ou mais (`1012,5` ou `1.012,5`): nenhum
   apareceu. Os dois são lidos como 1.012,5.
 
@@ -84,6 +88,12 @@ Cada pesagem é arredondada em duas casas com `alqueiresDosQuilos`, e a soma é 
 das pesagens arredondadas. Fulano, com três de 110 kg a 32, tem 3,44 + 3,44 +
 3,44 = 10,32. É o que ele consegue conferir na lista.
 
+**Se pagaram com outro peso**, a secretária marca as pesagens no arquivo guardado
+e escreve o "Peso certo de 1 alqueire". Os alqueires e o valor delas são
+refeitos. O que a balança escreveu continua guardado (`peso_alqueire_kg`) e
+aparece embaixo do peso da conta (`peso_na_conta_kg`), e o mesmo arquivo, mandado
+de novo, continua sendo reconhecido.
+
 Quando alguém muda **Peso e valor**, `medirColheita` refaz a conta do que ainda
 não foi pago. No que veio da balança ela só refaz o **valor em reais**: os
 alqueires continuam os da pesagem.
@@ -104,8 +114,8 @@ alqueires continuam os da pesagem.
    mesmo dia e talhão: a tela pergunta se é a mesma. Nenhuma resposta vem marcada.
    Se for a mesma, a pesagem fica guardada, fora da conta.
 6. **Fora do comum** pede "Conferi": mais de 60 alqueires de uma pessoa num dia,
-   alqueire fora de 15 a 60 kg, dia com mais de 200 dias. Dia que ainda não chegou
-   é recusado.
+   alqueire fora de 15 a 60 kg (também quando alguém troca o peso), dia com mais
+   de 200 dias. Dia que ainda não chegou é recusado.
 7. **O que veio da balança só muda em Balança**, com o motivo. Lançar e Colhido
    mostram e levam para o arquivo.
 8. **Quem já recebeu não muda.** Nem corrigir, nem desfazer o arquivo: primeiro
@@ -144,7 +154,7 @@ arquivo de novo.
   na memória e a tela pelo servidor.
 - `dart test -t mysql -j 1 test/balanca` num MySQL de teste, com
   `CADERNO_TESTE_PODE_APAGAR=sim`: as mesmas regras no banco, e a falha no meio.
-- `test/navegador/balanca.mjs`: 31 passos num navegador de verdade, também sem
+- `test/navegador/balanca.mjs`: 32 passos num navegador de verdade, também sem
   JavaScript e no celular. Como rodar está no começo do arquivo.
 
 ### O exemplo

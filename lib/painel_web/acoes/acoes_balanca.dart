@@ -182,6 +182,11 @@ class AcoesBalanca {
         },
         pessoaId: int.tryParse(form.texto('pessoa_certa') ?? ''),
         talhaoId: int.tryParse(form.texto('talhao_certo') ?? ''),
+        pesoAlqueireKg: form.numero(
+          'peso_certo',
+          'no peso do alqueire',
+          exemplo: '31,5',
+        ),
         naConta: switch (form.texto('conta')) {
           'tirar' => false,
           'voltar' => true,

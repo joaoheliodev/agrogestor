@@ -109,7 +109,7 @@ continuar abrindo depois de rodar o `colheita.sql`.
   `CADERNO_TESTE_PODE_APAGAR=sim`.
 - `test/navegador/colheita.mjs`: 41 passos num navegador de verdade, do celular
   do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
-- `test/navegador/balanca.mjs`: 31 passos com o arquivo da balança.
+- `test/navegador/balanca.mjs`: 32 passos com o arquivo da balança.
 
 ## O que falta
 

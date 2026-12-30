@@ -272,6 +272,7 @@ class CenarioBalanca {
     List<int> numeros, {
     PessoaEquipe? pessoa,
     Talhao? talhao,
+    double? peso,
     bool? naConta,
     String motivo = 'Trocaram o cartão',
     bool nosProximos = false,
@@ -285,6 +286,7 @@ class CenarioBalanca {
       },
       pessoaId: pessoa?.id,
       talhaoId: talhao?.id,
+      pesoAlqueireKg: peso,
       naConta: naConta,
       motivo: motivo,
       nosProximos: nosProximos,

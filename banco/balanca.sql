@@ -61,8 +61,9 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- ------------------------------------------------------------
 -- 3. PESAGEM_BALANCA: a linha do arquivo como veio, de quem é, em
---    que talhão e em que serviço entrou. Sem serviço, foi tirada
---    da conta. A mesma pesagem não entra duas vezes.
+--    que talhão e em que serviço entrou, e o peso do alqueire que
+--    vale na conta (o da balança ou o corrigido). Sem serviço, foi
+--    tirada da conta. A mesma pesagem não entra duas vezes.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS pesagem_balanca (
     id_pesagem_balanca    INT           NOT NULL AUTO_INCREMENT,
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS pesagem_balanca (
     peso_alqueire_kg      DECIMAL(6,2)  NOT NULL,
     id_pessoa_equipe      INT           NOT NULL,
     id_talhao             INT           NULL,
+    peso_na_conta_kg      DECIMAL(6,2)  NOT NULL DEFAULT (peso_alqueire_kg),
     alqueires             DECIMAL(12,2) NOT NULL,
     id_servico            INT           NULL,
     motivo                VARCHAR(255)  NULL,
@@ -100,8 +102,25 @@ CREATE TABLE IF NOT EXISTS pesagem_balanca (
         FOREIGN KEY (id_servico) REFERENCES servico (id_servico),
     CONSTRAINT ck_pesagem_liquido CHECK (liquido_kg > 0),
     CONSTRAINT ck_pesagem_alqueire CHECK (peso_alqueire_kg > 0),
+    CONSTRAINT ck_pesagem_conta CHECK (peso_na_conta_kg > 0),
     CONSTRAINT ck_pesagem_alqueires CHECK (alqueires > 0)
 );
+
+-- Quem rodou este arquivo no começo de 30/12/2026 tem a tabela sem o
+-- peso que vale na conta.
+SET @sql = (
+    SELECT IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.columns
+             WHERE table_schema = DATABASE()
+               AND table_name = 'pesagem_balanca'
+               AND column_name = 'peso_na_conta_kg'
+        ),
+        'SELECT 1',
+        'ALTER TABLE pesagem_balanca ADD COLUMN peso_na_conta_kg DECIMAL(6,2) NOT NULL DEFAULT (peso_alqueire_kg) AFTER id_talhao, ADD CONSTRAINT ck_pesagem_conta CHECK (peso_na_conta_kg > 0)'
+    )
+);
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 -- ------------------------------------------------------------
 -- 4. BALANCA_PESSOA e BALANCA_TALHAO: quem é cada nome da balança.
