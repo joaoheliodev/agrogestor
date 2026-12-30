@@ -77,6 +77,7 @@ mysql_root caderno_fazenda < "$RAIZ/banco/gastos.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/colheita.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/dose_precisa.sql"
 mysql_root caderno_fazenda < "$RAIZ/banco/balanca.sql"
+mysql_root caderno_fazenda < "$RAIZ/banco/contagem_equipamentos_fotos.sql"
 
 echo "3. Montando banco B (só banco/systemagro.sql, como admin SEM SUPER)..."
 mysql_admin systemagro < "$RAIZ/banco/systemagro.sql"

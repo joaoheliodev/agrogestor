@@ -1,3 +1,5 @@
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
+import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
@@ -53,6 +55,62 @@ class LeitorConsultaMysql {
             quantidade: decimal(linha.colByName('quantidade')),
             quantidadeRecente: decimal(linha.colByName('recente')),
             ultima: DateTime.parse(linha.colByName('ultima').toString()),
+          ),
+      ];
+    });
+  }
+
+  /// O que entrou e o que foi aplicado dos [insumos], em litros e quilos, do
+  /// dia [desde] em diante. Vem uma linha por entrada e, do que foi aplicado,
+  /// uma por dia. Entrada em medida sem conversão (galão) fica de fora.
+  Future<List<MovimentoGalpao>> movimentosDoGalpao(
+    Set<int> insumos, {
+    DateTime? desde,
+  }) {
+    if (insumos.isEmpty) {
+      return Future.value(const []);
+    }
+    final quais = 'IN (${insumos.join(', ')})';
+    String aPartirDe(String coluna) =>
+        desde == null ? '' : "AND $coluna >= '${dataSql(desde)}' ";
+    return _banco.usar('ler o que entrou e saiu do galpão', (conexao) async {
+      final entradas = await conexao.execute(
+        'SELECT i.id_item_compra, i.id_insumo, i.quantidade, '
+        'i.unidade_medida, c.data_compra '
+        'FROM item_compra i JOIN compra c ON c.id_compra = i.id_compra '
+        'WHERE i.id_insumo $quais ${aPartirDe('c.data_compra')}',
+      );
+      final aplicado = await conexao.execute(
+        'SELECT ai.id_insumo, ai.unidade_dose, a.data_aplicacao, '
+        'SUM(t.hectares * ai.dose_realizada) AS quantidade '
+        'FROM aplicacao_insumo ai '
+        'JOIN aplicacao a ON a.id_aplicacao = ai.id_aplicacao '
+        'JOIN aplicacao_talhao at ON at.id_aplicacao = ai.id_aplicacao '
+        'JOIN talhao t ON t.id_talhao = at.id_talhao '
+        'WHERE ai.dose_realizada IS NOT NULL AND ai.id_insumo $quais '
+        '${aPartirDe('a.data_aplicacao')}'
+        'GROUP BY ai.id_insumo, ai.unidade_dose, a.data_aplicacao',
+      );
+      return [
+        for (final l in entradas.rows)
+          if (normalizarEntradaEstoque(
+                decimal(l.colByName('quantidade')),
+                l.colByName('unidade_medida').toString(),
+              )
+              case final base?)
+            MovimentoGalpao(
+              insumoId: inteiro(l.colByName('id_insumo')),
+              medida: base.unidadeDoseBase.split('/').first,
+              dia: DateTime.parse(l.colByName('data_compra').toString()),
+              entrada: inteiro(l.colByName('id_item_compra')),
+              quantidade: base.quantidadeBase,
+            ),
+        for (final l in aplicado.rows)
+          MovimentoGalpao(
+            insumoId: inteiro(l.colByName('id_insumo')),
+            medida: l.colByName('unidade_dose').toString().split('/').first,
+            dia: DateTime.parse(l.colByName('data_aplicacao').toString()),
+            quantidade: decimal(l.colByName('quantidade')),
           ),
       ];
     });
@@ -148,6 +206,7 @@ class LeitorConsultaMysql {
     'conta_fixa_valor': 'Gasto fixo',
     'banco_lancamento': 'Saída do banco',
     'gasto_anexo': 'Recibo',
+    'contagem_galpao': 'Contagem do galpão',
   };
 
   EventoAuditoria _paraEvento(Map<String, dynamic> linha) {

@@ -254,6 +254,11 @@ const List<PecaDoBanco> pecasDoBanco = [
   PecaDoBanco('pesagem_balanca', 'balanca.sql', 'pesagens da balança'),
   PecaDoBanco('balanca_pessoa', 'balanca.sql', 'quem é quem na balança'),
   PecaDoBanco('balanca_talhao', 'balanca.sql', 'talhões na balança'),
+  PecaDoBanco(
+    'contagem_galpao',
+    'contagem_equipamentos_fotos.sql',
+    'contagem do galpão',
+  ),
 ];
 
 /// Resultado da conferência do banco.

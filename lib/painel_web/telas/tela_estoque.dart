@@ -3,10 +3,11 @@ import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/contagem_do_galpao.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
 /// **Estoque** (`/?aba=estoque`): o saldo de cada produto, com o que falta em
-/// cima, e o formulário para anotar o que chegou.
+/// cima, e o formulário para anotar o que chegou ou contar o que tem.
 void renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
   final itens = dados.estoque!.itens;
   if (itens.isEmpty) {
@@ -19,9 +20,14 @@ void renderizarAbaEstoque(StringBuffer buffer, DadosTelaPainel dados) {
     );
     return;
   }
+  final contando = dados.contagensDoProduto != null;
   buffer.writeln('<div class="cc-grid-2 cc-grid-lista">');
-  _saldo(buffer, itens);
-  _formularioEntrada(buffer, dados);
+  _saldo(buffer, itens, dados.hoje!, contando: contando);
+  if (contando) {
+    escreverContagem(buffer, dados);
+  } else {
+    _formularioEntrada(buffer, dados);
+  }
   buffer.writeln('</div>');
 }
 
@@ -32,7 +38,12 @@ bool _pedeAtencao(ItemEstoqueInsumo item) => switch (item.situacao) {
   SituacaoEstoque.semEntradaInformada => true,
 };
 
-void _saldo(StringBuffer buffer, List<ItemEstoqueInsumo> itens) {
+void _saldo(
+  StringBuffer buffer,
+  List<ItemEstoqueInsumo> itens,
+  DateTime hoje, {
+  required bool contando,
+}) {
   final atencao = itens.where(_pedeAtencao).length;
   buffer.writeln('''
 <section aria-label="Saldo dos produtos">
@@ -53,19 +64,40 @@ void _saldo(StringBuffer buffer, List<ItemEstoqueInsumo> itens) {
       <th class="cc-num">Saldo</th>
       <th class="cc-num">Planejado</th>
       <th class="cc-num">Comprar</th>
-      <th class="cc-no-print"><span class="cc-so-leitor">Anotar entrada</span></th>
+      <th class="cc-no-print"><span class="cc-so-leitor">Contar ou anotar entrada</span></th>
     </tr></thead><tbody>''');
   for (final item in itens) {
-    _linha(buffer, item);
+    _linha(buffer, item, hoje, contando: contando);
   }
   buffer.writeln('''
     </tbody></table></div>
   <p class="cc-abaixo" data-sem-resultado="tabela_estoque" hidden>Nenhum produto com esse nome.</p>
-  <p class="cc-subtext cc-abaixo">Saldo é o que entrou menos o que foi aplicado. Planejado é a dose anotada que ainda não foi aplicada. Estoque baixo é quando sobra menos de 20% do que a fazenda comprou ou usou nos últimos 12 meses.</p>
+  <p class="cc-subtext cc-abaixo">Saldo é o que entrou menos o que foi aplicado. Depois de uma contagem, ele parte do que foi contado. Planejado é a dose anotada que ainda não foi aplicada. Estoque baixo é quando sobra menos de 20% do que a fazenda comprou ou usou nos últimos 12 meses.</p>
 </section>''');
 }
 
-void _linha(StringBuffer buffer, ItemEstoqueInsumo item) {
+/// De onde vem o saldo, em letra pequena.
+String _deOndeVem(ItemEstoqueInsumo item, DateTime hoje) {
+  final entrou = formatarNumeroBr(item.entradasFisicas);
+  final usou = formatarNumeroBr(item.consumoAplicado);
+  final contagem = item.contagem;
+  if (contagem == null) {
+    return 'entrou $entrou, usou $usou';
+  }
+  final data = formatarData(contagem.dia);
+  final dia = contagem.dia.year == hoje.year ? data.substring(0, 5) : data;
+  return item.entradasFisicas == 0 && item.consumoAplicado == 0
+      ? 'contado em $dia'
+      : 'contado em $dia: ${formatarNumeroBr(contagem.quantidade)}; '
+            'depois entrou $entrou, usou $usou';
+}
+
+void _linha(
+  StringBuffer buffer,
+  ItemEstoqueInsumo item,
+  DateTime hoje, {
+  required bool contando,
+}) {
   final alerta = _pedeAtencao(item);
   final insumo = item.insumo;
   final busca = '${insumo.nome} ${insumo.tipo} ${insumo.marca ?? ''}';
@@ -92,7 +124,7 @@ void _linha(StringBuffer buffer, ItemEstoqueInsumo item) {
     buffer
       ..writeln(
         '<td class="cc-num" data-rotulo="Saldo"><strong${ruim ? ' class="cc-ruim"' : ''}>${formatarNumeroBr(item.saldoAtual)} $u</strong>'
-        '<small>entrou ${formatarNumeroBr(item.entradasFisicas)}, usou ${formatarNumeroBr(item.consumoAplicado)}</small></td>',
+        '<small>${_deOndeVem(item, hoje)}</small></td>',
       )
       ..writeln(
         item.reservadoPendente == 0
@@ -103,10 +135,19 @@ void _linha(StringBuffer buffer, ItemEstoqueInsumo item) {
         '<td class="cc-num" data-rotulo="Comprar">${item.sugestaoReposicao > 0 ? '${formatarNumeroBr(item.sugestaoReposicao)} $u' : ''}</td>',
       );
   }
+  final medida = item.medida == 'kg' ? 'kg' : 'L';
+  final nome = esc(insumo.nome);
+  // Contando, o formulário de entrada não está na tela: o link vai até ele.
+  final entrada = contando
+      ? '<a class="cc-btn-nowrap" href="${linkDaAba('estoque', parametros: {'insumo_id': '${insumo.id}', 'medida': medida}, ancora: 'secao_entrada_galpao')}" '
+            'aria-label="Anotar entrada de $nome">Anotar entrada</a>'
+      : '<button type="button" class="cc-btn cc-btn--texto cc-btn-sm cc-btn-nowrap" '
+            'data-preencher-estoque-id="${insumo.id}" data-preencher-estoque-un="$medida" '
+            'aria-label="Anotar entrada de $nome">Anotar entrada</button>';
   buffer.writeln(
-    '<td class="cc-no-print"><button type="button" class="cc-btn cc-btn--texto cc-btn-sm cc-btn-nowrap" '
-    'data-preencher-estoque-id="${insumo.id}" data-preencher-estoque-un="${item.medida == 'kg' ? 'kg' : 'L'}" '
-    'aria-label="Anotar entrada de ${esc(insumo.nome)}">Anotar entrada</button></td></tr>',
+    '<td class="cc-no-print"><div class="cc-row-actions">'
+    '<a href="${linkDeContar(insumo.id, medida)}" aria-label="Contar $nome">Contar</a> '
+    '$entrada</div></td></tr>',
   );
 }
 
@@ -123,6 +164,7 @@ void _formularioEntrada(StringBuffer buffer, DadosTelaPainel dados) {
     dados.insumos,
     valor: (i) => i.id,
     texto: descreverInsumo,
+    escolhida: dados.filtroInsumoId,
   );
   buffer.writeln('''
       </select>
@@ -137,9 +179,10 @@ void _formularioEntrada(StringBuffer buffer, DadosTelaPainel dados) {
         <select id="est_un" class="cc-select" name="unidade">''');
   escreverOpcoes(
     buffer,
-    const ['L', 'mL', 'kg', 'g', 'ton'],
+    medidasDoGalpao,
     valor: (u) => u,
     texto: (u) => u,
+    escolhida: dados.filtroMedida,
   );
   buffer.writeln('''
         </select>

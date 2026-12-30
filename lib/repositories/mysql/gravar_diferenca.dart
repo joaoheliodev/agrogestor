@@ -9,6 +9,7 @@
 /// constante do repositório; o que a pessoa digitou passa por [literalSql].
 library;
 
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
@@ -141,6 +142,27 @@ Future<List<int>> inserirLinhas(
   }
   return ids;
 }
+
+/// Escreve no histórico o que [por] fez com o registro [id] da [tabela]:
+/// `INSERT`, `UPDATE` ou `DELETE`. É o que os triggers fazem nas aplicações,
+/// só que com o nome da pessoa no lugar do usuário do banco.
+Future<void> anotarNoHistorico(
+  MySQLConnection t, {
+  required String tabela,
+  required int id,
+  required String acao,
+  required Map<String, Object?> dados,
+  required String por,
+}) => inserirLinhas(t, 'historico_alteracoes', [
+  {
+    'tabela_afetada': tabela,
+    'chave_registro': '$id',
+    'acao': acao,
+    'dados_anteriores': acao == 'DELETE' ? jsonEncode(dados) : null,
+    'dados_novos': acao == 'DELETE' ? null : jsonEncode(dados),
+    'usuario': por,
+  },
+]);
 
 /// Apaga as linhas de [tabela] com esses [ids].
 Future<void> apagarLinhas(

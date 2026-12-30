@@ -9,6 +9,7 @@
 --     insumo, aplicação já com horas_ate_chuva e motivo_reaplicacao,
 --     aplicacao_talhao, aplicacao_insumo, compra, item_compra e
 --     historico_alteracoes);
+--   * contagem do galpão (contagem_galpao);
 --   * notas fiscais (nota_fiscal_item);
 --   * gastos e cheques (conta_despesa, conta_mes, pagamento_despesa,
 --     gasto fixo, gasto de funcionário, extrato do banco e recibos);
@@ -38,7 +39,7 @@
 SET NAMES utf8mb4;
 
 -- ============================================================
--- TABELAS PRINCIPAIS (11 tabelas)
+-- TABELAS PRINCIPAIS (12 tabelas)
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -217,6 +218,32 @@ CREATE TABLE IF NOT EXISTS item_compra (
     CONSTRAINT ck_itemcompra_quantidade CHECK (quantidade > 0),
     CONSTRAINT ck_itemcompra_preco
         CHECK (preco_unitario IS NULL OR preco_unitario >= 0)
+);
+
+-- ------------------------------------------------------------
+-- CONTAGEM_GALPAO: quanto a pessoa contou de um produto. O saldo
+-- passa a ser o contado, mais o que entrou, menos o que foi
+-- aplicado depois.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS contagem_galpao (
+    id_contagem_galpao INT              NOT NULL AUTO_INCREMENT,
+    id_insumo          INT              NOT NULL,
+    medida             ENUM('L', 'kg')  NOT NULL,
+    quantidade         DECIMAL(12,3)    NOT NULL,
+    dia                DATE             NOT NULL,
+    -- Contou antes do serviço do dia: o que foi aplicado nele ainda
+    -- vai sair do saldo.
+    antes_do_servico   BOOLEAN          NOT NULL,
+    -- Última entrada (item_compra) que já estava no galpão. Sem chave
+    -- estrangeira: a entrada pode ser corrigida ou apagada depois.
+    ultima_entrada     INT              NOT NULL,
+    contado_por        VARCHAR(80)      NOT NULL,
+    contado_em         DATETIME         NOT NULL,
+
+    CONSTRAINT pk_contagem_galpao PRIMARY KEY (id_contagem_galpao),
+    CONSTRAINT fk_contagem_insumo
+        FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
+    CONSTRAINT ck_contagem_quantidade CHECK (quantidade >= 0)
 );
 
 -- ------------------------------------------------------------

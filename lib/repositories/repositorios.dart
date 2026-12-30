@@ -3,6 +3,8 @@ import 'package:caderno_fazenda/balanca/balanca_repository_mysql.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
+import 'package:caderno_fazenda/galpao/contagem_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -61,6 +63,9 @@ class Repositorios {
   /// Entradas manuais de insumos no galpão informadas na sessão atual.
   final EstoqueMemoria entradasEstoque;
 
+  /// O que a pessoa contou de cada produto no galpão.
+  final ContagemRepository contagens;
+
   /// Trilha local de alterações quando o app roda sem MySQL.
   final AuditoriaMemoria auditoria;
 
@@ -84,6 +89,7 @@ class Repositorios {
     BalancaRepository? balanca,
     this.avisoOffline,
     EstoqueMemoria? entradasEstoque,
+    ContagemRepository? contagens,
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
     this._banco,
@@ -94,6 +100,7 @@ class Repositorios {
            ColheitaRepositoryMemoria(servicos as ServicoRepositoryMemoria),
        balanca = balanca ?? BalancaRepositoryMemoria(),
        entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
+       contagens = contagens ?? ContagemRepositoryMemoria(),
        auditoria = auditoria ?? AuditoriaMemoria();
 
   /// Repositórios provisórios em memória: não precisam de banco.
@@ -142,6 +149,7 @@ class Repositorios {
       servicos: ServicoRepositoryMysql(banco, operacoes: operacoes),
       colheita: ColheitaRepositoryMysql(banco),
       balanca: BalancaRepositoryMysql(banco),
+      contagens: ContagemRepositoryMysql(banco),
       leitorConsultaMysql: LeitorConsultaMysql(banco),
       banco: banco,
     );

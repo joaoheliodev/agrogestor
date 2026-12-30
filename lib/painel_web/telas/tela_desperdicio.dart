@@ -1,4 +1,6 @@
 import 'package:caderno_fazenda/cli/formato.dart';
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
+import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
@@ -26,7 +28,10 @@ void renderizarAbaDesperdicio(StringBuffer buffer, DadosTelaPainel dados) {
   <button type="submit" class="cc-btn cc-btn--secundario">Mostrar</button>
 </form>''');
 
-  if (rel.totaisGerais.isEmpty && rel.reaplicacoesPorImprevisto.isEmpty) {
+  final faltas = rel.faltasNaContagem;
+  if (rel.totaisGerais.isEmpty &&
+      rel.reaplicacoesPorImprevisto.isEmpty &&
+      faltas.isEmpty) {
     escreverVazio(
       buffer,
       titulo: 'Ainda não dá para medir o desperdício',
@@ -56,11 +61,24 @@ void renderizarAbaDesperdicio(StringBuffer buffer, DadosTelaPainel dados) {
       '<div><dt>Reaplicações</dt><dd>$reaplicacoes<small>por chuva ou outro imprevisto</small></dd></div>',
     );
   }
+  if (faltas.isNotEmpty) {
+    final quanto = [
+      for (final medida in const ['L', 'kg'])
+        if (faltas.where((f) => f.contagem.medida == medida) case final delas
+            when delas.isNotEmpty)
+          '${_n(delas.fold(0, (soma, f) => soma + f.faltou))} $medida',
+    ];
+    buffer.writeln(
+      '<div><dt>Faltou na contagem</dt><dd class="cc-ruim">${quanto.join(' e ')}'
+      '<small>em ${faltas.length} ${plural(faltas.length, 'contagem', 'contagens')} do galpão</small></dd></div>',
+    );
+  }
   buffer.writeln('</dl>');
 
   _porProduto(buffer, rel);
   _porTalhao(buffer, rel);
   _porEquipamentoEMotivo(buffer, rel);
+  _naContagem(buffer, faltas, dados.insumos);
   buffer.writeln('</div>');
 }
 
@@ -166,4 +184,36 @@ void _porEquipamentoEMotivo(StringBuffer buffer, RelatorioDesperdicio rel) {
     buffer.writeln('</ul></section>');
   }
   buffer.writeln('</div>');
+}
+
+/// O que faltou quando o galpão foi contado.
+void _naContagem(
+  StringBuffer buffer,
+  List<ContagemConferida> faltas,
+  List<Insumo> insumos,
+) {
+  if (faltas.isEmpty) {
+    return;
+  }
+  final nomes = {for (final i in insumos) i.id: i.nome};
+  buffer.writeln(
+    '''
+<section aria-labelledby="titulo-desp-contagem">
+  <div class="cc-table-header"><h2 id="titulo-desp-contagem">Faltou na contagem do galpão</h2></div>
+  <div class="cc-table-scroll"><table class="cc-tabela">
+    <thead><tr><th>Produto</th><th class="cc-num">O sistema dizia</th><th class="cc-num">Contou</th><th class="cc-num">Faltou</th></tr></thead><tbody>''',
+  );
+  for (final f in faltas) {
+    final c = f.contagem;
+    buffer.writeln(
+      '<tr><td><strong>${esc(nomes[c.insumoId])}</strong><small>contado em ${formatarData(c.dia)}</small></td>'
+      '<td class="cc-num">${_n(f.esperado!)} ${c.medida}</td>'
+      '<td class="cc-num">${_n(c.quantidade)} ${c.medida}</td>'
+      '<td class="cc-num"><strong>${_n(f.faltou)} ${c.medida}</strong></td></tr>',
+    );
+  }
+  buffer.writeln('''
+  </tbody></table></div>
+  <p class="cc-subtext cc-abaixo">Pode ser dose maior que a anotada, produto que vazou ou serviço que ninguém anotou. Quando a anotação que faltava chega, a falta some daqui.</p>
+</section>''');
 }

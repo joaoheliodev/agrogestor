@@ -47,6 +47,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_balanca.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
@@ -127,6 +128,7 @@ class ServidorPainel {
   late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
+  late final AcoesEstoque _acoesEstoque;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
   late final AcoesPessoas _acoesPessoas;
@@ -224,6 +226,7 @@ class ServidorPainel {
       aoAtualizar: (novos) => _parametros = novos,
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
+    _acoesEstoque = AcoesEstoque(_repos, agora: _agoraBrasilia);
     _campoRepo = campo ?? CampoRepositoryMemoria();
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     final balanca = BalancaService(_repos);
@@ -468,6 +471,11 @@ class ServidorPainel {
             for (final f in PerfilAjuda.administrador.faqOffline) f.toJson(),
           ],
         });
+      case '/estoque/contagem':
+        await _enviarJson(
+          req,
+          await _acoesEstoque.previa(req.uri.queryParametersAll),
+        );
       case '/exportar/servicos.csv':
         await _enviarArquivo(
           req,
@@ -1107,6 +1115,18 @@ class ServidorPainel {
           final mensagem = await _acaoEntradaEstoque(form);
           await _redirecionar(req, aba: 'estoque', ok: mensagem);
 
+        case '/acao/contar-estoque':
+          abaDestino = 'estoque';
+          parte = _contandoNoGalpao(form);
+          final mensagem = await _acoesEstoque.contar(form, por: por);
+          await _redirecionar(req, aba: 'estoque', ok: mensagem);
+
+        case '/acao/desfazer-contagem':
+          abaDestino = 'estoque';
+          parte = _contandoNoGalpao(form);
+          final mensagem = await _acoesEstoque.desfazer(form, por: por);
+          await _redirecionar(req, aba: 'estoque', ok: mensagem, extra: parte);
+
         case '/acao/informar-dose':
           abaDestino = 'historico';
           final mensagem = await _acaoInformarDose(form);
@@ -1294,7 +1314,7 @@ class ServidorPainel {
         req,
         aba: abaDestino,
         erro:
-            '${lancamento == null ? erro.mensagem : erro.frase}. Se está certo, '
+            '${erro.frase}. Se está certo, '
             '${switch (abaDestino) {
               // No Histórico a dose é um campo só, sem lugar para a caixa.
               'historico' => 'toque em "Corrigir" nessa aplicação e confirme lá',
@@ -1310,7 +1330,7 @@ class ServidorPainel {
         aba: abaDestino,
         erro:
             erro is DadoInvalidoException &&
-                const {'aprovacoes', 'equipe'}.contains(abaDestino)
+                const {'aprovacoes', 'equipe', 'estoque'}.contains(abaDestino)
             ? '${erro.frase}.'
             : fraseNaTela(erro),
         extra: parte,
@@ -1418,6 +1438,13 @@ class ServidorPainel {
     return resultado.aplicacao;
   }
 
+  /// O endereço que volta para o produto que a pessoa estava contando.
+  Map<String, String> _contandoNoGalpao(Map<String, List<String>> form) => {
+    'contar': '1',
+    'insumo_id': _campo(form, 'insumo_id'),
+    'medida': ?_campoOpcional(form, 'unidade'),
+  };
+
   Future<String> _acaoEntradaEstoque(Map<String, List<String>> form) async {
     final insumoId = _campoInteiro(form, 'insumo_id', 'produto');
     final quantidade = _campoNumero(form, 'quantidade', 'quantidade');
@@ -1429,6 +1456,7 @@ class ServidorPainel {
           insumoId: insumoId,
           quantidade: quantidade,
           unidade: unidade,
+          data: _agoraBrasilia(),
           observacao: obs,
         );
     final medida = entrada.unidadeBase.split('/').first;
@@ -2286,6 +2314,7 @@ class ServidorPainel {
       'area_id',
       'talhao_id',
       'insumo_id',
+      'medida',
       'alertas',
       'situacao',
       'tipo',

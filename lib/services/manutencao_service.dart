@@ -38,6 +38,7 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 /// ficar apontando para um registro que não existe mais:
 /// - área: só se não tiver talhões;
 /// - talhão, insumo, aplicador e operação: só se nenhuma aplicação os usar;
+/// - insumo: também não pode ter entrado no galpão nem ter sido contado;
 /// - aplicação: sempre pode, e leva junto os seus talhões e insumos.
 ///
 /// As recusas são [ExclusaoNegadaException], com o motivo e o que excluir
@@ -52,9 +53,11 @@ class ManutencaoService {
   final OperacaoRepository _operacoes;
   final AplicacaoRepository _aplicacoes;
   final ServicoRepository? _servicos;
+  final Future<bool> Function(int insumoId)? _temNoGalpao;
 
   /// Cria o serviço com os repositórios principais (e [servicos] opcional para
-  /// impedir exclusão de talhão ou operação usados em serviços aprovados).
+  /// impedir exclusão de talhão ou operação usados em serviços aprovados, e
+  /// [temNoGalpao] para não excluir produto que o estoque conta).
   ManutencaoService(
     this._areas,
     this._talhoes,
@@ -63,6 +66,7 @@ class ManutencaoService {
     this._operacoes,
     this._aplicacoes, {
     this._servicos,
+    this._temNoGalpao,
   });
 
   // ---------------------------------------------------------------------
@@ -380,6 +384,13 @@ class ManutencaoService {
     });
     if (usos.isNotEmpty) {
       throw _emUso('insumo ${insumo.nome}', usos);
+    }
+    if (await _temNoGalpao?.call(id) ?? false) {
+      throw ExclusaoNegadaException(
+        'insumo ${insumo.nome}',
+        'já entrou no galpão ou já foi contado; o estoque depende desse '
+            'registro: corrija em vez de excluir',
+      );
     }
     if (!apenasConferir) {
       await _remover(_insumos, id, 'insumo');

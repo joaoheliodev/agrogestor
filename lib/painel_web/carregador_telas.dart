@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/galpao/contagem_service.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -118,7 +119,7 @@ class CarregadorDeTelas {
       'historico',
     }.contains(aba);
     final safras = usaSafra
-        ? await _consultas.listarSafras()
+        ? await _consultas.listarSafras(comContagens: aba == 'desperdicio')
         : const <String>[];
     final safra = usaSafra ? _safraPedida(q['safra'], safras, hoje) : null;
     final areaId = int.tryParse(q['area_id'] ?? '');
@@ -152,6 +153,7 @@ class CarregadorDeTelas {
       filtroAreaId: areaId,
       filtroTalhaoId: talhaoId,
       filtroInsumoId: insumoId,
+      filtroMedida: q['medida'],
       filtroAplicacaoId: aplicacaoId,
       filtroApenasAlertas: apenasAlertas,
       mudancasAntesDe: mudancasAntesDe,
@@ -207,6 +209,12 @@ class CarregadorDeTelas {
           : null,
       estoque: aba == 'estoque'
           ? await _consultas.consultarEstoque(agora: hoje)
+          : null,
+      contagensDoProduto:
+          aba == 'estoque' &&
+              q['contar'] == '1' &&
+              cadastros.insumos.any((i) => i.id == insumoId)
+          ? await ContagemService(_repos).doProduto(insumoId!)
           : null,
       consumoTalhaoSafra: aba == 'consumo'
           ? await _consultas.consultarConsumoPorTalhaoESafra(

@@ -25,6 +25,17 @@ const int anoMinimoAplicacao = 2000;
 /// Até quantos dias no futuro uma aplicação pode ser lançada (planejada).
 const int diasNoFuturoMaximoAplicacao = 366;
 
+/// Contagem do galpão que se afasta do saldo mais que esta parte dele é quase
+/// sempre vírgula esquecida (375 em vez de 37,5).
+const double contagemDiferencaMaximaComum = 0.5;
+
+/// Diferença menor que isto, em L ou kg, não pede para conferir: é o resto que
+/// fica no fundo.
+const double contagemDiferencaMinima = 1;
+
+/// Até quantos dias atrás se anota uma contagem sem perguntar.
+const int diasAtrasContagemComum = 31;
+
 /// Alqueires que uma pessoa colhe num dia no mesmo talhão. Mais que isto é
 /// quase sempre vírgula esquecida.
 const double alqueiresPorDiaMaximoComum = 60;

@@ -129,6 +129,22 @@ void main() {
     expect(faltam.every((p) => p.obrigatoria), isTrue);
   });
 
+  test('banco com a balança e sem as melhorias de dezembro: um script só', () {
+    final novas = {
+      for (final p in pecasDoBanco)
+        if (p.script == 'contagem_equipamentos_fotos.sql') p.nome,
+    };
+    final b = _bancoSem(novas);
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect({for (final p in faltam) p.nome}, novas);
+    expect(
+      {for (final p in faltam) p.script},
+      {'contagem_equipamentos_fotos.sql'},
+    );
+    // A tela de Estoque já lê a contagem: o instalador precisa parar antes.
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+  });
+
   test('dose com três casas: pede o dose_precisa.sql e não troca a versão', () {
     final b = _bancoSem({});
     b.colunas['aplicacao_insumo.dose_prevista'] = 3;

@@ -4,6 +4,7 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
@@ -57,6 +58,9 @@ class DadosTelaPainel {
   final int? filtroAreaId;
   final int? filtroTalhaoId;
   final int? filtroInsumoId;
+
+  /// A medida do produto escolhido no Estoque (`L` ou `kg`).
+  final String? filtroMedida;
   final int? filtroAplicacaoId;
   final bool filtroApenasAlertas;
 
@@ -77,6 +81,10 @@ class DadosTelaPainel {
   final int? conferirLancamento;
 
   final ResumoEstoque? estoque;
+
+  /// As contagens do produto que a pessoa está contando no Estoque, da mais
+  /// nova para a mais antiga. Nula quando ela não está contando.
+  final List<ContagemConferida>? contagensDoProduto;
   final List<ConsumoTalhaoSafra>? consumoTalhaoSafra;
   final RelatorioDesperdicio? desperdicio;
   final HistoricoFazenda? historico;
@@ -128,6 +136,7 @@ class DadosTelaPainel {
     this.filtroAreaId,
     this.filtroTalhaoId,
     this.filtroInsumoId,
+    this.filtroMedida,
     this.filtroAplicacaoId,
     this.filtroApenasAlertas = false,
     this.mudancasAntesDe,
@@ -136,6 +145,7 @@ class DadosTelaPainel {
     this.pedirConferencia = false,
     this.conferirLancamento,
     this.estoque,
+    this.contagensDoProduto,
     this.consumoTalhaoSafra,
     this.desperdicio,
     this.historico,

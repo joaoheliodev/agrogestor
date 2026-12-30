@@ -209,6 +209,68 @@ await caso('estoque: busca sem acento e "Anotar entrada" preenche o formulário'
   verdade(await pa.locator('[data-sem-resultado=tabela_estoque]').isVisible(), 'sem frase de nada encontrado');
 });
 
+const contar = async (produto) => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  await pa.locator('#tabela_estoque tbody tr', { hasText: produto }).getByText('Contar', { exact: true }).click();
+  await pa.waitForSelector('form[data-contagem]');
+};
+const mandar = async (texto) => {
+  await Promise.all([pa.waitForNavigation(), pa.click(`button[type=submit]:text-is("${texto}")`)]);
+  return decodeURIComponent(pa.url()).replaceAll('+', ' ');
+};
+
+await caso('contar: a diferença aparece enquanto escreve e o saldo muda', async () => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  await pa.selectOption('#est_insumo', { label: 'Boro Super (Fertilizante)' });
+  await pa.fill('#est_qtd', '42');
+  verdade(/ok=/.test(await mandar('Anotar entrada')), 'a entrada não gravou: ' + pa.url());
+
+  await contar('Boro Super');
+  igual(await pa.locator('#cont_insumo option:checked').innerText(), 'Boro Super (Fertilizante)');
+  igual(await pa.locator('[data-previa]:visible').count(), 0, 'avisou antes de escrever');
+  const previa = pa.locator('[data-previa]:visible');
+  for (const [quanto, titulo] of [['37,5', 'Faltam 4,5 L'], ['42', 'A conta bateu'], ['50', 'Tem 8 L a mais'], ['x', 'Confira antes de guardar'], ['37,5', 'Faltam 4,5 L']]) {
+    await pa.fill('#cont_qtd', quanto);
+    await previa.getByText(titulo, { exact: true }).waitFor();
+    igual(await previa.count(), 1, 'avisos ao escrever ' + quanto);
+  }
+  await foto(pa, 'contar');
+  await pa.fill('#cont_qtd', '');
+  await previa.waitFor({ state: 'hidden' });
+
+  await pa.fill('#cont_qtd', '37,5');
+  const url = await mandar('Guardar a contagem');
+  verdade(url.includes('Contagem de Boro Super guardada. Faltavam 4,5 L, e o saldo agora é 37,5 L.'), url);
+  const linha = await pa.locator('#tabela_estoque tbody tr', { hasText: 'Boro Super' }).innerText();
+  verdade(/37,5 L\s+contado em/.test(linha), linha);
+  await foto(pa, 'estoque-contado');
+});
+
+await caso('contar: número fora do comum volta escrito e pede "Conferi"', async () => {
+  await contar('Boro Super');
+  await pa.fill('#cont_qtd', '375');
+  verdade(/erro=/.test(await mandar('Guardar a contagem')), 'guardou sem perguntar');
+  igual(await pa.inputValue('#cont_qtd'), '375', 'o que foi escrito');
+  igual(await pa.locator('form[data-contagem] input[name=confirmado]').isChecked(), false, '"Conferi" já veio marcado');
+  await foto(pa, 'contar-conferi');
+});
+
+await caso('contar: o que faltou vai para o Desperdício, e desfazer tira', async () => {
+  await pa.goto(PAINEL + '/?aba=desperdicio');
+  const falta = pa.locator('tr', { hasText: 'Boro Super' }).filter({ hasText: '4,5 L' });
+  verdade(await falta.count() >= 1, 'a falta não está no Desperdício');
+  await foto(pa, 'desperdicio-contagem');
+  await contar('Boro Super');
+  await pa.click('summary:has-text("Desfazer")');
+  await foto(pa, 'contagem-desfazer');
+  verdade(/desfeita/.test(await mandar('Desfazer a contagem')), pa.url());
+  await pa.goto(PAINEL + '/?aba=estoque');
+  const linha = await pa.locator('#tabela_estoque tbody tr', { hasText: 'Boro Super' }).innerText();
+  verdade(/42 L/.test(linha) && !/contado/.test(linha), linha);
+  await pa.goto(PAINEL + '/?aba=desperdicio');
+  igual(await falta.count(), 0, 'a falta continuou no Desperdício');
+});
+
 await caso('impressão esconde menu, formulários, botões e a coluna de ação', async () => {
   await pa.goto(PAINEL + '/?aba=estoque');
   await pa.emulateMedia({ media: 'print' });

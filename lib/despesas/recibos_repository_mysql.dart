@@ -138,16 +138,14 @@ class RecibosRepositoryMysql implements RecibosRepository {
     String acao,
     Map<String, Object?> dados,
     String por,
-  ) => inserirLinhas(t, 'historico_alteracoes', [
-    {
-      'tabela_afetada': 'gasto_anexo',
-      'chave_registro': '$id',
-      'acao': acao,
-      'dados_anteriores': acao == 'DELETE' ? jsonEncode(dados) : null,
-      'dados_novos': acao == 'DELETE' ? null : jsonEncode(dados),
-      'usuario': por,
-    },
-  ]);
+  ) => anotarNoHistorico(
+    t,
+    tabela: 'gasto_anexo',
+    id: id,
+    acao: acao,
+    dados: dados,
+    por: por,
+  );
 
   /// O próprio banco apaga os recibos junto com o gasto.
   @override
