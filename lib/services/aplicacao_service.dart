@@ -294,8 +294,8 @@ class AplicacaoService {
   static void _conferirTaxa(double? taxa) {
     if (taxa != null && taxa > taxaCaldaMaximaComum) {
       throw ValorForaDoComumException(
-        'taxa (L/ha)',
-        '${taxa.toStringAsFixed(0)} L/ha de calda é muito; drone usa 10 a 20 e '
+        'calda',
+        '${taxa.toStringAsFixed(0)} L/ha é muito; drone usa 10 a 20 e '
             'trator 200 a 600. Confira se não sobrou um zero',
       );
     }

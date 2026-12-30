@@ -136,7 +136,7 @@ void main() {
   test('calda fora do comum pergunta antes', () async {
     // O drone passou de 1.000 L/ha; a calda não cobre nem o 1,5 L de produto.
     for (final (divisao, frase) in [
-      ([fez(trator, 2, 400), fez(drone, 0.8, 808)], '1010 L/ha de calda'),
+      ([fez(trator, 2, 400), fez(drone, 0.8, 808)], 'Calda: 1010 L/ha é muito'),
       ([fez(trator, 2, 1), fez(drone, 0.8, 0.4)], '1,4 L é menos que os 1,5 L'),
     ]) {
       final r = await aprovar(divisao);
