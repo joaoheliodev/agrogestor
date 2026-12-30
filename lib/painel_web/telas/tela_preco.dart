@@ -182,7 +182,7 @@ String _gasto(GastoDoTalhao g, double maior) {
   final faltam = g.semPreco.length;
   return '<td class="cc-num" data-rotulo="Gasto"><strong>${esc(reais(g.total))}</strong>'
       '<small>${esc(reais(g.porHectare))} por ha</small>'
-      '${faltam == 0 ? '' : '<small>falta $faltam ${plural(faltam, 'preço', 'preços')}</small>'}'
+      '${faltam == 0 ? '' : '<small>${plural(faltam, 'falta 1 preço', 'faltam $faltam preços')}</small>'}'
       '<span class="cc-table-bar-track"><span class="cc-table-bar-fill" style="width:$largura%"></span></span></td>';
 }
 
