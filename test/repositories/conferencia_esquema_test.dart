@@ -160,7 +160,7 @@ void main() {
     expect(faltam.single.obrigatoria, isTrue);
   });
 
-  test('banco sem as fotos do celular: aponta fotos_campo.sql opcional', () {
+  test('banco sem as fotos do celular: fotos_campo.sql é obrigatório', () {
     final b = _bancoSem({
       'lancamento_campo_foto',
       'lancamento_campo_foto_conteudo',
@@ -171,6 +171,6 @@ void main() {
       'lancamento_campo_foto_conteudo',
     ]);
     expect({for (final p in faltam) p.script}, {'fotos_campo.sql'});
-    expect(faltam.every((p) => !p.obrigatoria), isTrue);
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
   });
 }
