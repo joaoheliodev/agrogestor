@@ -1,12 +1,10 @@
 // Servidor de teste para a bateria da balança (test/navegador/balanca.mjs), em
-// memória. Não é para produção: cria usuários com senha conhecida.
+// memória. Não é para produção.
 //
 //   dart run test/navegador/balanca_servidor.dart   (porta 8091)
 import 'dart:io';
 
-import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
-import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/colheita_service.dart';
 import 'package:caderno_fazenda/colheita/gastos_da_colheita_despesas.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
@@ -33,14 +31,7 @@ Future<void> main() async {
       mensagemStatus: 'teste do navegador',
       instrucaoReconexao: '',
     ),
-    chaveSessaoCampo: 'chave-de-teste-do-navegador',
     despesas: despesas,
-    campo: CampoRepositoryMemoria(),
-  );
-  await servidor.autenticacaoCampo.criarUsuario(
-    nome: 'Administradora Teste',
-    papel: PapelUsuario.administrador,
-    segredo: 'senha-forte-1',
   );
   await servidor.iniciar(porta: porta);
   stdout.writeln('Painel da balança de teste em ${servidor.url}');

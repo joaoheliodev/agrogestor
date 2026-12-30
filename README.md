@@ -20,7 +20,7 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Colheita, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Gastos e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/` sem login |
+| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Colheita, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Gastos e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/`, com a mesma senha de administrador |
 | **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
@@ -236,16 +236,9 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
   peso só no dia (veja [`docs/colheita/balanca.md`](docs/colheita/balanca.md)).
 - **Gastos:** conferir a leitura do extrato com um arquivo OFX de verdade do
   banco da fazenda.
-- **Aplicação com vários equipamentos:** a tabela `aplicacao` guarda um só; os
-  outros e as pessoas vão na observação.
 - **Despesas e folha** gravam só o que mudou, e o painel salva uma coisa de
   cada vez. Painel e terminal salvando no mesmo instante ainda podem se
   atropelar.
-- **CSV de reserva:** o que foi gravado no CSV com o banco fora do ar não sobe
-  sozinho para o MySQL.
-- **Estoque:** não tem ajuste de inventário (contagem física).
-- **Painel no computador, sem `--dominio`,** não tem login. Ele recusa pedido
-  que venha de página de outro site (formulário escondido) e endereço que não
-  seja `127.0.0.1`/`localhost`, mas qualquer pessoa sentada no computador
-  consegue usar tudo, inclusive trocar PIN de trabalhador. Online, tudo pede
-  o login do administrador.
+- **Painel no computador, sem `--dominio`,** pede a senha de administrador assim
+  que existe um administrador no banco. Antes disso, e no modo memória, abre sem
+  senha: só no próprio computador, e nunca para página de outro site.

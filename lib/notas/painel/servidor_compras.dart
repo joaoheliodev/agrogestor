@@ -55,6 +55,10 @@ class ServidorCompras {
   Future<List<ItemNota>>? _lidas;
   final _desdeALeitura = Stopwatch();
 
+  /// Descarta a leitura guardada na memória (usado ao enviar notas novas de
+  /// outro lugar do painel).
+  void limparCache() => _lidas = null;
+
   /// Todas as compras. A tela pede várias contas de uma vez e cada uma leria a
   /// tabela inteira, então a leitura vale por meio minuto. Quem vai gravar lê
   /// [deNovo].

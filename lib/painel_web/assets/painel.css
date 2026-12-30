@@ -1200,6 +1200,13 @@ textarea.cc-input {
   font-weight: 700;
 }
 
+.cc-check-card small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
 /* Aparece quando o valor digitado foge do comum. */
 .cc-check-card.cc-conferi {
   margin-block: 0.75rem 1rem;
