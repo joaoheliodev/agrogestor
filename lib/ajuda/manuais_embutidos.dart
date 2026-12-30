@@ -698,7 +698,7 @@ As últimas contagens do produto ficam embaixo do formulário. Toque em **"Desfa
 
 # Admin Ajuda - Gastos, cheques e banco
 
-A tela **"Gastos"** fica no menu, em **"Dinheiro"**. Ela guarda tudo o que a fazenda gasta: o que foi, de quem é, como foi pago e a foto do recibo. Tem sete partes: **"Lançar gasto"**, **"Para resolver"**, **"Extrato"**, **"Cheques"**, **"Banco"**, **"Funcionários"** e **"Tipos e fixos"**.
+A tela **"Gastos"** fica no menu, em **"Dinheiro"** (ou direto no menu, para quem não vê a folha). Ela guarda tudo o que a fazenda gasta: o que foi, de quem é, como foi pago e a foto do recibo. Tem sete partes: **"Lançar gasto"**, **"Para resolver"**, **"Extrato"**, **"Cheques"**, **"Banco"**, **"Funcionários"** e **"Tipos e fixos"**.
 
 O sistema só anota. Ele não paga conta, não faz Pix e não entra no banco.
 
@@ -773,13 +773,14 @@ Ele funciona de dois jeitos:
 - **Só no computador do escritório:** pede a mesma senha do administrador. Esse jeito nunca deve ser aberto para a internet.
 
 ## O que há no menu
-- Sem grupo: **"Início"** e **"Aprovações"**.
+Os nomes com uma setinha são grupos. Clique no grupo para ver as telas que estão dentro dele, e clique de novo para fechar. O grupo da tela em que você está já vem aberto.
+- Sempre à vista: **"Início"**, **"Aprovações"** e **"Ajuda"**.
 - **"Campo"**: "Nova aplicação", "Serviços", "Colheita" e "Histórico".
 - **"Galpão"**: "Estoque" e "Compras e notas".
 - **"Relatórios"**: "Talhão e safra" e "Desperdício".
-- **"Dinheiro"**: "Gastos" e "Folha" (a folha só aparece para o dono, pela internet).
+- **"Dinheiro"**: "Gastos" e "Folha" (a folha só aparece para o dono, pela internet). Para quem não vê a folha, **"Gastos"** fica direto no menu, sem grupo.
 - **"Ajustes"**: "Cadastros", "Equipe", "Correções", "Parâmetros" e "Cópia dos dados".
-- No fim: **"Ajuda"** e, no pé do menu, o seu nome e o botão **"Sair"**.
+- No pé do menu: o seu nome e o botão **"Sair"**.
 
 ## Aprovar pelo painel ou pelo celular
 - **Pelo painel**, em **"Aprovações"**: cada lançamento já vem pronto para aprovar, e o formulário fica fechado em **"Corrigir antes de aprovar"** até você precisar dele.
@@ -975,7 +976,8 @@ Mandar duas vezes não repete gasto nem nota. A folha de pagamento não vai por 
 ---
 
 ## 2. O menu
-- Fica do lado esquerdo e mostra todas as telas. A tela aberta aparece marcada.
+- Fica do lado esquerdo. **"Início"**, **"Aprovações"** e **"Ajuda"** estão sempre à vista. As outras telas ficam dentro dos grupos **"Campo"**, **"Galpão"**, **"Relatórios"**, **"Dinheiro"** e **"Ajustes"**.
+- Clique no nome do grupo para ver as telas dele, e clique de novo para fechar. O grupo da tela em que você está já vem aberto, com a tela marcada.
 - No celular e em tela pequena, ele abre pelo botão **"Menu"**, no alto, e fecha em **"Fechar"** ou tocando fora.
 - O número ao lado de **"Aprovações"** é quantas anotações do celular esperam a sua conferência.
 - No pé do menu ficam o seu nome e o botão **"Sair"**.
