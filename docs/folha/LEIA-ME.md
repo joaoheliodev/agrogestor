@@ -22,7 +22,7 @@ fechamento, quando pagar, guias de INSS e FGTS, custo do mês e o histórico de 
   Online, a folha só usa o banco `fazenda_folha`: sem `DB_FOLHA_USER` e
   `DB_FOLHA_PASSWORD` no servidor, a aba explica o que falta (nunca grava num arquivo do
   servidor). Nenhum valor nem nome da folha vai para os logs.
-- O painel no computador (sem login) não mostra a folha.
+- O painel aberto no computador não mostra a folha.
 
 ## Onde a folha fica guardada
 

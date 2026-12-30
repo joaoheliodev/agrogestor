@@ -40,7 +40,7 @@ Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de 
 ## Nada foi enviado ainda
 Na tela **"Confira antes de enviar"**, o aplicativo mostra:
 - os **avisos**, quando algum número parece errado (ex.: muito acima do resto da turma ou maior que o total de plantas do talhão). Eles não travam o envio;
-- o **resumo**: serviço, dia, área, talhão, quem trabalhou, equipamento e produto quando houver, observação e o que foi marcado como **Outro**;
+- o **resumo**: serviço, dia, área, talhão, quem trabalhou, equipamento e produto quando houver, observação, quantas fotos vão junto e o que foi marcado como **Outro**;
 - a tabela **"Quem trabalhou"** com **"Quanto fez"** cada pessoa e o **"Total da turma"** (quando o serviço conta produção).
 
 - **Se encontrou algum erro:** toque em **"Voltar e corrigir"**. Você volta para o formulário sem perder nada.
@@ -49,9 +49,10 @@ Na tela **"Confira antes de enviar"**, o aplicativo mostra:
 Toque duplo no botão está protegido: mesmo se tocar duas vezes sem querer, o aplicativo não envia duplicado.
 
 ## Depois de enviar
-- Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades).
+- Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades). As fotos não vão junto: se precisar, tire outra.
 - O recado verde no alto da tela diz o que aconteceu: **"Enviado para o administrador conferir."** ou **"Guardado no celular. Vai sozinho quando tiver sinal."**
 - Na aba **"Meus"** ele fica como **"Esperando aprovação"**.
+- Se tem foto, ela vai depois da anotação, sozinha. O administrador já pode conferir enquanto ela não chega.
 - Ele **ainda não muda o estoque** até o administrador conferir e **aprovar**.
 - Se você usou algum **Outro** ou **"Outra pessoa"**, o administrador resolve (cadastra ou escolhe o certo) antes de aprovar.
 - Se algo estiver errado, o administrador pode **corrigir** ou **recusar** com um motivo — e você vê tudo na aba **Meus**.
@@ -302,7 +303,12 @@ No alto da lista há os botões **"Todos"**, **"No celular"**, **"Esperando"**, 
 4. O formulário abre já preenchido com o que você tinha mandado. Ajuste só o que precisa corrigir.
 5. Toque em **Conferir antes de enviar** e depois em **Está certo, enviar**.
 
-O lançamento antigo recusado continua no histórico só para registro, e o corrigido vai como um novo pedido pendente para aprovação.
+O lançamento antigo recusado continua no histórico só para registro, e o corrigido vai como um novo pedido pendente para aprovação. As fotos ficam no antigo: se o administrador precisar delas, tire de novo.
+
+Se a situação é **"Não foi aceito"**, toque em **"Abrir para corrigir"**: nesse caso as fotos continuam na anotação.
+
+## As fotos em "Meus"
+Quando todas as fotos chegaram, aparece quantas são ao lado de **"Esperando aprovação"**. Se ainda faltam, a linha diz quantas faltam mandar.
 
 ---
 
@@ -350,6 +356,12 @@ Respostas curtas para as dúvidas mais comuns na roça.
     Em **"Anotar serviço"**, toque no serviço da colheita, escolha a área e **um talhão só**. Em **"Como você mediu?"**, toque em **"Alqueires"** ou **"Quilos da balança"**. Depois toque no nome de cada pessoa e escreva quanto ela colheu.
 20. **Pesei na balança. Preciso passar para alqueires?**
     Não. Toque em **"Quilos da balança"** e escreva o peso. O sistema faz a conta com o peso do alqueire daquele talhão.
+21. **Posso mandar uma foto junto com a anotação?**
+    Sim, até três. No fim da tela **"Anotar serviço"**, toque em **"Tirar foto"**. Serve para mostrar a praga, o rótulo do produto ou o que quebrou.
+22. **A foto não foi. Perdi a anotação?**
+    Não. A anotação vai na frente. A foto fica no celular e vai sozinha quando o sinal melhorar, ou em **"Enviar agora"**.
+23. **Usei dois equipamentos no mesmo serviço. Como anoto?**
+    Marque os dois em **"Qual equipamento?"**. Se souber quantos hectares cada um fez, escreva em **"Observação"**.
 
 ---
 
@@ -367,7 +379,17 @@ Os campos se ajustam ao serviço escolhido.
 5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
 6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
-8. Toque em **"Conferir antes de enviar"**.
+8. **Foto (se quiser):** veja abaixo como tirar.
+9. Toque em **"Conferir antes de enviar"**.
+
+## Tirar foto
+Serve para mostrar a praga, o rótulo do produto ou o que quebrou. Não é obrigatório.
+1. No fim da tela **"Anotar serviço"**, toque em **"Tirar foto"**.
+2. Tire a foto. Ela aparece pequena na tela.
+3. Para tirar mais, toque em **"Tirar outra foto"**. Cabem três em cada anotação.
+4. Se a foto não ficou boa, toque em **"Apagar esta foto"** e tire de novo.
+
+A anotação vai na frente e a foto vai depois, sozinha, quando o sinal deixar. Se o celular estiver cheio e não guardar a foto, a tela avisa: pode mandar a anotação sem ela.
 
 ## Dica do botão Voltar
 No celular, apertar o botão Voltar volta de tela dentro do aplicativo em vez de fechar o site.
@@ -424,6 +446,13 @@ O **SystemAgro** foi feito para funcionar na roça mesmo quando a internet cai.
 - Se quiser forçar o envio assim que o sinal voltar, toque no botão **Enviar agora**.
 - Cada lançamento tem um código próprio no celular: mesmo se o sinal cair bem no meio do envio, **não grava duas vezes**.
 
+## E as fotos?
+- A anotação sempre vai primeiro. As fotos vão depois, uma por vez.
+- Com sinal fraco a foto pode demorar. Aparece um aviso no alto dizendo quantas faltam mandar, e em **"Meus"** também. Não precisa ficar esperando: elas vão sozinhas.
+- Se parou no meio, o aplicativo tenta de novo depois de alguns minutos, quando o sinal volta ou quando você toca em **"Enviar agora"**.
+- Pode anotar outro serviço enquanto a foto não foi: a anotação nova passa na frente.
+- Se você tocar em **"Sair"** com foto faltando, ela fica guardada e vai quando você entrar de novo naquele celular.
+
 ## Fechei a página ou acabou a bateria no meio da anotação
 O que você estava digitando fica salvo como rascunho no celular. Ao abrir de novo, o aplicativo continua de onde você parou.
 
@@ -431,7 +460,7 @@ O que você estava digitando fica salvo como rascunho no celular. Ao abrir de no
 Se aparecer erro temporário do servidor, o aplicativo também mantém o lançamento guardado na fila do celular e envia sozinho quando voltar (ele não marca como recusado).
 
 ## Cuidado importante
-Enquanto houver aviso de anotação guardada no celular, **não apague os dados/cache do navegador** do celular, senão os lançamentos que ainda não subiram podem se perder. Espere enviar com sinal.
+Enquanto houver aviso de anotação ou de foto guardada no celular, **não apague os dados/cache do navegador** do celular, senão o que ainda não subiu pode se perder. Espere enviar com sinal.
 
 ---
 
@@ -447,7 +476,7 @@ Enquanto houver aviso de anotação guardada no celular, **não apague os dados/
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:
 - **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar (menos na colheita), mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
-- **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento).
+- **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento). Se você sabe quantos hectares cada um fez, escreva em **"Observação"**: o administrador precisa disso para aprovar.
 
 Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.
 

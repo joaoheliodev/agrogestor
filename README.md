@@ -149,23 +149,28 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   (`banco/roles.sql`), e não só com o `root`: o banco pode responder diferente
   para ele. Só não passa o teste que cria a própria tabela, porque esse usuário
   não pode.
-- **No navegador:** 81 cenários de um trabalhador perdido no celular e do
-  administrador aprovando, 29 do painel do escritório (menu, calculadora,
-  rascunho, estoque, impressão, troca de PIN, gastos, compras, correções,
-  parâmetros, tela de 360 px, página de outro site), 22 do sistema online
-  (tela inicial, login, sessão, equipe, folha, app instalável, sem sinal), 41
-  da colheita (celular, aprovação, peso e valor, lançar, acerto, recibo,
-  temporários), 31 do arquivo da balança (conferir, dizer quem é quem, guardar,
-  corrigir, desfazer) e 31 dos gastos (lançar com foto, cheque, extrato do
-  banco, para resolver, funcionários, PDFs). Precisa de Node e Playwright, e
-  cada servidor recém-aberto:
+- **No navegador**, com Node e Playwright e cada servidor recém-aberto:
+
+  | Bateria | Passos | O que faz |
+  |---|---|---|
+  | `usuario_perdido` | 83 | um trabalhador perdido no celular, e o administrador aprovando |
+  | `fotos` | 17 | foto no celular: sem sinal, sinal ruim, celular cheio, trocar de pessoa |
+  | `painel_no_navegador` | 36 | o painel do escritório: menu, calculadora, rascunho, contagem do galpão, vários equipamentos, impressão, tela de 360 px, página de outro site |
+  | `computador` | 13 | o painel aberto no computador: a senha e mandar o que ficou guardado |
+  | `app_online` | 22 | o site: tela inicial, login, sessão, equipe, folha, app instalável, sem sinal |
+  | `colheita` | 41 | do celular ao recibo: aprovação, peso e valor, acerto, temporários |
+  | `balanca` | 31 | o arquivo da balança: conferir, dizer quem é quem, guardar, corrigir, desfazer |
+  | `gastos` | 31 | lançar com foto, cheque, extrato do banco, funcionários, PDFs |
 
   ```bash
   dart run bin/campo.dart --exemplo &
-  node test/navegador/usuario_perdido.mjs
+  node test/navegador/usuario_perdido.mjs   # feche, abra de novo e rode o fotos.mjs
 
   dart run bin/painel.dart --exemplo &
   node test/navegador/painel_no_navegador.mjs
+
+  dart run test/navegador/computador_servidor.dart &
+  node test/navegador/computador.mjs
 
   dart run test/navegador/painel_online_servidor.dart &
   node test/navegador/app_online.mjs
@@ -196,6 +201,8 @@ lib/
   notas/        NF-e XML, planilha de notas, compras
   colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
   balanca/      o arquivo que a balança exporta: leitura, prévia e guardar na colheita
+  galpao/       contagem do galpão
+  guardado/     o que ficou guardado no computador quando o banco caiu, para mandar ao sistema
   despesas/     gastos, cheques, o que vem todo mês, recibos e extrato do banco
   extrato_pdf/  os PDFs dos gastos: o da dona da fazenda e o da lista filtrada
   folha/        folha de pagamento (banco separado)
@@ -216,6 +223,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
 | Colocar no ar | [`docs/deploy/LEIA-ME.md`](docs/deploy/LEIA-ME.md) |
 | Registro pelo celular | [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md) |
 | Colheita do café | [`docs/colheita/LEIA-ME.md`](docs/colheita/LEIA-ME.md) |
+| Estoque e contagem do galpão | [`docs/estoque/LEIA-ME.md`](docs/estoque/LEIA-ME.md) |
 | Notas fiscais | [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md) |
 | Gastos, cheques e banco | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
 | Folha de pagamento | [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md) |

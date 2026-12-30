@@ -160,6 +160,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/colheita.sql
    dart run tool/aplicar_sql.dart banco/dose_precisa.sql
    dart run tool/aplicar_sql.dart banco/balanca.sql
+   dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -506,6 +507,27 @@ rodar de novo, e o site que está no ar continua funcionando depois dele.
 3. Publique com o Dart oficial, como no passo 4.
 4. Confira os talhões em **Cadastros** antes do primeiro arquivo: a tela pergunta
    qual é cada talhão da balança, e ele precisa estar na lista.
+
+### Contagem do galpão, vários equipamentos e fotos do celular (dezembro de 2026)
+
+Esta versão precisa do `banco/contagem_equipamentos_fotos.sql`, que cria quatro
+tabelas: a das contagens, a de quanto cada equipamento fez e as duas das fotos.
+Ele só acrescenta, pode rodar de novo, em qualquer ordem com o da balança, e o
+site que está no ar continua funcionando depois dele.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                                       # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
+
+O celular dos funcionários pega a tela nova, com as fotos, na próxima vez que
+abrir com sinal. O painel aberto no computador (`--mysql`) passa a pedir a senha
+do administrador: veja "Abrir o painel no computador", no fim deste guia.
 
 ### Menu do lado esquerdo, tela inicial e cópia dos dados (23/12/2026)
 

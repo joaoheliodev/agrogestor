@@ -46,6 +46,15 @@ async function abrirAba(opcoes) {
   p.on('pageerror', (e) => errosJs.push(e.message));
   return p;
 }
+/** Outro aparelho, com o painel aberto pela administradora. */
+async function abrirPainel(opcoes) {
+  const p = await abrirAba(opcoes);
+  await p.goto(BASE + '/entrar');
+  await p.fill('#senha', 'senha-forte-1');
+  await p.click('main button[type=submit]');
+  await p.waitForSelector('#menu-painel', { state: 'attached' });
+  return p;
+}
 /** O quanto a página passa da largura da tela. */
 const sobraDeLado = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -151,7 +160,7 @@ await caso('sem sinal fica guardado no celular e vai sozinho depois', async () =
 
 // ------------------------------------------------------ painel no PC
 console.log('\nPAINEL: APROVAÇÕES');
-const pc = await abrirAba({ viewport: { width: 1366, height: 900 } });
+const pc = await abrirPainel({ viewport: { width: 1366, height: 900 } });
 const conta = async (dentro = pc) => limpo(await dentro.locator('[data-conta]').first().innerText());
 async function abrir(caminho) {
   await pc.goto(BASE + caminho);
@@ -298,7 +307,7 @@ await caso('sair sem salvar avisa antes de perder a lista', async () => {
 
 await caso('corrigir com a tela velha não desfaz a correção de outra pessoa', async () => {
   const corrigir = await pc.locator('a[aria-label^="Corrigir Chico1"]').first().getAttribute('href');
-  const outro = await abrirAba({ viewport: { width: 1366, height: 900 } });
+  const outro = await abrirPainel({ viewport: { width: 1366, height: 900 } });
   await outro.goto(BASE + corrigir);
   const numero = (p, qual) => p.locator('[data-quanto]').nth(qual);
 
@@ -535,7 +544,7 @@ await caso('quem já recebeu sai da turma, e desfazer todos devolve', async () =
 
 // --------------------------------------------------------- telas pequenas
 console.log('\nPAINEL NO CELULAR (360 px)');
-const mini = await abrirAba({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+const mini = await abrirPainel({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
 for (const [nome, caminho] of [
   ['Aprovações', '/?aba=aprovacoes'],
   ['Lançar', '/?aba=colheita'],

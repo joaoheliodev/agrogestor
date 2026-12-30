@@ -49,7 +49,7 @@ Depois de preencher a tela **"Anotar serviço"**, toque em **"Conferir antes de 
 ## Nada foi enviado ainda
 Na tela **"Confira antes de enviar"**, o aplicativo mostra:
 - os **avisos**, quando algum número parece errado (ex.: muito acima do resto da turma ou maior que o total de plantas do talhão). Eles não travam o envio;
-- o **resumo**: serviço, dia, área, talhão, quem trabalhou, equipamento e produto quando houver, observação e o que foi marcado como **Outro**;
+- o **resumo**: serviço, dia, área, talhão, quem trabalhou, equipamento e produto quando houver, observação, quantas fotos vão junto e o que foi marcado como **Outro**;
 - a tabela **"Quem trabalhou"** com **"Quanto fez"** cada pessoa e o **"Total da turma"** (quando o serviço conta produção).
 
 - **Se encontrou algum erro:** toque em **"Voltar e corrigir"**. Você volta para o formulário sem perder nada.
@@ -58,9 +58,10 @@ Na tela **"Confira antes de enviar"**, o aplicativo mostra:
 Toque duplo no botão está protegido: mesmo se tocar duas vezes sem querer, o aplicativo não envia duplicado.
 
 ## Depois de enviar
-- Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades).
+- Se você fez o mesmo serviço em outro talhão, toque em **"Lançar o mesmo serviço em outro talhão"** (copia serviço, dia e pessoas, e zera talhão e quantidades). As fotos não vão junto: se precisar, tire outra.
 - O recado verde no alto da tela diz o que aconteceu: **"Enviado para o administrador conferir."** ou **"Guardado no celular. Vai sozinho quando tiver sinal."**
 - Na aba **"Meus"** ele fica como **"Esperando aprovação"**.
+- Se tem foto, ela vai depois da anotação, sozinha. O administrador já pode conferir enquanto ela não chega.
 - Ele **ainda não muda o estoque** até o administrador conferir e **aprovar**.
 - Se você usou algum **Outro** ou **"Outra pessoa"**, o administrador resolve (cadastra ou escolhe o certo) antes de aprovar.
 - Se algo estiver errado, o administrador pode **corrigir** ou **recusar** com um motivo — e você vê tudo na aba **Meus**.
@@ -311,7 +312,12 @@ No alto da lista há os botões **"Todos"**, **"No celular"**, **"Esperando"**, 
 4. O formulário abre já preenchido com o que você tinha mandado. Ajuste só o que precisa corrigir.
 5. Toque em **Conferir antes de enviar** e depois em **Está certo, enviar**.
 
-O lançamento antigo recusado continua no histórico só para registro, e o corrigido vai como um novo pedido pendente para aprovação.
+O lançamento antigo recusado continua no histórico só para registro, e o corrigido vai como um novo pedido pendente para aprovação. As fotos ficam no antigo: se o administrador precisar delas, tire de novo.
+
+Se a situação é **"Não foi aceito"**, toque em **"Abrir para corrigir"**: nesse caso as fotos continuam na anotação.
+
+## As fotos em "Meus"
+Quando todas as fotos chegaram, aparece quantas são ao lado de **"Esperando aprovação"**. Se ainda faltam, a linha diz quantas faltam mandar.
 
 ---
 
@@ -359,6 +365,12 @@ Respostas curtas para as dúvidas mais comuns na roça.
     Em **"Anotar serviço"**, toque no serviço da colheita, escolha a área e **um talhão só**. Em **"Como você mediu?"**, toque em **"Alqueires"** ou **"Quilos da balança"**. Depois toque no nome de cada pessoa e escreva quanto ela colheu.
 20. **Pesei na balança. Preciso passar para alqueires?**
     Não. Toque em **"Quilos da balança"** e escreva o peso. O sistema faz a conta com o peso do alqueire daquele talhão.
+21. **Posso mandar uma foto junto com a anotação?**
+    Sim, até três. No fim da tela **"Anotar serviço"**, toque em **"Tirar foto"**. Serve para mostrar a praga, o rótulo do produto ou o que quebrou.
+22. **A foto não foi. Perdi a anotação?**
+    Não. A anotação vai na frente. A foto fica no celular e vai sozinha quando o sinal melhorar, ou em **"Enviar agora"**.
+23. **Usei dois equipamentos no mesmo serviço. Como anoto?**
+    Marque os dois em **"Qual equipamento?"**. Se souber quantos hectares cada um fez, escreva em **"Observação"**.
 
 ---
 
@@ -376,7 +388,17 @@ Os campos se ajustam ao serviço escolhido.
 5. **"Qual produto e quanto gastou?"** *(só aparece em serviços que usam produto, ou opcionalmente em "Outro serviço")*: escolha o **Produto**, informe **Quanto gastou no total** e a **Medida** (`L`, `mL`, `kg` ou `g`). Para incluir outro produto, toque em **"Mais um produto"**. Para remover um produto adicionado sem querer, toque em **"Tirar este produto"**.
 6. **"Qual equipamento?"** *(só aparece quando o serviço pede; quando for opcional, fica fechado em "Usou equipamento? (opcional)")*: marque um ou mais equipamentos (trator, drone, bomba costal...). Se usou equipamento fora da lista, marque **"Outro"** e escreva (ex.: *bomba emprestada do vizinho*).
 7. **Mais detalhes (opcional):** em serviços com produto, informe **Quantas bombas ou tanques** e se **Choveu depois de aplicar?** (e quantas horas depois). Em qualquer serviço, há o campo **Observação** para o administrador.
-8. Toque em **"Conferir antes de enviar"**.
+8. **Foto (se quiser):** veja abaixo como tirar.
+9. Toque em **"Conferir antes de enviar"**.
+
+## Tirar foto
+Serve para mostrar a praga, o rótulo do produto ou o que quebrou. Não é obrigatório.
+1. No fim da tela **"Anotar serviço"**, toque em **"Tirar foto"**.
+2. Tire a foto. Ela aparece pequena na tela.
+3. Para tirar mais, toque em **"Tirar outra foto"**. Cabem três em cada anotação.
+4. Se a foto não ficou boa, toque em **"Apagar esta foto"** e tire de novo.
+
+A anotação vai na frente e a foto vai depois, sozinha, quando o sinal deixar. Se o celular estiver cheio e não guardar a foto, a tela avisa: pode mandar a anotação sem ela.
 
 ## Dica do botão Voltar
 No celular, apertar o botão Voltar volta de tela dentro do aplicativo em vez de fechar o site.
@@ -433,6 +455,13 @@ O **SystemAgro** foi feito para funcionar na roça mesmo quando a internet cai.
 - Se quiser forçar o envio assim que o sinal voltar, toque no botão **Enviar agora**.
 - Cada lançamento tem um código próprio no celular: mesmo se o sinal cair bem no meio do envio, **não grava duas vezes**.
 
+## E as fotos?
+- A anotação sempre vai primeiro. As fotos vão depois, uma por vez.
+- Com sinal fraco a foto pode demorar. Aparece um aviso no alto dizendo quantas faltam mandar, e em **"Meus"** também. Não precisa ficar esperando: elas vão sozinhas.
+- Se parou no meio, o aplicativo tenta de novo depois de alguns minutos, quando o sinal volta ou quando você toca em **"Enviar agora"**.
+- Pode anotar outro serviço enquanto a foto não foi: a anotação nova passa na frente.
+- Se você tocar em **"Sair"** com foto faltando, ela fica guardada e vai quando você entrar de novo naquele celular.
+
 ## Fechei a página ou acabou a bateria no meio da anotação
 O que você estava digitando fica salvo como rascunho no celular. Ao abrir de novo, o aplicativo continua de onde você parou.
 
@@ -440,7 +469,7 @@ O que você estava digitando fica salvo como rascunho no celular. Ao abrir de no
 Se aparecer erro temporário do servidor, o aplicativo também mantém o lançamento guardado na fila do celular e envia sozinho quando voltar (ele não marca como recusado).
 
 ## Cuidado importante
-Enquanto houver aviso de anotação guardada no celular, **não apague os dados/cache do navegador** do celular, senão os lançamentos que ainda não subiram podem se perder. Espere enviar com sinal.
+Enquanto houver aviso de anotação ou de foto guardada no celular, **não apague os dados/cache do navegador** do celular, senão o que ainda não subiu pode se perder. Espere enviar com sinal.
 
 ---
 
@@ -456,7 +485,7 @@ Enquanto houver aviso de anotação guardada no celular, **não apague os dados/
 ## Vários equipamentos e várias pessoas
 Um mesmo lançamento pode ter:
 - **mais de uma pessoa** (em **"Quem trabalhou?"**). **"Você"** já vem marcado para facilitar (menos na colheita), mas pode desmarcar **"Você"** se você apenas registrou para a turma e não trabalhou no serviço;
-- **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento).
+- **mais de um equipamento** (em **"Qual equipamento?"**, quando o serviço usar equipamento). Se você sabe quantos hectares cada um fez, escreva em **"Observação"**: o administrador precisa disso para aprovar.
 
 Não precisa criar um lançamento repetido para cada colega que ajudou no mesmo serviço.
 
@@ -635,6 +664,38 @@ Um lançamento que ainda não foi aprovado, ou que foi recusado, **não entra** 
 
 ---
 
+# Admin Ajuda - Estoque e contagem do galpão
+
+A tela **"Estoque"** fica no menu, em **"Galpão"**. Ela mostra o **"Saldo"** de cada produto pela conta do sistema: o que entrou, menos o que foi aplicado. Quando você conta o que tem de verdade, a conta passa a partir da contagem.
+
+## 1. Anotar o que chegou
+1. Em **"Anotar entrada no galpão"**, escolha o **"Produto que chegou"**, a **"Quantidade"** e a **"Medida"**.
+2. Toque em **"Anotar entrada"**.
+
+## 2. Contar o que tem no galpão
+1. Na linha do produto, toque em **"Contar"**.
+2. Em **"Quanto tem"**, escreva quanto você achou no galpão e escolha a **"Medida"**. Se acabou, escreva 0.
+3. Confira o **"Dia da contagem"**. Em **"Nesse dia, você contou"**, marque **"Antes do serviço"** ou **"Depois do serviço"**.
+4. Leia o recado que aparece embaixo: ele diz se a conta bateu, quanto falta ou quanto tem a mais, e como vai ficar o saldo. Nada mudou ainda.
+5. Toque em **"Guardar a contagem"**.
+
+**Antes ou depois do serviço?** Só faz diferença se teve aplicação no mesmo dia. Se você contou antes, o que foi aplicado naquele dia ainda vai sair do saldo. Se contou depois, já tinha saído.
+
+## 3. A conta não bateu
+- **Faltou produto:** guarde a contagem. O que faltou aparece em **"Desperdício"**, na parte **"Faltou na contagem do galpão"**. Pode ser dose maior que a anotada, produto que vazou ou serviço que ninguém anotou.
+- **Tem a mais:** quase sempre é produto que chegou e ninguém anotou. Anote a entrada antes de guardar a contagem.
+- **Chegou uma anotação atrasada do celular:** não precisa contar de novo. O sistema refaz a conta sozinho, e a falta que ela explica some.
+- **Apareceu a caixa "Conferi, pode guardar":** a diferença é grande demais ou o dia já passou faz tempo. Confira a vírgula e a medida. Se estiver certo, marque a caixa e guarde.
+
+## 4. Desfazer uma contagem
+As últimas contagens do produto ficam embaixo do formulário. Toque em **"Desfazer"** e depois em **"Desfazer a contagem"**: o saldo volta a ser contado como se ela não existisse.
+
+- **Contei errado:** desfaça e conte de novo.
+- **Esqueci de contar num dia e já contei depois:** para pôr a contagem do dia anterior, desfaça antes a mais nova.
+- **Anotei só depois uma entrada do mesmo dia, e o produto já estava lá quando contei:** o sistema entende que ele chegou depois da contagem, e soma. Desfaça a contagem e conte de novo.
+
+---
+
 # Admin Ajuda - Gastos, cheques e banco
 
 A tela **"Gastos"** fica no menu, em **"Dinheiro"**. Ela guarda tudo o que a fazenda gasta: o que foi, de quem é, como foi pago e a foto do recibo. Tem sete partes: **"Lançar gasto"**, **"Para resolver"**, **"Extrato"**, **"Cheques"**, **"Banco"**, **"Funcionários"** e **"Tipos e fixos"**.
@@ -709,7 +770,7 @@ O painel é o sistema completo do administrador. O menu fica do lado esquerdo; n
 
 Ele funciona de dois jeitos:
 - **Pela internet, com login:** é o endereço do site da fazenda. A primeira tela dá as boas-vindas e tem o botão **"Iniciar"**; depois vem o login (**"Funcionário"** ou **"Administrador"**). O login do administrador dura 12 horas. Dá para instalar como aplicativo.
-- **Só no computador do escritório, sem login:** quem senta naquele computador usa tudo. Esse jeito nunca deve ser aberto para a internet.
+- **Só no computador do escritório:** pede a mesma senha do administrador. Esse jeito nunca deve ser aberto para a internet.
 
 ## O que há no menu
 - Sem grupo: **"Início"** e **"Aprovações"**.
@@ -725,12 +786,12 @@ Ele funciona de dois jeitos:
 - **Pelo celular do administrador**, na tela **"Aprovações do campo"** (`/campo/aprovacoes`): a mesma fila, com busca e filtro por categoria, e os cadastros do campo.
 
 ## Resumo das principais telas
-- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Se der erro, o que você digitou continua na tela.
-- **"Aprovações":** a fila do celular, da mais antiga para a mais nova. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
+- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Usou mais de um equipamento? Marque todos e diga quanto cada um fez. Se der erro, o que você digitou continua na tela.
+- **"Aprovações":** a fila do celular, da mais antiga para a mais nova. As fotos que o funcionário tirou aparecem junto. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
 - **"Colheita":** quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
-- **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão.
+- **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão, e **"Contar"** acerta o saldo com o que tem de verdade. Veja o guia de estoque e contagem do galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
-- **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado.
+- **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado, e o que faltou na contagem do galpão.
 - **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
 - **"Compras e notas":** compras, notas fiscais (XML da NF-e), preços e gastos.
 - **"Gastos":** cada gasto da fazenda com a foto do recibo, os cheques, a conferência com o banco, o que vem todo mês, quanto foi com cada funcionário e o PDF para a dona da fazenda.
@@ -738,8 +799,8 @@ Ele funciona de dois jeitos:
 
 Veja o mapa completo de todas as abas e o guia de serviços do café, equipe e produção.
 
-## No computador do escritório, sem login
-Qualquer pessoa sentada naquele computador consegue usar tudo (inclusive trocar PIN). Deixe o computador protegido com a senha dele.
+## No computador do escritório
+Quem entrou com a senha do administrador usa tudo, inclusive troca PIN. Antes de sair de perto, toque em **"Sair"**, no pé do menu.
 
 ---
 
@@ -780,9 +841,16 @@ Não dá para aprovar enquanto sobrar item ou pessoa sem resolver. Na colheita a
 - **"Serviço":** obrigatório. Sem ele a aprovação não passa.
 - **Calda por hectare (L/ha):** obrigatória **somente em serviços que usam produto** (aplicações). Serviços sem produto não pedem calda nem mexem no estoque. Quando o funcionário informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
 - **Quantidade e dose:** em serviços com produto, o funcionário envia o **total gasto** (`L`, `mL`, `kg` ou `g`), e o sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
-- **Vários equipamentos e pessoas:** a aprovação grava o serviço com a equipe (e a produção individual, quando houver) e, se o serviço usar produto, cria **uma** aplicação (para baixar o estoque uma única vez).
+- **Vários equipamentos:** com mais de um marcado, em serviço com produto, aparece **"Quanto cada equipamento fez"**. Escreva quantos hectares e que calda cada um fez: a soma tem que dar a área dos talhões marcados. Se ninguém sabe, marque **"Não sei quanto cada um fez. Vou pôr uma calda só."**, e a tela **"Desperdício"** conta tudo no primeiro equipamento.
+- **Várias pessoas:** a aprovação grava o serviço com a equipe (e a produção de cada um, quando houver). O estoque baixa uma vez só.
+- **Trocar o equipamento depois de aprovar:** a tela **"Correções"** não muda o equipamento nem a divisão. Exclua a aplicação e anote de novo.
 
-## 3. Aprovar (e "Aprovar mesmo assim")
+## 3. Ver as fotos
+O funcionário pode mandar até três fotos com a anotação (a praga, o rótulo, o que quebrou). Elas aparecem no próprio lançamento: toque para abrir grande.
+
+Se faltar chegar alguma, o lançamento avisa. A foto ainda está no celular da pessoa, esperando sinal. Dá para aprovar sem esperar: quando chegar, ela aparece na linha do lançamento, em **"Aprovadas"**.
+
+## 4. Aprovar (e "Aprovar mesmo assim")
 - Toque em **"Aprovar aplicação"** (com produto), **"Aprovar serviço"** (sem produto) ou **"Aprovar colheita"**.
 - Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para a fila.
@@ -888,9 +956,21 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 - Dá para instalar como aplicativo no celular ou no computador (botão **"Instalar neste aparelho"**).
 - **Aparelho conhecido:** depois que você entra uma vez, alguém errando a sua senha em outro lugar não trava você no seu aparelho. O bloqueio do administrador para em **1 hora**, e continua valendo o limite de **20 erros por endereço de internet**.
 
-### Só no computador do escritório, sem login
-- Quem senta naquele computador usa tudo. Proteja o computador com senha.
+### Só no computador do escritório
+- Pede a senha do administrador, a mesma do site.
+- A **"Folha"** e o cuidado com os outros administradores ficam só no site.
+- Se aparecer **"Sem ligação com o banco de dados"**, não anote nada ali: o que for anotado some quando o programa fechar. Use o site pelo celular, ou espere a internet voltar e abra o programa de novo.
 - Esse jeito **nunca** deve ser aberto para a internet.
+
+### "Ficou coisa guardada só neste computador"
+Este aviso aparece no **"Início"** do computador do escritório quando o banco de dados caiu e gastos ou notas de compra ficaram guardados só ali. Para mandar:
+1. Toque em **"Conferir e mandar"**. Aparece a lista do que ainda não está no sistema.
+2. Em **"É o mesmo gasto ou são dois?"**, já há um parecido no sistema. Marque só o que for outro gasto.
+3. Toque em **"Mandar para o sistema"**.
+4. O que está em **"Confira à mão"** não vai por ali. Se o certo for o do computador, arrume na tela **"Gastos"**.
+5. Quando não faltar nada, toque em **"Guardar os arquivos"**. O aviso some e nada é apagado.
+
+Mandar duas vezes não repete gasto nem nota. A folha de pagamento não vai por ali: mande pela tela **"Folha"**, no site.
 
 ---
 
@@ -908,14 +988,14 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 |---|---|
 | `Início` | Abre em **"Hoje na fazenda"**: anotações para conferir, o que falta resolver nos gastos, serviços da semana, o que falta no galpão, últimas aplicações e, quando já passou de um mês, o lembrete de guardar uma cópia dos dados. |
 | `Aprovações` | O que veio do celular: aprovar, corrigir antes de aprovar ou recusar com motivo. |
-| `Nova aplicação` | Anotar uma aplicação pelo escritório, com a conta de área, calda e produto aparecendo enquanto você digita. |
+| `Nova aplicação` | Anotar uma aplicação pelo escritório, com um ou mais equipamentos e a conta de área, calda e produto aparecendo enquanto você digita. |
 | `Serviços` | O que já foi aprovado, por talhão, por pessoa e por semana, com **"Baixar planilha"** e **"Imprimir"**. |
 | `Colheita` | Quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto por dias e os recibos. |
 | `Histórico` | As aplicações, com o motivo de cada alerta, e as últimas alterações feitas no sistema. |
-| `Estoque` | Saldo do galpão, planejado, quanto comprar e **"Anotar entrada"**. |
+| `Estoque` | Saldo do galpão, planejado, quanto comprar, **"Anotar entrada"** e **"Contar"**, para acertar o saldo com o que tem de verdade. |
 | `Compras e notas` | Compras, notas fiscais (XML da NF-e), gastos e preços por período. **"Trazer nota"** lê o XML. |
 | `Talhão e safra` | Quanto de produto foi para cada talhão em cada safra. |
-| `Desperdício` | A diferença entre o que foi pedido e o que foi aplicado, por produto, talhão e equipamento. |
+| `Desperdício` | A diferença entre o que foi pedido e o que foi aplicado, por produto, talhão e equipamento, e o que faltou na contagem do galpão. |
 | `Gastos` | Lançar cada gasto com a foto do recibo, o que falta resolver, o extrato com o PDF para a dona da fazenda, os cheques, a conferência com o banco, os gastos de cada funcionário e o que vem todo mês. |
 | `Folha` | **Só pela internet e só para o dono.** Pede a senha de novo ao abrir e fecha sozinha depois de **10 minutos** parada. **Nunca escreva salário para o ajudante.** |
 | `Cadastros` | Áreas, talhões, produtos, equipamentos e serviços. |
@@ -930,5 +1010,5 @@ Os dois jeitos de usar o **SystemAgro**, o mapa de todas as telas do painel e os
 ## 4. Cuidados
 - **Nunca** escreva para o ajudante: senha, PIN, CPF, chave Pix, salário ou chave de acesso.
 - Ao trocar a senha ou desativar alguém em **"Equipe"**, a pessoa sai de todos os aparelhos na hora.
-- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas, os PINs e as fotos dos recibos não vão nela: guarde os recibos de papel. As chaves Pix da equipe vão: guarde onde só você abre.
+- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas, os PINs e as fotos (dos recibos e do celular) não vão nela: guarde os recibos de papel. As chaves Pix da equipe vão: guarde onde só você abre.
 ''';

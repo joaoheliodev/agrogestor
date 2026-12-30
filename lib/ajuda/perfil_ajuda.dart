@@ -142,8 +142,9 @@ const String _instrucaoAdministrador =
     'Pix ou salários.\n'
     '- Nunca recomende produto, dose ou receita agronômica (papel do '
     'agrônomo).\n'
-    '- O site da fazenda pede login. O painel aberto só no computador do '
-    'escritório não pede, e nunca deve ser aberto para a internet.\n\n'
+    '- O site da fazenda e o painel aberto no computador do escritório pedem a '
+    'senha do administrador. O do computador nunca deve ser aberto para a '
+    'internet.\n\n'
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Como cadastro um tipo de serviço novo?\n'
     'Resposta: Em "Cadastros", no menu, na parte "Serviços".\n'
@@ -245,6 +246,16 @@ const List<PerguntaFrequente> _faqTrabalhador = [
     'Não. Fica guardado na fila do celular e envia sozinho quando o sinal '
         'voltar (ou em "Enviar agora"). Não limpe os dados do navegador '
         'enquanto faltar enviar.',
+  ),
+  PerguntaFrequente(
+    'Posso mandar uma foto junto com a anotação?',
+    'Sim, até três: a praga, o rótulo do produto ou o que quebrou.\n'
+        '1. No fim da tela "Anotar serviço", toque em "Tirar foto".\n'
+        '2. Se não ficou boa, toque em "Apagar esta foto" e tire de novo.\n'
+        '3. Toque em "Conferir antes de enviar" e depois em "Está certo, '
+        'enviar".\n'
+        'A anotação vai na frente. A foto vai depois, sozinha, quando o sinal '
+        'deixar.',
   ),
   PerguntaFrequente(
     'Um lançamento foi recusado. Como corrijo?',
@@ -397,6 +408,25 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'botão aparece a caixa "Conferi".',
   ),
   PerguntaFrequente(
+    'Usamos dois equipamentos na mesma aplicação. Como anoto?',
+    'Marque os dois, em "Nova aplicação" ou na aprovação.\n'
+        '1. Aparece "Quanto cada equipamento fez". Escreva quantos hectares e '
+        'que calda cada um fez.\n'
+        '2. Confira a soma: ela tem que dar a área dos talhões marcados.\n'
+        '3. Se ninguém sabe a divisão, marque "Não sei quanto cada um fez. Vou '
+        'pôr uma calda só."',
+  ),
+  PerguntaFrequente(
+    'O estoque do sistema não bate com o galpão. Como acerto?',
+    'Contando o produto, em "Estoque".\n'
+        '1. Na linha dele, toque em "Contar".\n'
+        '2. Escreva "Quanto tem" e confira o dia.\n'
+        '3. Leia o recado, que diz quanto falta ou sobra, e toque em "Guardar '
+        'a contagem".\n'
+        'Se chegou produto e ninguém anotou, use "Anotar entrada" antes. O que '
+        'faltou aparece em "Desperdício".',
+  ),
+  PerguntaFrequente(
     'O que ainda não aprovei já baixa o estoque?',
     'Não. O que está para conferir, ou foi recusado, não entra no estoque, no '
         'desperdício nem no histórico. Só a aprovação grava.',
@@ -416,7 +446,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
         '1. Toque em "Baixar cópia" e espere o arquivo.\n'
         '2. Guarde fora do computador da fazenda: no Google Drive, num '
         'pendrive ou nos dois.\n'
-        'Uma por mês basta. A folha, as senhas, os PINs e as fotos dos recibos '
-        'não vão nela.',
+        'Uma por mês basta. A folha, as senhas, os PINs e as fotos (dos recibos '
+        'e do celular) não vão nela.',
   ),
 ];
