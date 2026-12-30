@@ -155,7 +155,7 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   |---|---|---|
   | `usuario_perdido` | 83 | um trabalhador perdido no celular, e o administrador aprovando |
   | `fotos` | 17 | foto no celular: sem sinal, sinal ruim, celular cheio, trocar de pessoa |
-  | `painel_no_navegador` | 44 | o painel do escritório: menu, calculadora, rascunho, contagem do galpão, vários equipamentos, impressão, tela de 360 px, página de outro site |
+  | `painel_no_navegador` | 46 | o painel do escritório: menu, calculadora, rascunho, contagem do galpão, vários equipamentos, impressão, tela de 360 px, página de outro site |
   | `computador` | 13 | o painel aberto no computador: a senha e mandar o que ficou guardado |
   | `app_online` | 22 | o site: tela inicial, login, sessão, equipe, folha, app instalável, sem sinal |
   | `colheita` | 41 | do celular ao recibo: aprovação, peso e valor, acerto, temporários |

@@ -164,6 +164,23 @@ await caso('quem dá dois cliques por costume abre o grupo, e o segundo clique n
   await pa.setViewportSize({ width: 1366, height: 900 });
 });
 
+await caso('dois cliques numa tela do menu: a tela nova chega no meio, e o segundo clique não abre outra', async () => {
+  // Na tela nova o Relatórios chega fechado, e as linhas de Ajustes sobem.
+  await pa.goto(PAINEL + '/?aba=consumo');
+  await grupoDoMenu(pa, 'Ajustes').click();
+  const { x, y, height } = await pa.locator('#menu-painel a[href="/?aba=equipe"]').boundingBox();
+  await pa.mouse.click(x + 60, y + height / 2);
+  await pa.waitForURL('**/?aba=equipe');
+  const embaixo = await pa.evaluate(([a, b]) => document.elementFromPoint(a, b).textContent.trim(), [x + 60, y + height / 2]);
+  verdade(embaixo !== 'Equipe', 'as linhas não andaram, e o teste não prova nada');
+  await pa.mouse.down({ clickCount: 2 });
+  await pa.mouse.up({ clickCount: 2 });
+  await pa.waitForTimeout(300);
+  igual((await lerMenu(pa)).atual, ['Equipe'], 'o segundo clique caiu em ' + embaixo);
+  await pa.mouse.click(x + 60, y + height / 2);
+  await pa.waitForURL((u) => !u.href.endsWith('?aba=equipe'));
+});
+
 await caso('abrir um grupo não fecha o outro, e fechar o da tela atual não perde onde está', async () => {
   await pa.goto(PAINEL + '/?aba=estoque');
   await grupoDoMenu(pa, 'Relatórios').click();
@@ -852,6 +869,40 @@ await caso('no celular: tocar no grupo mostra as telas sem fechar o menu; tocar 
   await Promise.all([mob.waitForNavigation(), mob.tap('#menu-painel a[href="/?aba=desperdicio"]')]);
   igual(await mob.innerText('h1'), 'Desperdício');
   igual(await mob.locator('#menu-painel').isVisible(), false, 'o menu ficou por cima da tela nova');
+  await ctxMob.close();
+});
+
+await caso('no celular: quem toca duas vezes por costume não vai parar em outra tela', async () => {
+  const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const mob = await ctxMob.newPage();
+  mob.setDefaultTimeout(8000);
+  mob.on('pageerror', (e) => errosJs.push('celular: ' + e.message));
+  const tocarDuasVezes = async (alvo) => {
+    const { x, y, width, height } = await alvo.boundingBox();
+    await mob.touchscreen.tap(x + width / 2, y + height / 2);
+    await mob.waitForTimeout(200);
+    await mob.touchscreen.tap(x + width / 2, y + height / 2);
+    await mob.waitForTimeout(300);
+  };
+  const estado = async () => [await mob.locator('#menu-painel').isVisible(), mob.url().replace(PAINEL, '')];
+
+  // A logo leva ao Início, e fica embaixo do dedo nos dois casos: a do menu
+  // aparece no lugar do botão Menu, e a da tela, no lugar do Fechar.
+  await mob.goto(PAINEL + '/?aba=estoque');
+  await tocarDuasVezes(mob.locator('#btn-menu'));
+  igual(await estado(), [true, '/?aba=estoque'], 'dois toques em Menu');
+  await tocarDuasVezes(grupoDoMenu(mob, 'Relatórios'));
+  igual((await lerMenu(mob)).abertos, ['Galpão', 'Relatórios'], 'dois toques em Relatórios');
+  await tocarDuasVezes(mob.locator('#btn-fechar-menu'));
+  igual(await estado(), [false, '/?aba=estoque'], 'dois toques em Fechar');
+
+  // Aparelho que conta os dois toques como primeiro.
+  igual(await grupoDoMenu(mob, 'Ajustes').evaluate((grupo) => {
+    for (let i = 0; i < 2; i++) {
+      grupo.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 90, clientY: 400 }));
+    }
+    return grupo.parentElement.open;
+  }), true, 'dois toques contados como primeiro');
   await ctxMob.close();
 });
 
