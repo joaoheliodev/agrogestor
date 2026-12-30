@@ -148,6 +148,29 @@ class CampoRepositoryMysql implements CampoRepository {
             'unidade': item.unidade,
           });
         }
+        try {
+          for (final codigoFoto in lancamento.codigosFotos) {
+            await t.execute(
+              'INSERT INTO lancamento_campo_foto '
+              '(id_lancamento_campo, codigo) VALUES (:l, :c)',
+              {'l': id, 'c': codigoFoto},
+            );
+          }
+        } on MySQLServerException catch (erro) {
+          if (erro.errorCode == 1062) {
+            throw DadoInvalidoException(
+              'fotos',
+              'já existe uma foto com esse código',
+            );
+          }
+          if (const {1216, 1217, 1452}.contains(erro.errorCode)) {
+            throw DadoInvalidoException(
+              'fotos',
+              'não foi possível ligar a foto ao lançamento',
+            );
+          }
+          rethrow;
+        }
         lancamento.definirId(id);
         return lancamento;
       });
@@ -383,6 +406,19 @@ class CampoRepositoryMysql implements CampoRepository {
           .add(_paraItem(mapa));
     }
 
+    final fotosPorLanc = <int, List<String>>{};
+    final fotosRes = await conexao.execute(
+      'SELECT id_lancamento_campo, codigo FROM lancamento_campo_foto '
+      'WHERE id_lancamento_campo IN ($listaIn) '
+      'ORDER BY id_lancamento_campo, id_lancamento_campo_foto',
+    );
+    for (final linha in fotosRes.rows) {
+      final lid = inteiro(linha.colByName('id_lancamento_campo'));
+      fotosPorLanc
+          .putIfAbsent(lid, () => <String>[])
+          .add(linha.colByName('codigo').toString());
+    }
+
     return [
       for (final l in cabecalhos)
         _montarLancamento(
@@ -398,6 +434,8 @@ class CampoRepositoryMysql implements CampoRepository {
               pessoasEquipePorLanc[inteiro(l['id_lancamento_campo'])] ??
               const [],
           itens: itensPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
+          codigosFotos:
+              fotosPorLanc[inteiro(l['id_lancamento_campo'])] ?? const [],
         ),
     ];
   }
@@ -409,6 +447,7 @@ class CampoRepositoryMysql implements CampoRepository {
     required List<int> trabalhadorIds,
     required List<PessoaLancamento> pessoas,
     required List<ItemLancamento> itens,
+    required List<String> codigosFotos,
   }) {
     final id = inteiro(l['id_lancamento_campo']);
     final aplicadorPrincipal = _inteiroOuNulo(l['id_aplicador']);
@@ -435,6 +474,7 @@ class CampoRepositoryMysql implements CampoRepository {
       pessoas: pessoas,
       unidadeProducaoOutro: textoOuNulo(l['unidade_producao']),
       itens: itens,
+      codigosFotos: codigosFotos,
       tanques: decimalOuNulo(l['tanques']),
       horasAteChuva: decimalOuNulo(l['horas_ate_chuva']),
       observacao: textoOuNulo(l['observacao']),

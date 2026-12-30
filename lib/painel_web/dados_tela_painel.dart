@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -83,6 +84,7 @@ class DadosTelaPainel {
 
   final String filtroSituacaoCampo;
   final List<LancamentoCampo> lancamentosCampo;
+  final Map<int, List<FotoCampo>> fotosCampo;
   final Map<int, SugestaoAprovacao> sugestoesCampo;
 
   /// Peso e valor do alqueire de cada talhão, para aprovar a colheita.
@@ -141,6 +143,7 @@ class DadosTelaPainel {
     this.historico,
     this.filtroSituacaoCampo = 'pendente',
     this.lancamentosCampo = const [],
+    this.fotosCampo = const {},
     this.sugestoesCampo = const {},
     this.medidasAlqueire = const [],
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),

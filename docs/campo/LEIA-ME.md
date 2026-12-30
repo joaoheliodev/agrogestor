@@ -201,6 +201,23 @@ sai do comum, a tela volta com o que foi digitado e uma caixa **Conferi**, que
 só aparece nessa hora. No computador, sem `--dominio`, o painel não tem login:
 fica só em `127.0.0.1`.
 
+## Fotos opcionais
+
+- Cada anotação aceita até **3 fotos** (`banco/fotos_campo.sql`, tabelas
+  `lancamento_campo_foto` e `lancamento_campo_foto_conteudo`). O conteúdo fica
+  numa tabela à parte e não entra na cópia CSV (`copia_banco.dart`).
+- No celular, as fotos ficam em **IndexedDB** (nunca no `localStorage`),
+  isoladas por usuário, reduzidas no `<canvas>` para até 1600 px em JPEG 0.8
+  (o que também remove metadados GPS/EXIF).
+- A anotação vai sempre primeiro (`POST /api/lancamentos` com os códigos em
+  `fotos`); só depois de aceita (`200`) o celular envia cada foto por
+  `POST /api/lancamentos/foto?codigo=...` (até 3 MB, conferindo assinatura
+  JPEG/PNG/WebP).
+- Nas aprovações (`/aprovacoes` e `/?aba=aprovacoes`), as fotos aparecem como
+  miniaturas clicáveis (`/aprovacoes/foto?id=...` no painel e
+  `api/admin/fotos/<id>` no celular do admin). Foto ainda no celular do
+  trabalhador gera aviso, mas nunca impede aprovar.
+
 ## O que falta
 
-- Foto opcional.
+- Nada pendente do fluxo básico do registro pelo celular.

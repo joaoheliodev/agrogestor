@@ -72,8 +72,35 @@ abstract interface class CampoRepository {
 class CampoRepositoryMemoria implements CampoRepository {
   final _usuarios = <int, UsuarioCampo>{};
   final _lancamentos = <int, LancamentoCampo>{};
+  final _validadoresFotos = <void Function(LancamentoCampo)>[];
+  final _aoInserirFotos = <void Function(LancamentoCampo)>[];
+  final _aoRemoverFotos = <void Function(int)>[];
   var _proximoUsuario = 1;
   var _proximoLancamento = 1;
+
+  /// Liga um repositório de fotos em memória para registrar códigos na
+  /// gravação e apagar fotos junto com o lançamento.
+  void acoplarFotos({
+    required void Function(LancamentoCampo lancamento) validarInsercao,
+    required void Function(LancamentoCampo lancamento) aoInserir,
+    required void Function(int lancamentoId) aoRemover,
+  }) {
+    _validadoresFotos.add(validarInsercao);
+    _aoInserirFotos.add(aoInserir);
+    _aoRemoverFotos.add(aoRemover);
+    for (final l in _lancamentos.values) {
+      aoInserir(l);
+    }
+  }
+
+  /// Remove um lançamento em memória e dispara a limpeza em cascata das fotos.
+  Future<void> removerLancamento(int id) async {
+    if (_lancamentos.remove(id) != null) {
+      for (final f in _aoRemoverFotos) {
+        f(id);
+      }
+    }
+  }
 
   @override
   String get origem => 'memória (some ao fechar)';
@@ -103,8 +130,14 @@ class CampoRepositoryMemoria implements CampoRepository {
         return existente;
       }
     }
+    for (final validar in _validadoresFotos) {
+      validar(lancamento);
+    }
     lancamento.definirId(_proximoLancamento++);
     _lancamentos[lancamento.id!] = lancamento;
+    for (final registrar in _aoInserirFotos) {
+      registrar(lancamento);
+    }
     return lancamento;
   }
 

@@ -9,6 +9,8 @@ import 'package:caderno_fazenda/balanca/balanca_service.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
+import 'package:caderno_fazenda/campo/fotos_campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
@@ -132,6 +134,7 @@ class ServidorPainel {
   late final AcoesPessoas _acoesPessoas;
   late final AcoesFolha _acoesFolha;
   late final CampoRepository _campoRepo;
+  late final FotosCampoRepository _fotosCampo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
   late final ServidorCampo _servidorCampo;
@@ -175,6 +178,7 @@ class ServidorPainel {
     DespesasRepository? despesas,
     RecibosRepository? recibos,
     CampoRepository? campo,
+    FotosCampoRepository? fotosCampo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
     Set<String> dominios = const {},
@@ -225,6 +229,13 @@ class ServidorPainel {
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _campoRepo = campo ?? CampoRepositoryMemoria();
+    _fotosCampo =
+        fotosCampo ??
+        (conexao != null
+            ? FotosCampoRepositoryMysql(conexao)
+            : FotosCampoRepositoryMemoria(
+                _campoRepo is CampoRepositoryMemoria ? _campoRepo : null,
+              ));
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     final balanca = BalancaService(_repos);
     final arquivosDaBalanca = EmEspera<ArquivoParaConferir>(maximo: 5);
@@ -271,6 +282,7 @@ class ServidorPainel {
       _campoRepo,
       _autenticacaoCampo,
       _aprovacaoCampo,
+      fotosCampo: _fotosCampo,
       agenteAjuda: _agenteAjuda,
       cookieSeguro: online,
       ajustarPagina: online ? comAppInstalavel : null,
@@ -280,6 +292,7 @@ class ServidorPainel {
       statusBanco: statusBanco,
       parametros: () => this.parametros,
       campo: _campoRepo,
+      fotosCampo: _fotosCampo,
       aprovacao: _aprovacaoCampo,
       colheita: CarregadorColheita(
         _repos,
@@ -460,6 +473,8 @@ class ServidorPainel {
         );
       case '/aprovacoes':
         await _redirecionar(req, aba: 'aprovacoes');
+      case '/aprovacoes/foto':
+        await _mostrarFotoDoCampo(req);
       case '/api/ajuda/info':
         await _enviarJson(req, {
           'ativo': _agenteAjuda.ativo,
@@ -564,6 +579,27 @@ class ServidorPainel {
         fazenda: parametros.nomeFazenda,
         acabouDeFechar: q['novo'] == '1',
       ),
+    );
+  }
+
+  /// A foto enviada pelo celular em um lançamento de campo.
+  Future<void> _mostrarFotoDoCampo(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final foto = id == null || id <= 0
+        ? null
+        : await _fotosCampo.buscarPorId(id);
+    final bytes = foto == null ? null : await _fotosCampo.lerConteudo(foto.id);
+    final formato = bytes == null ? null : FormatoRecibo.dosBytes(bytes);
+    if (foto == null || bytes == null || formato == null || !formato.imagem) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarArquivo(
+      req,
+      nome: 'foto-${foto.id}.${formato.extensao}',
+      tipo: ContentType.parse(formato.mime),
+      bytes: bytes,
+      baixar: false,
     );
   }
 

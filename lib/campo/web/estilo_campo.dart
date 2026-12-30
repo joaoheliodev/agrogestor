@@ -269,6 +269,16 @@ select.campo-form__entrada {
 .produto__dica-dose--alerta { padding: 0.75rem 1rem; border-radius: 6px; background: var(--amarelo-claro); color: var(--amarelo-tinta); }
 .produto__remover { margin-top: 0.75rem; }
 
+.fotos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 0.75rem; margin-top: 0.875rem; }
+.foto-miniatura { display: grid; gap: 0.375rem; }
+.foto-miniatura__img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--linha); border-radius: 6px; background: var(--papel); }
+.foto-miniatura__remover { min-height: 3rem; padding: 0.375rem 0.625rem; font-size: 0.9375rem; }
+.cartao__fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: 0.625rem; margin-top: 0.875rem; }
+.cartao__foto { display: block; border: 1px solid var(--linha); border-radius: 6px; overflow: hidden; background: var(--papel); }
+.cartao__foto img { display: block; width: 100%; height: 6.5rem; object-fit: cover; }
+.cartao__fotos-aviso { margin-top: 0.75rem; }
+#erro-foto { margin-top: 0.75rem; }
+
 .abrir { border-bottom: 1px solid var(--linha); }
 .abrir summary { min-height: var(--toque); padding: 0.875rem 0; font-weight: 700; cursor: pointer; }
 .abrir[open] summary { color: var(--folha); }

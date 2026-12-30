@@ -22,6 +22,13 @@ const OUTRO = '__outro__';
 const LIMITE_QTD = 9999999;
 const LIMITE_PRODUCAO = 1000000;
 const MAX_PESSOAS = 200;
+const MAX_FOTOS = 3;
+const MAX_LADO_FOTO = 1600;
+const QUALIDADE_FOTO = 0.8;
+const TAMANHO_MAX_FOTO = 3 * 1024 * 1024;
+const BANCO_FOTOS = 'campo-fotos';
+const LOJA_FOTOS = 'fotos';
+const RASCUNHO_FOTOS = '__rascunho__';
 const MUITAS_PESSOAS = 12; // com mais nomes que isto a lista ganha uma busca
 const TEMPO_LIMITE_MS = 20000;
 
@@ -63,6 +70,7 @@ let cadastro = lerLocal(CHAVE_CADASTRO, null);
 let usuario = null;
 let pessoaEscolhida = null;
 let enviando = false;
+let enviarDeNovo = false;
 let entrando = false;
 let estado = null;
 let pronto = null; // lançamento conferido, esperando "Está certo, enviar"
@@ -76,6 +84,11 @@ let ultimaTelaAntesAjuda = 'tela-nova';
 // O celular pode dizer que tem rede (Wi-Fi da sede, 4G fraco) e mesmo assim
 // o pedido não chegar ao servidor. Isto guarda se o último pedido falhou.
 let servidorSemResposta = false;
+let bancoFotosPromessa = null;
+let fotosRascunho = [];
+let fotosPendentesEnvio = 0;
+let processandoFoto = false;
+let movendoFotos = Promise.resolve();
 
 // ---------------- Guardar no celular ----------------
 
@@ -105,6 +118,368 @@ function fila() {
 
 function minhaFila() {
   return fila().filter((x) => !usuario || x.usuarioId === usuario.id || x.usuarioId == null);
+}
+
+// ---------------- Fotos no celular (IndexedDB) ----------------
+
+function abrirBancoFotos() {
+  if (!window.indexedDB) return Promise.resolve(null);
+  if (bancoFotosPromessa) return bancoFotosPromessa;
+  bancoFotosPromessa = new Promise((resolve) => {
+    try {
+      const pedido = indexedDB.open(BANCO_FOTOS, 1);
+      pedido.onupgradeneeded = () => {
+        const db = pedido.result;
+        if (!db.objectStoreNames.contains(LOJA_FOTOS)) {
+          const loja = db.createObjectStore(LOJA_FOTOS, { keyPath: 'codigo' });
+          loja.createIndex('porLancamento', 'lancamentoCodigo', { unique: false });
+          loja.createIndex('porUsuario', 'usuarioId', { unique: false });
+        }
+      };
+      pedido.onsuccess = () => resolve(pedido.result);
+      pedido.onerror = () => resolve(null);
+      pedido.onblocked = () => resolve(null);
+    } catch (e) {
+      resolve(null);
+    }
+  });
+  return bancoFotosPromessa;
+}
+
+async function listarFotosDoUsuarioNoBanco(usuarioId) {
+  if (usuarioId == null) return [];
+  try {
+    const db = await abrirBancoFotos();
+    if (!db) return [];
+    return await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(LOJA_FOTOS, 'readonly');
+        const idx = tx.objectStore(LOJA_FOTOS).index('porUsuario');
+        const req = idx.getAll(usuarioId);
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+      } catch (e) {
+        resolve([]);
+      }
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+async function salvarFotoNoBanco(registro) {
+  const db = await abrirBancoFotos();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(LOJA_FOTOS, 'readwrite');
+      tx.objectStore(LOJA_FOTOS).put(registro);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+async function apagarFotoNoBanco(codigo) {
+  try {
+    const db = await abrirBancoFotos();
+    if (!db) return;
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(LOJA_FOTOS, 'readwrite');
+        tx.objectStore(LOJA_FOTOS).delete(codigo);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) {
+        resolve();
+      }
+    });
+  } catch (e) { /* erro de foto nunca trava a anotação */ }
+}
+
+async function apagarFotosDoLancamento(usuarioId, lancamentoCodigo) {
+  const todas = await listarFotosDoUsuarioNoBanco(usuarioId);
+  for (const f of todas) {
+    if (f.lancamentoCodigo === lancamentoCodigo) {
+      await apagarFotoNoBanco(f.codigo);
+    }
+  }
+}
+
+async function moverFotosEntreLancamentos(usuarioId, deCodigo, paraCodigo) {
+  try {
+    const db = await abrirBancoFotos();
+    if (!db) return;
+    const todas = await listarFotosDoUsuarioNoBanco(usuarioId);
+    const mover = todas.filter((f) => f.lancamentoCodigo === deCodigo);
+    if (!mover.length) return;
+    if (paraCodigo === RASCUNHO_FOTOS) {
+      for (const f of todas) {
+        if (f.lancamentoCodigo === RASCUNHO_FOTOS) await apagarFotoNoBanco(f.codigo);
+      }
+    }
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(LOJA_FOTOS, 'readwrite');
+        const loja = tx.objectStore(LOJA_FOTOS);
+        for (const f of mover) {
+          f.lancamentoCodigo = paraCodigo;
+          f.erro = null;
+          loja.put(f);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) {
+        resolve();
+      }
+    });
+  } catch (e) { /* erro de foto nunca trava a anotação */ }
+}
+
+async function marcarErroFotoNoBanco(codigo, textoErro) {
+  try {
+    const db = await abrirBancoFotos();
+    if (!db) return;
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(LOJA_FOTOS, 'readwrite');
+        const loja = tx.objectStore(LOJA_FOTOS);
+        const req = loja.get(codigo);
+        req.onsuccess = () => {
+          if (req.result) {
+            req.result.erro = textoErro;
+            loja.put(req.result);
+          }
+        };
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (e) {
+        resolve();
+      }
+    });
+  } catch (e) { /* ignora */ }
+}
+
+function bytesParaDataUrl(buffer, tipo) {
+  const bytes = new Uint8Array(buffer);
+  const bloco = 0x8000;
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += bloco) {
+    binario += String.fromCharCode.apply(null, bytes.subarray(i, i + bloco));
+  }
+  return 'data:' + (tipo || 'image/jpeg') + ';base64,' + btoa(binario);
+}
+
+function erroFoto(texto) {
+  const el = $('erro-foto');
+  if (!el) return;
+  el.textContent = texto || '';
+  el.hidden = !texto;
+}
+
+function desenharFotosRascunho() {
+  const botao = $('tirar-foto');
+  const grade = $('lista-fotos');
+  if (!botao || !grade) return;
+  grade.replaceChildren();
+  fotosRascunho.forEach((f, idx) => {
+    const item = document.createElement('div');
+    item.className = 'foto-miniatura';
+    const img = document.createElement('img');
+    img.className = 'foto-miniatura__img';
+    img.src = f.previewUrl;
+    img.alt = 'Foto ' + (idx + 1);
+    const rem = document.createElement('button');
+    rem.type = 'button';
+    rem.className = 'botao botao--perigo foto-miniatura__remover';
+    rem.textContent = 'Apagar esta foto';
+    rem.addEventListener('click', async () => {
+      await apagarFotoNoBanco(f.codigo);
+      fotosRascunho = fotosRascunho.filter((x) => x.codigo !== f.codigo);
+      erroFoto('');
+      desenharFotosRascunho();
+    });
+    item.append(img, rem);
+    grade.appendChild(item);
+  });
+  botao.hidden = fotosRascunho.length >= MAX_FOTOS;
+  botao.textContent = fotosRascunho.length === 0 ? 'Tirar foto' : 'Tirar outra foto';
+}
+
+async function carregarFotosRascunho() {
+  if (!usuario) {
+    fotosRascunho = [];
+    desenharFotosRascunho();
+    return;
+  }
+  await movendoFotos;
+  const todas = await listarFotosDoUsuarioNoBanco(usuario.id);
+  const doRascunho = todas
+    .filter((f) => f.lancamentoCodigo === RASCUNHO_FOTOS)
+    .sort((a, b) => String(a.criadaEm || '').localeCompare(String(b.criadaEm || '')));
+  fotosRascunho = doRascunho.map((f) => ({
+    codigo: f.codigo,
+    tipo: f.tipo || 'image/jpeg',
+    previewUrl: bytesParaDataUrl(f.dados, f.tipo || 'image/jpeg'),
+  }));
+  desenharFotosRascunho();
+}
+
+async function atualizarContagemFotosPendentes() {
+  if (!usuario) {
+    fotosPendentesEnvio = 0;
+    return;
+  }
+  const naFila = new Set(fila().map((x) => x.codigo));
+  const todas = await listarFotosDoUsuarioNoBanco(usuario.id);
+  fotosPendentesEnvio = todas.filter(
+    (f) => f.lancamentoCodigo !== RASCUNHO_FOTOS && !f.erro && !naFila.has(f.lancamentoCodigo),
+  ).length;
+}
+
+function dataUrlParaArrayBuffer(dataUrl) {
+  const partes = String(dataUrl || '').split(',');
+  if (partes.length < 2) throw new Error('falha ao converter foto');
+  const binario = atob(partes[1]);
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+  return bytes.buffer;
+}
+
+async function abrirImagemParaCanvas(arquivo) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+    } catch (e) { /* tenta fallback com FileReader + Image */ }
+  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result || ''));
+    leitor.onerror = () => reject(new Error('leitura falhou'));
+    leitor.readAsDataURL(arquivo);
+  });
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('imagem inválida'));
+    img.src = dataUrl;
+  });
+}
+
+async function desenharRedimensionado(origem, maxLado, qualidade) {
+  const origW = origem.width || origem.naturalWidth || 0;
+  const origH = origem.height || origem.naturalHeight || 0;
+  if (!(origW > 0) || !(origH > 0)) throw new Error('dimensão inválida');
+  const maior = Math.max(origW, origH);
+  const escala = maior > maxLado ? maxLado / maior : 1;
+  const w = Math.max(1, Math.round(origW * escala));
+  const h = Math.max(1, Math.round(origH * escala));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas indisponível');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(origem, 0, 0, w, h);
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', qualidade));
+    if (blob) return blob.arrayBuffer();
+  }
+  return dataUrlParaArrayBuffer(canvas.toDataURL('image/jpeg', qualidade));
+}
+
+async function prepararImagemFoto(arquivo) {
+  const origem = await abrirImagemParaCanvas(arquivo);
+  try {
+    let dados = await desenharRedimensionado(origem, MAX_LADO_FOTO, QUALIDADE_FOTO);
+    if (dados.byteLength > TAMANHO_MAX_FOTO) {
+      dados = await desenharRedimensionado(origem, 1280, 0.6);
+    }
+    if (!dados.byteLength || dados.byteLength > TAMANHO_MAX_FOTO) {
+      throw new Error('foto grande demais');
+    }
+    return { dados: dados, tipo: 'image/jpeg' };
+  } finally {
+    if (origem && typeof origem.close === 'function') origem.close();
+  }
+}
+
+async function aoEscolherFoto(evento) {
+  const input = evento.target;
+  const arquivo = input.files && input.files[0];
+  input.value = '';
+  if (!arquivo || !usuario || processandoFoto) return;
+  if (fotosRascunho.length >= MAX_FOTOS) return;
+  processandoFoto = true;
+  erroFoto('');
+  try {
+    await movendoFotos;
+    const pronta = await prepararImagemFoto(arquivo);
+    const registro = {
+      codigo: codigoNovo(),
+      lancamentoCodigo: RASCUNHO_FOTOS,
+      usuarioId: usuario.id,
+      tipo: pronta.tipo,
+      dados: pronta.dados,
+      criadaEm: new Date().toISOString(),
+      erro: null,
+    };
+    const salvou = await salvarFotoNoBanco(registro);
+    if (!salvou) {
+      erroFoto('Não deu para guardar esta foto no celular. A anotação continua salva.');
+      return;
+    }
+    fotosRascunho.push({
+      codigo: registro.codigo,
+      tipo: registro.tipo,
+      previewUrl: bytesParaDataUrl(registro.dados, registro.tipo),
+    });
+    desenharFotosRascunho();
+    if (fotosRascunho.length === 1 && navigator.storage && typeof navigator.storage.persist === 'function') {
+      try { navigator.storage.persist().catch(() => {}); } catch (e) { /* ignora */ }
+    }
+  } catch (e) {
+    erroFoto('Não deu para usar esta foto. Tire outra.');
+  } finally {
+    processandoFoto = false;
+  }
+}
+
+async function enviarFotoApi(codigo, dados, tipo) {
+  const controle = typeof AbortController === 'function' ? new AbortController() : null;
+  const relogio = controle ? setTimeout(() => controle.abort(), TEMPO_LIMITE_MS) : null;
+  const opcoes = {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': tipo || 'image/jpeg' },
+    body: dados,
+  };
+  if (controle) opcoes.signal = controle.signal;
+  try {
+    let r;
+    try {
+      r = await fetch('api/lancamentos/foto?codigo=' + encodeURIComponent(codigo), opcoes);
+    } catch (e) {
+      marcarRespostaDoServidor(false);
+      throw e;
+    }
+    marcarRespostaDoServidor(true);
+    let corpo = null;
+    try { corpo = await r.json(); } catch (e) { corpo = null; }
+    return { status: r.status, corpo: corpo };
+  } finally {
+    if (relogio) clearTimeout(relogio);
+  }
+}
+
+function textoFaltaMandarFotos(n) {
+  return n === 1
+    ? 'Falta mandar 1 foto. Vai sozinha quando tiver sinal.'
+    : 'Faltam mandar ' + n + ' fotos. Vão sozinhas quando tiver sinal.';
 }
 
 // ---------------- Tela e utilidades ----------------
@@ -228,8 +603,9 @@ function atualizarAvisos() {
   const guardados = minhaFila();
   const paraEnviar = guardados.filter((x) => !x.erro).length;
   const sem = semSinal();
-  $('aviso-fila').hidden = guardados.length === 0;
-  $('aviso-offline').hidden = !sem || guardados.length > 0;
+  const temAlgoPendente = guardados.length > 0 || fotosPendentesEnvio > 0;
+  $('aviso-fila').hidden = !temAlgoPendente;
+  $('aviso-offline').hidden = !sem || temAlgoPendente;
   if (paraEnviar > 0) {
     const quantas = contar(paraEnviar, 'anotação guardada', 'anotações guardadas') + ' no celular';
     $('texto-fila').textContent = sem
@@ -240,8 +616,10 @@ function atualizarAvisos() {
   } else if (guardados.length) {
     $('texto-fila').textContent = contar(guardados.length,
       'anotação não foi aceita', 'anotações não foram aceitas') + '. Abra "Meus" para corrigir.';
+  } else if (fotosPendentesEnvio > 0) {
+    $('texto-fila').textContent = textoFaltaMandarFotos(fotosPendentesEnvio);
   }
-  $('enviar-agora').hidden = !paraEnviar || !navigator.onLine;
+  $('enviar-agora').hidden = (!paraEnviar && fotosPendentesEnvio === 0) || !navigator.onLine;
   $('conta-meus').textContent = String(guardados.length);
   $('conta-meus').hidden = guardados.length === 0;
 }
@@ -837,8 +1215,10 @@ function montarFormulario(novo, manterPosEnvio) {
   $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
   $('horas-chuva').value = estado.horas;
   $('observacao').value = estado.observacao;
+  erroFoto('');
   aplicarVisibilidadePerfil();
   atualizarProgressoFormulario();
+  carregarFotosRascunho();
 }
 
 function descreverAplicador(a) {
@@ -1925,6 +2305,7 @@ function descreverLancamento(d) {
     linhas.push(['Chuva', 'não choveu']);
   }
   if (d.observacao) linhas.push(['Observação', d.observacao]);
+  if (Array.isArray(d.fotos) && d.fotos.length) linhas.push(['Fotos', String(d.fotos.length)]);
   return linhas;
 }
 
@@ -1984,6 +2365,9 @@ function conferir(evento) {
   mensagem('');
   destacar(null);
   d.codigo = codigoNovo();
+  if (fotosRascunho.length) {
+    d.fotos = fotosRascunho.map((f) => f.codigo);
+  }
   pronto = d;
   renderizarTabelaProducaoConferir(d);
   const dl = $('resumo-conferir');
@@ -2011,6 +2395,13 @@ function confirmarEnvio() {
     d.guardadoEm = new Date().toISOString();
     f.push(d);
     if (!gravarLocal(CHAVE_FILA, f)) { $('confirmar-envio').disabled = false; pronto = d; return; }
+  }
+  if (Array.isArray(d.fotos) && d.fotos.length && usuario) {
+    const uid = usuario.id;
+    const cod = d.codigo;
+    fotosRascunho = [];
+    desenharFotosRascunho();
+    movendoFotos = movendoFotos.then(() => moverFotosEntreLancamentos(uid, RASCUNHO_FOTOS, cod));
   }
   ultimoEnviado = d;
   localStorage.removeItem(CHAVE_RASCUNHO);
@@ -2088,6 +2479,13 @@ function voltarCorrigir() {
 
 function limparRascunho() {
   localStorage.removeItem(CHAVE_RASCUNHO);
+  fotosRascunho = [];
+  if (usuario) {
+    const uid = usuario.id;
+    movendoFotos = movendoFotos.then(() => apagarFotosDoLancamento(uid, RASCUNHO_FOTOS));
+  }
+  desenharFotosRascunho();
+  erroFoto('');
   montarFormulario(true);
   mensagem('');
 }
@@ -2095,10 +2493,18 @@ function limparRascunho() {
 // ---------------- Envio ----------------
 
 async function enviarFila() {
-  if (enviando || !usuario) return;
+  if (!usuario) return;
+  if (enviando) {
+    enviarDeNovo = true;
+    return;
+  }
   enviando = true;
+  enviarDeNovo = false;
   const enviados = [];
+  let semRede = false;
+  let precisaEntrar = false;
   try {
+    await movendoFotos;
     for (const item of minhaFila()) {
       if (item.erro) continue;
       let r;
@@ -2107,12 +2513,15 @@ async function enviarFila() {
         const { guardadoEm, erro, usuarioId, ...dados } = item;
         r = await api('POST', 'api/lancamentos', dados);
       } catch (e) {
+        semRede = true;
         break; // sem sinal ou demorou demais: tenta de novo depois
       }
       if (r.status === 200) {
         gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
         enviados.push(item.codigo);
       } else if (r.status === 401) {
+        precisaEntrar = true;
+        enviarDeNovo = false;
         await mostrarEntrar('Entre de novo para enviar o que está guardado.');
         break;
       } else if (r.status === 400 || r.status === 409 || r.status === 415) {
@@ -2121,12 +2530,44 @@ async function enviarFila() {
         if (achado) achado.erro = (r.corpo && r.corpo.erro) || 'Recusado pelo servidor';
         gravarLocal(CHAVE_FILA, f);
       } else {
+        semRede = true;
         break; // servidor com problema: tenta de novo depois
       }
     }
+
+    if (!semRede && !precisaEntrar && usuario) {
+      const naFila = new Set(fila().map((x) => x.codigo));
+      const fotosBanco = await listarFotosDoUsuarioNoBanco(usuario.id);
+      const pendentes = fotosBanco
+        .filter((f) => f.lancamentoCodigo !== RASCUNHO_FOTOS && !f.erro && !naFila.has(f.lancamentoCodigo))
+        .sort((a, b) => String(a.criadaEm || '').localeCompare(String(b.criadaEm || '')));
+      for (const foto of pendentes) {
+        let r;
+        try {
+          r = await enviarFotoApi(foto.codigo, foto.dados, foto.tipo);
+        } catch (e) {
+          break;
+        }
+        if (r.status === 200) {
+          await apagarFotoNoBanco(foto.codigo);
+        } else if (r.status === 401) {
+          await mostrarEntrar('Entre de novo para enviar o que está guardado.');
+          break;
+        } else if (r.status === 413 || r.status === 400 || r.status === 404 || r.status === 415) {
+          await marcarErroFotoNoBanco(foto.codigo, (r.corpo && r.corpo.erro) || 'Foto recusada.');
+        } else {
+          break;
+        }
+      }
+    }
+    await atualizarContagemFotosPendentes();
   } finally {
     enviando = false;
     atualizarAvisos();
+    if (enviarDeNovo && usuario && navigator.onLine) {
+      enviarDeNovo = false;
+      setTimeout(enviarFila, 0);
+    }
   }
   contarDoUltimoEnvio(false);
   if (enviados.length) {
@@ -2175,7 +2616,7 @@ function resumoDoLancamento(l) {
   return partes.filter(Boolean).join(', ');
 }
 
-function itemLista(l, situacao, detalhe, acoes) {
+function itemLista(l, situacao, detalhe, acoes, situacaoExtra) {
   const li = document.createElement('li');
   li.className = 'lancamento lancamento--' + situacao;
   const titulo = document.createElement('strong');
@@ -2184,7 +2625,7 @@ function itemLista(l, situacao, detalhe, acoes) {
   titulo.textContent = [servico, nomesDosTalhoes(l)].filter(Boolean).join(', ');
   const s = document.createElement('span');
   s.className = 'lancamento__situacao';
-  s.textContent = TEXTO_SITUACAO[situacao];
+  s.textContent = TEXTO_SITUACAO[situacao] + (situacaoExtra || '');
   const p = document.createElement('p');
   p.className = 'lancamento__texto';
   p.textContent = resumoDoLancamento(l);
@@ -2286,8 +2727,12 @@ function esperarSegundoToque(chave, botao) {
 async function abrirParaCorrigir(item, botao) {
   if (esperarSegundoToque('corrigir-' + item.codigo, botao)) return;
   await carregarCadastro();
+  if (usuario) {
+    await moverFotosEntreLancamentos(usuario.id, item.codigo, RASCUNHO_FOTOS);
+  }
   gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(item));
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
+  await atualizarContagemFotosPendentes();
   atualizarAvisos();
   montarFormulario(false);
   mostrarTela('tela-nova');
@@ -2317,6 +2762,10 @@ function descartar(item, botao) {
     return;
   }
   confirmandoDescarte = null;
+  if (usuario) {
+    const uid = usuario.id;
+    movendoFotos = movendoFotos.then(() => apagarFotosDoLancamento(uid, item.codigo));
+  }
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
   atualizarAvisos();
   desenharMeus();
@@ -2406,18 +2855,23 @@ function desenharFiltrosMeus(total) {
 let desenhandoMeus = 0;
 async function desenharMeus() {
   const vez = ++desenhandoMeus;
+  await movendoFotos;
   const caixa = $('lista-meus');
   const itens = [];
+  const fotosLocais = usuario ? await listarFotosDoUsuarioNoBanco(usuario.id) : [];
   for (const item of fila()) {
+    const qtdFotos = Array.isArray(item.fotos) ? item.fotos.length : 0;
+    const notaFoto = qtdFotos ? 'Com ' + contar(qtdFotos, 'foto', 'fotos') + '.' : null;
     if (usuario && item.usuarioId != null && item.usuarioId !== usuario.id) {
       itens.push(itemLista(item, 'outro', 'Está guardado neste celular. Quem anotou precisa entrar para enviar.'));
     } else if (item.erro) {
-      itens.push(itemLista(item, 'erro', item.erro, [
+      const textoErro = notaFoto ? item.erro + ' ' + notaFoto : item.erro;
+      itens.push(itemLista(item, 'erro', textoErro, [
         ['Abrir para corrigir', '', (b) => abrirParaCorrigir(item, b)],
         ['Descartar', 'botao--perigo', (b) => descartar(item, b)],
       ]));
     } else {
-      itens.push(itemLista(item, 'guardado'));
+      itens.push(itemLista(item, 'guardado', notaFoto));
     }
   }
   try {
@@ -2427,9 +2881,38 @@ async function desenharMeus() {
         const acoes = l.situacao === 'recusado'
           ? [['Corrigir e enviar de novo', '', (b) => copiarRecusadoParaNovo(l, b)]]
           : null;
-        itens.push(itemLista(l, l.situacao,
-          l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null,
-          acoes));
+        const partesDetalhe = [];
+        if (l.situacao === 'recusado') {
+          partesDetalhe.push('Motivo: ' + (l.motivoRecusa || ''));
+        }
+        let situacaoExtra = '';
+        if (l.fotos && l.fotos.esperadas > 0) {
+          if (l.fotos.faltam === 0) {
+            situacaoExtra = ', com ' + contar(l.fotos.esperadas, 'foto', 'fotos');
+          } else {
+            const doLanc = fotosLocais.filter((f) => f.lancamentoCodigo === l.codigo);
+            const pendentesLocal = doLanc.filter((f) => !f.erro).length;
+            const comErroLocal = doLanc.filter((f) => f.erro).length;
+            if (pendentesLocal > 0) {
+              partesDetalhe.push(textoFaltaMandarFotos(pendentesLocal));
+            } else if (comErroLocal > 0) {
+              partesDetalhe.push(comErroLocal === 1
+                ? '1 foto não deu para enviar (grande demais ou inválida).'
+                : comErroLocal + ' fotos não deram para enviar (grandes demais ou inválidas).');
+            } else {
+              partesDetalhe.push(l.fotos.faltam === 1
+                ? 'Falta chegar 1 foto.'
+                : 'Faltam chegar ' + l.fotos.faltam + ' fotos.');
+            }
+          }
+        }
+        itens.push(itemLista(
+          l,
+          l.situacao,
+          partesDetalhe.length ? partesDetalhe.join(' ') : null,
+          acoes,
+          situacaoExtra,
+        ));
       }
     }
   } catch (e) { /* sem sinal: mostra só o guardado */ }
@@ -2573,6 +3056,7 @@ async function iniciarLogado(u) {
   usuario = u;
   $('nome-usuario').textContent = u.nome;
   await carregarCadastro();
+  await atualizarContagemFotosPendentes();
   montarFormulario(false);
   const inicial = location.hash === '#meus'
     ? 'tela-meus'
@@ -2630,6 +3114,8 @@ async function iniciar() {
     salvarRascunho();
   });
   $('mais-outra-pessoa').addEventListener('click', adicionarOutraPessoa);
+  $('tirar-foto').addEventListener('click', () => $('entrada-foto').click());
+  $('entrada-foto').addEventListener('change', aoEscolherFoto);
   $('lancar-outro-talhao').addEventListener('click', lancarMesmoServicoOutroTalhao);
   $('form-aplicacao').addEventListener('submit', conferir);
   $('mais-produto').addEventListener('click', adicionarProduto);

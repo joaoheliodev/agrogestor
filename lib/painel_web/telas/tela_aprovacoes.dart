@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -132,6 +133,7 @@ void _cartao(
     usaInsumo: usaInsumo,
     colheita: colheita,
   );
+  _fotosDoLancamento(buffer, dados.fotosCampo[id] ?? const []);
   if (colheita) {
     AprovarColheita(
       l,
@@ -266,6 +268,51 @@ void _detalhes(
     linha('Observação', esc(l.observacao));
   }
   buffer.writeln('</dl>');
+}
+
+void _fotosDoLancamento(StringBuffer buffer, List<FotoCampo> fotos) {
+  if (fotos.isEmpty) {
+    return;
+  }
+  final recebidas = [
+    for (final f in fotos)
+      if (f.recebida) f,
+  ];
+  final faltando = fotos.length - recebidas.length;
+  if (recebidas.isNotEmpty) {
+    buffer.writeln('<ul class="cc-recibos cc-antes">');
+    for (var i = 0; i < fotos.length; i++) {
+      final f = fotos[i];
+      if (!f.recebida) {
+        continue;
+      }
+      final numero = i + 1;
+      if (!f.temConteudo) {
+        buffer.writeln(
+          '<li><span class="cc-recibos__pdf">Sem a foto</span>'
+          '<p class="cc-recibos__nome">Foto $numero<br>'
+          '<small>Foto não veio na cópia dos dados.</small></p></li>',
+        );
+      } else {
+        final href = '/aprovacoes/foto?id=${f.id}';
+        buffer.writeln(
+          '<li><a href="$href" target="_blank" rel="noopener">'
+          '<img src="$href" alt="Foto $numero" loading="lazy">'
+          '<span class="cc-recibos__nome">Foto $numero</span></a></li>',
+        );
+      }
+    }
+    buffer.writeln('</ul>');
+  }
+  if (faltando > 0) {
+    escreverAviso(
+      buffer,
+      tom: Tom.pendente,
+      titulo: faltando == 1
+          ? 'Falta chegar 1 foto. Ela ainda está no celular de quem anotou.'
+          : 'Faltam chegar $faltando fotos. Elas ainda estão no celular de quem anotou.',
+    );
+  }
 }
 
 void _camposDeCorrecao(
@@ -509,14 +556,47 @@ void _tabela(
             ? 'Serviço #$servicoId'
             : 'Aprovada',
     };
+    final fotos = dados.fotosCampo[l.id] ?? const <FotoCampo>[];
+    final linksFotos = _resumoFotosTabela(fotos);
     buffer.writeln(
       '<tr><td class="cc-tabular">${formatarData(l.data)}</td>'
       '<td><strong>${esc(nomes.trabalho(l))}</strong>'
       '${l.itens.isEmpty ? '' : '<small>${esc(nomesResumidos(l.itens.map(nomes.produto)))}</small>'}</td>'
       '<td>${esc(nomesResumidos(nomes.nomesDosTalhoes(l)))}</td>'
       '<td data-rotulo="Enviado por">${esc(nomes.autor(l))}</td>'
-      '<td>$resultado</td></tr>',
+      '<td>$resultado$linksFotos</td></tr>',
     );
   }
   buffer.writeln('</tbody></table></div>');
+}
+
+String _resumoFotosTabela(List<FotoCampo> fotos) {
+  if (fotos.isEmpty) {
+    return '';
+  }
+  final partes = <String>[];
+  for (var i = 0; i < fotos.length; i++) {
+    final f = fotos[i];
+    if (f.recebida && f.temConteudo) {
+      partes.add(
+        '<a href="/aprovacoes/foto?id=${f.id}" target="_blank" rel="noopener">'
+        'Foto ${i + 1}</a>',
+      );
+    }
+  }
+  final faltando = fotos.where((f) => !f.recebida).length;
+  if (faltando > 0) {
+    partes.add(
+      faltando == 1 ? 'Falta chegar 1 foto.' : 'Faltam chegar $faltando fotos.',
+    );
+  }
+  final semConteudo = fotos.where((f) => f.recebida && !f.temConteudo).length;
+  if (semConteudo > 0) {
+    partes.add(
+      semConteudo == 1
+          ? 'Foto não veio na cópia dos dados.'
+          : '$semConteudo fotos não vieram na cópia dos dados.',
+    );
+  }
+  return partes.isEmpty ? '' : '<small>${partes.join(' · ')}</small>';
 }

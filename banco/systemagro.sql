@@ -650,6 +650,42 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_pessoa (
     CONSTRAINT ck_lcpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
 );
 
+-- Fotos opcionais das anotações do celular (até 3 por anotação).
+-- formato, tamanho e recebida_em ficam nulos até o arquivo chegar.
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto (
+    id_lancamento_campo_foto INT          NOT NULL AUTO_INCREMENT,
+    id_lancamento_campo      INT          NOT NULL,
+    codigo                   VARCHAR(64)  NOT NULL,
+    formato                  VARCHAR(40)  NULL,
+    tamanho                  INT          NULL,
+    recebida_em              DATETIME     NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto
+        PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT uq_lcfoto_codigo UNIQUE (codigo),
+    CONSTRAINT fk_lcfoto_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_lcfoto_tamanho
+        CHECK (tamanho IS NULL OR tamanho > 0),
+    INDEX ix_lcfoto_lancamento (id_lancamento_campo)
+);
+
+-- O conteúdo da foto fica numa tabela separada, para as listagens
+-- não carregarem os bytes das imagens.
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto_conteudo (
+    id_lancamento_campo_foto INT        NOT NULL,
+    conteudo                 MEDIUMBLOB NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto_conteudo
+        PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT fk_lcfotoconteudo_foto
+        FOREIGN KEY (id_lancamento_campo_foto)
+        REFERENCES lancamento_campo_foto (id_lancamento_campo_foto)
+        ON DELETE CASCADE
+);
+
 -- Um arquivo da balança da colheita que foi guardado. Desfeito,
 -- continua na lista, sem as pesagens.
 CREATE TABLE IF NOT EXISTS importacao_balanca (

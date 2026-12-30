@@ -212,6 +212,11 @@ const tabelasParaLimpar = <TabelaDeDados>[
     'lancamento_campo_talhao',
     'talhões dos lançamentos do celular',
   ),
+  TabelaDeDados(
+    'lancamento_campo_foto_conteudo',
+    'conteúdo das fotos do celular',
+  ),
+  TabelaDeDados('lancamento_campo_foto', 'fotos das anotações do celular'),
   TabelaDeDados('lancamento_campo', 'lançamentos do celular'),
   TabelaDeDados('aplicacao_insumo', 'insumos das aplicações'),
   TabelaDeDados('aplicacao_talhao', 'talhões das aplicações'),

@@ -7,6 +7,8 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
+import 'package:caderno_fazenda/campo/fotos_campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
@@ -64,6 +66,9 @@ Future<void> main(List<String> argumentos) async {
     final CampoRepository campo = conexao == null
         ? CampoRepositoryMemoria()
         : CampoRepositoryMysql(conexao);
+    final FotosCampoRepository fotosCampo = conexao == null
+        ? FotosCampoRepositoryMemoria(campo as CampoRepositoryMemoria)
+        : FotosCampoRepositoryMysql(conexao);
     final auth = Autenticacao(campo, chaveAssinatura: _chaveDaSessao());
 
     if (argumentos.contains('--novo-usuario')) {
@@ -102,6 +107,7 @@ Future<void> main(List<String> argumentos) async {
       campo,
       auth,
       aprovacao,
+      fotosCampo: fotosCampo,
       cookieSeguro: argumentos.contains('--https'),
       agenteAjuda: AgenteAjuda.doAmbiente(),
     );

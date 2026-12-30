@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -260,6 +261,10 @@ class LancamentoCampo extends Entidade {
   /// Produtos e quanto foi gasto (exigido em serviço com produto e no formato antigo).
   final List<ItemLancamento> itens;
 
+  /// Códigos das fotos opcionais anunciadas pelo celular (até
+  /// [maxFotosPorLancamento]).
+  final List<String> codigosFotos;
+
   /// Quantas bombas ou tanques foram usados, se o trabalhador informou.
   final double? tanques;
 
@@ -307,6 +312,7 @@ class LancamentoCampo extends Entidade {
     List<PessoaLancamento> pessoas = const [],
     String? unidadeProducaoOutro,
     required List<ItemLancamento> itens,
+    List<String> codigosFotos = const [],
     required this.enviadoEm,
     this.tanques,
     this.horasAteChuva,
@@ -337,6 +343,7 @@ class LancamentoCampo extends Entidade {
        areaOutro = _outroValido(areaOutro, 'área (outra)'),
        trabalhadorOutro = _outroValido(trabalhadorOutro, 'quem aplicou'),
        itens = List.unmodifiable(itens),
+       codigosFotos = _codigosFotosValidos(codigosFotos),
        observacao = textoOpcional(observacao) {
     if (operacaoId == null && this.operacaoOutro == null) {
       throw DadoInvalidoException('trabalho', 'escolha o trabalho feito');
@@ -435,6 +442,30 @@ class LancamentoCampo extends Entidade {
       throw DadoInvalidoException('código', 'código do celular inválido');
     }
     return texto;
+  }
+
+  static List<String> _codigosFotosValidos(List<String> codigos) {
+    if (codigos.length > maxFotosPorLancamento) {
+      throw DadoInvalidoException(
+        'fotos',
+        'use no máximo $maxFotosPorLancamento fotos por lançamento',
+      );
+    }
+    final limpos = <String>[];
+    final vistos = <String>{};
+    for (final bruto in codigos) {
+      final codigo = bruto.trim();
+      if (codigo.isEmpty ||
+          codigo.length > 64 ||
+          !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(codigo)) {
+        throw DadoInvalidoException('fotos', 'código de foto inválido');
+      }
+      if (!vistos.add(codigo.toLowerCase())) {
+        throw DadoInvalidoException('fotos', 'código de foto repetido');
+      }
+      limpos.add(codigo);
+    }
+    return List.unmodifiable(limpos);
   }
 
   /// `true` enquanto espera o administrador.

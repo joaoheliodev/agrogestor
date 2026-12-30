@@ -143,7 +143,7 @@ class _CampoRepoContador extends CampoRepositoryMemoria {
 }
 
 void main() {
-  test('CampoRepositoryMysql.listarLancamentos carrega 200 lançamentos em lote (6 queries)', () async {
+  test('CampoRepositoryMysql.listarLancamentos carrega 200 lançamentos em lote (7 queries)', () async {
     final cabecalhos = [
       for (var i = 1; i <= 200; i++)
         <String, String?>{
@@ -219,6 +219,9 @@ void main() {
       if (sql.contains('FROM lancamento_campo_item')) {
         return {'linhas': itens};
       }
+      if (sql.contains('FROM lancamento_campo_foto')) {
+        return {'linhas': <Map<String, String?>>[]};
+      }
       return {'linhas': cabecalhos};
     });
 
@@ -226,7 +229,7 @@ void main() {
     final lista = await repo.listarLancamentos(limite: 200);
 
     expect(lista, hasLength(200));
-    expect(fake.consultas, hasLength(6));
+    expect(fake.consultas, hasLength(7));
     expect(fake.consultas.skip(1), everyElement(contains('IN (')));
   });
 

@@ -471,8 +471,57 @@ function cartao(l) {
   dado(dl, 'Aplicação criada', l.aplicacaoId ? '#' + l.aplicacaoId : null);
   dado(dl, 'Serviço criado', l.servicoId ? '#' + l.servicoId : null);
 
+  renderizarFotosCartao(no, l);
   if (l.situacao === 'pendente') montarDecisao(no, l);
   return no;
+}
+
+function renderizarFotosCartao(no, l) {
+  const bloco = no.querySelector('.cartao__bloco-fotos');
+  const grade = no.querySelector('.cartao__fotos');
+  const aviso = no.querySelector('.cartao__fotos-aviso');
+  if (!bloco || !grade || !aviso) return;
+  grade.replaceChildren();
+  aviso.textContent = '';
+  const fotos = l.fotos;
+  if (!fotos || !fotos.esperadas || !Array.isArray(fotos.lista)) {
+    bloco.hidden = true;
+    return;
+  }
+  const recados = [];
+  let semConteudo = 0;
+  fotos.lista.forEach((f, idx) => {
+    if (!f.recebida) return;
+    if (!f.temConteudo) {
+      semConteudo++;
+      return;
+    }
+    const link = document.createElement('a');
+    link.className = 'cartao__foto';
+    link.href = 'api/admin/fotos/' + encodeURIComponent(String(f.id));
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const img = document.createElement('img');
+    img.src = link.href;
+    img.alt = 'Foto ' + (idx + 1);
+    img.loading = 'lazy';
+    link.appendChild(img);
+    grade.appendChild(link);
+  });
+  grade.hidden = !grade.children.length;
+  if (fotos.faltam > 0) {
+    recados.push(fotos.faltam === 1
+      ? 'Falta chegar 1 foto. Ela ainda está no celular de quem anotou.'
+      : 'Faltam chegar ' + fotos.faltam + ' fotos. Elas ainda estão no celular de quem anotou.');
+  }
+  if (semConteudo > 0) {
+    recados.push(semConteudo === 1
+      ? 'Foto não veio na cópia dos dados.'
+      : semConteudo + ' fotos não vieram na cópia dos dados.');
+  }
+  aviso.textContent = recados.join(' ');
+  aviso.hidden = !recados.length;
+  bloco.hidden = grade.hidden && aviso.hidden;
 }
 
 function marcarItem(pai, valor, texto, marcado) {

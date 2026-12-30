@@ -159,4 +159,18 @@ void main() {
     expect(faltam.single.script, 'alter_aplicacao_reaplicacao.sql');
     expect(faltam.single.obrigatoria, isTrue);
   });
+
+  test('banco sem as fotos do celular: aponta fotos_campo.sql opcional', () {
+    final b = _bancoSem({
+      'lancamento_campo_foto',
+      'lancamento_campo_foto_conteudo',
+    });
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect(faltam.map((p) => p.tabela), [
+      'lancamento_campo_foto',
+      'lancamento_campo_foto_conteudo',
+    ]);
+    expect({for (final p in faltam) p.script}, {'fotos_campo.sql'});
+    expect(faltam.every((p) => !p.obrigatoria), isTrue);
+  });
 }

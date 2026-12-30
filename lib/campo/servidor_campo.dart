@@ -1,17 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
+import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
@@ -50,6 +53,9 @@ class PedidoCampo {
   final String caminho;
   final Map<String, String> parametros;
   final String corpo;
+
+  /// Corpo binário (usado apenas no envio de fotos).
+  final Uint8List? corpoBytes;
   final String? sessao;
 
   /// Cookie de aparelho (quem já entrou neste aparelho), ou null.
@@ -66,6 +72,7 @@ class PedidoCampo {
     this.caminho, {
     this.parametros = const {},
     this.corpo = '',
+    this.corpoBytes,
     this.sessao,
     this.aparelho,
     this.origem = '',
@@ -82,6 +89,9 @@ class RespostaCampo {
 
   /// Corpo de texto (páginas, CSS, JavaScript).
   final String? texto;
+
+  /// Corpo binário (fotos servidas ao administrador).
+  final Uint8List? bytes;
   final ContentType? tipo;
 
   /// Valor novo do cookie de sessão: texto = entrar; vazio = sair.
@@ -97,6 +107,7 @@ class RespostaCampo {
     this.status, {
     this.json,
     this.texto,
+    this.bytes,
     this.tipo,
     this.novaSessao,
     this.novoAparelho,
@@ -121,6 +132,7 @@ class RespostaCampo {
 class ServidorCampo {
   final Repositorios _repos;
   final CampoRepository campo;
+  final FotosCampoRepository fotos;
   final Autenticacao autenticacao;
   final AprovacaoService aprovacao;
 
@@ -151,12 +163,18 @@ class ServidorCampo {
     this.campo,
     this.autenticacao,
     this.aprovacao, {
+    FotosCampoRepository? fotosCampo,
     this.cookieSeguro = false,
     this.dominiosAceitos = const {},
     this.ajustarPagina,
     this.loginDoAdministrador = 'aprovacoes',
     AgenteAjuda? agenteAjuda,
-  }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
+  }) : fotos =
+           fotosCampo ??
+           FotosCampoRepositoryMemoria(
+             campo is CampoRepositoryMemoria ? campo : null,
+           ),
+       agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
 
   /// Porta em que o servidor está ouvindo, depois de [iniciar].
   int? get porta => _servidor?.port;
@@ -204,19 +222,37 @@ class ServidorCampo {
       if (await tentarServirAtivo(req, caminho)) {
         return;
       }
-      final corpo = await _lerCorpo(req);
-      if (corpo == null) {
-        await _escrever(
-          resposta,
-          RespostaCampo.erro(413, 'Pedido grande demais.'),
-        );
-        return;
+      String corpo = '';
+      Uint8List? corpoBytes;
+      if (req.method == 'POST' && caminho == '/api/lancamentos/foto') {
+        corpoBytes = await _lerCorpoBytes(req, tamanhoMaximoFotoCampo);
+        if (corpoBytes == null) {
+          await _escrever(
+            resposta,
+            RespostaCampo.erro(
+              413,
+              'A foto é grande demais. O máximo são 3 MB.',
+            ),
+          );
+          return;
+        }
+      } else {
+        final lido = await _lerCorpo(req);
+        if (lido == null) {
+          await _escrever(
+            resposta,
+            RespostaCampo.erro(413, 'Pedido grande demais.'),
+          );
+          return;
+        }
+        corpo = lido;
       }
       final pedido = PedidoCampo(
         req.method,
         caminho,
         parametros: req.uri.queryParameters,
         corpo: corpo,
+        corpoBytes: corpoBytes,
         sessao: lerCookieDoPedido(req, cookieSessao),
         aparelho: lerCookieDoPedido(req, cookieAparelho),
         origem: _origem(req),
@@ -250,7 +286,11 @@ class ServidorCampo {
     if (!p.caminho.startsWith('/api/')) {
       return RespostaCampo.erro(404, 'Página não encontrada.');
     }
-    if (p.metodo == 'POST' && p.tipoConteudo != 'application/json') {
+    final envioFoto =
+        p.metodo == 'POST' && p.caminho == '/api/lancamentos/foto';
+    if (p.metodo == 'POST' &&
+        !envioFoto &&
+        p.tipoConteudo != 'application/json') {
       return RespostaCampo.erro(415, 'Envie os dados em JSON.');
     }
     try {
@@ -345,6 +385,27 @@ class ServidorCampo {
           'codigo': l.codigo,
           'situacao': l.situacao.codigo,
         });
+      case ('POST', '/api/lancamentos/foto'):
+        final codigo = p.parametros['codigo']?.trim() ?? '';
+        if (codigo.isEmpty || codigo.length > 64) {
+          return RespostaCampo.erro(404, 'Foto não encontrada.');
+        }
+        final bytes = p.corpoBytes ?? Uint8List(0);
+        if (bytes.length > tamanhoMaximoFotoCampo) {
+          return RespostaCampo.erro(
+            413,
+            'A foto é grande demais. O máximo são 3 MB.',
+          );
+        }
+        final foto = await fotos.gravarConteudo(
+          codigo: codigo,
+          usuarioId: usuario.id!,
+          bytes: bytes,
+        );
+        if (foto == null) {
+          return RespostaCampo.erro(404, 'Foto não encontrada.');
+        }
+        return RespostaCampo.ok(foto.toJson());
       case ('GET', '/api/lancamentos/meus'):
         final lista = await campo.listarLancamentos(
           usuarioId: usuario.id,
@@ -361,12 +422,17 @@ class ServidorCampo {
           for (final pe in await _repos.pessoas.listar())
             if (pe.id != null) pe.id!: pe,
         };
+        final fotosPorLanc = await fotos.listarPorLancamentos([
+          for (final l in lista)
+            if (l.id != null) l.id!,
+        ]);
         return RespostaCampo.ok([
           for (final l in lista)
             _resumo(
               l,
               operacoesPorId: operacoesPorId,
               pessoasPorId: pessoasPorId,
+              fotos: fotosPorLanc[l.id] ?? const [],
             ),
         ]);
       case ('GET', '/api/ajuda/info'):
@@ -483,6 +549,10 @@ class ServidorCampo {
       final servicoIdPorLanc = aprovadosIds.isEmpty
           ? const <int, int>{}
           : await _repos.servicos.buscarIdsPorLancamentos(aprovadosIds);
+      final fotosPorLanc = await fotos.listarPorLancamentos([
+        for (final l in lista)
+          if (l.id != null) l.id!,
+      ]);
       return RespostaCampo.ok([
         for (final l in lista)
           await _detalhe(
@@ -494,8 +564,24 @@ class ServidorCampo {
             pessoasPorId: pessoasPorId,
             medidas: medidas,
             servicoId: l.id == null ? null : servicoIdPorLanc[l.id],
+            fotos: fotosPorLanc[l.id] ?? const [],
           ),
       ]);
+    }
+    final fotoMatch = RegExp(r'^/api/admin/fotos/(\d+)$').firstMatch(p.caminho);
+    if (p.metodo == 'GET' && fotoMatch != null) {
+      final id = int.tryParse(fotoMatch.group(1)!);
+      final foto = id == null || id <= 0 ? null : await fotos.buscarPorId(id);
+      final bytes = foto == null ? null : await fotos.lerConteudo(foto.id);
+      final formato = bytes == null ? null : FormatoRecibo.dosBytes(bytes);
+      if (foto == null || bytes == null || formato == null || !formato.imagem) {
+        return RespostaCampo.erro(404, 'Foto não encontrada.');
+      }
+      return RespostaCampo(
+        200,
+        bytes: bytes,
+        tipo: ContentType.parse(formato.mime),
+      );
     }
     if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
       return _cadastros.fazer(() => _cadastrarAdmin(p, admin));
@@ -845,11 +931,28 @@ class ServidorCampo {
       pessoas: pessoas,
       unidadeProducaoOutro: _textoOuNulo(d['unidadeProducaoOutro']),
       itens: _itens(d['itens']),
+      codigosFotos: _codigosFotos(d['fotos']),
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
       horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
       observacao: _textoOuNulo(d['observacao']),
       enviadoEm: DateTime.now().toUtc(),
     );
+  }
+
+  static List<String> _codigosFotos(Object? v) {
+    if (v == null) {
+      return const [];
+    }
+    if (v is! List) {
+      throw const FormatException('lista de fotos inválida');
+    }
+    return [
+      for (final item in v)
+        if (item is String)
+          item
+        else
+          throw const FormatException('código de foto inválido'),
+    ];
   }
 
   static String? _textoOuNulo(Object? v) {
@@ -1083,6 +1186,7 @@ class ServidorCampo {
     LancamentoCampo l, {
     Map<int, Operacao>? operacoesPorId,
     Map<int, PessoaEquipe>? pessoasPorId,
+    List<FotoCampo> fotos = const [],
   }) {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
     final unidade = op?.unidadeProducao ?? l.unidadeProducaoOutro;
@@ -1125,6 +1229,7 @@ class ServidorCampo {
       'horasAteChuva': l.horasAteChuva,
       'observacao': l.observacao,
       'enviadoEm': l.enviadoEm.toUtc().toIso8601String(),
+      'fotos': resumoFotosJson(fotos),
     };
   }
 
@@ -1137,6 +1242,7 @@ class ServidorCampo {
     Map<int, PessoaEquipe>? pessoasPorId,
     List<MedidaAlqueire>? medidas,
     int? servicoId,
+    List<FotoCampo> fotos = const [],
   }) async {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
     final perfil = op == null
@@ -1148,7 +1254,13 @@ class ServidorCampo {
             'unidadeProducao': op.unidadeProducao,
           };
     return {
-      ..._resumo(l, operacoesPorId: operacoesPorId, pessoasPorId: pessoasPorId),
+      ..._resumo(
+        l,
+        operacoesPorId: operacoesPorId,
+        pessoasPorId: pessoasPorId,
+        fotos: fotos,
+      ),
+      'fotosFaltando': fotos.where((f) => !f.recebida).length,
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
       'perfil': perfil,
@@ -1247,6 +1359,21 @@ class ServidorCampo {
         uri.authority.toLowerCase() == host.toLowerCase();
   }
 
+  static Future<Uint8List?> _lerCorpoBytes(HttpRequest req, int limite) async {
+    if (req.contentLength > limite) {
+      await req.drain<void>().catchError((_) {});
+      return null;
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final pedaco in req) {
+      if (builder.length + pedaco.length > limite) {
+        return null;
+      }
+      builder.add(pedaco);
+    }
+    return builder.takeBytes();
+  }
+
   static Future<String?> _lerCorpo(HttpRequest req) async {
     if (req.method != 'POST') {
       return '';
@@ -1294,7 +1421,16 @@ class ServidorCampo {
         'public, max-age=31536000, immutable',
       );
     }
-    if (r.texto != null) {
+    if (r.bytes != null) {
+      final bytes = r.bytes!;
+      resposta.headers
+        ..contentType = r.tipo ?? ContentType.binary
+        ..contentLength = bytes.length
+        ..set('Content-Disposition', 'inline')
+        ..set('X-Content-Type-Options', 'nosniff')
+        ..set('Cache-Control', 'no-store');
+      resposta.add(bytes);
+    } else if (r.texto != null) {
       resposta.headers.contentType = r.tipo ?? ContentType.html;
       resposta.write(r.texto);
     } else {
