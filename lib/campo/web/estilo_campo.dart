@@ -423,10 +423,12 @@ select.campo-form__entrada {
 .cartao__pessoas td:first-child { padding-right: 0.75rem; }
 .cartao__aviso-producao { margin-bottom: 1rem; }
 
-.linha-produto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 0.75rem 0 1.25rem; border-bottom: 1px solid var(--linha); }
+.linha-produto, .linha-parte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 0.75rem 0 1.25rem; border-bottom: 1px solid var(--linha); }
 .linha-produto__campo { display: block; }
 .linha-produto__campo > span:first-child { display: block; margin-bottom: 0.125rem; color: var(--tinta-2); }
-.linha-produto__campo--nome { grid-column: 1 / -1; }
+.linha-produto__campo--nome, .linha-parte__nome { grid-column: 1 / -1; }
+.linha-parte__nome { font-weight: 700; }
+.cartao__soma { padding: 0.75rem 0 0.25rem; }
 .linha-produto__fora { grid-column: 1 / -1; }
 .linha-produto__fora:empty { display: none; }
 .linha-produto__fora .resolver-outro { margin-top: 0; }
@@ -449,6 +451,8 @@ select.campo-form__entrada {
   .barra-fila .botao { margin-bottom: 1rem; }
   .linha-produto { grid-template-columns: minmax(0, 1fr) 7rem 6rem 8.5rem 8rem; }
   .linha-produto__campo--nome { grid-column: auto; }
+  .linha-parte { grid-template-columns: minmax(0, 1fr) 8rem 8rem; align-items: end; }
+  .linha-parte__nome { grid-column: auto; padding-bottom: 0.75rem; }
 }
 
 /* No computador, o que veio do campo fica ao lado do que se confirma. */

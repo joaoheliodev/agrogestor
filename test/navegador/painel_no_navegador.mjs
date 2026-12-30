@@ -542,6 +542,123 @@ await caso('Nova aplicação sem a medida: não salva, e o campo aparece abaixo 
   await ctxMob.close();
 });
 
+// O trator de 600 L e o drone de 70 L, nos 5,3 ha dos dois talhões que ficaram.
+const parte = (nome, campo) => pa.locator(`[data-equipamento]:visible:has-text("${nome}") input`).nth(campo);
+const somaDaDivisao = () => pa.innerText('[data-soma-da-divisao]');
+async function doisEquipamentos() {
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  await pa.selectOption('#filtro_area_aplicar', { index: 1 });
+  for (const ha of ['2.8', '2.5']) await pa.locator(`input[name=talhao_ids][data-talhao-ha="${ha}"]`).check();
+  await pa.selectOption('#unidade', 'L/ha');
+  await pa.fill('#dose_prevista', '0,5');
+  for (const nome of ['Trator Valtra', 'Drone DJI']) await pa.locator('label', { hasText: nome }).locator('input[name=aplicador_ids]').check();
+}
+
+await caso('dois equipamentos: cada um diz quanto fez, e o último se completa', async () => {
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  igual(await pa.locator('[data-divisao]').count(), 0, 'dividiu com um equipamento só');
+  await pa.goto(PAINEL + '/?aba=cadastros&ver=equipamentos');
+  await pa.fill('#c_ap_mod', 'Valtra');
+  await pa.fill('#c_ap_l', '600');
+  await pa.fill('#c_ap_kg', '500');
+  verdade(/ok=/.test(await mandar('Cadastrar equipamento')), pa.url());
+
+  await doisEquipamentos();
+  verdade(await pa.locator('#taxa').isHidden(), 'a calda única continua lá');
+  igual(await somaDaDivisao(), 'Os talhões marcados têm 5,3 ha.');
+  await parte('Trator', 0).fill('4');
+  igual(await parte('Drone', 0).inputValue(), '1,3', 'resto da área');
+  await parte('Trator', 1).fill('200');
+  verdade(await pa.locator('#previa_calculo_aplicar').isHidden(), 'fez a conta sem a calda do drone');
+  await parte('Drone', 1).fill('10');
+  igual(await somaDaDivisao(), 'Somam 5,3 ha, a área toda dos talhões marcados.');
+  igual(await previa(), 'Área 5,3 ha Calda 813 L Viagens 3, somando todos Vai sair do galpão 2,65 L');
+  igual(await pa.locator('[data-viagens]:visible').allInnerTexts(), ['1', '2'], 'viagens do drone e do trator');
+  await foto(pa, 'painel-dois-equipamentos');
+
+  await parte('Trator', 0).fill('3');
+  igual(await parte('Drone', 0).inputValue(), '2,3', 'o resto depois de corrigir');
+  await parte('Drone', 0).fill('3');
+  igual(await somaDaDivisao(), 'Somam 6 ha: 0,7 ha a mais que a área dos talhões marcados.');
+  await parte('Trator', 0).fill('');
+  igual(await parte('Trator', 0).inputValue(), '', 'escreveu no campo em que a pessoa está');
+  await parte('Trator', 0).blur();
+  igual(await parte('Trator', 0).inputValue(), '2,3', 'não completou ao sair do campo');
+
+  // Adubo não vai em calda.
+  await pa.selectOption('#unidade', 'kg/ha');
+  await pa.fill('#dose_prevista', '300');
+  igual(await pa.locator('[data-divisao] input[type=text]:visible').count(), 2, 'pediu calda para o adubo');
+  igual(await pa.locator('[data-viagens]:visible').allInnerTexts(), ['13', '2'], 'viagens por quilo');
+});
+
+await caso('dois equipamentos: o erro volta com tudo escrito, e depois grava', async () => {
+  await doisEquipamentos();
+  for (const [nome, fez, calda] of [['Trator', '4', '200'], ['Drone', '3', '10']]) {
+    await parte(nome, 0).fill(fez);
+    await parte(nome, 1).fill(calda);
+  }
+  verdade(/somam 7 ha, e os talhões marcados têm 5,3 ha/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
+  igual([await parte('Trator', 0).inputValue(), await parte('Trator', 1).inputValue()], ['4', '200'], 'o trator');
+  igual([await parte('Drone', 0).inputValue(), await parte('Drone', 1).inputValue()], ['3', '10'], 'o drone');
+  await parte('Drone', 0).fill('1,3');
+  verdade(/ok=/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
+  await pa.goto(PAINEL + '/?aba=historico');
+  const linha = await pa.locator('table tr', { hasText: 'Trator Valtra: 4 ha com 200 L/ha' }).first().innerText();
+  verdade(/Drone DJI: 1,3 ha com 10 L\/ha/.test(linha), linha);
+});
+
+await caso('dois equipamentos: quem não sabe a divisão põe uma calda só', async () => {
+  await doisEquipamentos();
+  await pa.locator('input[name=sem_divisao]').check();
+  igual(await pa.locator('[data-equipamento]:visible').count(), 0, 'ainda pede a divisão');
+  await pa.fill('#taxa', '150');
+  verdade(/Calda 795 L/.test(await previa()), await previa());
+  // Já há outra igual no dia: a tela volta como estava e pede "Conferi".
+  verdade(/já existe uma igual/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
+  igual([await pa.locator('input[name=sem_divisao]').isChecked(), await pa.inputValue('#taxa')], [true, '150'], 'não voltou como estava');
+  await pa.locator('input[name=confirmado]').check();
+  verdade(/ok=/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
+  await pa.goto(PAINEL + '/?aba=historico');
+  verdade(/Equipamentos: drone DJI, trator Valtra/.test(await pa.innerText('.cc-main')), 'não anotou os dois');
+});
+
+await caso('dois equipamentos: a secretária aprova o que veio do celular', async () => {
+  const status = await pa.evaluate(async (ontem) => {
+    const json = { 'Content-Type': 'application/json' };
+    const usuarios = await (await fetch('/campo/api/pessoas')).json();
+    const t = usuarios.find((p) => p.papel === 'trabalhador');
+    await fetch('/campo/api/entrar', { method: 'POST', headers: json, body: JSON.stringify({ usuarioId: t.id, segredo: '135790' }) });
+    try {
+      const cad = await (await fetch('/campo/api/cadastro')).json();
+      const talhao = cad.talhoes.find((x) => x.nome === 'Chico1');
+      return (await fetch('/campo/api/lancamentos', {
+        method: 'POST', headers: json, body: JSON.stringify({
+          codigo: 'painel-navegador-dois-0001', data: ontem, areaId: talhao.areaId, talhaoIds: [talhao.id],
+          operacaoId: cad.operacoes.find((o) => o.usaInsumo).id, aplicadorIds: cad.aplicadores.map((a) => a.id),
+          itens: [{ insumoId: cad.insumos[0].id, quantidade: 1.4, unidade: 'L' }],
+        }),
+      })).status;
+    } finally {
+      await fetch('/campo/api/sair', { method: 'POST', headers: json, body: '{}' });
+    }
+  }, new Date(Date.parse(HOJE) - 864e5).toISOString().slice(0, 10));
+  igual(status, 200, 'envio pelo celular');
+  await pa.goto(PAINEL + '/?aba=aprovacoes');
+  const cartao = pa.locator('article', { has: pa.locator('[data-divisao]:visible') });
+  igual(await cartao.count(), 1, 'cartões com dois equipamentos');
+  igual(await cartao.locator('input[name=taxa]:visible').count(), 0, 'pediu a calda única');
+  await parte('Trator', 0).fill('2');
+  igual(await parte('Drone', 0).inputValue(), '0,8', 'resto da área');
+  await parte('Trator', 1).fill('200');
+  await parte('Drone', 1).fill('10');
+  await foto(pa, 'painel-aprovar-dois-equipamentos');
+  await Promise.all([pa.waitForNavigation(), cartao.locator('button:has-text("Aprovar aplicação")').click()]);
+  verdade(/virou a aplicação #/.test(decodeURIComponent(pa.url()).replaceAll('+', ' ')), decodeURIComponent(pa.url()));
+  await pa.goto(PAINEL + '/?aba=historico');
+  verdade(/Trator Valtra: 2 ha com 200 L\/ha/.test(await pa.innerText('.cc-main')), 'sem a divisão no Histórico');
+});
+
 await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o lado', async () => {
   const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: TELAS ? 2 : 1 });
   const mob = await ctxMob.newPage();

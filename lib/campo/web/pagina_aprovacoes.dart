@@ -343,6 +343,15 @@ String paginaAprovacoes({required String estilo, required String script}) =>
         <legend class="grupo__titulo">Produtos e doses</legend>
         <div class="cartao__produtos"></div>
       </fieldset>
+      <fieldset class="grupo cartao__divisao" hidden>
+        <legend class="grupo__titulo">Quanto cada equipamento fez</legend>
+        <div class="cartao__partes"></div>
+        <p class="cartao__soma" role="status"></p>
+        <label class="marcar">
+          <input type="checkbox" class="cartao__sem-divisao">
+          <span>Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+        </label>
+      </fieldset>
       <div class="cartao__fim">
         <label class="campo-form cartao__bloco-taxa">
           <span class="campo-form__rotulo">Calda por hectare (L/ha)</span>

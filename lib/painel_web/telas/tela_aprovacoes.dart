@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
+import 'package:caderno_fazenda/painel_web/telas/divisao_dos_equipamentos.dart';
 
 /// Quantas anotações cabem numa página: a pendente vem com o formulário
 /// inteiro, a já decidida é só uma linha.
@@ -175,11 +176,14 @@ void _formulario(
   _camposDeCorrecao(buffer, l, dados, nomes, sugestao, usaInsumo: usaInsumo);
   buffer.writeln('</div></details>');
   if (usaInsumo || l.itens.isNotEmpty) {
-    buffer.writeln('''
-    <div class="cc-field cc-campo-curto">
-      <label class="cc-label" for="taxa_$id">Calda por hectare (L)</label>
-      <input id="taxa_$id" class="cc-input" type="text" inputmode="decimal" name="taxa" value="${taxa == null ? '' : esc(formatarNumero(taxa, 1))}" placeholder="Ex.: 120" required>
-    </div>''');
+    buffer.writeln(
+      campoCaldaUnica(
+        id: 'taxa_$id',
+        valor: taxa == null ? '' : formatarNumero(taxa, 1),
+        exemplo: 'Ex.: 120',
+      ),
+    );
+    escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);
   } else {
     buffer.writeln('<p class="cc-antes">Sem produto: não mexe no estoque.</p>');
   }
@@ -329,7 +333,7 @@ void _equipamentos(
     for (final a in dados.aplicadores) {
       buffer.writeln(
         '<label class="cc-check-card"><input type="checkbox" name="aplicador_ids" value="${a.id}"'
-        '${marcados.contains(a.id) ? ' checked' : ''}><span>${esc(a.descreverCapacidade())}</span></label>',
+        '${marcados.contains(a.id) ? ' checked' : ''}${capacidadeDoEquipamento(a)}><span>${esc(a.descreverCapacidade())}</span></label>',
       );
     }
     buffer.writeln('</div>');

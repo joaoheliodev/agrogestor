@@ -1328,9 +1328,7 @@ class ServidorPainel {
       await _redirecionar(
         req,
         aba: abaDestino,
-        erro:
-            erro is DadoInvalidoException &&
-                const {'aprovacoes', 'equipe', 'estoque'}.contains(abaDestino)
+        erro: erro is DadoInvalidoException
             ? '${erro.frase}.'
             : fraseNaTela(erro),
         extra: parte,
@@ -1374,7 +1372,10 @@ class ServidorPainel {
 
     final dataTexto = _campoOpcional(form, 'data');
     final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
-    final taxa = _campoNumero(form, 'taxa', 'taxa de calda');
+    final divisao = _divisao(form, aplicadorIds);
+    final taxa = divisao.isEmpty
+        ? _campoNumero(form, 'taxa', 'taxa de calda')
+        : null;
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
       form,
@@ -1391,7 +1392,9 @@ class ServidorPainel {
         ? null
         : MotivoReaplicacao.deCodigo(motivoTexto);
     final observacaoBase = _campoOpcional(form, 'observacao');
-    final observacao = _observacaoComEquipamentos(aplicadores, observacaoBase);
+    final observacao = divisao.isEmpty
+        ? _observacaoComEquipamentos(aplicadores, observacaoBase)
+        : observacaoBase;
     final unidade = _campoOpcional(form, 'unidade');
     if (unidade == null) {
       throw const FormatException(
@@ -1423,6 +1426,7 @@ class ServidorPainel {
         ),
       ],
       taxaLitrosPorHa: taxa,
+      divisao: divisao,
       horasAteChuva: horasChuva,
       motivoReaplicacao: motivo,
       observacao: observacao,
@@ -1517,9 +1521,6 @@ class ServidorPainel {
     final precisaInsumo =
         operacaoEfetiva?.usaInsumo ??
         (itemCount > 0 || (lancamentoAtual?.itens.isNotEmpty ?? false));
-    final taxa = precisaInsumo
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
 
     final talhaoIds = [
       for (final raw in form['talhao_ids'] ?? const <String>[])
@@ -1538,6 +1539,12 @@ class ServidorPainel {
     if (exigeEquipamento && aplicadorIds.isEmpty) {
       throw const FormatException('Marque pelo menos um equipamento.');
     }
+    final divisao = precisaInsumo
+        ? _divisao(form, aplicadorIds)
+        : const <ParteDoEquipamento>[];
+    final taxa = precisaInsumo && divisao.isEmpty
+        ? _campoNumero(form, 'taxa', 'calda por hectare')
+        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
 
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
@@ -1610,6 +1617,7 @@ class ServidorPainel {
         aplicadorIds: aplicadorIds,
         pessoas: pessoas,
         itens: precisaInsumo ? (itens.isEmpty ? null : itens) : const [],
+        divisao: divisao,
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
@@ -1922,6 +1930,46 @@ class ServidorPainel {
         );
       }
     }
+  }
+
+  /// Quanto cada equipamento marcado fez, quando foram vários. Vazia quando a
+  /// pessoa não sabe, ou quando o formulário só tem a calda única.
+  List<ParteDoEquipamento> _divisao(
+    Map<String, List<String>> form,
+    List<int> aplicadorIds,
+  ) {
+    final ids = aplicadorIds.toSet();
+    final preenchido = [
+      for (final id in ids) ...[
+        _campoOpcional(form, 'fez_$id'),
+        _campoOpcional(form, 'calda_$id'),
+      ],
+    ].nonNulls.isNotEmpty;
+    if (ids.length < 2 ||
+        !preenchido ||
+        _campoOpcional(form, 'sem_divisao') == 'sim') {
+      return const [];
+    }
+    return [
+      for (final id in ids)
+        (
+          aplicadorId: id,
+          hectares:
+              _campoNumeroOpcional(
+                form,
+                'fez_$id',
+                'hectares de cada equipamento',
+              ) ??
+              (throw const FormatException(
+                'Escreva quantos hectares cada equipamento fez.',
+              )),
+          taxaLitrosPorHa: _campoNumeroOpcional(
+            form,
+            'calda_$id',
+            'calda de cada equipamento',
+          ),
+        ),
+    ];
   }
 
   static String? _observacaoComEquipamentos(

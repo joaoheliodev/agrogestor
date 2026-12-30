@@ -353,7 +353,7 @@ class MenuPainelRural {
         final marca = alertas.isEmpty ? 'OK' : alertas.join(', ');
         _ui.linha(
           '  [${app.id}] ${formatarData(app.data)} (Safra ${item.safra}) | '
-          '${app.operacao.descricao} | ${app.aplicador.tipo} | '
+          '${app.operacao.descricao} | ${tiposDeEquipamento(app)} | '
           '${app.talhoes.map((t) => t.nome).join(', ')} '
           '(${formatarNumero(app.areaTotalHa)} ha) -> $marca',
         );

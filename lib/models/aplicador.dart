@@ -83,6 +83,10 @@ abstract class Aplicador extends Entidade {
       ? valor.toInt().toString()
       : valor.toString();
 
+  /// Nome curto, com o tipo na frente: `Trator Valtra`, `Bomba costal 3`.
+  String get nome =>
+      nomeComRotulo('${tipo[0].toUpperCase()}${tipo.substring(1)}');
+
   /// Nome para mostrar nas listas: o [rotulo] do tipo (ex.: `Drone`) seguido do
   /// modelo ou, se não houver modelo, do id.
   ///

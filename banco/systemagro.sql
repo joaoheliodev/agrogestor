@@ -5,10 +5,10 @@
 -- DATABASE nem USE, e sem nome de banco escrito dentro).
 --
 -- O QUE CRIA:
---   * As 11 tabelas principais (área, talhão, operação, aplicador,
+--   * As 12 tabelas principais (área, talhão, operação, aplicador,
 --     insumo, aplicação já com horas_ate_chuva e motivo_reaplicacao,
---     aplicacao_talhao, aplicacao_insumo, compra, item_compra e
---     historico_alteracoes);
+--     aplicacao_talhao, aplicacao_insumo, aplicacao_aplicador, compra,
+--     item_compra e historico_alteracoes);
 --   * contagem do galpão (contagem_galpao);
 --   * notas fiscais (nota_fiscal_item);
 --   * gastos e cheques (conta_despesa, conta_mes, pagamento_despesa,
@@ -121,8 +121,8 @@ CREATE TABLE IF NOT EXISTS insumo (
 );
 
 -- ------------------------------------------------------------
--- APLICACAO: um aplicador por aplicacao (pendencia dos dois
--- equipamentos em aberto, ver der_completo.md).
+-- APLICACAO: id_aplicador e o equipamento usado. Quando foram
+-- varios, e o primeiro, e aplicacao_aplicador diz quanto cada um fez.
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS aplicacao (
     id_aplicacao    INT          NOT NULL AUTO_INCREMENT,
@@ -183,6 +183,28 @@ CREATE TABLE IF NOT EXISTS aplicacao_insumo (
     CONSTRAINT ck_apinsumo_prevista CHECK (dose_prevista >= 0),
     CONSTRAINT ck_apinsumo_realizada
         CHECK (dose_realizada IS NULL OR dose_realizada >= 0)
+);
+
+-- ------------------------------------------------------------
+-- APLICACAO_APLICADOR: quanto cada equipamento fez, quando a
+-- aplicacao usou mais de um. Sem linha aqui, foi so o
+-- aplicacao.id_aplicador; com linhas, ele e uma delas.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aplicacao_aplicador (
+    id_aplicacao  INT           NOT NULL,
+    id_aplicador  INT           NOT NULL,
+    hectares      DECIMAL(10,2) NOT NULL,
+    -- Calda, em L/ha. Vazia quando o produto e solido.
+    taxa_l_ha     DECIMAL(10,2) NULL,
+
+    CONSTRAINT pk_aplicacao_aplicador PRIMARY KEY (id_aplicacao, id_aplicador),
+    CONSTRAINT fk_apaplicador_aplicacao
+        FOREIGN KEY (id_aplicacao) REFERENCES aplicacao (id_aplicacao)
+        ON DELETE CASCADE,
+    CONSTRAINT fk_apaplicador_aplicador
+        FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador),
+    CONSTRAINT ck_apaplicador_hectares CHECK (hectares > 0),
+    CONSTRAINT ck_apaplicador_taxa CHECK (taxa_l_ha IS NULL OR taxa_l_ha > 0)
 );
 
 -- ------------------------------------------------------------

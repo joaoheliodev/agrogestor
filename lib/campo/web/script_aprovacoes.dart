@@ -958,13 +958,84 @@ function montarDecisao(no, l) {
     no.dataset.categoria = perfil.categoria || 'Outros';
     const usaProd = perfil.usaInsumo === true;
     grupoProd.hidden = !usaProd;
-    blocoTaxa.hidden = !usaProd;
-    campoTaxa.required = usaProd;
     grupoEquip.hidden = perfil.equipamento === 'nao';
+    atualizarDivisao();
     botaoAprovar.textContent = textoDeAprovar();
     renderizarMotivosRapidos(no, l, perfil);
     renderizarPessoas();
   };
+
+  // Com mais de um equipamento marcado, cada um diz quanto fez e a calda dele,
+  // no lugar da calda única. Igual ao painel (ui-shell.js).
+  const blocoDivisao = no.querySelector('.cartao__divisao');
+  const semDivisao = no.querySelector('.cartao__sem-divisao');
+  const partes = [];
+  const marcarEquipamento = (a, texto, marcado) => {
+    const linha = document.createElement('div');
+    linha.className = 'linha-parte';
+    linha.dataset.id = a.id;
+    const nome = document.createElement('p');
+    nome.className = 'linha-parte__nome';
+    nome.textContent = a.nome;
+    const fez = entrada('linha-parte__fez', '');
+    const calda = entrada('linha-parte__calda', '');
+    calda.placeholder = a.tipo === 'drone' ? 'Ex.: 10' : 'Ex.: 200';
+    const campoCalda = comRotulo('Calda (L/ha)', calda);
+    linha.append(nome, comRotulo('Fez (ha)', fez), campoCalda);
+    no.querySelector('.cartao__partes').appendChild(linha);
+    const marca = marcarItem(no.querySelector('.cartao__aplicadores'), a.id, texto, marcado);
+    partes.push({ marca, linha, fez, calda, campoCalda, posto: null });
+  };
+  const atualizarDivisao = () => {
+    const usaProd = perfilEfetivo(l, no.querySelector('.cartao__operacao').value || null).usaInsumo === true;
+    const marcadas = partes.filter((p) => p.marca.checked);
+    const varios = usaProd && marcadas.length > 1;
+    const dividindo = varios && !semDivisao.checked;
+    blocoDivisao.hidden = !varios;
+    blocoTaxa.hidden = !usaProd || dividindo;
+    campoTaxa.required = !blocoTaxa.hidden;
+    // Produto sólido não vai em calda.
+    const medidas = Array.from(no.querySelectorAll('.linha-produto__unidade'), (u) => u.value);
+    const semCalda = medidas.length > 0 && medidas.every((m) => m === 'kg' || m === 'g');
+    for (const p of partes) {
+      p.linha.hidden = !dividindo || !p.marca.checked;
+      p.campoCalda.hidden = semCalda;
+      p.fez.required = !p.linha.hidden;
+      p.calda.required = !p.linha.hidden && !semCalda;
+    }
+    const soma = no.querySelector('.cartao__soma');
+    soma.hidden = !dividindo;
+    if (!dividindo) return;
+
+    const area = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) =>
+      (lista('talhoes').find((t) => String(t.id) === c.value) || {}).hectares || 0)
+      .reduce((s, ha) => s + ha, 0);
+    const somar = (quais) => quais.reduce((s, p) => s + (numero(p.fez.value) || 0), 0);
+    // Quando só falta um, ele fez o resto da área. O campo em que a pessoa
+    // está escrevendo fica quieto.
+    const faltam = marcadas.filter((p) => !p.fez.value.trim() || p.fez.value === p.posto);
+    const dito = somar(marcadas.filter((p) => !faltam.includes(p)));
+    const resto = faltam.length === 1 && dito && area - dito >= 0.01 ? formatar(area - dito, 2) : '';
+    for (const p of faltam) {
+      if (p.fez === document.activeElement) continue;
+      p.fez.value = resto;
+      p.posto = resto;
+    }
+    const total = somar(marcadas);
+    const falta = area - total;
+    if (!area) soma.textContent = 'Marque os talhões para conferir a soma.';
+    else if (!total) soma.textContent = 'Os talhões marcados têm ' + formatar(area, 2) + ' ha.';
+    else if (falta > 0.1001) soma.textContent = 'Somam ' + formatar(total, 2) + ' ha. ' + (falta < 2 ? 'Falta ' : 'Faltam ') + formatar(falta, 2) + ' ha da área dos talhões marcados.';
+    else if (falta < -0.1001) soma.textContent = 'Somam ' + formatar(total, 2) + ' ha: ' + formatar(-falta, 2) + ' ha a mais que a área dos talhões marcados.';
+    else soma.textContent = 'Somam ' + formatar(total, 2) + ' ha, a área toda dos talhões marcados.';
+  };
+  form.addEventListener('input', (e) => {
+    for (const p of partes) if (p.fez === e.target) p.posto = null;
+    atualizarDivisao();
+  });
+  form.addEventListener('change', atualizarDivisao);
+  blocoDivisao.addEventListener('focusout', atualizarDivisao);
+
   const textoDeAprovar = () => {
     if (naColheita()) return 'Aprovar colheita';
     const perfil = perfilEfetivo(l, no.querySelector('.cartao__operacao').value || null);
@@ -1094,7 +1165,7 @@ function montarDecisao(no, l) {
   const aplicadores = no.querySelector('.cartao__aplicadores');
   aplicadores.classList.add('cartao__marcar');
   for (const a of lista('aplicadores')) {
-    marcarItem(aplicadores, a.id, a.nome, (l.aplicadorIds || []).includes(a.id));
+    marcarEquipamento(a, a.nome, (l.aplicadorIds || []).includes(a.id));
   }
   if (l.aplicadorOutro) {
     caixaResolver(no.querySelector('.cartao__outro-aplicador'), resolvidos, 'aplicador',
@@ -1108,7 +1179,7 @@ function montarDecisao(no, l) {
       async (c) => {
         const a = await cadastrarRapido('aplicador', { tipo: c.tipo.value, modelo: c.modelo.value.trim() });
         if (!a) return null;
-        marcarItem(aplicadores, a.id, a.nome + ', novo', true);
+        marcarEquipamento(a, a.nome + ', novo', true);
         form.dispatchEvent(new Event('change'));
         return 'Equipamento "' + a.nome + '" cadastrado e marcado.';
       });
@@ -1342,13 +1413,29 @@ function lerCorrecao(no, l, resolvidos, pessoasEdit, perfil) {
   return correcao;
 }
 
+// Quanto cada equipamento fez, ou uma lista vazia quando vale a calda única.
+function lerDivisao(no) {
+  if (no.querySelector('.cartao__divisao').hidden || no.querySelector('.cartao__sem-divisao').checked) return [];
+  return Array.from(no.querySelectorAll('.linha-parte:not([hidden])'), (linha) => {
+    const hectares = numero(linha.querySelector('.linha-parte__fez').value);
+    const campoCalda = linha.querySelector('.linha-parte__calda');
+    const taxa = campoCalda.required ? numero(campoCalda.value) : null;
+    if (!(hectares > 0)) throw new Error('Escreva quantos hectares cada equipamento fez.');
+    if (campoCalda.required && !(taxa > 0)) throw new Error('Escreva a calda por hectare de cada equipamento.');
+    return { aplicadorId: Number(linha.dataset.id), hectares: hectares, taxa: taxa };
+  });
+}
+
 async function aprovar(no, l, resolvidos, pessoasEdit) {
   const botao = no.querySelector('.cartao__aprovar');
   if (botao.disabled) return;
   const opSelVal = no.querySelector('.cartao__operacao').value || null;
   const perfil = perfilEfetivo(l, opSelVal);
   let correcao;
-  try { correcao = lerCorrecao(no, l, resolvidos, pessoasEdit, perfil); } catch (e) {
+  try {
+    correcao = lerCorrecao(no, l, resolvidos, pessoasEdit, perfil);
+    if (perfil.usaInsumo) correcao.divisao = lerDivisao(no);
+  } catch (e) {
     mensagem(e.message, 'erro');
     return;
   }
@@ -1359,12 +1446,14 @@ async function aprovar(no, l, resolvidos, pessoasEdit) {
   };
 
   if (perfil.usaInsumo) {
-    const taxa = numero(no.querySelector('.cartao__taxa').value);
-    if (!(taxa > 0)) {
-      mensagem('Informe a calda por hectare (L/ha), maior que zero.', 'erro');
-      return;
+    if (!correcao.divisao.length) {
+      const taxa = numero(no.querySelector('.cartao__taxa').value);
+      if (!(taxa > 0)) {
+        mensagem('Informe a calda por hectare (L/ha), maior que zero.', 'erro');
+        return;
+      }
+      payload.taxa = taxa;
     }
-    payload.taxa = taxa;
     const dosesPrevistas = {};
     no.querySelectorAll('.linha-produto').forEach((tr, i) => {
       const v = numero(tr.querySelector('.linha-produto__prevista').value);

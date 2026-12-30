@@ -988,7 +988,9 @@ class MenuCaderno {
     _ui.linha('  Data: ${formatarData(aplicacao.data)}');
     _ui.linha('  Safra: ${safraDeCafe(aplicacao.data)}');
     _ui.linha('  Operação: ${aplicacao.operacao.descricao}');
-    _ui.linha('  Aplicador: ${aplicador.descreverCapacidade()}');
+    for (final equipamento in descreverEquipamentos(aplicacao)) {
+      _ui.linha('  Aplicador: $equipamento');
+    }
     _ui.linha('  Registrado em: ${aplicador.origemDoRegistro()}');
     final talhoes = aplicacao.talhoes
         .map((t) => '${t.nome} (${formatarNumero(t.hectares)} ha)')

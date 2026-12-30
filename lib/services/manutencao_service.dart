@@ -409,9 +409,9 @@ class ManutencaoService {
     bool apenasConferir = false,
   }) async {
     final aplicador = await _aplicadores.exigirPorId(id, 'aplicador');
-    final usos = await _aplicacoesQue((aplicacao) {
-      return aplicacao.aplicador.id == id;
-    });
+    final usos = await _aplicacoesQue(
+      (aplicacao) => aplicacao.partes.any((p) => p.aplicador.id == id),
+    );
     if (usos.isNotEmpty) {
       final nome = '${aplicador.tipo} ${aplicador.modelo ?? aplicador.id}';
       throw _emUso('aplicador $nome', usos);

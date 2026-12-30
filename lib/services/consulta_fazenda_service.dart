@@ -682,11 +682,20 @@ class ConsultaFazendaService {
         porImprevisto[motivo] = (porImprevisto[motivo] ?? 0) + 1;
       }
 
-      final accEquip = porEquipamento.putIfAbsent(
-        aplicacao.aplicador.tipo,
-        () => _AcumuladorDesperdicioEquipamento(aplicacao.aplicador.tipo),
-      );
-      accEquip.aplicacoes++;
+      // Dois tratores na mesma aplicação são uma aplicação de trator.
+      final equipamentos = <String, double>{};
+      for (final (:aplicador, :parte) in aplicacao.partes) {
+        equipamentos.update(
+          aplicador.tipo,
+          (soma) => soma + parte,
+          ifAbsent: () => parte,
+        );
+      }
+      for (final tipo in equipamentos.keys) {
+        porEquipamento
+            .putIfAbsent(tipo, () => _AcumuladorDesperdicioEquipamento(tipo))
+            .aplicacoes++;
+      }
 
       final areaTotal = aplicacao.areaTotalHa;
       for (final item in aplicacao.insumos) {
@@ -733,12 +742,15 @@ class ConsultaFazendaService {
           }
         }
 
-        if (item.unidade == UnidadeDose.litrosPorHectare) {
-          accEquip.previstoL += previsto;
-          accEquip.desperdicadoL += desperdicio;
-        } else {
-          accEquip.previstoKg += previsto;
-          accEquip.desperdicadoKg += desperdicio;
+        for (final MapEntry(key: tipo, value: parte) in equipamentos.entries) {
+          final accEquip = porEquipamento[tipo]!;
+          if (item.unidade == UnidadeDose.litrosPorHectare) {
+            accEquip.previstoL += previsto * parte;
+            accEquip.desperdicadoL += desperdicio * parte;
+          } else {
+            accEquip.previstoKg += previsto * parte;
+            accEquip.desperdicadoKg += desperdicio * parte;
+          }
         }
 
         for (final talhao in aplicacao.talhoes) {

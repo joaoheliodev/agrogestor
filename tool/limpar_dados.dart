@@ -215,6 +215,7 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('lancamento_campo', 'lançamentos do celular'),
   TabelaDeDados('aplicacao_insumo', 'insumos das aplicações'),
   TabelaDeDados('aplicacao_talhao', 'talhões das aplicações'),
+  TabelaDeDados('aplicacao_aplicador', 'equipamentos das aplicações'),
   TabelaDeDados('aplicacao', 'aplicações'),
   TabelaDeDados('item_compra', 'itens das compras'),
   TabelaDeDados('compra', 'compras'),

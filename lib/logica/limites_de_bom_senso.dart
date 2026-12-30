@@ -7,6 +7,10 @@ library;
 /// L/ha e trator, 200 a 600 L/ha.
 const double taxaCaldaMaximaComum = 1000;
 
+/// Quanto a soma dos hectares de cada equipamento pode se afastar da área dos
+/// talhões: quem escreve arredonda (5,8 em vez de 5,84).
+const double folgaDaDivisaoHa = 0.1;
+
 /// Dose aplicada maior que esta quantidade de vezes a prevista é quase
 /// sempre vírgula esquecida (300 em vez de 0,300).
 const double doseVezesPrevistaMaximaComum = 10;

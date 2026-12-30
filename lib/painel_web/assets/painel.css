@@ -1219,6 +1219,15 @@ textarea.cc-input {
   font-weight: 700;
 }
 
+legend.cc-label {
+  padding: 0;
+}
+
+/* Quanto cada equipamento fez: os números perto do nome. */
+.cc-divisao {
+  max-width: 40rem;
+}
+
 .cc-selection-summary {
   margin: 0.25rem 0 0;
   padding: 0.5rem 0;

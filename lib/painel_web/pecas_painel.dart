@@ -239,13 +239,12 @@ void escreverTalhoesPorArea(
       ..writeln('<div class="cc-check-grid">');
     for (final t in grupo.itens) {
       final checked = marcados.contains(t.id) ? ' checked' : '';
-      final attrHa = filtravel
-          ? ' data-talhao-nome="${esc(t.area.nome)} / ${esc(t.nome)}" '
-                'data-talhao-ha="${t.hectares}"'
+      final nome = filtravel
+          ? ' data-talhao-nome="${esc(t.area.nome)} / ${esc(t.nome)}"'
           : '';
       buffer.writeln(
         '<label class="cc-check-card">'
-        '<input type="checkbox" name="$nomeCampo" value="${t.id}"$checked$attrHa>'
+        '<input type="checkbox" name="$nomeCampo" value="${t.id}"$checked$nome data-talhao-ha="${t.hectares}">'
         '<span>${esc(t.nome)} (${formatarNumero(t.hectares)} ha)</span>'
         '</label>',
       );

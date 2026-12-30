@@ -29,6 +29,7 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 import 'package:caderno_fazenda/util/um_por_vez.dart';
 
@@ -883,7 +884,25 @@ class ServidorCampo {
           : _inteiros(c['talhaoIds'], 'talhões'),
       pessoas: c['pessoas'] == null ? null : _pessoas(c['pessoas']),
       itens: c['itens'] == null ? null : _itens(c['itens']),
+      divisao: c['divisao'] == null ? const [] : _divisao(c['divisao']),
     );
+  }
+
+  List<ParteDoEquipamento> _divisao(Object? lista) {
+    if (lista is! List || lista.length > 50) {
+      throw const FormatException('lista de equipamentos inválida');
+    }
+    return [
+      for (final p in lista.cast<Map<String, dynamic>>())
+        (
+          aplicadorId: _inteiro(p['aplicadorId'], 'equipamento'),
+          hectares: _numero(p['hectares'], 'hectares de cada equipamento'),
+          taxaLitrosPorHa: _numeroOuNulo(
+            p['taxa'],
+            'calda de cada equipamento',
+          ),
+        ),
+    ];
   }
 
   List<PessoaLancamento> _pessoas(Object? lista) {
