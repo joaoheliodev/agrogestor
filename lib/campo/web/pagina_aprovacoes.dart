@@ -355,10 +355,13 @@ String paginaAprovacoes({required String estilo, required String script}) =>
         </label>
       </fieldset>
       <div class="cartao__fim">
-        <label class="campo-form cartao__bloco-taxa">
-          <span class="campo-form__rotulo">Calda por hectare (L/ha)</span>
-          <input class="campo-form__entrada campo-form__entrada--curta cartao__taxa" type="text" inputmode="decimal" required>
-        </label>
+        <div class="campo-form cartao__bloco-calda">
+          <label>
+            <span class="campo-form__rotulo">Total de calda, água mais produto (L)</span>
+            <input class="campo-form__entrada campo-form__entrada--curta cartao__calda" type="text" inputmode="decimal" placeholder="Ex.: 600" required>
+          </label>
+          <p class="cartao__por-ha" role="status"></p>
+        </div>
         <p class="recado recado--atencao cartao__fora-do-comum" hidden></p>
         <button type="submit" class="botao botao--principal cartao__aprovar">Aprovar aplicação</button>
         <details class="abrir cartao__recusa">

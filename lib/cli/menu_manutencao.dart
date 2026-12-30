@@ -407,6 +407,7 @@ class MenuManutencao {
       observacao: observacao,
       horasAteChuva: horas,
       motivoReaplicacao: motivo,
+      caldaTotalL: aplicacao.caldaTotalL,
       dosesRealizadas: doses,
       confirmado: true,
     );

@@ -856,13 +856,13 @@ Os nomes com uma setinha são grupos. Clique no grupo para ver as telas que est�
 - **Pelo celular do administrador**, na tela **"Aprovações do campo"** (`/campo/aprovacoes`): a mesma fila, com busca e filtro por categoria, e os cadastros do campo.
 
 ## Resumo das principais telas
-- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil; produto sólido não tem calda). Usou mais de um equipamento? Marque todos e diga quanto cada um fez. Se der erro, o que você digitou continua na tela.
+- **"Nova aplicação":** escolha a área e só os talhões dela aparecem; **"Marcar todos desta área"**; a **"Medida da dose"** (mL, L, g ou kg) não vem escolhida: escolha a que está no pedido do agrônomo; a conta da aplicação aparece enquanto você digita (`1.000` é lido como mil). Produto líquido pede o **total de calda**, em litros, somando a água e o produto, e a tela mostra quanto dá por hectare; produto em quilos não tem calda. Usou mais de um equipamento? Marque todos e diga quanto cada um fez. Se der erro, o que você digitou continua na tela.
 - **"Aprovações":** a fila do celular, da mais antiga para a mais nova. As fotos que o funcionário tirou aparecem junto. Em serviço sem produto não há dose nem calda, e o botão é **"Aprovar serviço"**. Se um valor estiver fora do comum, a tela pede para marcar **"Conferi"** antes de aprovar.
 - **"Colheita":** quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão, e **"Contar"** acerta o saldo com o que tem de verdade. Veja o guia de estoque e contagem do galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
 - **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado, e o que faltou na contagem do galpão.
-- **"Histórico":** as aplicações registradas, com o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
+- **"Histórico":** as aplicações registradas, com o total de calda e o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
 - **"Compras e notas":** compras, notas fiscais (XML da NF-e), preços e gastos.
 - **"Gastos":** cada gasto da fazenda com a foto do recibo, os cheques, a conferência com o banco, o que vem todo mês, quanto foi com cada funcionário e o PDF para a dona da fazenda.
 - As telas de consulta têm o botão **"Imprimir"**, que sai limpo para o galpão ou para o agrônomo.
@@ -909,11 +909,12 @@ Não dá para aprovar enquanto sobrar item ou pessoa sem resolver. Na colheita a
 
 ## 2. Conferir campos obrigatórios
 - **"Serviço":** obrigatório. Sem ele a aprovação não passa.
-- **Calda por hectare (L/ha):** obrigatória **somente em serviços que usam produto** (aplicações). Serviços sem produto não pedem calda nem mexem no estoque. Quando o funcionário informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
+- **Total de calda, água mais produto (L):** obrigatório **somente em serviços que usam produto** (aplicações). Escreva quantos litros foram ao todo, somando a água e o produto. Não precisa fazer conta: a tela divide pela área dos talhões marcados e mostra quanto dá por hectare. Serviços sem produto não pedem calda nem mexem no estoque. Quando o funcionário informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o total.
 - **Quantidade e dose:** em serviços com produto, o funcionário envia o **total gasto** (`L`, `mL`, `kg` ou `g`), e o sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
-- **Vários equipamentos:** com mais de um marcado, em serviço com produto, aparece **"Quanto cada equipamento fez"**. Escreva quantos hectares e que calda cada um fez: a soma tem que dar a área dos talhões marcados. Se ninguém sabe, marque **"Não sei quanto cada um fez. Vou pôr uma calda só."**, e a tela **"Desperdício"** conta tudo no primeiro equipamento.
+- **Vários equipamentos:** com mais de um marcado, em serviço com produto, aparece **"Quanto cada equipamento fez"**. Escreva quantos hectares cada um fez e quantos litros de calda ele gastou. Os hectares têm que somar a área dos talhões marcados, e a tela mostra quanto dá por hectare em cada um. Se ninguém sabe, marque **"Não sei quanto cada um fez. Vou pôr uma calda só."**, e a tela **"Desperdício"** conta tudo no primeiro equipamento.
 - **Várias pessoas:** a aprovação grava o serviço com a equipe (e a produção de cada um, quando houver). O estoque baixa uma vez só.
 - **Trocar o equipamento depois de aprovar:** a tela **"Correções"** não muda o equipamento nem a divisão. Exclua a aplicação e anote de novo.
+- **Arrumar o total de calda depois de aprovar:** em **"Correções"**, abra a aplicação e mude o total. A dose do produto não muda junto. Se cada equipamento tem a sua calda, exclua a aplicação e anote de novo.
 
 ## 3. Ver as fotos
 O funcionário pode mandar até três fotos com a anotação (a praga, o rótulo, o que quebrou). Elas aparecem no próprio lançamento: toque para abrir grande.
@@ -922,7 +923,7 @@ Se faltar chegar alguma, o lançamento avisa. A foto ainda está no celular da p
 
 ## 4. Aprovar (e "Aprovar mesmo assim")
 - Toque em **"Aprovar aplicação"** (com produto), **"Aprovar serviço"** (sem produto) ou **"Aprovar colheita"**.
-- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
+- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, total de calda menor que o produto gasto, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para a fila.
 
 ---

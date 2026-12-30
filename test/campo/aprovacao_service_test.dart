@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/bomba_costal.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
@@ -148,15 +149,86 @@ void main() {
     expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
   });
 
-  test('sugere a calda por hectare pelos tanques e a capacidade', () async {
+  test('sugere o total de calda pelos tanques e a capacidade', () async {
     final l = await a.aprovacao.receber(a.lancamento(tanques: 2));
     final s = await a.aprovacao.sugerir(l);
-    final capacidade = a.dados.drone.capacidadeMaximaL;
-    if (capacidade == null) {
-      expect(s.taxaSugeridaLPorHa, isNull);
-    } else {
-      expect(s.taxaSugeridaLPorHa, closeTo(2 * capacidade / 2.8, 1e-9));
-    }
+    expect(s.caldaSugeridaL, 2 * a.dados.drone.capacidadeMaximaL!);
+  });
+
+  group('total de calda', () {
+    test('a calda por hectare sai do total e da área', () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      final r = await a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 560);
+      expect(r.resultadoAplicacao!.volumeCaldaL, closeTo(560, 1e-9));
+    });
+
+    test('talhão corrigido muda a conta, e o total fica', () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      // 2.900 L em 2,8 ha dão 1.035 L/ha; com o Chico2 junto, 547.
+      await expectLater(
+        a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 2900),
+        throwsA(isA<ValorForaDoComumException>()),
+      );
+      final r = await a.aprovacao.aprovar(
+        l.id!,
+        a.admin,
+        caldaTotalL: 2900,
+        correcao: CorrecaoLancamento(
+          talhaoIds: [a.dados.chico1.id!, a.dados.chico2.id!],
+        ),
+      );
+      expect(r.resultadoAplicacao!.volumeCaldaL, closeTo(2900, 1e-9));
+    });
+
+    test('zero, negativo e o que não é número são recusados', () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      for (final total in [0.0, -5.0, double.nan, double.infinity]) {
+        await expectLater(
+          a.aprovacao.aprovar(
+            l.id!,
+            a.admin,
+            caldaTotalL: total,
+            confirmado: true,
+          ),
+          throwsA(
+            isA<DadoInvalidoException>().having(
+              (e) => e.frase,
+              'frase',
+              'Total de calda: deve ser maior que zero',
+            ),
+          ),
+          reason: '$total',
+        );
+      }
+      expect((await a.campo.buscarLancamento(l.id!))!.pendente, isTrue);
+    });
+
+    test('menos litros que o produto pergunta antes', () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      Future<void> aprovar(double total, {bool confirmado = false}) => a
+          .aprovacao
+          .aprovar(l.id!, a.admin, caldaTotalL: total, confirmado: confirmado);
+      await expectLater(
+        aprovar(1.4),
+        throwsA(
+          isA<ValorForaDoComumException>().having(
+            (e) => e.frase,
+            'frase',
+            'Total de calda: 1,4 L é menos que os 1,5 L de produto. O total é '
+                'a água mais o produto',
+          ),
+        ),
+      );
+      expect((await a.campo.buscarLancamento(l.id!))!.pendente, isTrue);
+      await aprovar(1.4, confirmado: true);
+      expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+    });
+
+    test('produto puro, sem água, é calda do mesmo tamanho', () async {
+      final l = await a.aprovacao.receber(a.lancamento());
+      await a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 1.5);
+      expect(await a.repos.aplicacoes.listarTodos(), hasLength(1));
+    });
   });
 
   test('duas aprovações ao mesmo tempo criam uma aplicação só', () async {
@@ -235,7 +307,7 @@ void main() {
 
       // Capacidades diferentes (70 L e 20 L) não chutam calda sugerida.
       final sugestao = await a.aprovacao.sugerir(l);
-      expect(sugestao.taxaSugeridaLPorHa, isNull);
+      expect(sugestao.caldaSugeridaL, isNull);
 
       final resultado = await a.aprovacao.aprovar(
         l.id!,

@@ -690,8 +690,9 @@ function montarDecisao(no, l) {
   const grupoPessoas = no.querySelector('.cartao__grupo-pessoas');
   const grupoEquip = no.querySelector('.cartao__grupo-equipamentos');
   const grupoProd = no.querySelector('.cartao__grupo-produtos');
-  const blocoTaxa = no.querySelector('.cartao__bloco-taxa');
-  const campoTaxa = no.querySelector('.cartao__taxa');
+  const blocoCalda = no.querySelector('.cartao__bloco-calda');
+  const campoCaldaTotal = no.querySelector('.cartao__calda');
+  const porHa = no.querySelector('.cartao__por-ha');
 
   const unidadeEscolhida = () => {
     const opSelVal = no.querySelector('.cartao__operacao').value || null;
@@ -994,7 +995,8 @@ function montarDecisao(no, l) {
   };
 
   // Com mais de um equipamento marcado, cada um diz quanto fez e a calda dele,
-  // no lugar da calda única. Igual ao painel (ui-shell.js).
+  // no lugar da calda única. A pessoa escreve o total de litros, e a tela diz
+  // quanto dá por hectare. Igual ao painel (ui-shell.js).
   const blocoDivisao = no.querySelector('.cartao__divisao');
   const semDivisao = no.querySelector('.cartao__sem-divisao');
   const partes = [];
@@ -1007,12 +1009,14 @@ function montarDecisao(no, l) {
     nome.textContent = a.nome;
     const fez = entrada('linha-parte__fez', '');
     const calda = entrada('linha-parte__calda', '');
-    calda.placeholder = a.tipo === 'drone' ? 'Ex.: 10' : 'Ex.: 200';
-    const campoCalda = comRotulo('Calda (L/ha)', calda);
-    linha.append(nome, comRotulo('Fez (ha)', fez), campoCalda);
+    calda.placeholder = a.tipo === 'drone' ? 'Ex.: 70' : 'Ex.: 600';
+    const campoCalda = comRotulo('Calda (L)', calda);
+    const porHaDele = document.createElement('p');
+    porHaDele.className = 'linha-parte__por-ha';
+    linha.append(nome, comRotulo('Fez (ha)', fez), campoCalda, porHaDele);
     no.querySelector('.cartao__partes').appendChild(linha);
     const marca = marcarItem(no.querySelector('.cartao__aplicadores'), a.id, texto, marcado);
-    partes.push({ marca, linha, fez, calda, campoCalda, posto: null });
+    partes.push({ marca, linha, fez, calda, campoCalda, porHaDele, posto: null });
   };
   const atualizarDivisao = () => {
     const usaProd = perfilEfetivo(l, no.querySelector('.cartao__operacao').value || null).usaInsumo === true;
@@ -1020,8 +1024,8 @@ function montarDecisao(no, l) {
     const varios = usaProd && marcadas.length > 1;
     const dividindo = varios && !semDivisao.checked;
     blocoDivisao.hidden = !varios;
-    blocoTaxa.hidden = !usaProd || dividindo;
-    campoTaxa.required = !blocoTaxa.hidden;
+    blocoCalda.hidden = !usaProd || dividindo;
+    campoCaldaTotal.required = !blocoCalda.hidden;
     // Produto sólido não vai em calda.
     const medidas = Array.from(no.querySelectorAll('.linha-produto__unidade'), (u) => u.value);
     const semCalda = medidas.length > 0 && medidas.every((m) => m === 'kg' || m === 'g');
@@ -1031,13 +1035,18 @@ function montarDecisao(no, l) {
       p.fez.required = !p.linha.hidden;
       p.calda.required = !p.linha.hidden && !semCalda;
     }
+    const area = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) =>
+      (lista('talhoes').find((t) => String(t.id) === c.value) || {}).hectares || 0)
+      .reduce((s, ha) => s + ha, 0);
+    const total = numero(campoCaldaTotal.value);
+    if (!(total > 0)) porHa.textContent = '';
+    else if (!area) porHa.textContent = 'Marque os talhões para ver quanto dá por hectare.';
+    else porHa.textContent = 'Dá ' + formatar(total / area, 2) + ' L/ha nos ' + formatar(area, 2) + ' ha marcados.';
+
     const soma = no.querySelector('.cartao__soma');
     soma.hidden = !dividindo;
     if (!dividindo) return;
 
-    const area = Array.from(no.querySelectorAll('.cartao__talhoes input:checked'), (c) =>
-      (lista('talhoes').find((t) => String(t.id) === c.value) || {}).hectares || 0)
-      .reduce((s, ha) => s + ha, 0);
     const somar = (quais) => quais.reduce((s, p) => s + (numero(p.fez.value) || 0), 0);
     // Quando só falta um, ele fez o resto da área. O campo em que a pessoa
     // está escrevendo fica quieto.
@@ -1049,13 +1058,18 @@ function montarDecisao(no, l) {
       p.fez.value = resto;
       p.posto = resto;
     }
-    const total = somar(marcadas);
-    const falta = area - total;
+    for (const p of partes) {
+      const dele = numero(p.calda.value) / numero(p.fez.value);
+      p.porHaDele.textContent = !semCalda && dele > 0 && Number.isFinite(dele)
+        ? 'Dá ' + formatar(dele, 2) + ' L/ha' : '';
+    }
+    const feitos = somar(marcadas);
+    const falta = area - feitos;
     if (!area) soma.textContent = 'Marque os talhões para conferir a soma.';
-    else if (!total) soma.textContent = 'Os talhões marcados têm ' + formatar(area, 2) + ' ha.';
-    else if (falta > 0.1001) soma.textContent = 'Somam ' + formatar(total, 2) + ' ha. ' + (falta < 2 ? 'Falta ' : 'Faltam ') + formatar(falta, 2) + ' ha da área dos talhões marcados.';
-    else if (falta < -0.1001) soma.textContent = 'Somam ' + formatar(total, 2) + ' ha: ' + formatar(-falta, 2) + ' ha a mais que a área dos talhões marcados.';
-    else soma.textContent = 'Somam ' + formatar(total, 2) + ' ha, a área toda dos talhões marcados.';
+    else if (!feitos) soma.textContent = 'Os talhões marcados têm ' + formatar(area, 2) + ' ha.';
+    else if (falta > 0.1001) soma.textContent = 'Somam ' + formatar(feitos, 2) + ' ha. ' + (falta < 2 ? 'Falta ' : 'Faltam ') + formatar(falta, 2) + ' ha da área dos talhões marcados.';
+    else if (falta < -0.1001) soma.textContent = 'Somam ' + formatar(feitos, 2) + ' ha: ' + formatar(-falta, 2) + ' ha a mais que a área dos talhões marcados.';
+    else soma.textContent = 'Somam ' + formatar(feitos, 2) + ' ha, a área toda dos talhões marcados.';
   };
   form.addEventListener('input', (e) => {
     for (const p of partes) if (p.fez === e.target) p.posto = null;
@@ -1281,7 +1295,7 @@ function montarDecisao(no, l) {
     corpo.appendChild(linhaDoItem);
   });
 
-  campoTaxa.value = (l.sugestao && l.sugestao.taxaSugerida) ? formatar(l.sugestao.taxaSugerida, 1) : '';
+  campoCaldaTotal.value = (l.sugestao && l.sugestao.caldaSugerida) ? formatar(l.sugestao.caldaSugerida) : '';
   talhaoDoAlqueire = talhaoUnico();
   aplicarPerfilNoCartao();
 
@@ -1322,8 +1336,9 @@ function montarDecisao(no, l) {
     r.corpo.doses.forEach((d, i) => {
       if (linhas[i]) linhas[i].querySelector('.linha-produto__dose').textContent = textoDose(d);
     });
-    if (!campoTaxa.value.trim() && r.corpo.taxaSugerida) {
-      campoTaxa.value = formatar(r.corpo.taxaSugerida, 1);
+    if (!campoCaldaTotal.value.trim() && r.corpo.caldaSugerida) {
+      campoCaldaTotal.value = formatar(r.corpo.caldaSugerida);
+      atualizarDivisao();
     }
   };
   form.addEventListener('change', reconferir);
@@ -1447,10 +1462,10 @@ function lerDivisao(no) {
   return Array.from(no.querySelectorAll('.linha-parte:not([hidden])'), (linha) => {
     const hectares = numero(linha.querySelector('.linha-parte__fez').value);
     const campoCalda = linha.querySelector('.linha-parte__calda');
-    const taxa = campoCalda.required ? numero(campoCalda.value) : null;
+    const litros = campoCalda.required ? numero(campoCalda.value) : null;
     if (!(hectares > 0)) throw new Error('Escreva quantos hectares cada equipamento fez.');
-    if (campoCalda.required && !(taxa > 0)) throw new Error('Escreva a calda por hectare de cada equipamento.');
-    return { aplicadorId: Number(linha.dataset.id), hectares: hectares, taxa: taxa };
+    if (campoCalda.required && !(litros > 0)) throw new Error('Escreva quantos litros de calda cada equipamento usou.');
+    return { aplicadorId: Number(linha.dataset.id), hectares: hectares, litros: litros };
   });
 }
 
@@ -1475,12 +1490,12 @@ async function aprovar(no, l, resolvidos, pessoasEdit) {
 
   if (perfil.usaInsumo) {
     if (!correcao.divisao.length) {
-      const taxa = numero(no.querySelector('.cartao__taxa').value);
-      if (!(taxa > 0)) {
-        mensagem('Informe a calda por hectare (L/ha), maior que zero.', 'erro');
+      const litros = numero(no.querySelector('.cartao__calda').value);
+      if (!(litros > 0)) {
+        mensagem('Escreva o total de calda em litros, maior que zero.', 'erro');
         return;
       }
-      payload.taxa = taxa;
+      payload.caldaTotal = litros;
     }
     const dosesPrevistas = {};
     no.querySelectorAll('.linha-produto').forEach((tr, i) => {

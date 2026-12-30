@@ -127,8 +127,8 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
           <label class="cc-label" for="dose_realizada">Dose aplicada de verdade</label>
           <input id="dose_realizada" class="cc-input" type="text" inputmode="decimal" name="dose_realizada" placeholder="Em branco se ainda vai aplicar">
         </div>
-        ${campoCaldaUnica(id: 'taxa', valor: '10', exemplo: 'Ex.: 10')}
-      </div>''');
+      </div>
+      ${campoCaldaTotal(id: 'calda_total', valor: '')}''');
   escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);
   buffer.writeln('''
     </section>

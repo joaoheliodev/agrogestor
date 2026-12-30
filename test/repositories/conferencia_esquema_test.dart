@@ -185,6 +185,14 @@ void main() {
     expect(faltam.single.obrigatoria, isTrue);
   });
 
+  test('banco sem o total de calda: pede o calda_total.sql', () {
+    final b = _bancoSem({'aplicacao.calda_total_l'});
+    final falta = pecasQueFaltam(b.tabelas, b.colunas).single;
+    expect(falta.script, 'calda_total.sql');
+    // Toda aplicação lida passa por ela: o instalador precisa parar antes.
+    expect(falta.obrigatoria, isTrue);
+  });
+
   test('falta a coluna da reaplicação: pede o ALTER', () {
     final b = _bancoSem({'aplicacao.horas_ate_chuva'});
     final faltam = pecasQueFaltam(b.tabelas, b.colunas);

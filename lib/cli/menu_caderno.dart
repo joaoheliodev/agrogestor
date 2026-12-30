@@ -997,6 +997,9 @@ class MenuCaderno {
         .join(', ');
     _ui.linha('  Talhões: $talhoes');
     _ui.linha('  Área total: ${formatarNumero(aplicacao.areaTotalHa)} ha');
+    if (descreverCalda(aplicacao) case final calda?) {
+      _ui.linha('  Calda: $calda');
+    }
     _ui.linha();
     final horas = aplicacao.horasAteChuva;
     if (horas == null) {

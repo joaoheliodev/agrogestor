@@ -11,6 +11,7 @@ import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -97,9 +98,9 @@ class SugestaoAprovacao {
   /// Dose por hectare de cada produto.
   final List<DoseSugerida> doses;
 
-  /// Calda por hectare estimada (tanques x capacidade ÷ área), quando o
-  /// trabalhador informou os tanques e o equipamento tem capacidade.
-  final double? taxaSugeridaLPorHa;
+  /// Total de calda estimado (tanques x capacidade), quando o trabalhador
+  /// informou os tanques e o equipamento tem capacidade.
+  final double? caldaSugeridaL;
 
   /// Quanto pesava e quanto valia 1 alqueire do talhão naquele dia, para
   /// conferir a colheita. Nula quando não há um talhão só.
@@ -108,7 +109,7 @@ class SugestaoAprovacao {
   const SugestaoAprovacao({
     required this.areaTotalHa,
     required this.doses,
-    this.taxaSugeridaLPorHa,
+    this.caldaSugeridaL,
     this.alqueire,
   });
 }
@@ -236,8 +237,8 @@ class AprovacaoService {
             item.liquido ? 'L/ha' : 'kg/ha',
           ),
       ],
-      taxaSugeridaLPorHa: (tanques != null && capacidade != null && area > 0)
-          ? tanques * capacidade / area
+      caldaSugeridaL: tanques != null && capacidade != null
+          ? tanques * capacidade
           : null,
       alqueire: talhaoIds.length == 1
           ? MedidaDoDia.em(
@@ -252,11 +253,15 @@ class AprovacaoService {
   /// Aprova o lançamento [id]: grava o [Servico] (com talhões e produção por
   /// pessoa) e, quando o serviço usa produto, cria também a aplicação.
   ///
-  /// [taxaLitrosPorHa] é obrigatória apenas quando o serviço usa produto e a
-  /// correção não diz a calda de cada equipamento.
+  /// [caldaTotalL] são os litros de água mais produto, divididos aqui pela
+  /// área dos talhões. É obrigatória apenas quando o serviço usa produto e a
+  /// correção não diz a calda de cada equipamento. [taxaLitrosPorHa] é a mesma
+  /// calda já por hectare: é o que manda a tela que ficou aberta desde antes de
+  /// a pergunta mudar.
   Future<ResultadoAprovacao> aprovar(
     int id,
     UsuarioCampo administrador, {
+    double? caldaTotalL,
     double? taxaLitrosPorHa,
     Map<int, double> dosesPrevistas = const {},
     CorrecaoLancamento correcao = const CorrecaoLancamento(),
@@ -375,10 +380,11 @@ class AprovacaoService {
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
     if (operacao.usaInsumo) {
-      if (taxaLitrosPorHa == null && divisao.isEmpty) {
+      positivoOuNulo(caldaTotalL, 'total de calda');
+      if (caldaTotalL == null && taxaLitrosPorHa == null && divisao.isEmpty) {
         throw DadoInvalidoException(
-          'calda por hectare',
-          'informe a calda por hectare',
+          'total de calda',
+          'escreva quantos litros foram, somando água e produto',
         );
       }
       final sugestao = await sugerir(
@@ -449,6 +455,7 @@ class AprovacaoService {
             aplicadorId: idsAplicadores.first,
             talhaoIds: talhaoIds,
             doses: doses,
+            caldaTotalL: caldaTotalL,
             taxaLitrosPorHa: taxaLitrosPorHa,
             divisao: divisao,
             horasAteChuva: lancamento.horasAteChuva,

@@ -166,7 +166,7 @@ void _formulario(
 }) {
   final id = l.id ?? 0;
   final fora = l.foraDoCadastro;
-  final taxa = sugestao?.taxaSugeridaLPorHa;
+  final calda = sugestao?.caldaSugeridaL;
   buffer.writeln('''
   <form method="post" action="/acao/aprovar-campo" id="aprovar-$id" data-rascunho>
     <input type="hidden" name="lancamento_id" value="$id">
@@ -179,10 +179,9 @@ void _formulario(
   buffer.writeln('</div></details>');
   if (usaInsumo || l.itens.isNotEmpty) {
     buffer.writeln(
-      campoCaldaUnica(
-        id: 'taxa_$id',
-        valor: taxa == null ? '' : formatarNumero(taxa, 1),
-        exemplo: 'Ex.: 120',
+      campoCaldaTotal(
+        id: 'calda_total_$id',
+        valor: calda == null ? '' : formatarCompacto(calda),
       ),
     );
     escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);

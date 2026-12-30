@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/exclusao_negada_exception.dart';
 import 'package:caderno_fazenda/exceptions/registro_nao_encontrado_exception.dart';
@@ -174,9 +175,11 @@ void regrasDosEquipamentos({
         observacao: 'corrigida',
         horasAteChuva: null,
         motivoReaplicacao: null,
+        caldaTotalL: app.caldaTotalL,
         dosesRealizadas: {c.produto.id!: 0.5},
       );
       expect((await c.ler(r))!.data, DateTime(2026, 11, 12));
+      expect((await c.ler(r))!.caldaTotalL, 1220);
       expect(await c.guardada(r), [(c.trator.id, 6, 200), (c.drone.id, 2, 10)]);
     });
 
@@ -185,6 +188,72 @@ void regrasDosEquipamentos({
       expect(await c.repos.aplicacoes.remover(r.aplicacao.id!), isTrue);
       expect(await c.ler(r), isNull);
       await c.manutencao.excluirAplicador(c.drone.id!);
+    });
+  });
+
+  group('o total de calda', () {
+    Future<Aplicacao> com({
+      double? total,
+      double? taxa,
+      String? unidade,
+    }) async {
+      final r = await c.servico.registrar(
+        data: DateTime(2026, 11, 10),
+        operacaoId: c.operacao.id!,
+        aplicadorId: c.trator.id!,
+        talhaoIds: [c.talhao.id!],
+        doses: [
+          DoseInformada(
+            insumoId: c.produto.id!,
+            dosePrevista: 0.5,
+            unidade: unidade ?? 'L/ha',
+          ),
+        ],
+        caldaTotalL: total,
+        taxaLitrosPorHa: taxa,
+      );
+      return (await c.ler(r))!;
+    }
+
+    test('fica guardado como foi escrito', () async {
+      final app = await com(total: 1000.55);
+      expect(app.caldaTotalL, 1000.55);
+      expect(descreverCalda(app), '1.000,55 L (125,07 L/ha)');
+    });
+
+    test('de quem mandou por hectare, sai da área', () async {
+      expect((await com(taxa: 200)).caldaTotalL, 1600);
+    });
+
+    test('de vários equipamentos é a soma do que cada um gastou', () async {
+      // Escreveram 1,9 ha no lugar de 2: a soma não muda por isso.
+      final r = await c.aplicar([
+        parteDoEquipamento(c.trator.id!, hectares: 6, litros: 1000),
+        parteDoEquipamento(c.drone.id!, hectares: 1.9, litros: 70),
+      ]);
+      final app = (await c.ler(r))!;
+      expect(app.caldaTotalL, 1070);
+      expect(descreverCalda(app), '1.070 L, somando todos');
+      expect(descreverEquipamentos(app), [
+        'Trator Valtra: 6 ha com 1.000 L (166,67 L/ha)',
+        'Drone T40: 1,9 ha com 70 L (36,84 L/ha)',
+      ]);
+    });
+
+    test('produto em quilos não tem, nem se alguém escrever', () async {
+      final app = await com(total: 600, unidade: 'kg/ha');
+      expect(app.caldaTotalL, isNull);
+      expect(descreverCalda(app), isNull);
+    });
+
+    test('produto líquido sem o total não passa', () async {
+      await expectLater(com(), _recusa('escreva quantos litros foram'));
+    });
+
+    test('o que não serve não passa', () async {
+      for (final total in [0.0, -1.0, 0.004, 1e11, double.nan]) {
+        await expectLater(com(total: total), _recusa('Total de calda: '));
+      }
     });
   });
 

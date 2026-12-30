@@ -364,6 +364,7 @@ void main() {
     String? observacao,
     double? horasAteChuva,
     MotivoReaplicacao? motivoReaplicacao,
+    double? caldaTotalL,
     Map<int, double> dosesRealizadas = const {},
   }) {
     return servico.corrigirAplicacao(
@@ -372,11 +373,40 @@ void main() {
       observacao: observacao,
       horasAteChuva: horasAteChuva,
       motivoReaplicacao: motivoReaplicacao,
+      caldaTotalL: caldaTotalL,
       dosesRealizadas: dosesRealizadas,
     );
   }
 
   group('corrigirAplicacao', () {
+    test('troca o total de calda; recusado, nada muda', () async {
+      final aplicacao = await registrar();
+      final dia = DateTime(2026, 11, 7);
+      await corrigir(aplicacao.id!, data: dia, caldaTotalL: 150);
+      expect((await aplicacoes.buscarPorId(aplicacao.id!))?.caldaTotalL, 150);
+
+      // Meio litro não chega ao produto, a não ser que a dose também mude.
+      for (final total in [0.5, 0.0, -2.0, 1e6]) {
+        await expectLater(
+          corrigir(
+            aplicacao.id!,
+            data: DateTime(2026, 11, 9),
+            caldaTotalL: total,
+          ),
+          throwsA(isA<DadoInvalidoException>()),
+        );
+      }
+      final gravada = await aplicacoes.buscarPorId(aplicacao.id!);
+      expect(gravada?.caldaTotalL, 150);
+      expect(gravada?.data, dia);
+      await corrigir(
+        aplicacao.id!,
+        data: dia,
+        caldaTotalL: 0.5,
+        dosesRealizadas: {orkestra.id!: 0.03},
+      );
+    });
+
     test('troca data, observacao e dose realizada', () async {
       var aplicacao = await registrar();
 

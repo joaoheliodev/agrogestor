@@ -29,6 +29,7 @@ DART_SHA256=eb99aed266efbcb615c6ae21c12f52cfe935b9f208bccc5fea7f64c21e867229
 BANCO=(
   banco/balanca.sql
   banco/contagem_equipamentos_fotos.sql
+  banco/calda_total.sql
   banco/equipe_perfil.sql
   banco/folha.sql
 )

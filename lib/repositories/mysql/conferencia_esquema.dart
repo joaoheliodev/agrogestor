@@ -281,6 +281,12 @@ const List<PecaDoBanco> pecasDoBanco = [
     'fotos do celular',
   ),
   PecaDoBanco(
+    'aplicacao',
+    'calda_total.sql',
+    'total de calda da aplicação',
+    coluna: 'calda_total_l',
+  ),
+  PecaDoBanco(
     'pessoa_equipe',
     'equipe_perfil.sql',
     'quem está sem sobrenome',

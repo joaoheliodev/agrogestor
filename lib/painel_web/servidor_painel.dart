@@ -1613,9 +1613,9 @@ class ServidorPainel {
     final dataTexto = _campoOpcional(form, 'data');
     final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
     final divisao = _divisao(form, aplicadorIds);
-    final taxa = divisao.isEmpty
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : null;
+    final calda = _campoNumeroOpcional(form, 'calda_total', 'total de calda');
+    // A tela aberta desde antes manda a calda já por hectare.
+    final taxa = _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
       form,
@@ -1665,6 +1665,7 @@ class ServidorPainel {
           unidade: unidade,
         ),
       ],
+      caldaTotalL: calda,
       taxaLitrosPorHa: taxa,
       divisao: divisao,
       horasAteChuva: horasChuva,
@@ -1729,6 +1730,7 @@ class ServidorPainel {
       observacao: atual.observacao,
       horasAteChuva: atual.horasAteChuva,
       motivoReaplicacao: atual.motivoReaplicacao,
+      caldaTotalL: atual.caldaTotalL,
       dosesRealizadas: {insumoId: dose},
     );
     return 'Dose da aplicação #$aplicacaoId salva.';
@@ -1782,9 +1784,12 @@ class ServidorPainel {
     final divisao = precisaInsumo
         ? _divisao(form, aplicadorIds)
         : const <ParteDoEquipamento>[];
-    final taxa = precisaInsumo && divisao.isEmpty
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
+    // Por hectare só chega da tela que ficou aberta desde antes de a pergunta
+    // virar o total.
+    final taxa = _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
+    final calda = precisaInsumo && divisao.isEmpty && taxa == null
+        ? _campoNumero(form, 'calda_total', 'total de calda')
+        : _campoNumeroOpcional(form, 'calda_total', 'total de calda');
 
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
@@ -1848,6 +1853,7 @@ class ServidorPainel {
     final resultado = await _aprovacaoCampo.aprovar(
       id,
       admin,
+      caldaTotalL: calda,
       taxaLitrosPorHa: taxa,
       dosesPrevistas: previstas,
       correcao: CorrecaoLancamento(
@@ -2221,6 +2227,7 @@ class ServidorPainel {
       for (final id in ids) ...[
         _campoOpcional(form, 'fez_$id'),
         _campoOpcional(form, 'calda_$id'),
+        _campoOpcional(form, 'litros_$id'),
       ],
     ].nonNulls.isNotEmpty;
     if (ids.length < 2 ||
@@ -2230,8 +2237,8 @@ class ServidorPainel {
     }
     return [
       for (final id in ids)
-        (
-          aplicadorId: id,
+        parteDoEquipamento(
+          id,
           hectares:
               _campoNumeroOpcional(
                 form,
@@ -2241,7 +2248,12 @@ class ServidorPainel {
               (throw const FormatException(
                 'Escreva quantos hectares cada equipamento fez.',
               )),
-          taxaLitrosPorHa: _campoNumeroOpcional(
+          litros: _campoNumeroOpcional(
+            form,
+            'litros_$id',
+            'calda de cada equipamento',
+          ),
+          taxa: _campoNumeroOpcional(
             form,
             'calda_$id',
             'calda de cada equipamento',

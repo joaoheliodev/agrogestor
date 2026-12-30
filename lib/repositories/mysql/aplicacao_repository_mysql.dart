@@ -57,7 +57,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
   static const _selecao =
       'SELECT a.id_aplicacao, a.id_operacao, a.id_aplicador, '
       'a.data_aplicacao, a.observacao, a.horas_ate_chuva, '
-      'a.motivo_reaplicacao FROM aplicacao a';
+      'a.motivo_reaplicacao, a.calda_total_l FROM aplicacao a';
 
   @override
   Future<Aplicacao> salvar(Aplicacao aplicacao) {
@@ -71,6 +71,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         'observacao': aplicacao.observacao,
         'horas_ate_chuva': _duasCasas(aplicacao.horasAteChuva),
         'motivo_reaplicacao': aplicacao.motivoReaplicacao?.codigo,
+        'calda_total_l': _duasCasas(aplicacao.caldaTotalL),
       };
 
       await conexao.execute('START TRANSACTION');
@@ -473,6 +474,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
           insumos: dosesDaAplicacao,
           observacao: textoOuNulo(linha['observacao']),
           horasAteChuva: decimalOuNulo(linha['horas_ate_chuva']),
+          caldaTotalL: decimalOuNulo(linha['calda_total_l']),
           motivoReaplicacao: _motivoOuNulo(linha['motivo_reaplicacao']),
         ),
       );

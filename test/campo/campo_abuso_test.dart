@@ -358,11 +358,13 @@ void main() {
         () async {
           final l = await a.aprovacao.receber(a.lancamento());
           final s = await entrar(a.admin.id!, 'senha-forte');
-          final r = await post('/api/admin/lancamentos/${l.id}/aprovar', {
-            'taxa': taxa,
-          }, sessao: s);
-          expect(r.status, 400);
-          expect((await a.campo.buscarLancamento(l.id!))!.pendente, isTrue);
+          for (final campo in ['caldaTotal', 'taxa']) {
+            final r = await post('/api/admin/lancamentos/${l.id}/aprovar', {
+              campo: taxa,
+            }, sessao: s);
+            expect(r.status, 400, reason: campo);
+            expect((await a.campo.buscarLancamento(l.id!))!.pendente, isTrue);
+          }
         },
       );
     }

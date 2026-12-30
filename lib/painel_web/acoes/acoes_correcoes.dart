@@ -17,6 +17,8 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart'
     show formatarNumeroBr;
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
@@ -24,7 +26,7 @@ import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/memoria/estoque_auditoria_memoria.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/services/aplicacao_service.dart'
-    show porQueADoseEPequena;
+    show conferirCalda, porQueADoseEPequena;
 import 'package:caderno_fazenda/services/manutencao_service.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
@@ -731,6 +733,14 @@ class AcoesCorrecoes {
       );
     }
 
+    // Sem o campo, a tela não perguntou: fica a que está.
+    final calda = form.containsKey('calda_total')
+        ? positivoOuNulo(
+            _numeroOpcional(form, 'calda_total', 'total de calda'),
+            'total de calda',
+          )
+        : app.caldaTotalL;
+
     final mudancas = <MudancaRegistro>[
       MudancaRegistro('data', formatarData(app.data), formatarData(data)),
       MudancaRegistro(
@@ -749,6 +759,11 @@ class AcoesCorrecoes {
         'motivo de reaplicação',
         app.motivoReaplicacao?.texto ?? '(nenhum)',
         motivo?.texto ?? '(nenhum)',
+      ),
+      MudancaRegistro(
+        'total de calda',
+        _litros(app.caldaTotalL),
+        _litros(calda),
       ),
     ];
 
@@ -801,6 +816,14 @@ class AcoesCorrecoes {
         );
       }
     }
+    if (calda != app.caldaTotalL) {
+      try {
+        conferirCalda(app, calda, doses: doses);
+      } on ValorForaDoComumException catch (e) {
+        suspeita = true;
+        avisos.add('${primeiraMaiuscula(e.campo)}: ${e.motivo}.');
+      }
+    }
 
     return PreviaCorrecao(
       tipo: TipoRegistroCorrecao.aplicacao,
@@ -816,6 +839,7 @@ class AcoesCorrecoes {
           observacao: observacao,
           horasAteChuva: horas,
           motivoReaplicacao: motivo,
+          caldaTotalL: calda,
           dosesRealizadas: doses,
           confirmado: confirmado,
         );
@@ -900,6 +924,9 @@ class AcoesCorrecoes {
     String chave,
     String rotulo,
   ) => _parseNumero(_obrigatorio(form, chave, rotulo), rotulo);
+
+  static String _litros(double? valor) =>
+      valor == null ? '(vazio)' : '${formatarNumeroBr(valor)} L';
 
   static double? _numeroOpcional(
     Map<String, List<String>> form,

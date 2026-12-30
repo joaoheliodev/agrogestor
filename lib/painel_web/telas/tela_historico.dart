@@ -139,6 +139,11 @@ void _linha(
       unidade: ins.unidade.texto,
     ));
   }
+  if (descreverCalda(app) case final calda?) {
+    buffer.writeln(
+      '<p>Calda: <span class="cc-tabular">${esc(calda)}</span></p>',
+    );
+  }
   if (avisos.isNotEmpty) {
     buffer.writeln('<ul class="cc-alertas">');
     for (final aviso in avisos) {

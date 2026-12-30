@@ -1,8 +1,10 @@
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_aplicador.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 
 /// Número com [casas] casas decimais fixas e vírgula, como se escreve no
 /// Brasil: `formatarNumero(2.8)` devolve `2,80`.
@@ -184,13 +186,37 @@ String tiposDeEquipamento(Aplicacao aplicacao) =>
     {for (final p in aplicacao.partes) p.aplicador.tipo}.join(' e ');
 
 /// Cada equipamento da aplicação. Quando foram vários, com o que cada um fez:
-/// `Trator Valtra: 6 ha com 200 L/ha`.
+/// `Trator Valtra: 6 ha com 1.200 L (200 L/ha)`.
 List<String> descreverEquipamentos(Aplicacao aplicacao) => [
   if (aplicacao.equipamentos.isEmpty) aplicacao.aplicador.descreverCapacidade(),
   for (final e in aplicacao.equipamentos)
-    '${e.aplicador.nome}: ${formatarCompacto(e.hectares)} ha'
-        '${e.taxaLitrosPorHa == null ? '' : ' com ${formatarCompacto(e.taxaLitrosPorHa!)} L/ha'}',
+    '${e.aplicador.nome}: ${formatarCompacto(e.hectares)} ha${_caldaDe(e)}',
 ];
+
+String _caldaDe(AplicacaoAplicador e) {
+  final taxa = e.taxaLitrosPorHa;
+  if (taxa == null) {
+    return '';
+  }
+  // O banco guarda a calda por hectare com duas casas. A conta de volta sobra ou
+  // falta uns décimos em área grande, e ninguém mediu isso.
+  final litros = quantidadeBr(taxa * e.hectares, e.hectares < 10 ? 1 : 0);
+  return ' com $litros L (${quantidadeBr(taxa, 2)} L/ha)';
+}
+
+/// O total de calda e quanto dá por hectare: `1.200 L (150 L/ha)`. Com a calda
+/// de cada equipamento, que já diz o seu por hectare, só o total. Nulo quando a
+/// aplicação não tem o total guardado.
+String? descreverCalda(Aplicacao aplicacao) {
+  final litros = aplicacao.caldaTotalL;
+  if (litros == null) {
+    return null;
+  }
+  final total = '${quantidadeBr(litros, 2)} L';
+  return aplicacao.equipamentos.isEmpty
+      ? '$total (${quantidadeBr(litros / aplicacao.areaTotalHa, 2)} L/ha)'
+      : '$total, somando todos';
+}
 
 /// Uma aplicação em uma linha, para escolher em uma lista:
 /// `06/11/2026 | Pulverização | drone | Chico1, Chico2 (6,60 ha) | 2 insumos`.

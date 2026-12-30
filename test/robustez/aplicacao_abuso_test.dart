@@ -77,7 +77,10 @@ void main() {
         expect(await totalGravado(), 0);
       });
     }
-    for (final taxa in [0.001, 1.0, 20.0, 400.0]) {
+    test('taxa que não dá uma gota recusa com frase', () async {
+      expect(await registrar(taxa: 0.001), isA<SystemAgroException>());
+    });
+    for (final taxa in [1.0, 20.0, 400.0]) {
       test('aceita $taxa', () async {
         expect(await registrar(taxa: taxa), isNot(isA<SystemAgroException>()));
       });
