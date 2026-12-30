@@ -1028,6 +1028,100 @@ void regrasDaColheita({
     });
   });
 
+  group('quem recebe só CLT', () {
+    late PessoaEquipe elias;
+
+    Future<void> receberSoClt(PessoaEquipe pessoa, {required bool soClt}) => c
+        .repos
+        .pessoas
+        .salvar(PessoaEquipe(id: pessoa.id, nome: pessoa.nome, soClt: soClt));
+
+    setUp(() async {
+      elias = await c.repos.pessoas.salvar(
+        PessoaEquipe(nome: 'Elias${sufixo?.call() ?? ''}', soClt: true),
+      );
+      await c.medida(c.baixada, peso: 30, valor: 30);
+    });
+
+    test('conta na produção e não tem o que acertar', () async {
+      final servico = await c.lancar({c.ana: 5, elias: 8}, data: c.dia(6, 1));
+      expect(
+        {for (final p in servico.pessoas) p.pessoaId: (p.soClt, p.valor)},
+        {c.ana.id: (false, 150.0), elias.id: (true, 0.0)},
+      );
+
+      final total = await c.repos.colheita.total(noAno());
+      expect((total.alqueires, total.valor, total.semValor), (13, 150, 0));
+      final aberto = FiltroColheita(
+        de: c.dia(1, 1),
+        ate: c.dia(12, 31),
+        soEmAberto: true,
+      );
+      expect((await c.repos.colheita.porPessoa(aberto)).keys, [c.ana.id]);
+      expect((await c.colheita.conta(elias.id!)).dias, isEmpty);
+      await expectLater(
+        c.acertar(elias, [c.dia(6, 1)]),
+        throwsA(isA<DadoInvalidoException>()),
+      );
+      expect(c.gastos.valores, isEmpty);
+    });
+
+    test('o valor que chega depois não vira dinheiro para ele', () async {
+      await c.lancar({c.ana: 5, elias: 8}, data: c.dia(6, 1), talhao: c.morro);
+      await c.lancar(
+        {c.ana: 60, elias: 90},
+        data: c.dia(6, 2),
+        talhao: c.morro,
+        emQuilos: true,
+      );
+      await c.medida(c.morro, peso: 30, valor: 40);
+
+      final porPessoa = await c.repos.colheita.porPessoa(noAno());
+      expect(porPessoa[c.ana.id]!.valor, 280);
+      final dele = porPessoa[elias.id]!;
+      expect((dele.alqueires, dele.valor, dele.semValor), (11, 0, 0));
+    });
+
+    test('corrigir a colheita mantém como cada um recebia no dia', () async {
+      final servico = await c.lancar({c.ana: 5, elias: 8}, data: c.dia(6, 1));
+      // Hoje os dois recebem de outro jeito, e a Cida entra na correção.
+      await receberSoClt(elias, soClt: false);
+      await receberSoClt(c.ana, soClt: true);
+      await receberSoClt(c.cida, soClt: true);
+      final corrigido = await c.lancar(
+        {c.ana: 6, elias: 9, c.cida: 1, c.bento: 2},
+        data: c.dia(6, 1),
+        corrigindo: servico.id,
+      );
+      expect(
+        {for (final p in corrigido.pessoas) p.pessoaId: p.valor},
+        {c.ana.id: 180, elias.id: 0, c.cida.id: 0, c.bento.id: 60},
+      );
+    });
+
+    test('trocar o que já colheu, sem mexer no que já foi pago', () async {
+      final repo = c.repos.colheita;
+      await c.lancar({c.ana: 5}, data: c.dia(6, 1));
+      await c.lancar({c.ana: 7, c.bento: 2}, data: c.dia(6, 2));
+      await c.lancar({c.ana: 1}, data: c.dia(6, 3), talhao: c.morro);
+      final pago = await c.acertar(c.ana, [c.dia(6, 1)]);
+
+      expect(await repo.trocarSoClt(c.ana.id!, soClt: true), 2);
+      expect(await repo.trocarSoClt(c.ana.id!, soClt: true), 0);
+      var daAna = (await repo.porPessoa(noAno()))[c.ana.id]!;
+      expect((daAna.valor, daAna.pago), (150, 150));
+      expect((await c.colheita.conta(c.ana.id!)).dias, isEmpty);
+      expect((await repo.porPessoa(noAno()))[c.bento.id]!.valor, 60);
+
+      expect(await repo.trocarSoClt(c.ana.id!, soClt: false), 2);
+      daAna = (await repo.porPessoa(noAno()))[c.ana.id]!;
+      expect((daAna.valor, daAna.pago), (360, 150));
+      // No Morro ainda não disseram o valor do alqueire.
+      expect(daAna.semValor, 1);
+      expect((await c.recibo(pago)).pagamento.valor, 150);
+    });
+  });
+
   group('totais', () {
     test('resumo do período, por talhão e por pessoa', () async {
       await c.medida(c.baixada, peso: 30, valor: 30);

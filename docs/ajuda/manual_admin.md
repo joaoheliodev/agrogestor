@@ -15,7 +15,7 @@ Os cadastros ficam em dois lugares e valem para os dois: no painel, em **"Cadast
 3. **"Serviços":** ex.: *Pulverização*, *Adubação*, *Desbrota*.
 4. **"Equipamentos":** tipo (`Drone`, `Trator` ou `Bomba costal`), modelo e, se quiser, quantos litros e quilos leva.
 5. **"Produtos":** nome, tipo (ex.: *Fungicida*, *Herbicida*, *Inseticida*, *Fertilizante*, *Adjuvante*, *Biológico*) e marca opcional. Não dá para cadastrar dois produtos com o mesmo nome e o mesmo tipo.
-6. **Funcionários com acesso ao celular:** nome e **PIN de 6 números**. No painel fica em **"Equipe"**, na parte **"Usam o celular"**; na tela do campo, em **"Funcionários com acesso ao celular"**. É ali também que se troca o PIN de quem esqueceu ou travou.
+6. **Funcionários com acesso ao celular:** nome e **PIN de 6 números**. No painel fica em **"Equipe"**, na parte **"Usam o celular"**; na tela do campo, em **"Funcionários com acesso ao celular"**. É ali também que se troca o PIN de quem esqueceu ou travou. Para dar o celular a várias pessoas que já estão na equipe, marque todas em **"Equipe toda"** e toque em **"Dar acesso ao celular"**.
 
 ## Bloqueios e troca de PIN
 - **No aparelho onde a pessoa já entrou** (mesmo navegador, sem limpar os dados), o bloqueio da conta não vale: 5 erros bloqueiam só aquele aparelho (15 min, 30 min, 1 h e assim por diante, sem travar de vez).
@@ -87,7 +87,7 @@ Se trouxe o arquivo errado, abra ele e toque em **"Desfazer este arquivo"**: tud
 Em **"Peso e valor"**, escreva o número novo e, em **"Vale a partir de"**, o dia em que passou a valer. O que foi colhido antes desse dia continua com o peso e o valor antigos, e o que já foi pago não muda.
 
 ## 4. Fazer o acerto (pagar)
-A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não aparece de novo. Vale para quem é fixo na fazenda e para quem veio só para a colheita: todos recebem pelos alqueires que colheram.
+A mesma pessoa pode ter vários acertos na colheita. O dia que já foi pago não aparece de novo. Vale para quem é fixo na fazenda e para quem veio só para a colheita: todos recebem pelos alqueires que colheram, menos quem está marcado como **"Recebe só CLT"** em **"Equipe"**. Esse não aparece no acerto, mas o que colheu conta em **"Colhido"**.
 1. Em **"Colheita"**, parte **"Acerto"**, toque em **"Fazer acerto"** na linha da pessoa.
 2. Em **"Dias que vai pagar"**, deixe marcados só os dias deste pagamento. Eles não precisam ser seguidos.
 3. A **"Conta do acerto"** mostra quanto a pessoa colheu e quanto pagar, já com o desconto do adiantamento.
@@ -153,6 +153,75 @@ Se alguém errar o PIN várias vezes, a tela **"Aprovações do campo"** mostra 
 
 ## Lembrete importante
 Um lançamento que ainda não foi aprovado, ou que foi recusado, **não entra** no estoque, no desperdício nem no histórico. Só a aprovação grava a aplicação ou o serviço.
+
+---
+
+# Admin Ajuda - Equipe, faltas, atestados e salário
+
+A tela **"Equipe"**, no menu, guarda o cadastro de cada pessoa, os dias que ela foi e os que faltou, os atestados e, para o dono, o salário de quem é fixo.
+
+## 1. Cadastrar uma pessoa
+1. Em **"Equipe"**, parte **"Equipe toda"**, vá em **"Acrescentar pessoa"**.
+2. Escreva o **"Nome"** e escolha o **"Vínculo"** (fixo, diarista, empreita ou temporário). O resto só preenche quem quiser.
+3. Toque em **"Acrescentar pessoa"**.
+
+O que mais dá para marcar ou escrever:
+- **"Sem sobrenome":** para quem só tem o primeiro nome ou o apelido. A pessoa fica com a etiqueta **"Sem sobrenome"** na lista. Nome com menos de 5 letras só salva com o sobrenome ou com essa caixa marcada.
+- **"Preço da diária (se quiser)":** aparece para diarista.
+- **"Recebe só CLT":** aparece para fixo. A pessoa recebe só o salário: não ganha por dia nem pelos alqueires que colher. O que ela colhe continua contando para o talhão.
+- **"Usa o celular":** pede um PIN de 6 números, e a pessoa já entra no aplicativo com o nome e o PIN.
+- **"Não trabalha no campo":** a pessoa some da lista do celular de quem anota. Use para escritório, cozinha e quem mais não vai para a lavoura.
+- **"Chave Pix (se tiver)"** e **"Observação (se quiser)"**. A observação aparece no perfil da pessoa.
+
+### Nome igual ou parecido
+- **"Já existe"**: o nome é igual a um da lista, mesmo com acento ou letra maiúscula diferente. O sistema não salva dois iguais: escreva o sobrenome ou o apelido.
+- **"já tem cadastro e está desativado"**: se é a mesma pessoa que voltou, abra os desativados, embaixo da lista, e toque em **"Reativar"**.
+- **"Nome parecido na lista"**: é só um aviso, e dá para salvar. Confira se não é a mesma pessoa.
+
+## 2. Mudar o cadastro de quem já está na lista
+Em **"Equipe toda"**, toque em **"Mudar"** na linha da pessoa. Aparece tudo o que existe no cadastro, para marcar, desmarcar ou escrever. Quem foi cadastrado antes e tem nome curto aparece com a etiqueta **"Falta o sobrenome"**: toque em **"Mudar"** e escreva o sobrenome ou marque **"Sem sobrenome"**.
+
+- Se alguém mudou o mesmo cadastro enquanto a sua tela estava aberta, nada é salvo e a tela avisa. Abra de novo e veja como está.
+- Quando marcar **"Recebe só CLT"** em quem já colheu e ainda não recebeu, a tela pergunta o que fazer com esses dias: continuam pagos por alqueire, ou também ficam só no salário.
+
+## 3. Dar o celular para várias pessoas de uma vez
+1. Em **"Equipe toda"**, marque a caixa ao lado de cada pessoa, ou toque em **"Marcar todos"**. Embaixo aparece quem está marcado.
+2. Toque em **"Dar acesso ao celular"**.
+3. Escreva um PIN de 6 números para cada pessoa e toque em **"Dar acesso"**.
+
+Com as pessoas marcadas também dá para tocar em **"Não são do campo"** ou **"São do campo"**. Para trocar o PIN de quem já usa o celular, vá em **"Usam o celular"**. Para tirar o celular de alguém, toque em **"Mudar"** e desmarque **"Usa o celular"**: a pessoa sai de todos os aparelhos.
+
+## 4. O perfil da pessoa
+Toque no nome da pessoa em **"Equipe toda"**. O perfil mostra os dias que ela foi, os que faltou e os que teve atestado, no mês e no ano. Para diarista com o preço da diária, mostra também quantas diárias são e quanto dá.
+
+No calendário, toque nos dias e depois em **"Foi"**, **"Faltou"** ou **"Tirar a marca"**.
+- Dia de serviço ou de colheita aprovado já conta sozinho como **"Foi"**, e não dá para marcar falta nele.
+- Dia de colheita paga por alqueire não entra na conta das diárias nem do ganho por dia, porque já é pago pela colheita.
+
+### Guardar um atestado
+1. No perfil, em **"Guardar atestado"**, escolha o **"Primeiro dia"** e, se forem vários, o **"Último dia"**.
+2. Junte a **"Foto do papel (se quiser)"**: foto ou PDF. Não precisa escrever a doença.
+3. Toque em **"Guardar atestado"**. Os dias ficam como **"Atestado"** no calendário e não contam como falta.
+
+Para ver o papel, toque em **"Ver o papel"**. Para apagar, toque em **"Tirar"** e em **"Tirar este atestado"**.
+
+## 5. Marcar o dia de todo mundo
+1. Em **"Equipe"**, parte **"Dias e faltas"**, escolha o dia. Quem está num serviço aprovado já aparece como **"Foi"**.
+2. Marque **"Faltou"** em quem faltou.
+3. Toque em **"Marcar que o resto foi"** e em **"Salvar o dia"**.
+
+Quem tem atestado no dia não é marcado junto com o resto.
+
+## 6. Salário bruto e líquido (só o dono, pelo site)
+Fica no perfil de quem é **fixo**, na parte **"Salário bruto e líquido"**. Só o dono vê, e a tela pede a senha de novo, como na **"Folha"**. Ela fecha sozinha depois de **10 minutos** parada.
+
+1. No perfil, abra **"Salário bruto e líquido"**, escreva a sua senha e toque em **"Abrir o salário"**.
+2. Preencha só o que souber: **"Salário bruto por mês"**, **"Salário líquido por mês"** e **"Ganho por dia que foi"**, para quem ganha bônus por dia.
+3. Em **"Vale a partir de"**, escolha o mês e toque em **"Salvar o salário"**. O que valia antes desse mês fica guardado.
+
+A tela soma o salário com o ganho por dia dos dias que a pessoa foi. As faltas não são descontadas: o líquido é o que você escreveu. Quem **"Recebe só CLT"** não tem ganho por dia.
+
+Isto é só uma anotação: o sistema não paga ninguém nem calcula INSS. Nunca escreva salário para o ajudante, nem na **"Observação"** da pessoa.
 
 ---
 
@@ -387,9 +456,10 @@ Com esse número, a tela **"Serviços"** mostra quanto do talhão já foi feito,
 
 ## 3. Pessoas da equipe (em "Equipe")
 
-A tela **"Equipe"** tem cinco partes:
+A tela **"Equipe"** tem seis partes:
 - **"Usam o celular":** quem entra no aplicativo, com PIN. É ali que se cadastra trabalhador, troca o PIN e desativa.
-- **"Equipe toda":** todo mundo que pode aparecer num serviço, com ou sem celular. Para quem não usa o celular, preencha **"Acrescentar pessoa"** com nome e vínculo (fixo, diarista, empreita ou temporário). **"Mudar"** abre o cadastro da pessoa.
+- **"Equipe toda":** todo mundo da fazenda, com ou sem celular. **"Acrescentar pessoa"** cadastra, **"Mudar"** abre o cadastro e o nome da pessoa abre o perfil, com os dias, as faltas e os atestados.
+- **"Dias e faltas":** quem foi e quem faltou em cada dia.
 - **"Temporários":** quem veio só para a colheita. Cadastra a turma inteira de uma vez, mostra o que falta acertar e dá a saída.
 - **"Administradores":** quem entra no painel. Só o dono cria administrador e troca a senha deles.
 - **"Minha senha":** para trocar a sua.
@@ -397,7 +467,9 @@ A tela **"Equipe"** tem cinco partes:
 **"Desativar"** tira a pessoa das listas e mantém o que ela já fez. Os desativados ficam embaixo da lista, com **"Reativar"**.
 
 Regra de segurança
-**Zero salário** nesta tela. Não registre salário, diária em reais nem documento aqui. A única exceção é a **"Chave Pix"**, usada para pagar a colheita e que pode ser o CPF da pessoa.
+Salário só no lugar dele: na parte **"Salário bruto e líquido"** do perfil de quem é fixo, que só o dono abre, com a senha de novo. Não escreva salário nem documento na **"Observação"**. A **"Chave Pix"**, usada para pagar a colheita, pode ser o CPF da pessoa.
+
+O passo a passo do cadastro, das faltas, dos atestados e do salário fica no capítulo **Equipe, faltas, atestados e salário**.
 
 ---
 
@@ -493,7 +565,7 @@ Mandar duas vezes não repete gasto nem nota. A folha de pagamento não vai por 
 | `Gastos` | Lançar cada gasto com a foto do recibo, o que falta resolver, o extrato com o PDF para a dona da fazenda, os cheques, a conferência com o banco, os gastos de cada funcionário e o que vem todo mês. |
 | `Folha` | **Só pela internet e só para o dono.** Pede a senha de novo ao abrir e fecha sozinha depois de **10 minutos** parada. **Nunca escreva salário para o ajudante.** |
 | `Cadastros` | Áreas, talhões, produtos, equipamentos e serviços. |
-| `Equipe` | Quem usa o celular (PIN, desativar, reativar), a equipe toda, os temporários da colheita, administradores e **"Minha senha"**. |
+| `Equipe` | O cadastro e o perfil de cada pessoa (dias, faltas, atestados e, para o dono, o salário), quem usa o celular, a chamada do dia, os temporários da colheita, administradores e **"Minha senha"**. |
 | `Correções` | Corrigir um registro vendo o antes e o depois, ou excluir o que não está em uso. |
 | `Parâmetros` | O nome da fazenda, que sai no recibo da colheita, quanto a dose pode passar do pedido, chuva que obriga a reaplicar e fator de compra. Vale na hora. |
 | `Cópia dos dados` | **"Baixar cópia"**: um arquivo com tudo o que está no sistema, para guardar fora dele. Uma por mês basta. |
@@ -504,4 +576,4 @@ Mandar duas vezes não repete gasto nem nota. A folha de pagamento não vai por 
 ## 4. Cuidados
 - **Nunca** escreva para o ajudante: senha, PIN, CPF, chave Pix, salário ou chave de acesso.
 - Ao trocar a senha ou desativar alguém em **"Equipe"**, a pessoa sai de todos os aparelhos na hora.
-- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, as senhas, os PINs e as fotos (dos recibos e do celular) não vão nela: guarde os recibos de papel. As chaves Pix da equipe vão: guarde onde só você abre.
+- Guarde a cópia dos dados fora do computador da fazenda (Google Drive, pendrive ou os dois). A folha, os salários, as senhas, os PINs e as fotos (dos recibos, dos atestados e do celular) não vão nela: guarde os papéis. As chaves Pix da equipe vão: guarde onde só você abre.

@@ -169,6 +169,25 @@ void main() {
     );
   });
 
+  test('quem recebe só CLT conta nos alqueires e não no dinheiro', () async {
+    final elias = await repos.pessoas.salvar(
+      PessoaEquipe(nome: 'Elias Teste', soClt: true),
+    );
+    await medidas(peso: 34, valor: 30);
+    final id = await anotar([quilos(c.ana, 68), quilos(elias, 340)]);
+    final tela = await painel.abrir('/?aba=aprovacoes');
+    expect(tela, contains('Elias Teste</strong><small>Só CLT</small>'));
+    expect(tela, contains(r'R$ 60,00'));
+    expect(tela, isNot(contains(r'R$ 360,00')));
+
+    await aprovar(id, [(c.ana, '68'), (elias, '340')]);
+    final servico = await aprovado();
+    expect(
+      {for (final p in servico.pessoas) p.pessoaId: (p.quantidade, p.valor)},
+      {c.ana.id: (2, 60), elias.id: (10, 0)},
+    );
+  });
+
   test('sem peso nem valor avisa o que falta e aprova assim mesmo', () async {
     final id = await anotar([quilos(c.ana, 120)]);
     expect(

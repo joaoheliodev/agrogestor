@@ -8,9 +8,10 @@
 -- (systemagro_app) só tem acesso ao banco do programa, e por isso a
 -- folha NÃO fica dentro dele.
 --
--- Guardam só o que vem da contabilidade: um lançamento por funcionário
--- e mês, as ocorrências e as guias do mês. Os resumos ("a pagar no
--- fechamento", "total recebido", custo) são calculados pelo programa.
+-- Guardam o que vem da contabilidade (um lançamento por funcionário e
+-- mês, as ocorrências e as guias do mês) e o salário combinado de cada
+-- pessoa, digitado no perfil dela. Os resumos ("a pagar no fechamento",
+-- "total recebido", custo) são calculados pelo programa.
 --
 -- Pode rodar mais de uma vez (CREATE TABLE IF NOT EXISTS).
 -- Como rodar, na raiz do projeto, com as variáveis DB_* exportadas:
@@ -92,6 +93,30 @@ CREATE TABLE IF NOT EXISTS folha_ocorrencia (
 
     CONSTRAINT pk_folha_ocorrencia PRIMARY KEY (id_folha_ocorrencia),
     INDEX idx_folhaocor_mes (mes_referencia)
+);
+
+-- O salário combinado de cada pessoa da equipe, a partir de um mês (o dia
+-- 1 dele). É digitado no perfil da pessoa, na tela Equipe, e não mexe nos
+-- lançamentos da planilha acima. O nome é o de quando foi salvo: o número
+-- da pessoa vem do outro banco, onde uma limpeza recomeça a contagem.
+CREATE TABLE IF NOT EXISTS folha_salario (
+    id_pessoa_equipe INT           NOT NULL,
+    vale_desde       DATE          NOT NULL,
+    nome             VARCHAR(80)   NOT NULL,
+    salario_bruto    DECIMAL(12,2) NULL,
+    salario_liquido  DECIMAL(12,2) NULL,
+    ganho_por_dia    DECIMAL(10,2) NULL,
+    anotado_por      VARCHAR(80)   NOT NULL,
+    anotado_em       DATETIME      NOT NULL,
+
+    CONSTRAINT pk_folha_salario PRIMARY KEY (id_pessoa_equipe, vale_desde),
+    CONSTRAINT ck_folhasalario_dia1 CHECK (DAY(vale_desde) = 1),
+    CONSTRAINT ck_folhasalario_bruto
+        CHECK (salario_bruto IS NULL OR salario_bruto > 0),
+    CONSTRAINT ck_folhasalario_liquido
+        CHECK (salario_liquido IS NULL OR salario_liquido > 0),
+    CONSTRAINT ck_folhasalario_ganho
+        CHECK (ganho_por_dia IS NULL OR ganho_por_dia > 0)
 );
 
 -- ------------------------------------------------------------

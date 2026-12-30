@@ -2,6 +2,16 @@
 
 ### Adicionado
 
+- **Cadastro e perfil da equipe (30/12/2026):** guia em `docs/equipe/LEIA-ME.md`. Precisa de `banco/equipe_perfil.sql`, que só acrescenta: quem já está cadastrado continua valendo, e o site antigo continua abrindo o banco. O salário precisa também do `banco/folha.sql`, rodado de novo.
+  - **Equipe toda:** dá para marcar várias pessoas e dar o celular a todas de uma vez, cada uma com o seu PIN. **Acrescentar pessoa** e **Mudar** têm as mesmas opções: sem sobrenome, preço da diária, recebe só CLT, usa o celular, não trabalha no campo e observação. Só o nome é obrigatório.
+  - **Nomes:** nome igual avisa enquanto a pessoa digita e não salva. Nome com menos de 5 letras pede o sobrenome ou a caixa **Sem sobrenome**, e a pessoa fica com a etiqueta. Nome parecido só avisa.
+  - **Perfil:** o nome da pessoa abre os dias que ela foi, os que faltou e os atestados, com a foto do papel, por mês e no ano. Dia de serviço aprovado conta sozinho. Para diarista, mostra quantas diárias são.
+  - **Dias e faltas:** a chamada de um dia, com todo mundo.
+  - **Salário bruto e líquido** de quem é fixo, com o ganho por dia, no perfil. Só o dono vê, com a senha de novo, como na Folha.
+  - **Recebe só CLT:** a pessoa não ganha pelos alqueires, e o que ela colhe continua contando para o talhão.
+  - Quem não trabalha no campo não aparece na lista do celular do funcionário.
+  - Um valor pela metade num campo que a tela escondeu não trava mais o botão de salvar, em nenhum formulário.
+
 - **Publicar pelo navegador (30/12/2026):** o `deploy/pela_aws.sh` publica de qualquer computador, pelo CloudShell da AWS, sem o Dart, o `.env` nem a chave SSH. Pede só a senha do administrador do banco e fecha sozinho a entrada que abriu no servidor. Guia em `docs/deploy/LEIA-ME.md`.
 
 - **Contagem do galpão, vários equipamentos, fotos do celular e painel do computador (30/12/2026):** precisa de `banco/contagem_equipamentos_fotos.sql`, que só acrescenta: o site antigo continua abrindo o banco.

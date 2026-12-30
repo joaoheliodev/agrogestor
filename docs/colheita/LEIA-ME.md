@@ -35,7 +35,9 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
 6. **Acerto por dias escolhidos.** A mesma pessoa pode ter vários acertos na
    safra. A secretária marca os dias, seguidos ou não, vê quanto a pessoa colheu
    e quanto pagar, e o recibo sai com esses dias. Funcionário fixo também recebe
-   por alqueire, igual aos temporários.
+   por alqueire, igual aos temporários, menos quem **recebe só CLT** (marcado em
+   **Equipe**): o que ele colhe conta em alqueires, com valor zero, e não aparece
+   no acerto ([`docs/equipe/LEIA-ME.md`](../equipe/LEIA-ME.md)).
 7. **A turma toda de uma vez.** Em **Acerto > Acertar a turma toda** a secretária
    escolhe os dias e a forma de pagamento, deixa marcado quem vai receber e fecha
    tudo com um botão. Cada pessoa recebe o que colheu nesses dias, já sem o

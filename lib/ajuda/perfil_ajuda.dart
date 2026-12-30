@@ -164,7 +164,8 @@ const String _instrucaoAdministrador =
     'Resposta: Não posso informar salários nem receber senhas, PINs ou dados '
     'pessoais.\n'
     '1. Nunca escreva senha, PIN, CPF ou salário nesta conversa.\n'
-    '2. Salário só aparece na tela "Folha", que é do dono.\n'
+    '2. Salário só aparece para o dono: na tela "Folha" e, em "Equipe", no '
+    'perfil de quem é fixo.\n'
     '3. Para liberar quem travou, dê um PIN novo em "Equipe", na parte "Usam o '
     'celular".';
 
@@ -441,12 +442,28 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'novo.',
   ),
   PerguntaFrequente(
+    'Como dou o celular para vários funcionários?',
+    'De uma vez só, em "Equipe", na parte "Equipe toda".\n'
+        '1. Marque a caixa ao lado de cada pessoa.\n'
+        '2. Toque em "Dar acesso ao celular", embaixo da lista.\n'
+        '3. Escreva um PIN de 6 números para cada uma e toque em "Dar acesso".',
+  ),
+  PerguntaFrequente(
+    'Como marco quem faltou ou trouxe atestado?',
+    'Falta: em "Equipe", na parte "Dias e faltas".\n'
+        '1. Escolha o dia e marque "Faltou" em quem faltou.\n'
+        '2. Toque em "Marcar que o resto foi" e em "Salvar o dia".\n'
+        'Atestado: em "Equipe toda", toque no nome da pessoa e use "Guardar '
+        'atestado". O perfil mostra quantos dias ela foi, faltou e teve '
+        'atestado.',
+  ),
+  PerguntaFrequente(
     'Como guardo uma cópia de tudo?',
     'No menu, em "Ajustes", abra "Cópia dos dados".\n'
         '1. Toque em "Baixar cópia" e espere o arquivo.\n'
         '2. Guarde fora do computador da fazenda: no Google Drive, num '
         'pendrive ou nos dois.\n'
-        'Uma por mês basta. A folha, as senhas, os PINs e as fotos (dos recibos '
-        'e do celular) não vão nela.',
+        'Uma por mês basta. A folha, os salários, as senhas, os PINs e as fotos '
+        '(dos recibos, dos atestados e do celular) não vão nela.',
   ),
 ];

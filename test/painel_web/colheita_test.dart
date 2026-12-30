@@ -361,6 +361,42 @@ void main() {
       expect(recibo, contains('R\$ 240,00'));
     });
 
+    test('quem recebe só CLT se lança, e não entra no acerto', () async {
+      final elias = await repos.pessoas.salvar(
+        PessoaEquipe(nome: 'Elias Teste', soClt: true),
+      );
+      final foi = await lancar({
+        c.bento.id!: '2',
+        elias.id!: '8',
+      }, diasAtras: 5);
+      expect(foi.queryParameters['ok'], contains('10 alqueires, R\$ 60,00.'));
+
+      final tela = await painel.abrir('$foi');
+      expect(tela, contains('Elias Teste</strong><small>Só CLT</small>'));
+      expect(tela, contains('data-so-clt'));
+      expect(
+        await painel.abrir('/?aba=colheita&ver=acerto'),
+        isNot(contains('Elias Teste')),
+      );
+      final dele = await painel.abrir(
+        '/?aba=colheita&ver=acerto&pessoa_id=${elias.id}',
+      );
+      expect(dele, isNot(contains('name="dias"')));
+
+      final colhido = await painel.abrir(
+        '/?aba=colheita&ver=colhido&de=${dataIso(atras(9))}'
+        '&ate=${dataIso(hoje)}',
+      );
+      expect(colhido, contains('Elias Teste'));
+      expect(colhido, contains('Só CLT'));
+      expect(colhido, isNot(contains('Falta o valor')));
+
+      final csv = await painel.pedir(
+        '/exportar/colheita.csv?de=${dataIso(atras(9))}&ate=${dataIso(hoje)}',
+      );
+      expect(csv.corpo, contains('Elias Teste;8;;34;0;0;;'));
+    });
+
     test('o segundo toque no botão não paga de novo', () async {
       await acertar(c.ana.id!, [4, 2]);
       final foi = await acertar(c.ana.id!, [4, 2]);

@@ -20,7 +20,8 @@ typedef ParaReceber = ({
 class ListaDoAcerto extends ParteDaColheita {
   final List<ParaReceber> paraReceber;
 
-  /// A equipe, para dar adiantamento a quem ainda não colheu.
+  /// A equipe, para dar adiantamento a quem ainda não colheu. De quem recebe
+  /// só CLT não haveria do que descontar.
   final List<PessoaEquipe> pessoas;
 
   /// Talhões em que falta o peso ou o valor do alqueire.
@@ -122,7 +123,7 @@ class ListaDoAcerto extends ParteDaColheita {
   void _escolherPessoa(StringBuffer buffer) {
     final lista = [
       for (final p in pessoas)
-        if (p.ativo) p,
+        if (p.ativo && !p.soClt) p,
     ]..sort((a, b) => normalizar(a.nome).compareTo(normalizar(b.nome)));
     if (lista.isEmpty) {
       return;

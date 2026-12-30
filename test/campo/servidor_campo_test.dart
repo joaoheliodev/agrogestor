@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
 import 'package:caderno_fazenda/logs/registro_seguranca.dart';
+import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/memoria/repositorios_memoria.dart';
 import 'package:test/test.dart';
@@ -331,6 +332,77 @@ void main() {
     );
     final detalhe = (fila.json as List).single as Map;
     expect(detalhe['aplicadorIds'], [a.dados.drone.id, eq2Id]);
+  });
+
+  test('quem não é do campo não aparece na lista de quem anota', () async {
+    final admin = await entrar(a.admin.id!, 'senha-forte');
+    final trab = await entrar(a.trabalhador.id!, '123456');
+    for (final p in [
+      PessoaEquipe(nome: 'Ana do Campo'),
+      PessoaEquipe(nome: 'Cida do Escritório', doCampo: false),
+      PessoaEquipe(nome: 'Bento que Saiu', ativo: false),
+      // O próprio trabalhador continua podendo se marcar.
+      PessoaEquipe(
+        nome: 'Zé',
+        doCampo: false,
+        usuarioCampoId: a.trabalhador.id,
+      ),
+    ]) {
+      await a.repos.pessoas.salvar(p);
+    }
+
+    Future<List<Object?>> nomes(String sessao) async {
+      final cad = await a.servidor.responder(
+        PedidoCampo('GET', '/api/cadastro', sessao: sessao),
+      );
+      return [
+        for (final p in (cad.json as Map)['pessoas'] as List)
+          (p as Map)['nome'],
+      ];
+    }
+
+    final dele = await nomes(trab);
+    expect(dele, containsAll(['Ana do Campo', 'Zé']));
+    expect(dele, isNot(contains('Cida do Escritório')));
+    expect(dele, isNot(contains('Bento que Saiu')));
+    // Quem aprova pode precisar pôr qualquer pessoa num serviço.
+    expect(await nomes(admin), contains('Cida do Escritório'));
+  });
+
+  test('como a pessoa recebe não vai para o celular do trabalhador', () async {
+    await a.repos.pessoas.salvar(
+      PessoaEquipe(
+        nome: 'Elias só CLT',
+        soClt: true,
+        observacao: 'Recado do escritório',
+        chavePix: 'elias@example.com',
+      ),
+    );
+    await a.repos.pessoas.salvar(
+      PessoaEquipe(
+        nome: 'Davi Diarista',
+        vinculo: VinculoPessoa.diarista,
+        valorDiaria: 137.41,
+      ),
+    );
+    final trab = await entrar(a.trabalhador.id!, '123456');
+    final admin = await entrar(a.admin.id!, 'senha-forte');
+    Future<String> cadastro(String sessao) async => jsonEncode(
+      (await a.servidor.responder(
+        PedidoCampo('GET', '/api/cadastro', sessao: sessao),
+      )).json,
+    );
+    final dele = await cadastro(trab);
+    expect(dele, contains('Elias só CLT'));
+    expect(dele, isNot(contains('soClt')));
+    // A tela de aprovar usa para não somar o que não vai ser pago.
+    final doAdmin = await cadastro(admin);
+    expect(doAdmin, contains('"soClt":true'));
+    for (final corpo in [dele, doAdmin]) {
+      expect(corpo, isNot(contains('137.41')));
+      expect(corpo, isNot(contains('Recado do escritório')));
+      expect(corpo, isNot(contains('elias@example.com')));
+    }
   });
 
   test(

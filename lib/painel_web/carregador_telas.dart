@@ -3,7 +3,6 @@ import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
-import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -22,6 +21,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/carregador_colheita.dart';
+import 'package:caderno_fazenda/painel_web/carregador_equipe.dart';
 import 'package:caderno_fazenda/painel_web/carregador_gastos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/nomes_do_campo.dart';
@@ -29,7 +29,6 @@ import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_aprovacoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
-import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
@@ -195,24 +194,14 @@ class CarregadorDeTelas {
             )
           : null,
       equipe: aba == 'equipe'
-          ? DadosTelaEquipe(
-              usuarios: usuarios,
+          ? await CarregadorEquipe(
+              _repos,
+              acoesFolha,
               logado: logado,
               dono: dono,
               online: online,
-              agora: hoje,
-              pessoas: pessoas,
-              ver: q['ver'],
-              pessoaId: int.tryParse(q['pessoa_id'] ?? ''),
-              paraReceber: q['ver'] == 'temporarios'
-                  ? await _repos.colheita.porPessoa(
-                      const FiltroColheita(soEmAberto: true),
-                    )
-                  : const {},
-              adiantado: q['ver'] == 'temporarios'
-                  ? await _repos.colheita.saldosDeAdiantamento()
-                  : const {},
-            )
+              estadoDaFolha: () => _estadoDaFolha(logado, sessao),
+            ).carregar(q, agora: hoje, usuarios: usuarios, pessoas: pessoas)
           : null,
       estoque: aba == 'estoque'
           ? await _consultas.consultarEstoque(agora: hoje)
@@ -470,25 +459,35 @@ class CarregadorDeTelas {
     );
   }
 
+  /// Se a folha abre para quem está vendo, e o que falta quando não abre.
+  /// Perguntar conta como uso dela.
+  EstadoTelaFolha _estadoDaFolha(UsuarioCampo? logado, String? sessao) {
+    if (!online) {
+      return EstadoTelaFolha.soOnline;
+    }
+    if (!ehDonoDaFazenda(logado, dono)) {
+      return EstadoTelaFolha.soDono;
+    }
+    if (!acoesFolha.ligada) {
+      return EstadoTelaFolha.desligada;
+    }
+    return acoesFolha.aberta(sessao)
+        ? EstadoTelaFolha.aberta
+        : EstadoTelaFolha.fechada;
+  }
+
   Future<DadosTelaFolha> _folha(
     UsuarioCampo? logado,
     String? sessao,
     Map<String, String> q,
   ) async {
-    if (!online) {
-      return const DadosTelaFolha(estado: EstadoTelaFolha.soOnline);
-    }
-    if (!ehDonoDaFazenda(logado, dono)) {
-      return DadosTelaFolha(estado: EstadoTelaFolha.soDono, dono: dono);
-    }
-    if (!acoesFolha.ligada) {
+    final estado = _estadoDaFolha(logado, sessao);
+    if (estado != EstadoTelaFolha.aberta) {
       return DadosTelaFolha(
-        estado: EstadoTelaFolha.desligada,
+        estado: estado,
+        dono: dono,
         motivoDesligada: acoesFolha.motivoDesligada,
       );
-    }
-    if (!acoesFolha.aberta(sessao)) {
-      return const DadosTelaFolha(estado: EstadoTelaFolha.fechada);
     }
     final token = q['previa'];
     return DadosTelaFolha(

@@ -207,6 +207,7 @@ class LeitorConsultaMysql {
     'banco_lancamento': 'Saída do banco',
     'gasto_anexo': 'Recibo',
     'contagem_galpao': 'Contagem do galpão',
+    'atestado': 'Atestado',
   };
 
   EventoAuditoria _paraEvento(Map<String, dynamic> linha) {

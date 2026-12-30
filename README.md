@@ -161,6 +161,7 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
   | `colheita` | 41 | do celular ao recibo: aprovação, peso e valor, acerto, temporários |
   | `balanca` | 31 | o arquivo da balança: conferir, dizer quem é quem, guardar, corrigir, desfazer |
   | `gastos` | 31 | lançar com foto, cheque, extrato do banco, funcionários, PDFs |
+  | `equipe` | 61 | cadastro, nome igual e sem sobrenome, PIN para vários, perfil, faltas, atestado, salário, só CLT |
 
   ```bash
   dart run bin/campo.dart --exemplo &
@@ -183,6 +184,9 @@ O CI do GitHub roda esses três em todo push e pull request para a `main`.
 
   dart run test/navegador/gastos_servidor.dart &
   node test/navegador/gastos.mjs
+
+  dart run test/navegador/equipe_servidor.dart &
+  node test/navegador/equipe.mjs
   ```
 
 ---
@@ -199,13 +203,14 @@ lib/
   campo/        registro pelo celular: login por PIN, lançamentos, aprovação, telas
   painel_web/   painel, tela inicial, login e app instalável; assets/ tem a logo, a letra e o CSS (nada vem de fora)
   notas/        NF-e XML, planilha de notas, compras
+  equipe/       cadastro das pessoas, dias, faltas, atestados e quem entra no celular
   colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
   balanca/      o arquivo que a balança exporta: leitura, prévia e guardar na colheita
   galpao/       contagem do galpão
   guardado/     o que ficou guardado no computador quando o banco caiu, para mandar ao sistema
   despesas/     gastos, cheques, o que vem todo mês, recibos e extrato do banco
   extrato_pdf/  os PDFs dos gastos: o da dona da fazenda e o da lista filtrada
-  folha/        folha de pagamento (banco separado)
+  folha/        folha de pagamento e salários (banco separado)
   copia/        cópia dos dados em .zip e a volta dela para um banco novo
   cli/          menus do terminal
 banco/          scripts SQL (veja banco/README.md)
