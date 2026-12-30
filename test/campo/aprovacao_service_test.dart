@@ -1,6 +1,7 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
@@ -153,6 +154,84 @@ void main() {
     final l = await a.aprovacao.receber(a.lancamento(tanques: 2));
     final s = await a.aprovacao.sugerir(l);
     expect(s.caldaSugeridaL, 2 * a.dados.drone.capacidadeMaximaL!);
+  });
+
+  test('o total que o trabalhador escreveu vale mais que os tanques', () async {
+    final l = await a.aprovacao.receber(
+      a.lancamento(tanques: 2, caldaTotalL: 300),
+    );
+    expect((await a.aprovacao.sugerir(l)).caldaSugeridaL, 300);
+  });
+
+  group('receita', () {
+    ItemLancamento boro({Receita? receita}) => ItemLancamento(
+      insumoId: a.dados.boro.id,
+      quantidade: 1400,
+      unidade: 'g',
+      receita: receita,
+    );
+
+    test('a dose pedida sai da receita e da calda', () async {
+      // 5 L em 1.000 L: 280 L levam 1,4 L, ou 0,5 L/ha nos 2,8 ha.
+      final l = await a.aprovacao.receber(
+        a.lancamento(
+          itens: [
+            ItemLancamento(
+              insumoId: a.dados.orkestra.id,
+              quantidade: 1.5,
+              unidade: 'L',
+              receita: Receita(5, 'L/1000L'),
+            ),
+          ],
+        ),
+      );
+      await a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 280);
+      final item = (await a.repos.aplicacoes.listarTodos()).single.insumos;
+      expect(item.single.dosePrevista, closeTo(0.5, 1e-6));
+      expect(item.single.doseRealizada, closeTo(1.5 / 2.8, 1e-6));
+    });
+
+    test('a dose pedida escrita na aprovação vale mais', () async {
+      final l = await a.aprovacao.receber(
+        a.lancamento(itens: [boro(receita: Receita(500, 'g/100L'))]),
+      );
+      await a.aprovacao.aprovar(
+        l.id!,
+        a.admin,
+        caldaTotalL: 280,
+        dosesPrevistas: {a.dados.boro.id!: 0.45},
+      );
+      final item = (await a.repos.aplicacoes.listarTodos()).single.insumos;
+      expect(item.single.dosePrevista, 0.45);
+    });
+
+    test('produto em quilos sem receita não pede nem guarda calda', () async {
+      final l = await a.aprovacao.receber(a.lancamento(itens: [boro()]));
+      await a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 280);
+      final app = (await a.repos.aplicacoes.listarTodos()).single;
+      expect(app.caldaTotalL, isNull);
+    });
+
+    test('produto em quilos com receita pede a calda', () async {
+      final l = await a.aprovacao.receber(
+        a.lancamento(itens: [boro(receita: Receita(500, 'g/100L'))]),
+      );
+      await expectLater(
+        a.aprovacao.aprovar(l.id!, a.admin),
+        throwsA(isA<DadoInvalidoException>()),
+      );
+      await a.aprovacao.aprovar(l.id!, a.admin, caldaTotalL: 280);
+      final app = (await a.repos.aplicacoes.listarTodos()).single;
+      expect(app.caldaTotalL, 280);
+      expect(app.insumos.single.dosePrevista, closeTo(0.5, 1e-6));
+    });
+
+    test('litros e quilos não se misturam', () {
+      expect(
+        () => boro(receita: Receita(5, 'L/1000L')),
+        throwsA(isA<DadoInvalidoException>()),
+      );
+    });
   });
 
   group('total de calda', () {

@@ -107,8 +107,8 @@ class AplicacaoService {
   /// levantada); sem ela ficam nulas.
   ///
   /// A calda é o total de litros, água mais produto ([caldaTotalL]), ou já por
-  /// hectare ([taxaLitrosPorHa]). Só o produto líquido precisa dela. O total
-  /// fica gravado na aplicação.
+  /// hectare ([taxaLitrosPorHa]). Só o produto líquido precisa dela; o sólido
+  /// que vai na água pode ter. O total fica gravado na aplicação.
   ///
   /// Quando vários equipamentos trabalharam, a [divisao] diz quantos hectares
   /// cada um fez e a calda dele: ela vale no lugar de [aplicadorId] e da calda,
@@ -152,8 +152,8 @@ class AplicacaoService {
       _ => (null, null),
     };
     final itens = await _montarItens(doses, taxa ?? _semCalda);
-    final temCalda = itens.any(_vaiEmCalda);
-    if (taxa == null && temCalda) {
+    final precisaDeCalda = itens.any(_vaiEmCalda);
+    if (taxa == null && precisaDeCalda) {
       throw equipamentos.isEmpty
           ? DadoInvalidoException(
               'total de calda',
@@ -174,7 +174,10 @@ class AplicacaoService {
       insumos: itens,
       observacao: observacao,
       horasAteChuva: horasAteChuva,
-      caldaTotalL: temCalda ? litros : null,
+      caldaTotalL:
+          precisaDeCalda || caldaTotalL != null || equipamentos.isNotEmpty
+          ? litros
+          : null,
       motivoReaplicacao: motivoReaplicacao,
     );
 

@@ -51,7 +51,8 @@ void escreverDivisaoDosEquipamentos(
   </div>
   <label class="cc-check-card">
     <input type="checkbox" name="sem_divisao" value="sim">
-    <span>Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+    <span data-so-calda>Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+    <span data-sem-calda hidden>Não sei quanto cada um fez.</span>
   </label>
 </fieldset>''');
 }

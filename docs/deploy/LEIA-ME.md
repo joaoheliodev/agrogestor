@@ -162,6 +162,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/balanca.sql
    dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql
    dart run tool/aplicar_sql.dart banco/calda_total.sql
+   dart run tool/aplicar_sql.dart banco/receita_celular.sql
    dart run tool/aplicar_sql.dart banco/equipe_perfil.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
@@ -589,6 +590,24 @@ site que está no ar continua funcionando depois dele.
 O celular dos funcionários pega a tela nova, com as fotos, na próxima vez que
 abrir com sinal. O painel aberto no computador (`--mysql`) passa a pedir a senha
 do administrador: veja "Abrir o painel no computador", no fim deste guia.
+
+### Receita no celular (dezembro de 2026)
+
+Esta versão precisa do `banco/receita_celular.sql`, que acrescenta à anotação do
+celular o total de calda e a receita de cada produto. Ele só acrescenta e pode
+rodar de novo, e o site que está no ar continua funcionando depois dele.
+
+Pelo navegador, o `deploy/pela_aws.sh` já leva o arquivo. Pelo computador:
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/receita_celular.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                           # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
 
 ### Total de calda (dezembro de 2026)
 

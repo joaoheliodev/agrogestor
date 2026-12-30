@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
@@ -185,6 +186,10 @@ void _formulario(
       ),
     );
     escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);
+    // Quanto devia ter ido, com a receita e a calda (ui-shell.js).
+    buffer.writeln(
+      '<p class="cc-antes" data-pela-receita role="status" hidden></p>',
+    );
   } else {
     buffer.writeln('<p class="cc-antes">Sem produto: não mexe no estoque.</p>');
   }
@@ -238,9 +243,12 @@ void _detalhes(
     final porHa = dose?.dosePorHa == null
         ? ''
         : ', dá <strong>${escreverDose(dose!.dosePorHa!)} ${esc(dose.unidade)}</strong>';
+    final receita = item.receita == null
+        ? ''
+        : '<br>Receita: ${esc(descreverReceita(item.receita!))}';
     linha(
       'Produto',
-      '${esc(nomes.produto(item))}: ${formatarCompacto(item.quantidade)} ${esc(item.unidade)}$porHa',
+      '${esc(nomes.produto(item))}: ${formatarCompacto(item.quantidade)} ${esc(item.unidade)}$porHa$receita',
     );
   }
   if (equipamentos.isNotEmpty) {
@@ -248,6 +256,9 @@ void _detalhes(
   }
   if (l.tanques != null) {
     linha('Tanques', formatarCompacto(l.tanques!));
+  }
+  if (l.caldaTotalL != null) {
+    linha('Total de calda', '${formatarNumeroBr(l.caldaTotalL!)} L');
   }
   // Na colheita, quem trabalhou e a soma já estão no formulário.
   if (!colheita) {
@@ -418,6 +429,7 @@ void _tabelaDeProdutos(
   buffer.writeln(
     '<div class="cc-table-scroll cc-antes"><table class="cc-tabela">'
     '<thead><tr><th>Produto</th><th>Quanto gastou</th><th>Medida</th>'
+    '<th>Receita (opcional)</th><th>Medida da receita</th>'
     '<th>Dose pedida por ha (opcional)</th></tr></thead><tbody>',
   );
   for (var i = 0; i < l.itens.length; i++) {
@@ -435,7 +447,7 @@ void _tabelaDeProdutos(
     );
     buffer.writeln(
       '</select></td>'
-      '<td><input class="cc-input" type="text" inputmode="decimal" name="item_qtd_$i" aria-label="Quantidade ${i + 1}" '
+      '<td><input class="cc-input" type="text" inputmode="decimal" size="6" name="item_qtd_$i" aria-label="Quantidade ${i + 1}" '
       'value="${esc(formatarCompacto(item.quantidade))}" required></td>'
       '<td><select class="cc-select" name="item_un_$i" aria-label="Medida ${i + 1}">',
     );
@@ -446,10 +458,24 @@ void _tabelaDeProdutos(
       texto: (u) => u,
       escolhida: item.unidade,
     );
+    final receita = item.receita;
     buffer.writeln(
       '</select></td>'
-      '<td><input class="cc-input" type="text" inputmode="decimal" name="item_prevista_$i" '
-      'aria-label="Dose pedida ${i + 1}" placeholder="Igual à aplicada"></td></tr>',
+      '<td><input class="cc-input" type="text" inputmode="decimal" size="6" name="item_receita_$i" aria-label="Receita ${i + 1}" '
+      'value="${receita == null ? '' : esc(formatarCompacto(receita.quantidade))}" placeholder="Ex.: 5"></td>'
+      '<td><select class="cc-select" name="item_receita_medida_$i" aria-label="Medida da receita ${i + 1}">',
+    );
+    escreverOpcoes(
+      buffer,
+      medidasDeReceita,
+      valor: (m) => m,
+      texto: descreverMedidaDaReceita,
+      escolhida: receita?.medida ?? '${item.unidade}/1000L',
+    );
+    buffer.writeln(
+      '</select></td>'
+      '<td><input class="cc-input" type="text" inputmode="decimal" size="6" name="item_prevista_$i" '
+      'aria-label="Dose pedida ${i + 1}" placeholder="${receita == null ? 'Igual à aplicada' : 'Pela receita'}"></td></tr>',
     );
   }
   buffer.writeln('</tbody></table></div>');

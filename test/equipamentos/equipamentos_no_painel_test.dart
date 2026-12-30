@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
@@ -305,7 +306,11 @@ void main() {
       );
     });
 
-    Future<int> anotar({Operacao? operacao, bool comProduto = true}) async {
+    Future<int> anotar({
+      Operacao? operacao,
+      bool comProduto = true,
+      Receita? receita,
+    }) async {
       final l = await campo.inserirLancamento(
         LancamentoCampo(
           codigo: 'equipamentos-${DateTime.now().microsecondsSinceEpoch}',
@@ -320,6 +325,7 @@ void main() {
                 insumoId: c.produto.id,
                 quantidade: 4,
                 unidade: 'L',
+                receita: receita,
               ),
           ],
           pessoas: [if (!comProduto) PessoaLancamento(nomeOutro: 'Tião')],
@@ -390,7 +396,7 @@ void main() {
       for (final (mais, frase) in [
         (
           {'sem_divisao': 'sim', 'calda_total': ''},
-          'Preencha o campo "total de calda"',
+          'Total de calda: escreva quantos litros foram',
         ),
         (
           {'sem_divisao': 'sim', 'calda_total': 'uns 500'},
@@ -412,6 +418,90 @@ void main() {
         expect(ida.queryParameters['erro'], contains(frase));
       }
       expect((await campo.buscarLancamento(id))!.pendente, isTrue);
+      expect(await repos.aplicacoes.listarTodos(), isEmpty);
+    });
+
+    test('produto em quilos não pede calda, com um ou vários', () async {
+      final quilos = {'item_qtd_0': '40', 'item_un_0': 'kg'};
+      final um = await aprovar(await anotar(), {
+        ...quilos,
+        'aplicador_ids': trator,
+      });
+      expect(um.queryParameters['erro'], isNull);
+      final primeira = await unica();
+      expect(primeira.caldaTotalL, isNull);
+      expect(primeira.insumos.single.doseRealizada, 5);
+
+      final varios = await aprovar(await anotar(), {
+        ...quilos,
+        'sem_divisao': 'sim',
+        'confirmado': 'sim',
+      });
+      expect(varios.queryParameters['erro'], isNull);
+      expect(await repos.aplicacoes.listarTodos(), hasLength(2));
+    });
+
+    test('a receita vira a dose pedida, e volta preenchida na tela', () async {
+      final id = await anotar(receita: Receita(4, 'L/1000L'));
+      final tela = await painel.abrir('/?aba=aprovacoes');
+      expect(tela, contains('Receita: 4 L a cada 1.000 L'));
+      expect(tela, contains('name="item_receita_0"'));
+      expect(
+        tela,
+        contains(
+          '<option value="L&#47;1000L" selected>L a cada 1.000 L</option>',
+        ),
+      );
+
+      // 8 ha com 800 L: a 5 L por 1.000 L são 4 L, ou 0,5 L/ha.
+      final ida = await aprovar(id, {
+        'sem_divisao': 'sim',
+        'calda_total': '800',
+        'item_receita_0': '500',
+        'item_receita_medida_0': 'mL/100L',
+        'item_prevista_0': '',
+      });
+      expect(ida.queryParameters['erro'], isNull);
+      final item = (await unica()).insumos.single;
+      expect(item.dosePrevista, 0.5);
+      expect(item.doseRealizada, 0.5);
+    });
+
+    test('quilos com receita vão na água, e a calda volta a valer', () async {
+      final id = await anotar();
+      final mais = {
+        'item_un_0': 'kg',
+        'item_receita_0': '5',
+        'item_receita_medida_0': 'kg/1000L',
+        'sem_divisao': 'sim',
+      };
+      expect(
+        (await aprovar(id, mais)).queryParameters['erro'],
+        contains('Total de calda: escreva quantos litros foram'),
+      );
+      final ida = await aprovar(id, {...mais, 'calda_total': '800'});
+      expect(ida.queryParameters['erro'], isNull);
+      final app = await unica();
+      expect(app.caldaTotalL, 800);
+      expect(app.insumos.single.dosePrevista, 0.5);
+    });
+
+    test('receita que não serve volta com a frase', () async {
+      final id = await anotar();
+      for (final (receita, medida, frase) in [
+        ('zero', 'L/1000L', 'Número inválido para receita 1'),
+        ('0', 'L/1000L', 'Receita: deve ser maior que zero'),
+        ('5', 'L/500L', 'Medida da receita: use uma das medidas da lista'),
+        ('5', 'kg/1000L', 'use litros ou quilos, igual à quantidade gasta'),
+      ]) {
+        final ida = await aprovar(id, {
+          'sem_divisao': 'sim',
+          'calda_total': '800',
+          'item_receita_0': receita,
+          'item_receita_medida_0': medida,
+        });
+        expect(ida.queryParameters['erro'], contains(frase), reason: receita);
+      }
       expect(await repos.aplicacoes.listarTodos(), isEmpty);
     });
 

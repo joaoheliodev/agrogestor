@@ -351,7 +351,8 @@ String paginaAprovacoes({required String estilo, required String script}) =>
         <p class="cartao__soma" role="status"></p>
         <label class="marcar">
           <input type="checkbox" class="cartao__sem-divisao">
-          <span>Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+          <span class="cartao__so-calda">Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+          <span class="cartao__sem-calda" hidden>Não sei quanto cada um fez.</span>
         </label>
       </fieldset>
       <div class="cartao__fim">
@@ -362,6 +363,7 @@ String paginaAprovacoes({required String estilo, required String script}) =>
           </label>
           <p class="cartao__por-ha" role="status"></p>
         </div>
+        <p class="cartao__pela-receita" role="status" hidden></p>
         <p class="recado recado--atencao cartao__fora-do-comum" hidden></p>
         <button type="submit" class="botao botao--principal cartao__aprovar">Aprovar aplicação</button>
         <details class="abrir cartao__recusa">

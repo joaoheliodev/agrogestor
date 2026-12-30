@@ -98,8 +98,8 @@ class SugestaoAprovacao {
   /// Dose por hectare de cada produto.
   final List<DoseSugerida> doses;
 
-  /// Total de calda estimado (tanques x capacidade), quando o trabalhador
-  /// informou os tanques e o equipamento tem capacidade.
+  /// Total de calda que o trabalhador escreveu. Sem ele, os tanques vezes a
+  /// capacidade, se os dois são conhecidos.
   final double? caldaSugeridaL;
 
   /// Quanto pesava e quanto valia 1 alqueire do talhão naquele dia, para
@@ -156,7 +156,11 @@ class AprovacaoService {
     }
     for (final id in lancamento.talhaoIds) {
       final talhao = await _repos.talhoes.exigirPorId(id, 'talhão');
-      if (lancamento.areaId != null && talhao.area.id != lancamento.areaId) {
+      // Com talhão escrito à mão, a área diz onde ele fica, e os outros podem
+      // ser de outra.
+      if (lancamento.areaId != null &&
+          lancamento.talhaoOutro == null &&
+          talhao.area.id != lancamento.areaId) {
         throw DadoInvalidoException(
           'talhão',
           '${talhao.nome} não é da área escolhida; confira a área',
@@ -237,9 +241,9 @@ class AprovacaoService {
             item.liquido ? 'L/ha' : 'kg/ha',
           ),
       ],
-      caldaSugeridaL: tanques != null && capacidade != null
-          ? tanques * capacidade
-          : null,
+      caldaSugeridaL:
+          lancamento.caldaTotalL ??
+          (tanques != null && capacidade != null ? tanques * capacidade : null),
       alqueire: talhaoIds.length == 1
           ? MedidaDoDia.em(
               medidas ?? await _repos.colheita.listarMedidas(),
@@ -254,10 +258,13 @@ class AprovacaoService {
   /// pessoa) e, quando o serviço usa produto, cria também a aplicação.
   ///
   /// [caldaTotalL] são os litros de água mais produto, divididos aqui pela
-  /// área dos talhões. É obrigatória apenas quando o serviço usa produto e a
-  /// correção não diz a calda de cada equipamento. [taxaLitrosPorHa] é a mesma
-  /// calda já por hectare: é o que manda a tela que ficou aberta desde antes de
-  /// a pergunta mudar.
+  /// área dos talhões. É obrigatória apenas com produto que vai na água e
+  /// quando a correção não diz a calda de cada equipamento. [taxaLitrosPorHa] é
+  /// a mesma calda já por hectare: é o que manda a tela que ficou aberta desde
+  /// antes de a pergunta mudar.
+  ///
+  /// A dose pedida é a de [dosesPrevistas], já por hectare; sem ela, a que sai
+  /// da receita e da calda; sem receita, a mesma que foi aplicada.
   Future<ResultadoAprovacao> aprovar(
     int id,
     UsuarioCampo administrador, {
@@ -379,9 +386,21 @@ class AprovacaoService {
 
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
+    var litros = caldaTotalL;
+    var porHa = taxaLitrosPorHa;
     if (operacao.usaInsumo) {
       positivoOuNulo(caldaTotalL, 'total de calda');
-      if (caldaTotalL == null && taxaLitrosPorHa == null && divisao.isEmpty) {
+      final emCalda = itensEfetivos.any((i) => i.vaiEmCalda);
+      if (emCalda && divisao.any((d) => d.taxaLitrosPorHa == null)) {
+        throw DadoInvalidoException(
+          'calda',
+          'escreva quantos litros cada equipamento usou',
+        );
+      }
+      if (!emCalda) {
+        litros = null;
+        porHa = null;
+      } else if (litros == null && porHa == null && divisao.isEmpty) {
         throw DadoInvalidoException(
           'total de calda',
           'escreva quantos litros foram, somando água e produto',
@@ -393,6 +412,13 @@ class AprovacaoService {
         talhoesPorId: talhoesPorId,
         aplicadoresPorId: aplicadoresPorId,
       );
+      final area = sugestao.areaTotalHa;
+      final calda = divisao.isEmpty
+          ? litros ?? (porHa == null ? null : porHa * area)
+          : divisao.fold<double>(
+              0,
+              (s, d) => s + (d.taxaLitrosPorHa ?? 0) * d.hectares,
+            );
       for (final dose in sugestao.doses) {
         final insumoId = dose.item.insumoId;
         if (insumoId == null) {
@@ -402,10 +428,15 @@ class AprovacaoService {
                 'produto e corrija o lançamento antes de aprovar',
           );
         }
+        final receita = dose.item.receita;
+        final pelaReceita = receita == null || calda == null
+            ? null
+            : receita.para(calda) / area;
         doses.add(
           DoseInformada(
             insumoId: insumoId,
-            dosePrevista: dosesPrevistas[insumoId] ?? dose.dosePorHa!,
+            dosePrevista:
+                dosesPrevistas[insumoId] ?? pelaReceita ?? dose.dosePorHa!,
             doseRealizada: dose.dosePorHa!,
             unidade: dose.unidade,
           ),
@@ -455,8 +486,8 @@ class AprovacaoService {
             aplicadorId: idsAplicadores.first,
             talhaoIds: talhaoIds,
             doses: doses,
-            caldaTotalL: caldaTotalL,
-            taxaLitrosPorHa: taxaLitrosPorHa,
+            caldaTotalL: litros,
+            taxaLitrosPorHa: porHa,
             divisao: divisao,
             horasAteChuva: lancamento.horasAteChuva,
             observacao: obsTexto,

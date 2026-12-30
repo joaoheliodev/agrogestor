@@ -190,13 +190,19 @@ await caso('escolher a área mostra só os talhões dela', async () => {
   verdade(t.some((x) => x.startsWith('Chico1')) && !t.some((x) => /Encosta|Baixada/.test(x)), t.join(','));
 });
 
-await caso('trocar de área desmarca o talhão da área anterior', async () => {
+await caso('trocar de área guarda os talhões já marcados, e o resumo diz de onde são', async () => {
   await cel.check('#lista-talhoes input[type=checkbox] >> nth=0');
   await cel.selectOption('#area', { label: 'Bela Vista' });
   const t = await talhoesVisiveis();
   verdade(t.some((x) => x.startsWith('Encosta 1')) && !t.some((x) => /Chico/.test(x)), t.join(','));
+  igual(await cel.innerText('#resumo-talhoes'), '1 talhão marcado, 2,8 ha. Sede: Chico1', 'resumo só da outra área');
+  await cel.locator('#lista-talhoes label', { hasText: 'Encosta 1' }).locator('input').check();
+  igual(await cel.innerText('#resumo-talhoes'), '2 talhões marcados, 7 ha. Sede: Chico1; Bela Vista: Encosta 1', 'resumo das duas');
+  await foto(cel, 'cel-2-duas-areas');
+  await cel.locator('#lista-talhoes label', { hasText: 'Encosta 1' }).locator('input').uncheck();
   await cel.selectOption('#area', { label: 'Sede' });
-  igual(await cel.locator('#lista-talhoes input[name=talhao]:checked').count(), 0, 'talhão continuou marcado');
+  igual(await cel.locator('#lista-talhoes input[name=talhao]:checked').count(), 1, 'perdeu o talhão');
+  await cel.locator('#lista-talhoes input[name=talhao]:checked').uncheck();
 });
 
 await caso('aplicação de insumo não mostra caixa de quantidade por pessoa', async () => {
@@ -237,6 +243,50 @@ await caso('quantidade zero ou negativa é recusada', async () => {
   await cel.fill('.produto__qtd >> nth=0', '-2');
   await conferir();
   verdade(/número|maior que zero/.test(await msg()), await msg());
+});
+
+const receitaDe = (n) => cel.locator('.produto').nth(n).locator('.produto__dica-receita');
+await caso('receita: escreve quanto vai na água e o celular diz quanto dá de produto', async () => {
+  await cel.fill('.produto__qtd >> nth=0', '');
+  await cel.fill('.produto__receita-qtd >> nth=0', '5');
+  igual(await receitaDe(0).innerText(), 'Escreva o total de calda para ver quanto dá de produto.');
+  await cel.fill('#calda', '2.000');
+  igual(await receitaDe(0).innerText(), 'Em 2.000 L de calda, a receita dá 10 L.');
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '10', 'não preencheu quanto gastou');
+  await foto(cel, 'cel-2-receita');
+  await cel.selectOption('.produto__receita-agua >> nth=0', { label: '100 litros de água' });
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '100', 'a cada 100 litros');
+  await cel.selectOption('.produto__receita-unidade >> nth=0', 'mL');
+  await cel.fill('.produto__receita-qtd >> nth=0', '20');
+  igual([await cel.inputValue('.produto__qtd >> nth=0'), await cel.inputValue('.produto__unidade >> nth=0')], ['400', 'mL'], 'menos de 1 L');
+});
+
+await caso('receita: o que a pessoa escreveu no gasto não muda sozinho', async () => {
+  await cel.fill('.produto__qtd >> nth=0', '450');
+  await cel.fill('#calda', '3000');
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '450', 'mudou o que a pessoa escreveu');
+  await cel.fill('.produto__qtd >> nth=0', '');
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '', 'escreveu no campo em que a pessoa está');
+  await cel.locator('.produto__qtd >> nth=0').blur();
+  igual(await cel.inputValue('.produto__qtd >> nth=0'), '600', 'não voltou a conta da receita');
+});
+
+await caso('receita: letra, zero e medidas que não combinam são explicados', async () => {
+  await cel.fill('.produto__receita-qtd >> nth=0', 'cinco');
+  await cel.fill('.produto__qtd >> nth=0', '600');
+  await conferir();
+  verdade((await msg()).includes('Receita: use um número maior que zero'), await msg());
+  await cel.fill('.produto__receita-qtd >> nth=0', '20');
+  await cel.selectOption('.produto__unidade >> nth=0', 'kg');
+  await conferir();
+  verdade((await msg()).includes('Use litros nos dois ou quilos nos dois'), await msg());
+  await cel.selectOption('.produto__unidade >> nth=0', 'L');
+  await cel.fill('#calda', 'muita');
+  await conferir();
+  verdade((await msg()).includes('Total de calda: use um número'), await msg());
+  await cel.fill('#calda', '');
+  await cel.fill('.produto__receita-qtd >> nth=0', '');
+  verdade(await receitaDe(0).isHidden(), 'a conta ficou sem a receita');
 });
 
 await caso('o mesmo produto duas vezes pede para somar', async () => {
@@ -351,6 +401,74 @@ await caso('botão Voltar em "Meus" volta para "Anotar" sem sair do site', async
   await cel.goBack();
   await cel.waitForSelector('#tela-nova:not([hidden])');
   verdade(cel.url().startsWith(BASE), cel.url());
+});
+
+await caso('dois talhões de áreas diferentes, com receita, numa anotação só', async () => {
+  await limparForm();
+  await escolherServicoCartao('Pulverização');
+  await cel.selectOption('#area', { label: 'Sede' });
+  await cel.locator('#lista-talhoes label', { hasText: 'Chico2' }).locator('input').check();
+  await cel.selectOption('#area', { label: 'Bela Vista' });
+  await cel.click('#marcar-area');
+  await cel.click('#marcar-area');
+  igual(await cel.innerText('#resumo-talhoes'), '1 talhão marcado, 3,8 ha. Sede: Chico2', '"Desmarcar todos" mexeu na outra área');
+  await cel.locator('#lista-talhoes label', { hasText: 'Baixada' }).locator('input').check();
+  await checkPessoa('Fulano');
+  await cel.check('#lista-aplicadores input[name=aplicadores] >> nth=0');
+  await cel.fill('#calda', '1.500');
+  await cel.selectOption('.produto__insumo >> nth=0', { label: 'Orkestra SC' });
+  await cel.fill('.produto__receita-qtd >> nth=0', '2');
+  await cel.fill('#observacao', 'duas-areas');
+  // Gastou mais do que a receita: avisa, sem travar.
+  await cel.fill('.produto__qtd >> nth=0', '4');
+  await conferir();
+  await cel.waitForSelector('#tela-conferir:not([hidden])');
+  verdade((await cel.innerText('#avisos-conferir')).includes('Pela receita dava 3 L de Orkestra SC, e você escreveu 4 L'), await cel.innerText('#avisos-conferir'));
+  await cel.goBack();
+  await cel.waitForSelector('#tela-nova:not([hidden])');
+  await cel.fill('.produto__qtd >> nth=0', '3,2');
+  await cel.reload();
+  await cel.waitForSelector('#tela-nova:not([hidden])');
+  igual([await cel.inputValue('#calda'), await cel.inputValue('.produto__receita-qtd >> nth=0'), await cel.inputValue('.produto__qtd >> nth=0')],
+    ['1.500', '2', '3,2'], 'o rascunho perdeu a receita');
+  await conferir();
+  await cel.waitForSelector('#tela-conferir:not([hidden])');
+  const conferindo = await cel.innerText('#tela-conferir');
+  for (const frase of ['Sede e Bela Vista', 'Sede: Chico2; Bela Vista: Baixada', '3,2 L (receita: 2 L a cada 1.000 L)', '1.500 L']) {
+    verdade(conferindo.includes(frase), 'sem "' + frase + '": ' + conferindo);
+  }
+  await foto(cel, 'cel-3-conferir-duas-areas');
+  await cel.click('#confirmar-envio');
+  await cel.waitForFunction(() => document.querySelector('#aviso-fila').hidden);
+  const l = (await lancamentosNoServidor()).find((x) => x.observacao === 'duas-areas');
+  igual([l.areaId, l.talhaoIds.length, l.caldaTotal, l.itens[0].receita, l.itens[0].receitaMedida], [null, 2, 1500, 2, 'L/1000L'], 'o que chegou');
+});
+
+await caso('área fora da lista vai sozinha, e a tela avisa que desmarcou', async () => {
+  await limparForm();
+  await cel.selectOption('#area', { label: 'Sede' });
+  await cel.locator('#lista-talhoes label', { hasText: 'Chico1' }).locator('input').check();
+  await cel.selectOption('#area', '__outro__');
+  verdade((await msg()).includes('vai numa anotação só dela'), await msg());
+  await cel.selectOption('#area', { label: 'Sede' });
+  igual(await cel.locator('#lista-talhoes input[type=checkbox]:checked').count(), 0, 'talhão continuou marcado');
+});
+
+await caso('"Outro talhão" fica na área em que foi escrito', async () => {
+  await cel.check('#lista-talhoes input[name=talhao-outro]');
+  await cel.selectOption('#area', { label: 'Bela Vista' });
+  verdade(await cel.locator('#resumo-talhoes').isHidden(), 'guardou "Outro talhão" sem nome');
+  await cel.selectOption('#area', { label: 'Sede' });
+  await cel.check('#lista-talhoes input[name=talhao-outro]');
+  await cel.fill('#talhao-outro', 'Grota');
+  await cel.selectOption('#area', { label: 'Bela Vista' });
+  verdade(!(await visivel('#talhao-outro')), 'o campo ficou na outra área');
+  await cel.locator('#lista-talhoes label', { hasText: 'Baixada' }).locator('input').check();
+  igual(await cel.innerText('#resumo-talhoes'), '2 talhões marcados, 3 ha. Bela Vista: Baixada; Sede: Grota (outro)');
+  await cel.locator('#lista-talhoes label', { hasText: 'Baixada' }).locator('input').uncheck();
+  await cel.selectOption('#area', { label: 'Sede' });
+  igual(await cel.inputValue('#talhao-outro'), 'Grota', 'perdeu o nome');
+  await cel.uncheck('#lista-talhoes input[name=talhao-outro]');
 });
 
 console.log('\nCELULAR: serviços com produção opcional (Desbrota / Roçada)');
@@ -900,6 +1018,30 @@ await caso('serviço sem produto aprova sem calda', async () => {
   verdade(await c.locator('.cartao__bloco-calda').isHidden(), 'sem campo de calda');
   await c.locator('.cartao__aprovar').click();
   await adm.waitForFunction(() => /virou o serviço #/.test(document.querySelector('#mensagem').textContent));
+});
+
+await caso('duas áreas e receita: já vem marcado, e a tela diz quanto devia ter ido', async () => {
+  const c = adm.locator('#lista .cartao', { hasText: 'duas-areas' });
+  verdade((await c.innerText()).includes('Sede e Bela Vista'), 'sem as duas áreas');
+  igual(await c.locator('.cartao__talhoes input:checked:visible').count(), 2, 'talhões à vista');
+  igual([await c.locator('.cartao__calda').inputValue(), await c.locator('.linha-produto__receita').inputValue()], ['1.500', '2'], 'não veio preenchido');
+  igual(await c.locator('.cartao__pela-receita').innerText(), 'Pela receita, 1.500 L de calda levam 3 L de Orkestra SC (gastou 3,2).');
+  await c.locator('.linha-produto__receita-medida').selectOption('mL/100L');
+  await c.locator('.linha-produto__receita').fill('200');
+  igual(await c.locator('.cartao__pela-receita').innerText(), 'Pela receita, 1.500 L de calda levam 3 L de Orkestra SC (gastou 3,2).', 'por 100 L');
+  await foto(adm, 'adm-3-receita-duas-areas');
+
+  // Em quilos não vai na água: sai o total. Com receita, volta.
+  await c.locator('.linha-produto__receita').fill('');
+  await c.locator('.linha-produto__unidade').selectOption('kg');
+  verdade(await c.locator('.cartao__bloco-calda').isHidden(), 'pediu calda para quilos');
+  await c.locator('.linha-produto__receita').fill('2');
+  await c.locator('.linha-produto__receita-medida').selectOption('kg/1000L');
+  verdade(await c.locator('.cartao__bloco-calda').isVisible(), 'quilos com receita vai na água');
+  await c.locator('.linha-produto__receita').fill('');
+  await limparMsg();
+  await c.locator('.cartao__aprovar').click();
+  await adm.waitForFunction(() => /aprovado/.test(document.querySelector('#mensagem').textContent));
 });
 
 await caso('dois equipamentos: pergunta quanto cada um fez, e completa o último', async () => {

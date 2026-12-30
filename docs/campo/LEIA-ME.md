@@ -60,9 +60,12 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 ### Regras da fazenda
 
 1. **A Área contém os Talhões.** No celular, o trabalhador escolhe a área e só
-   os talhões dela aparecem. Trocar de área desmarca os talhões da anterior, e
-   o servidor recusa talhão que não é da área escolhida. Um lançamento é de
-   uma área só; para duas áreas, são dois lançamentos.
+   os talhões dela aparecem. Trocar de área guarda os já marcados: uma
+   anotação pode pegar talhões de várias áreas, e aí `id_area` fica vazia,
+   porque cada talhão já diz a sua. Quando ela vem escrita, o servidor recusa
+   talhão que não é dela, a não ser que haja um talhão escrito à mão: aí ela
+   diz onde ele fica. Na colheita é um talhão por vez, e área fora da lista
+   vai sozinha.
 2. **Uma aplicação pode ter mais de um aplicador.** O celular aceita vários
    **equipamentos** (no domínio do projeto, "aplicador" é o equipamento:
    trator, drone, bomba costal) e várias **pessoas** em "Quem aplicou" (quem
@@ -132,12 +135,20 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - O administrador escreve o **total de calda**, água mais produto, e o sistema
   divide pela área dos talhões marcados. A tela mostra quanto dá por hectare
   enquanto ele digita, e o servidor faz a conta de novo ao gravar. Com vários
-  equipamentos, cada um tem os seus litros. Se o trabalhador disse quantos
+  equipamentos, cada um tem os seus litros. O total que o trabalhador escreveu
+  (`lancamento_campo.calda_total_l`) já vem no campo. Se ele só disse quantos
   tanques usou e todos os equipamentos selecionados têm a mesma capacidade em
   litros cadastrada, a tela já sugere o total. A calda por hectare (`taxa`)
   ainda é aceita, para a tela que ficou aberta desde antes da mudança. O total
   fica em `aplicacao.calda_total_l` e aparece no Histórico do painel.
-- A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
+- A **receita** de cada produto é quanto dele vai a cada 1.000 ou 100 litros de
+  calda (`lib/campo/receita.dart`; colunas `receita` e `receita_medida` de
+  `lancamento_campo_item`). O celular multiplica pela calda e preenche quanto
+  gastou; a aprovação mostra a mesma conta ao lado do que foi gasto.
+- Um produto **vai em calda** se é líquido ou se tem receita. Só com produto
+  sólido e sem receita, a aprovação não pede nem guarda a calda.
+- A dose pedida por hectare é opcional; sem ela, sai da receita e da calda. Sem
+  receita, fica igual à aplicada.
 - O administrador pode corrigir talhões, trabalho, equipamentos, produtos e
   quantidades antes de aprovar. A correção vale para a aplicação criada; o que
   o trabalhador mandou fica guardado como veio.

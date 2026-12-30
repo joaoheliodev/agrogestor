@@ -153,8 +153,8 @@ const String _instrucaoAdministrador =
     '3. Escolha o "Equipamento" e, para contar o que cada um fez, a medida em "Conta a produção em (opcional)".\n'
     '4. Toque em "Cadastrar serviço". Ele aparece na hora no celular dos funcionários.\n\n'
     'Pergunta: Posso aprovar um lançamento sem informar a calda?\n'
-    'Resposta: Em serviço que usa produto, não: o total de calda é obrigatório.\n'
-    '1. Se o serviço não usa produto, a calda nem aparece: toque em "Aprovar serviço".\n'
+    'Resposta: Quando o produto vai na água, não: o total de calda é obrigatório.\n'
+    '1. Se o serviço não usa produto, ou se o produto é em quilos e não tem receita, a calda nem aparece.\n'
     '2. Se usa, escreva o total de litros, água mais produto. A tela mostra '
     'quanto dá por hectare. Depois toque em "Aprovar aplicação".\n'
     '3. O que estiver em amarelo é item fora do cadastro: resolva antes de aprovar.\n'
@@ -185,13 +185,27 @@ const List<PerguntaFrequente> _faqTrabalhador = [
   ),
   PerguntaFrequente(
     'Posso colocar duas áreas no mesmo lançamento?',
-    'Não. Um lançamento é de uma área só. Para duas áreas, faça dois '
-        'lançamentos separados.',
+    'Sim, menos na colheita.\n'
+        '1. Marque os talhões da primeira área.\n'
+        '2. Escolha a outra em "Área da fazenda" e marque os talhões dela.\n'
+        '3. Confira embaixo da lista: a tela escreve todos os que estão '
+        'marcados e de que área são.',
   ),
   PerguntaFrequente(
     'Por que os talhões sumiram quando troquei a área?',
-    'Porque cada área só mostra os talhões dela. Trocar a área desmarca os '
-        'anteriores para evitar erro.',
+    'Porque a lista mostra só os talhões da área escolhida. Os que você '
+        'marcou antes continuam marcados: eles aparecem escritos embaixo da '
+        'lista.',
+  ),
+  PerguntaFrequente(
+    'Tenho a receita do produto. Onde escrevo?',
+    'No próprio produto, e o celular faz a conta.\n'
+        '1. Escreva o "Total de calda, água mais produto (L)", somando todos '
+        'os tanques.\n'
+        '2. Em "Receita (se tiver)", escreva a quantidade e escolha a medida e '
+        'se é a cada "1.000 litros de água" ou "100 litros de água".\n'
+        '3. "Quanto gastou no total" se preenche sozinho. Se gastou '
+        'diferente, escreva o que gastou de verdade.',
   ),
   PerguntaFrequente(
     'O talhão, produto, equipamento, trabalho ou pessoa não está na lista.',
@@ -223,13 +237,12 @@ const List<PerguntaFrequente> _faqTrabalhador = [
     'Fiz o mesmo serviço em dois talhões',
     'Na colheita, faça um lançamento para cada talhão. Nos outros serviços, '
         'depende se você precisa anotar a produção separada por talhão.\n'
-        '1. Se os dois talhões forem da mesma área e você não precisar anotar '
-        'quanto cada um fez, marque os dois no mesmo lançamento (com 2 ou mais '
+        '1. Se você não precisar anotar quanto cada um fez, marque os dois no '
+        'mesmo lançamento, mesmo que sejam de áreas diferentes (com 2 ou mais '
         'talhões as caixas de quantidade somem, sem apagar o que já foi digitado).\n'
-        '2. Se precisar anotar produção por talhão (ou se forem de áreas '
-        'diferentes), envie o primeiro talhão e depois toque em "Lançar o mesmo '
-        'serviço em outro talhão" — ele copia o serviço, o dia e as pessoas, e '
-        'zera o talhão e as quantidades.\n'
+        '2. Se precisar anotar produção por talhão, envie o primeiro talhão e '
+        'depois toque em "Lançar o mesmo serviço em outro talhão" — ele copia o '
+        'serviço, o dia e as pessoas, e zera o talhão e as quantidades.\n'
         '3. Ao finalizar, toque em "Conferir antes de enviar" e depois em '
         '"Está certo, enviar".',
   ),
@@ -400,7 +413,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
     'Por que o botão de aprovar não libera?',
     'Porque falta resolver alguma coisa: um item fora do cadastro, uma "Outra '
         'pessoa" que ainda não é da equipe, o serviço ou, somente em serviços '
-        'que usam produto, o total de calda.',
+        'que usam produto na água, o total de calda.',
   ),
   PerguntaFrequente(
     'Quando aparece "Aprovar mesmo assim"?',
@@ -415,6 +428,16 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'divide pela área dos talhões marcados e mostra quanto dá por hectare. '
         'Na "Nova aplicação" é igual. O total fica guardado e aparece no '
         '"Histórico".',
+  ),
+  PerguntaFrequente(
+    'O que é a receita na aprovação?',
+    'É quanto do produto vai a cada 1.000 ou 100 litros de calda. O '
+        'funcionário escreve no celular, uma para cada produto.\n'
+        '1. A tela diz quanto a receita pedia para aquela calda e quanto foi '
+        'gasto.\n'
+        '2. Dá para escrever ou corrigir a receita antes de aprovar.\n'
+        '3. A dose pedida sai dela, e aparece em "Desperdício" ao lado da que '
+        'foi aplicada.',
   ),
   PerguntaFrequente(
     'Usamos dois equipamentos na mesma aplicação. Como anoto?',

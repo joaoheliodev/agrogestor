@@ -128,6 +128,7 @@ String paginaCelular({
         <span class="campo-form__rotulo">Nome da área</span>
         <input class="campo-form__entrada" id="area-outro" type="text" maxlength="120" placeholder="Escreva o nome da área">
       </label>
+      <p class="dica" id="dica-areas" hidden>Foi em mais de uma área? Marque os talhões desta e depois escolha a outra.</p>
       <div class="lado-a-lado" id="cabecalho-talhoes" hidden>
         <p class="campo-form__rotulo" id="titulo-talhoes">Quais talhões?</p>
         <button type="button" class="botao" id="marcar-area" hidden>Marcar todos</button>
@@ -166,6 +167,11 @@ String paginaCelular({
     <fieldset class="grupo" id="bloco-produtos" hidden>
       <legend class="grupo__titulo">Qual produto e quanto gastou?</legend>
       <p class="dica" id="dica-produtos-opcional" hidden>Preencha só se usou produto.</p>
+      <label class="campo-form" id="bloco-calda">
+        <span class="campo-form__rotulo">Total de calda, água mais produto (L)</span>
+        <input class="campo-form__entrada campo-form__entrada--curta" id="calda" type="text" inputmode="decimal" placeholder="Ex.: 2.000">
+        <span class="dica">Some todos os tanques. Deixe em branco se o produto não vai na água.</span>
+      </label>
       <div id="lista-produtos"></div>
       <button type="button" class="botao" id="mais-produto">Mais um produto</button>
     </fieldset>
@@ -285,6 +291,24 @@ String paginaCelular({
       <span class="campo-form__rotulo">Nome do produto</span>
       <input class="campo-form__entrada produto__nome-outro" type="text" maxlength="80" placeholder="Escreva o nome do produto">
     </label>
+    <div class="produto__receita">
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Receita (se tiver)</span>
+        <input class="campo-form__entrada produto__receita-qtd" type="text" inputmode="decimal" placeholder="Ex.: 5">
+      </label>
+      <label class="campo-form">
+        <span class="campo-form__rotulo">Medida</span>
+        <select class="campo-form__entrada produto__receita-unidade"></select>
+      </label>
+      <label class="campo-form produto__receita-agua-campo">
+        <span class="campo-form__rotulo">A cada</span>
+        <select class="campo-form__entrada produto__receita-agua">
+          <option value="1000">1.000 litros de água</option>
+          <option value="100">100 litros de água</option>
+        </select>
+      </label>
+    </div>
+    <p class="produto__dica-receita" role="status" hidden></p>
     <div class="produto__quantidade">
       <label class="campo-form">
         <span class="campo-form__rotulo">Quanto gastou no total</span>

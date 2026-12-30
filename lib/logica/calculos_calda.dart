@@ -128,7 +128,7 @@ double quantidadeProdutoPor1000L(
 ///
 /// Entrada:
 /// - [dose]: valor numerico da dose.
-/// - [unidadeDose]: deve ser "L/ha", "mL/ha" ou "L/1000L".
+/// - [unidadeDose]: deve ser "L/ha", "mL/ha", "L/1000L" ou "L/100L".
 /// - [taxaLitrosPorHa]: taxa de aplicacao em L/ha.
 ///
 /// Saida:
@@ -137,7 +137,7 @@ double quantidadeProdutoPor1000L(
 /// Regras:
 /// - "L/ha" e retornado sem conversao.
 /// - "mL/ha" e dividido por 1000 (500 mL/ha = 0,5 L/ha).
-/// - "L/1000L" e convertido usando [taxaLitrosPorHa].
+/// - "L/1000L" e "L/100L" sao convertidos usando [taxaLitrosPorHa].
 /// - Unidade de massa ("kg/ha", "g/ha", "kg/1000L", "g/1000L") nao e
 ///   convertida aqui: converter massa em volume exige a densidade do
 ///   produto, e a fazenda nao tem esse dado. Para produto solido use
@@ -167,6 +167,8 @@ double normalizarDose(double dose, String unidadeDose, double taxaLitrosPorHa) {
       return dose / 1000;
     case 'l/1000l':
       return dose * (taxaLitrosPorHa / 1000);
+    case 'l/100l':
+      return dose * (taxaLitrosPorHa / 100);
     case 'kg/ha':
     case 'g/ha':
     case 'kg/1000l':
@@ -311,6 +313,7 @@ double normalizarDoseMassa(double dose, String unidadeDose) {
     case 'l/ha':
     case 'ml/ha':
     case 'l/1000l':
+    case 'l/100l':
       throw DensidadeNecessariaException();
     default:
       throw UnidadeDesconhecidaException(unidadeDose);
