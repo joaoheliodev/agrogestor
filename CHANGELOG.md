@@ -2,6 +2,8 @@
 
 ### Adicionado
 
+- **Aba Preço (30/12/2026):** em **Relatórios**, só no painel. A secretária escreve o preço por litro ou por quilo de cada produto, e a tela mostra quanto cada talhão gastou em reais, no total e por hectare, na safra e na área escolhidas. É opcional e temporária: nada mais no sistema usa esses preços. Produto sem preço fica fora da soma, e a tela diz quais faltam. Precisa de `banco/preco_insumo.sql`, que só acrescenta. Guia em `docs/preco/LEIA-ME.md`.
+
 - **Cadastro e perfil da equipe (30/12/2026):** guia em `docs/equipe/LEIA-ME.md`. Precisa de `banco/equipe_perfil.sql`, que só acrescenta: quem já está cadastrado continua valendo, e o site antigo continua abrindo o banco. O salário precisa também do `banco/folha.sql`, rodado de novo.
   - **Equipe toda:** dá para marcar várias pessoas e dar o celular a todas de uma vez, cada uma com o seu PIN. **Acrescentar pessoa** e **Mudar** têm as mesmas opções: sem sobrenome, preço da diária, recebe só CLT, usa o celular, não trabalha no campo e observação. Só o nome é obrigatório.
   - **Nomes:** nome igual avisa enquanto a pessoa digita e não salva. Nome com menos de 5 letras pede o sobrenome ou a caixa **Sem sobrenome**, e a pessoa fica com a etiqueta. Nome parecido só avisa.

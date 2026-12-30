@@ -840,6 +840,7 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
     '/?aba=aprovacoes',
     '/?aba=estoque',
     '/?aba=consumo',
+    '/?aba=preco',
     '/?aba=desperdicio',
     '/?aba=historico',
     ...['areas', 'talhoes', 'produtos', 'equipamentos', 'servicos'].map((v) => '/?aba=cadastros&ver=' + v),

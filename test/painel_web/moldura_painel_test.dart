@@ -37,7 +37,7 @@ void main() {
     expect(_grupos(menu), {
       'Campo': ['Nova aplicação', 'Serviços', 'Colheita', 'Histórico'],
       'Galpão': ['Estoque', 'Compras e notas'],
-      'Relatórios': ['Talhão e safra', 'Desperdício'],
+      'Relatórios': ['Talhão e safra', 'Preço', 'Desperdício'],
       'Ajustes': [
         'Cadastros',
         'Equipe',

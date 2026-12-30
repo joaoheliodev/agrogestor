@@ -23,6 +23,7 @@ import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_preco.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_servicos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
@@ -88,6 +89,7 @@ class DadosTelaPainel {
   /// nova para a mais antiga. Nula quando ela não está contando.
   final List<ContagemConferida>? contagensDoProduto;
   final List<ConsumoTalhaoSafra>? consumoTalhaoSafra;
+  final DadosTelaPreco? preco;
   final RelatorioDesperdicio? desperdicio;
   final HistoricoFazenda? historico;
 
@@ -151,6 +153,7 @@ class DadosTelaPainel {
     this.estoque,
     this.contagensDoProduto,
     this.consumoTalhaoSafra,
+    this.preco,
     this.desperdicio,
     this.historico,
     this.filtroSituacaoCampo = 'pendente',

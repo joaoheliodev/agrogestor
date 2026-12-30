@@ -20,7 +20,7 @@ continua aqui. A documentação da faculdade está em
 | Programa | Para quê | Onde roda |
 |---|---|---|
 | **Caderno** (`bin/caderno.dart`) | Menu no terminal: cadastros, registrar aplicação, consultas, desperdício, calculadora, corrigir e excluir, registro rápido, painel em texto, notas fiscais e compras, despesas e cheques, folha de pagamento. | Computador do escritório |
-| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Colheita, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Desperdício); **Dinheiro** (Gastos e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/`, com a mesma senha de administrador |
+| **Painel web** (`bin/painel.dart`) | O menu fica do lado esquerdo, por assunto: Início e Aprovações; **Campo** (Nova aplicação, Serviços, Colheita, Histórico); **Galpão** (Estoque, Compras e notas); **Relatórios** (Talhão e safra, Preço, Desperdício); **Dinheiro** (Gastos e, para o dono, Folha); **Ajustes** (Cadastros, Equipe, Correções, Parâmetros, Cópia dos dados); e Ajuda. Serve também a tela do celular em `/campo/`. | **Online** (servidor na AWS, com HTTPS e login de administrador) ou no computador, em `http://127.0.0.1:8080/`, com a mesma senha de administrador |
 | **Registro pelo celular** (`/campo/` do painel, ou `bin/campo.dart` sozinho) | O trabalhador anota a aplicação no celular, mesmo sem sinal (envia quando volta). O administrador aprova, corrige ou recusa. Só a aprovação grava a aplicação. | Junto com o painel online; abre no navegador ou como app instalado |
 | **Notas fiscais** (`bin/notas.dart`) | Lê o XML da NF-e e a planilha "Nf 2026", confere e consulta gastos. Também é a opção 12 do Caderno. | Computador do escritório |
 
@@ -207,6 +207,7 @@ lib/
   colheita/     quanto cada um colheu, peso e valor do alqueire, acerto e recibo
   balanca/      o arquivo que a balança exporta: leitura, prévia e guardar na colheita
   galpao/       contagem do galpão
+  preco/        preço dos produtos e gasto de cada talhão em reais (aba temporária)
   guardado/     o que ficou guardado no computador quando o banco caiu, para mandar ao sistema
   despesas/     gastos, cheques, o que vem todo mês, recibos e extrato do banco
   extrato_pdf/  os PDFs dos gastos: o da dona da fazenda e o da lista filtrada
@@ -229,6 +230,7 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
 | Registro pelo celular | [`docs/campo/LEIA-ME.md`](docs/campo/LEIA-ME.md) |
 | Colheita do café | [`docs/colheita/LEIA-ME.md`](docs/colheita/LEIA-ME.md) |
 | Estoque e contagem do galpão | [`docs/estoque/LEIA-ME.md`](docs/estoque/LEIA-ME.md) |
+| Aba Preço (gasto por talhão em reais) | [`docs/preco/LEIA-ME.md`](docs/preco/LEIA-ME.md) |
 | Notas fiscais | [`docs/notas_fiscais/LEIA-ME.md`](docs/notas_fiscais/LEIA-ME.md) |
 | Gastos, cheques e banco | [`docs/despesas/LEIA-ME.md`](docs/despesas/LEIA-ME.md) |
 | Folha de pagamento | [`docs/folha/LEIA-ME.md`](docs/folha/LEIA-ME.md) |

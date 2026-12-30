@@ -17,6 +17,12 @@ enum UnidadeDose {
 
   const UnidadeDose(this.texto);
 
+  /// O que se mede por hectare: `L` ou `kg`.
+  String get medida => this == litrosPorHectare ? 'L' : 'kg';
+
+  /// A [medida] por extenso, no singular: `litro` ou `quilo`.
+  String get porExtenso => this == litrosPorHectare ? 'litro' : 'quilo';
+
   /// A milésima parte da base: `mL` ou `g`.
   String get medidaPequena => this == litrosPorHectare ? 'mL' : 'g';
 

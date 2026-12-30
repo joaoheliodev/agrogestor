@@ -32,6 +32,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_preco.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_servicos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -120,6 +121,7 @@ class CarregadorDeTelas {
         : const <PessoaEquipe>[];
     final usaSafra = const {
       'consumo',
+      'preco',
       'desperdicio',
       'historico',
     }.contains(aba);
@@ -218,6 +220,7 @@ class CarregadorDeTelas {
               areaId: areaId,
             )
           : null,
+      preco: aba == 'preco' ? await _preco(safra, areaId, hoje) : null,
       desperdicio: aba == 'desperdicio'
           ? await _consultas.consultarDesperdicioDetalhado(safra: safra)
           : null,
@@ -244,6 +247,19 @@ class CarregadorDeTelas {
       guardado: aba == 'guardado' ? await guardado?.conferir() : null,
     );
   }
+
+  Future<DadosTelaPreco> _preco(
+    String? safra,
+    int? areaId,
+    DateTime hoje,
+  ) async => DadosTelaPreco(
+    consumo: await _consultas.consultarConsumoPorTalhaoESafra(
+      safra: safra,
+      areaId: areaId,
+    ),
+    precos: await _repos.precos.listar(),
+    estoque: (await _consultas.consultarEstoque(agora: hoje)).itens,
+  );
 
   /// Quando a última cópia dos dados foi baixada.
   Future<DadosTelaCopia> copiaDosDados(DateTime hoje) async => DadosTelaCopia(

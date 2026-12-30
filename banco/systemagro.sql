@@ -10,6 +10,7 @@
 --     calda_total_l, aplicacao_talhao, aplicacao_insumo, aplicacao_aplicador, compra,
 --     item_compra e historico_alteracoes);
 --   * contagem do galpão (contagem_galpao);
+--   * preço dos produtos (preco_insumo);
 --   * notas fiscais (nota_fiscal_item);
 --   * gastos e cheques (conta_despesa, conta_mes, pagamento_despesa,
 --     gasto fixo, gasto de funcionário, extrato do banco e recibos);
@@ -271,6 +272,24 @@ CREATE TABLE IF NOT EXISTS contagem_galpao (
     CONSTRAINT fk_contagem_insumo
         FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo),
     CONSTRAINT ck_contagem_quantidade CHECK (quantidade >= 0)
+);
+
+-- ------------------------------------------------------------
+-- PRECO_INSUMO: quanto custa 1 litro ou 1 quilo de cada produto,
+-- para a aba Preço. Nenhuma outra tabela usa.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS preco_insumo (
+    id_insumo      INT             NOT NULL,
+    medida         ENUM('L', 'kg') NOT NULL,
+    preco          DECIMAL(12,4)   NOT NULL,
+    atualizado_em  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                   ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_preco_insumo PRIMARY KEY (id_insumo, medida),
+    CONSTRAINT fk_preco_insumo
+        FOREIGN KEY (id_insumo) REFERENCES insumo (id_insumo)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_preco_insumo CHECK (preco > 0)
 );
 
 -- ------------------------------------------------------------

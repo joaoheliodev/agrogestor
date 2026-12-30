@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_guardado.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_historico.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_preco.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_servicos.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 
@@ -35,6 +36,7 @@ const _titulos = <String, ({String titulo, String? linha})>{
   'historico': (titulo: 'Histórico', linha: null),
   'estoque': (titulo: 'Estoque', linha: null),
   'consumo': (titulo: 'Talhão e safra', linha: null),
+  'preco': (titulo: 'Preço', linha: null),
   'desperdicio': (titulo: 'Desperdício', linha: null),
   'despesas': (titulo: 'Gastos', linha: null),
   'folha': (titulo: 'Folha', linha: null),
@@ -85,6 +87,7 @@ void _cabeca(
   const podemImprimir = {
     'estoque',
     'consumo',
+    'preco',
     'desperdicio',
     'historico',
     'servicos',
@@ -168,6 +171,8 @@ void _tela(StringBuffer buffer, DadosTelaPainel dados) {
       renderizarAbaEstoque(buffer, dados);
     case 'consumo':
       renderizarAbaConsumo(buffer, dados);
+    case 'preco':
+      renderizarAbaPreco(buffer, dados);
     case 'desperdicio':
       renderizarAbaDesperdicio(buffer, dados);
     case 'historico':

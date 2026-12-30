@@ -40,6 +40,10 @@ const double contagemDiferencaMinima = 1;
 /// Até quantos dias atrás se anota uma contagem sem perguntar.
 const int diasAtrasContagemComum = 31;
 
+/// Preço de 1 litro ou 1 quilo de produto, em reais. Mais que isto é quase
+/// sempre vírgula esquecida (4590 em vez de 45,90).
+const double precoInsumoMaximoComum = 3000;
+
 /// Alqueires que uma pessoa colhe num dia no mesmo talhão. Mais que isto é
 /// quase sempre vírgula esquecida.
 const double alqueiresPorDiaMaximoComum = 60;

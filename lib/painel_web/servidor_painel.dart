@@ -58,6 +58,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_guardado.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_perfil.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_preco.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
@@ -135,6 +136,7 @@ class ServidorPainel {
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
   late final AcoesEstoque _acoesEstoque;
+  late final AcoesPreco _acoesPreco;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
   late final AcoesPessoas _acoesPessoas;
@@ -272,6 +274,7 @@ class ServidorPainel {
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
     _acoesEstoque = AcoesEstoque(_repos, agora: _agoraBrasilia);
+    _acoesPreco = AcoesPreco(_repos);
     _campoRepo =
         campo ??
         (conexao == null
@@ -1366,6 +1369,11 @@ class ServidorPainel {
           parte = _contandoNoGalpao(form);
           final mensagem = await _acoesEstoque.desfazer(form, por: por);
           await _redirecionar(req, aba: 'estoque', ok: mensagem, extra: parte);
+
+        case '/acao/precos':
+          abaDestino = 'preco';
+          final mensagem = await _acoesPreco.salvar(form, por: por);
+          await _redirecionar(req, aba: 'preco', ok: mensagem);
 
         case '/acao/informar-dose':
           abaDestino = 'historico';
