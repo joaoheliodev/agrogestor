@@ -1499,7 +1499,7 @@ class ServidorPainel {
     final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
     final divisao = _divisao(form, aplicadorIds);
     final taxa = divisao.isEmpty
-        ? _campoNumero(form, 'taxa', 'taxa de calda')
+        ? _campoNumero(form, 'taxa', 'calda por hectare')
         : null;
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
@@ -1684,7 +1684,7 @@ class ServidorPainel {
           );
         }
         final qtd = _campoNumero(form, 'item_qtd_$i', 'quantidade ${i + 1}');
-        final unidade = _campo(form, 'item_un_$i');
+        final unidade = _campo(form, 'item_un_$i', 'medida ${i + 1}');
         final prev = _campoNumeroOpcional(
           form,
           'item_prevista_$i',
@@ -2275,10 +2275,10 @@ class ServidorPainel {
     return mapa;
   }
 
-  String _campo(Map<String, List<String>> form, String nome) {
+  String _campo(Map<String, List<String>> form, String nome, [String? rotulo]) {
     final valor = form[nome]?.firstOrNull?.trim() ?? '';
     if (valor.isEmpty) {
-      throw FormatException('Preencha o campo "$nome".');
+      throw FormatException('Preencha o campo "${rotulo ?? nome}".');
     }
     return valor;
   }
@@ -2293,7 +2293,7 @@ class ServidorPainel {
     String nome,
     String rotulo,
   ) {
-    final valor = int.tryParse(_campo(form, nome));
+    final valor = int.tryParse(_campo(form, nome, rotulo));
     if (valor == null) {
       throw FormatException('Escolha um valor válido para $rotulo.');
     }
@@ -2305,7 +2305,7 @@ class ServidorPainel {
     String nome,
     String rotulo,
   ) {
-    final valor = lerNumero(_campo(form, nome));
+    final valor = lerNumero(_campo(form, nome, rotulo));
     if (valor == null) {
       throw FormatException('Número inválido para $rotulo (use 2,8 ou 2.8).');
     }

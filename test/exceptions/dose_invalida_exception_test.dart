@@ -20,7 +20,7 @@ void main() {
 
       expect(excecao.dose, 0.5);
       expect(excecao.unidade, 'kg/ha');
-      expect(excecao.mensagem, 'Dose inválida: 0.5 kg/ha');
+      expect(excecao.mensagem, 'Dose inválida: 0,5 kg/ha');
     });
 
     test('pode ser capturada como SystemAgroException', () {

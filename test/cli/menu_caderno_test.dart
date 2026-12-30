@@ -282,7 +282,7 @@ void main() {
         final saida = sessao.saida;
         expect(
           saida,
-          contains('Trator John Deere: compartimento de até 2000 L'),
+          contains('Trator John Deere: compartimento de até 2.000 L'),
         );
         expect(
           saida,

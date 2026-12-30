@@ -57,10 +57,7 @@ void main() {
         Talhao(nome: "Chico1", hectares: -3, area: sede);
       });
 
-      expect(
-        mensagem,
-        "Talhão inválido: -3.0 ha (área deve ser maior que zero)",
-      );
+      expect(mensagem, "Talhão inválido: -3 ha (área deve ser maior que zero)");
     });
 
     test('nome vazio e recusado', () {

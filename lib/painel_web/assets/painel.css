@@ -1828,6 +1828,7 @@ p.cc-alert-explain {
 .cc-linha-de-acao > p {
   flex: 1 1 18rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Um campo e o botão que salva só ele, na mesma linha. */

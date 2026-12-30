@@ -38,17 +38,24 @@ class AcoesGuardado {
         if (r.avisosNotas > 0)
           'O arquivo das notas continua neste computador, porque tem linhas '
               'com problema.',
-        ?_ondeFicaram(r.pastaDestino),
+        if (r.pastaDestino case final pasta?)
+          // Quando só uma parte sai do lugar, o recado diz qual.
+          switch ((r.gastosMovidos, r.notasMovidas)) {
+            (false, true) => 'O arquivo das notas ficou guardado em $pasta.',
+            (true, false) =>
+              'Os arquivos dos gastos ficaram guardados em $pasta.',
+            _ => _ficaramGuardados(pasta),
+          },
       ].join(' '),
       erro: r.avisoMovimento,
     );
   }
 
   Future<({String? ok, String? erro})> guardarArquivos() async {
-    final r = await guardado.guardarArquivos();
-    return (ok: _ondeFicaram(r.pasta), erro: r.aviso);
+    final (:pasta, :aviso) = await guardado.guardarArquivos();
+    return (ok: pasta == null ? null : _ficaramGuardados(pasta), erro: aviso);
   }
 
-  static String? _ondeFicaram(String? pasta) =>
-      pasta == null ? null : 'Os arquivos ficaram guardados em $pasta.';
+  static String _ficaramGuardados(String pasta) =>
+      'Os arquivos ficaram guardados em $pasta.';
 }

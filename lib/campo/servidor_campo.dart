@@ -1346,13 +1346,18 @@ class ServidorCampo {
   /// O corpo do pedido, ou null se passar de [limite] bytes.
   static Future<Uint8List?> _lerCorpo(HttpRequest req, int limite) async {
     final bytes = BytesBuilder(copy: false);
+    var cabe = true;
     await for (final pedaco in req) {
-      if (bytes.length + pedaco.length > limite) {
-        return null;
+      cabe = cabe && bytes.length + pedaco.length <= limite;
+      if (cabe) {
+        bytes.add(pedaco);
+      } else {
+        // Lê o resto e joga fora: sem isso a conexão cai, e quem mandou fica
+        // sem resposta.
+        bytes.clear();
       }
-      bytes.add(pedaco);
     }
-    return bytes.takeBytes();
+    return cabe ? bytes.takeBytes() : null;
   }
 
   /// IP de quem pediu. Atrás do Caddy (na mesma máquina), vem no cabeçalho

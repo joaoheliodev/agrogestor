@@ -9,7 +9,6 @@ import 'package:caderno_fazenda/logica/calculos_calda.dart';
 import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
-import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart'
     show arredondar;
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -57,7 +56,7 @@ class ContagemService {
     required DateTime agora,
     String por = '',
   }) async {
-    final insumo = await _repos.insumos.exigirPorId(pedido.insumoId, 'insumo');
+    final insumo = await _produto(pedido.insumoId);
     final (:quantidade, :medida) = _naMedidaDoGalpao(pedido);
     final hoje = DateTime(agora.year, agora.month, agora.day);
     final dia = pedido.dia;
@@ -134,7 +133,7 @@ class ContagemService {
     required int insumoId,
     required String por,
   }) async {
-    final insumo = await _repos.insumos.exigirPorId(insumoId, 'insumo');
+    final insumo = await _produto(insumoId);
     final contagem = (await _repos.contagens.listar(insumoId: insumoId))
         .where((c) => c.id == id)
         .firstOrNull;
@@ -190,6 +189,11 @@ class ContagemService {
       (await movimentosDoGalpao(_repos, {
         insumoId,
       })).any((m) => m.entrada != null);
+
+  /// Outra pessoa pode ter apagado o produto com a tela aberta.
+  Future<Insumo> _produto(int id) async =>
+      await _repos.insumos.buscarPorId(id) ??
+      (throw DadoInvalidoException('produto', 'não está mais no cadastro'));
 
   static ({double quantidade, String medida}) _naMedidaDoGalpao(
     PedidoDeContagem pedido,

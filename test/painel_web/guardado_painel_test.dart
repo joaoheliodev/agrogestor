@@ -203,7 +203,7 @@ void main() {
     final ok = destino.queryParameters['ok'] ?? '';
     expect(ok, contains('1 nota de compra foi para o sistema.'));
     expect(ok, contains('1 gasto continua neste computador'));
-    expect(ok, contains('Os arquivos ficaram guardados em'));
+    expect(ok, contains('O arquivo das notas ficou guardado em'));
     expect(File('${pastas.pastaDespesas}/gastos.json').existsSync(), isTrue);
     expect(File(pastas.arquivoNotas).existsSync(), isFalse);
     expect(ok, isNot(contains('Pessoa Inventada Alpha')));

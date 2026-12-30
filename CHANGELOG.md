@@ -9,6 +9,7 @@
   - **Painel aberto no computador:** com o banco ligado, pede a senha do administrador, como o site.
   - **Mandar para o sistema:** os gastos e as notas que ficaram guardados no computador quando o banco caiu aparecem no **Início** e vão com um botão, sem repetir o que já está lá.
   - Sem o banco, as telas do computador dizem isso numa frase simples. No celular, quantidade pequena demais para a área avisa antes de enviar.
+  - A capacidade do equipamento e a dose recusada saem com vírgula: "12,5 L", e não "12.5 L".
 
 - **Arquivo da balança da colheita (29/12/2026):** guia em `docs/colheita/balanca.md`. Precisa de `banco/balanca.sql`, que só acrescenta: o site antigo continua abrindo o banco.
   - **Colheita > Balança** lê o arquivo que a balança exporta. A tela mostra o que tem nele, a secretária diz quem é cada um e qual é cada talhão, e a colheita do período entra de uma vez. Nos arquivos seguintes, quem já foi dito vem certo.

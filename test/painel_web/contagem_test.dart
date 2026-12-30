@@ -155,6 +155,7 @@ void main() {
         (contagem('3', unidade: 'galão'), 'use L, mL, kg, g ou ton'),
         ({...contagem('3'), 'dia': '2026-02-31'}, 'essa data não existe'),
         ({...contagem('3'), 'insumo_id': ''}, 'Escolha o produto'),
+        ({...contagem('3'), 'insumo_id': '999'}, 'não está mais no cadastro'),
       ]) {
         final r = await previa(campos);
         expect(r['tom'], 'pendente', reason: '$campos');

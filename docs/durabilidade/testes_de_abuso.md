@@ -149,6 +149,43 @@ E nos encontros entre as partes:
 - **Virada do ano com telas abertas:** o que foi aberto em 31/12 e enviado em
   01/01 fica no dia certo, e o acerto junta dias dos dois anos.
 
+## Quarta rodada (30/12/2026)
+
+As novidades do fim de dezembro: a contagem do galpão, vários equipamentos na
+mesma aplicação, a foto do celular, a senha no painel do computador e os
+arquivos que ficam nele quando o banco cai. Nada errado foi gravado. O que
+apareceu, tudo corrigido e com teste:
+
+| # | O que acontecia | Como ficou |
+|---|---|---|
+| R15 | Conferir a contagem de um produto que outra pessoa acabou de tirar do cadastro abria uma página de erro. | O recado diz que o produto não está mais no cadastro. |
+| R16 | Pedido grande demais (foto acima de 3 MB) derrubava a conexão, sem resposta. O celular diminui a foto antes, então isso só vem de pedido montado à mão. | Recebe a resposta de que passou do tamanho. |
+| R17 | Recado com o nome interno do campo: `Preencha o campo "taxa"`. | Usa o nome que está na tela: "calda por hectare". |
+| R18 | Número com ponto na capacidade do equipamento e na dose recusada: "12.5 L". | Com vírgula: "12,5 L". |
+| R19 | "Mandar para o sistema" dizia que "os arquivos" foram guardados quando só o das notas tinha saído do lugar. | O recado diz qual saiu. |
+| R20 | Palavra enorme, sem espaço, na explicação de um gasto fixo empurrava a tela para o lado. | A palavra quebra a linha. |
+
+O que aguentou:
+
+- **Contagem do galpão:** 480 envios absurdos e três rodadas de 120 movimentos
+  feitos por duas pessoas ao mesmo tempo. O saldo da tela ficou igual ao do
+  banco depois de cada uma.
+- **Vários equipamentos:** 162 envios absurdos no painel, 22 divisões tortas pelo
+  celular e 40 disputas de duas pessoas aprovando a mesma anotação. Toda divisão
+  fechou com o total.
+- **Fotos:** arquivo que não é foto, código de outra pessoa, a mesma foto duas
+  vezes ao mesmo tempo e 39 fotos de 3 MB juntas. O programa foi de 20 MB para
+  194 MB de memória no pior caso e voltou para 53 MB.
+- **Senha no computador:** sem entrar, nenhuma das 117 telas abre e nenhum dos 60
+  formulários grava. Funcionário com PIN não entra no painel, e quem erra a senha
+  5 vezes espera sem travar os outros.
+- **Arquivos guardados:** quatro cliques ao mesmo tempo mandam uma vez só, e o
+  arquivo copiado de volta não repete nada. Cortado, trocado ou com número
+  impossível, ele fica no lugar e a tela avisa. Com o banco parado ou desligado
+  no meio, nada sai do lugar e nada entra pela metade.
+- **Todos os formulários do painel:** 17.340 envios com 51 valores absurdos.
+  Nenhuma tela caiu, e nenhum recado saiu técnico.
+
 ## Como rodar
 
 ```

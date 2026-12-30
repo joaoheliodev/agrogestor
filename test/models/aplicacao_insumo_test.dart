@@ -65,7 +65,7 @@ void main() {
     test('a mensagem inclui a dose e a unidade', () {
       var mensagem = mensagemDoErro(() => criar(previsto: -1));
 
-      expect(mensagem, 'Dose inválida: -1.0 L/ha');
+      expect(mensagem, 'Dose inválida: -1 L/ha');
     });
   });
 }

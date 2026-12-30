@@ -280,6 +280,15 @@ void main() {
     );
     expect(texto.statusCode, 413);
     await texto.drain<void>();
+    // Quem manda de mais recebe a resposta, em vez de a conexão cair.
+    final enorme = await pedir(
+      'POST',
+      caminho,
+      sessao: dono,
+      corpo: Uint8List(8 * tamanhoMaximoFotoCampo)..setAll(0, _jpeg),
+    );
+    expect(enorme.statusCode, 413);
+    await enorme.drain<void>();
     final foto = await pedir('POST', caminho, sessao: dono, corpo: grande);
     expect(foto.statusCode, 200);
     await foto.drain<void>();
