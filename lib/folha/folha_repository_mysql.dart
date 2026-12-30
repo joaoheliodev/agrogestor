@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/consultas_folha.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
 import 'package:caderno_fazenda/folha/modelos_folha.dart';
+import 'package:caderno_fazenda/folha/salarios.dart';
 import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
@@ -23,7 +24,11 @@ const String bancoPadraoDaFolha = 'fazenda_folha';
 class FolhaRepositoryMysql implements FolhaRepository {
   final ConexaoMysql _banco;
 
-  FolhaRepositoryMysql(this._banco);
+  @override
+  final SalariosRepository salarios;
+
+  FolhaRepositoryMysql(this._banco)
+    : salarios = SalariosRepositoryMysql(_banco);
 
   @override
   String get origem => 'MySQL na AWS (banco da folha, usuário próprio)';

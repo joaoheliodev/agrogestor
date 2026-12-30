@@ -237,9 +237,10 @@ class LancarColheita extends ParteDaColheita {
         continue;
       }
       final quanto = emQuilos ? tem?.pesoKg : tem?.quantidade;
+      final soClt = tem?.soClt ?? p.soClt;
       buffer.writeln(
-        '<td><label for="q_${p.id}"><strong>${esc(p.nome)}</strong></label></td>'
-        '<td class="cc-num">${campoDoQuanto('q_${p.id}', nome: 'q_${p.id}', quanto: quanto)}</td></tr>',
+        '<td><label for="q_${p.id}"><strong>${esc(p.nome)}</strong>${soClt ? '<small>Só CLT</small>' : ''}</label></td>'
+        '<td class="cc-num">${campoDoQuanto('q_${p.id}', nome: 'q_${p.id}', quanto: quanto, soClt: soClt)}</td></tr>',
       );
     }
     buffer.writeln('''

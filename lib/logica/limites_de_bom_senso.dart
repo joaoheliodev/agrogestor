@@ -59,3 +59,7 @@ const double adiantamentoMaximoComum = 3000;
 /// Até quantos dias atrás se lança colheita sem perguntar. Mais que isto é
 /// quase sempre o ano errado.
 const int diasAtrasColheitaComum = 200;
+
+/// Preço da diária de um diarista, em reais.
+const double diariaMinimaComum = 30;
+const double diariaMaximaComum = 600;

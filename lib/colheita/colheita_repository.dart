@@ -15,7 +15,8 @@ class FiltroColheita {
   final int? talhaoId;
   final int? pessoaId;
 
-  /// Só o que ainda não foi pago.
+  /// Só o que ainda falta pagar: fora o que já foi pago e o que é de quem
+  /// recebe só CLT.
   final bool soEmAberto;
 
   const FiltroColheita({
@@ -49,7 +50,7 @@ class TotalColheita {
   final int semPeso;
 
   /// Produções sem valor, por faltar o valor do alqueire (ou o peso, no que
-  /// veio em quilos). Não podem ser pagas ainda.
+  /// veio em quilos). Não podem ser pagas ainda. O que é só CLT não entra.
   final int semValor;
 
   const TotalColheita({
@@ -136,6 +137,10 @@ abstract interface class ColheitaRepository {
   /// Tira a medida [id] e refaz a conta do que ainda não foi pago. Recusa se
   /// deixar sem peso uma colheita que veio em quilos.
   Future<int> removerMedida(int id);
+
+  /// Troca se o que a [pessoaId] já colheu, e ainda não foi pago, é só CLT ou
+  /// vale pelo alqueire. Devolve quantas produções mudaram.
+  Future<int> trocarSoClt(int pessoaId, {required bool soClt});
 
   Future<TotalColheita> total(FiltroColheita filtro);
 
@@ -270,7 +275,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
         p.pago || !p.temProducao
             ? p
             : servico.daBalanca
-            ? p.comValor(medida.valor)
+            ? p.comValor(p.soClt ? 0 : medida.valor)
             : p.medida(
                 pesoAlqueireKg: medida.pesoKg,
                 valorAlqueire: medida.valor,
@@ -318,7 +323,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
           for (final p in s.pessoas)
             if (p.temProducao &&
                 (filtro.pessoaId == null || p.pessoaId == filtro.pessoaId) &&
-                (!filtro.soEmAberto || !p.pago))
+                (!filtro.soEmAberto || (!p.pago && !p.soClt)))
               LinhaColheita(
                 servicoId: s.id!,
                 data: s.data,
@@ -353,7 +358,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
       if (peso == null) {
         semPeso++;
       }
-      final valor = p.valor;
+      final valor = p.soClt ? 0.0 : p.valor;
       if (valor == null) {
         semValor++;
       } else {
@@ -437,6 +442,19 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
       throw pesoEmUso();
     }
     return _refazer(talhaoIds: {medida.talhaoId});
+  }
+
+  @override
+  Future<int> trocarSoClt(int pessoaId, {required bool soClt}) async {
+    final linhas = [
+      for (final l in await _linhas(FiltroColheita(pessoaId: pessoaId)))
+        if (!l.producao.pago && l.producao.soClt != soClt) l,
+    ];
+    await _marcar({for (final l in linhas) l.servicoId}, pessoaId, (p) {
+      return p.pago ? p : p.comValor(soClt ? 0 : null);
+    });
+    await _refazer(pessoaId: pessoaId);
+    return linhas.length;
   }
 
   @override

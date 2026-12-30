@@ -13,6 +13,10 @@ const linhasDaColheita =
 
 const _daBalanca = '(s.id_importacao_balanca IS NOT NULL)';
 
+/// Linha anotada quando a pessoa recebia só CLT: conta na produção e não tem o
+/// que acertar. O valor de verdade é sempre maior que zero.
+const daClt = '(COALESCE(sp.valor_alqueire, 1) = 0)';
+
 /// Último [coluna] anotado para o talhão até o dia do serviço.
 String _emVigor(String coluna) =>
     '(SELECT m.$coluna FROM talhao_alqueire m '
@@ -25,7 +29,8 @@ String _emVigor(String coluna) =>
 /// alqueires. O que já foi pago não muda.
 ///
 /// No que veio do arquivo da balança só entra o valor: o peso do alqueire muda
-/// durante o dia, e os alqueires são a soma das pesagens.
+/// durante o dia, e os alqueires são a soma das pesagens. O que é de quem
+/// recebe só CLT continua valendo zero.
 ///
 /// Roda dentro da transação de quem gravou o serviço ou a medida. Limita a
 /// [servicoId], [talhaoIds] ou [pessoaId] e devolve quantas linhas mudaram.
@@ -45,7 +50,7 @@ Future<int> medirColheita(
     'UPDATE $linhasDaColheita '
     'SET sp.peso_alqueire_kg = IF($_daBalanca, sp.peso_alqueire_kg, '
     '${_emVigor('peso_kg')}), '
-    'sp.valor_alqueire = ${_emVigor('valor')} '
+    'sp.valor_alqueire = IF($daClt, 0, ${_emVigor('valor')}) '
     'WHERE $alvo',
   );
   // A mesma conta de alqueiresDosQuilos, em centésimos inteiros: arredondar

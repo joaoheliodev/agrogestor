@@ -85,23 +85,37 @@ void renderizarAbaFolha(StringBuffer buffer, DadosTelaFolha tela) {
         ),
       );
     case EstadoTelaFolha.fechada:
-      _formularioAbrir(buffer);
+      escreverSenhaDaFolha(
+        buffer,
+        motivo:
+            'A folha tem salários. Ela fecha sozinha depois de 10 minutos '
+            'parada.',
+        botao: 'Abrir a folha',
+      );
     case EstadoTelaFolha.aberta:
       _folhaAberta(buffer, tela);
   }
 }
 
-void _formularioAbrir(StringBuffer buffer) {
+/// O dono digita a senha de novo antes de ver qualquer salário. Com
+/// [camposDoLugar], volta para o perfil de onde saiu.
+void escreverSenhaDaFolha(
+  StringBuffer buffer, {
+  required String motivo,
+  required String botao,
+  String camposDoLugar = '',
+}) {
   buffer.writeln('''
 <section class="cc-ficha cc-ficha--estreita" id="sec-abrir-folha">
   <h2 class="cc-section-title">Digite sua senha de novo</h2>
-  <p class="cc-section-subtitle">A folha tem salários. Ela fecha sozinha depois de 10 minutos parada.</p>
+  <p class="cc-section-subtitle">${esc(motivo)}</p>
   <form method="post" action="/acao/folha/abrir">
+    $camposDoLugar
     <div class="cc-field">
       <label class="cc-label" for="folha_senha">Sua senha</label>
       <input id="folha_senha" class="cc-input" type="password" name="senha" autocomplete="current-password" required autofocus>
     </div>
-    <button type="submit" class="cc-btn cc-btn--principal">Abrir a folha</button>
+    <button type="submit" class="cc-btn cc-btn--principal">${esc(botao)}</button>
   </form>
 </section>''');
 }

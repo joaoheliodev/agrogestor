@@ -79,10 +79,13 @@ class NovoRecibo {
 
   const NovoRecibo._(this.nome, this.formato, this.conteudo);
 
-  /// Lança [DadoInvalidoException] se não for foto nem PDF, ou se for grande
-  /// demais.
-  factory NovoRecibo(String nome, Uint8List conteudo) {
-    const campo = 'foto do recibo';
+  /// Lança [DadoInvalidoException], com o nome do [campo] da tela, se não for
+  /// foto nem PDF, ou se for grande demais.
+  factory NovoRecibo(
+    String nome,
+    Uint8List conteudo, {
+    String campo = 'foto do recibo',
+  }) {
     if (conteudo.isEmpty) {
       throw DadoInvalidoException(campo, 'o arquivo "$nome" está vazio');
     }

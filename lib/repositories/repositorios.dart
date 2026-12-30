@@ -2,7 +2,9 @@ import 'package:caderno_fazenda/balanca/balanca_repository.dart';
 import 'package:caderno_fazenda/balanca/balanca_repository_mysql.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository_mysql.dart';
+import 'package:caderno_fazenda/equipe/atestado.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/equipe/presenca.dart';
 import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
 import 'package:caderno_fazenda/galpao/contagem_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
@@ -51,6 +53,10 @@ class Repositorios {
   /// Pessoas da equipe (com e sem login no celular).
   final PessoaEquipeRepository pessoas;
 
+  /// Quem foi e quem faltou, marcado à mão, e os atestados.
+  final PresencaRepository presencas;
+  final AtestadoRepository atestados;
+
   /// Serviços aprovados (com ou sem aplicação de insumo).
   final ServicoRepository servicos;
 
@@ -84,6 +90,8 @@ class Repositorios {
     required this.operacoes,
     required this.aplicacoes,
     PessoaEquipeRepository? pessoas,
+    PresencaRepository? presencas,
+    AtestadoRepository? atestados,
     ServicoRepository? servicos,
     ColheitaRepository? colheita,
     BalancaRepository? balanca,
@@ -93,7 +101,9 @@ class Repositorios {
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
     this._banco,
-  }) : pessoas = pessoas ?? PessoaEquipeRepositoryMemoria(),
+  }) : pessoas = pessoas ??= PessoaEquipeRepositoryMemoria(),
+       presencas = presencas ?? PresencaRepositoryMemoria(),
+       atestados = atestados ?? AtestadoRepositoryMemoria(),
        servicos = servicos ??= ServicoRepositoryMemoria(),
        colheita =
            colheita ??
@@ -101,7 +111,14 @@ class Repositorios {
        balanca = balanca ?? BalancaRepositoryMemoria(),
        entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
        contagens = contagens ?? ContagemRepositoryMemoria(),
-       auditoria = auditoria ?? AuditoriaMemoria();
+       auditoria = auditoria ?? AuditoriaMemoria() {
+    if ((servicos, pessoas) case (
+      final ServicoRepositoryMemoria servicos,
+      final PessoaEquipeRepositoryMemoria pessoas,
+    )) {
+      servicos.recebeSoClt = pessoas.recebeSoClt;
+    }
+  }
 
   /// Repositórios provisórios em memória: não precisam de banco.
   factory Repositorios.memoria({String? avisoOffline}) {
@@ -146,6 +163,8 @@ class Repositorios {
         insumos: insumos,
       ),
       pessoas: PessoaEquipeRepositoryMysql(banco),
+      presencas: PresencaRepositoryMysql(banco),
+      atestados: AtestadoRepositoryMysql(banco),
       servicos: ServicoRepositoryMysql(banco, operacoes: operacoes),
       colheita: ColheitaRepositoryMysql(banco),
       balanca: BalancaRepositoryMysql(banco),

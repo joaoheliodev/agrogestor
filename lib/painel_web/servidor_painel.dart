@@ -56,6 +56,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_guardado.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_perfil.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
@@ -137,6 +138,7 @@ class ServidorPainel {
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
   late final AcoesPessoas _acoesPessoas;
+  late final AcoesPerfil _acoesPerfil;
   late final AcoesFolha _acoesFolha;
   late final GuardadoNoComputador? _guardado;
   late final AcoesGuardado? _acoesGuardado;
@@ -316,6 +318,7 @@ class ServidorPainel {
       online ? folha : null,
       motivoDesligada: motivoFolhaDesligada,
     );
+    _acoesPerfil = AcoesPerfil(_repos, _acoesFolha, agora: _agoraBrasilia);
     final guardado =
         !online && statusBanco.conectadoAoBanco && pastasGuardadas != null
         ? GuardadoNoComputador(
@@ -584,6 +587,8 @@ class ServidorPainel {
         await _mostrarRecibosDaColheita(req, admin);
       case '/gastos/recibo':
         await _mostrarFotoDoRecibo(req);
+      case '/equipe/atestado':
+        await _mostrarAtestado(req);
       case final caminho when caminho.startsWith('/exportar/'):
         final arquivo = await _arquivosDosGastos.montar(caminho, q);
         if (arquivo == null) {
@@ -701,6 +706,27 @@ class ServidorPainel {
     );
   }
 
+  /// A foto (ou o PDF) de um atestado, aberta no próprio navegador.
+  Future<void> _mostrarAtestado(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final atestado = id == null ? null : await _repos.atestados.buscarPorId(id);
+    final formato = atestado?.papel;
+    final papel = formato == null
+        ? null
+        : await _repos.atestados.papel(atestado!);
+    if (formato == null || papel == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    await _enviarArquivo(
+      req,
+      nome: 'atestado-$id.${formato.extensao}',
+      tipo: ContentType.parse(formato.mime),
+      bytes: papel,
+      baixar: false,
+    );
+  }
+
   /// O que o menu mostra nas telas que não passam por [CarregadorDeTelas].
   Future<ContextoMenu> _menu(UsuarioCampo? admin) async => (
     usuarioLogado: admin?.nome,
@@ -716,6 +742,8 @@ class ServidorPainel {
         await _receberGastos(req, admin);
       case '${_acaoDaColheita}balanca-previa':
         await _receberBalanca(req);
+      case '${_acaoDaEquipe}atestado':
+        await _receberAtestado(req, admin);
       case '/acao/folha/importar-previa':
         await _tratarUploadFolha(req, admin);
       case '/acao/copia':
@@ -733,11 +761,14 @@ class ServidorPainel {
           await _enviarTextoGrandeDemais(req);
           return;
         }
-        await _gravacoes.fazer(
-          () => req.uri.path.startsWith(_acaoDaColheita)
-              ? _tratarColheita(req, formulario, admin)
-              : _tratarPost(req, formulario, admin),
-        );
+        final deAprovacoes = formulario['voltar']?.firstOrNull == 'aprovacoes';
+        final tratar = switch (req.uri.path) {
+          final p when p.startsWith(_acaoDaColheita) => _tratarColheita,
+          final p when p.startsWith(_acaoDaEquipe) && !deAprovacoes =>
+            _tratarEquipe,
+          _ => _tratarPost,
+        };
+        await _gravacoes.fazer(() => tratar(req, formulario, admin));
     }
   }
 
@@ -790,6 +821,30 @@ class ServidorPainel {
         extra: const {'ver': 'balanca'},
       );
     }
+  }
+
+  /// O atestado chega em partes, por causa da foto do papel.
+  Future<void> _receberAtestado(HttpRequest req, UsuarioCampo? admin) async {
+    final FormularioEnviado envio;
+    try {
+      envio = await _acoesPerfil.lerAtestado(req);
+    } on FormatException catch (erro) {
+      await _irParaEquipe(
+        req,
+        AcoesPerfil.lugarDe(req.uri.queryParametersAll),
+        erro: erro.message,
+      );
+      return;
+    }
+    await _gravacoes.fazer(
+      () => _gravarEquipe(
+        req,
+        () => _acoesPerfil.guardarAtestado(envio, _quemMandou(req, admin)),
+        aoDarErrado: AcoesPerfil.lugarDe(envio.campos),
+        // O navegador não devolve o arquivo para o campo.
+        dica: envio.arquivos.isEmpty ? null : 'Escolha a foto de novo.',
+      ),
+    );
   }
 
   /// Monta o arquivo com tudo o que está no banco e manda para baixar.
@@ -891,6 +946,117 @@ class ServidorPainel {
     }
   }
 
+  static const _acaoDaEquipe = '/acao/equipe/';
+
+  QuemMandou _quemMandou(HttpRequest req, UsuarioCampo? admin) =>
+      (admin: admin, origem: _origemDoPedido(req));
+
+  Future<void> _irParaEquipe(
+    HttpRequest req,
+    Map<String, String> lugar, {
+    String? ok,
+    String? erro,
+  }) => _redirecionar(
+    req,
+    aba: 'equipe',
+    ok: ok,
+    erro: erro,
+    extra: lugar,
+    comFiltros: false,
+  );
+
+  /// Grava e volta para onde a ação disser, ou para [aoDarErrado]. A [dica] vai
+  /// depois do que deu errado.
+  Future<void> _gravarEquipe(
+    HttpRequest req,
+    Future<DepoisDaPessoa> Function() gravar, {
+    required Map<String, String> aoDarErrado,
+    String? dica,
+  }) async {
+    Future<void> recusar(String erro, {bool conferir = false}) => _irParaEquipe(
+      req,
+      {...aoDarErrado, if (conferir) 'conferir': '1'},
+      erro: [erro, ?dica].join(' '),
+    );
+    try {
+      final depois = await gravar();
+      await _irParaEquipe(req, depois.lugar, ok: depois.ok);
+    } on ValorForaDoComumException catch (erro) {
+      await recusar(
+        '${comPonto(erro.frase)} Se está certo, marque "Conferi" e salve de '
+        'novo.',
+        conferir: true,
+      );
+    } on DadoInvalidoException catch (erro) {
+      await recusar(comPonto(erro.frase));
+    } on SystemAgroException catch (erro) {
+      await recusar(fraseNaTela(erro));
+    } on FormatException catch (erro) {
+      await recusar(erro.message);
+    }
+  }
+
+  /// O que a tela Equipe grava sobre as pessoas. O login e a senha ficam em
+  /// [_tratarPost].
+  Future<void> _tratarEquipe(
+    HttpRequest req,
+    Map<String, List<String>> form,
+    UsuarioCampo? admin,
+  ) async {
+    final quem = _quemMandou(req, admin);
+    const pessoas = {'ver': 'pessoas'};
+    const temporarios = {'ver': 'temporarios'};
+    final (gravar, aoDarErrado) = switch (req.uri.path.substring(
+      _acaoDaEquipe.length,
+    )) {
+      'nova-pessoa' => (_acoesPessoas.cadastrar, pessoas),
+      'mudar-pessoa' => (
+        _acoesPessoas.mudar,
+        {...pessoas, 'pessoa_id': ?_campoOpcional(form, 'pessoa_id')},
+      ),
+      'alternar-pessoa' => (_acoesPessoas.alternar, pessoas),
+      'marcadas' => (_acoesPessoas.comAsMarcadas, pessoas),
+      'dar-acesso' => (
+        _acoesPessoas.darAcesso,
+        {...pessoas, 'dar': AcoesPessoas.quemVaiGanharPin(form)},
+      ),
+      'chegada' => (_acoesPessoas.chegaram, temporarios),
+      'saida' => (_acoesPessoas.sairam, temporarios),
+      'voltou' => (_acoesPessoas.voltou, temporarios),
+      'dias' => (
+        _acoesPerfil.marcarODia,
+        {'ver': 'dias', 'dia': ?_campoOpcional(form, 'dia')},
+      ),
+      'marcar-dias' => (_acoesPerfil.marcarDias, AcoesPerfil.lugarDe(form)),
+      'tirar-atestado' => (
+        _acoesPerfil.tirarAtestado,
+        AcoesPerfil.lugarDe(form),
+      ),
+      'salario' => (
+        _acoesPerfil.salvarSalario,
+        AcoesPerfil.lugarDe(form, parte: 'salario'),
+      ),
+      'tirar-salario' => (
+        _acoesPerfil.tirarSalario,
+        AcoesPerfil.lugarDe(form, parte: 'salario'),
+      ),
+      _ => (null, pessoas),
+    };
+    if (gravar == null) {
+      await _tratarPost(req, form, admin);
+      return;
+    }
+    await _gravarEquipe(req, () {
+      if (aoDarErrado['parte'] == 'salario') {
+        final problema = _problemaParaMexerNaFolha(admin, _cookieSessao(req));
+        if (problema != null) {
+          throw FormatException(problema);
+        }
+      }
+      return gravar(form, quem);
+    }, aoDarErrado: aoDarErrado);
+  }
+
   Future<void> _tratarPost(
     HttpRequest req,
     Map<String, List<String>> form,
@@ -947,45 +1113,15 @@ class ServidorPainel {
           final ok = await _acoesCorrecoes.excluir(form, por: por);
           await _redirecionar(req, aba: 'correcoes', ok: ok, extra: parte);
 
+        // Em Aprovações dá para cadastrar quem falta sem sair da tela.
         case '/acao/equipe/nova-pessoa':
-        case '/acao/equipe/mudar-pessoa':
-        case '/acao/equipe/alternar-pessoa':
-        case '/acao/equipe/chegada':
-        case '/acao/equipe/saida':
-        case '/acao/equipe/voltou':
-          // Em Aprovações dá para cadastrar quem falta sem sair da tela.
-          final deAprovacoes = _campoOpcional(form, 'voltar') == 'aprovacoes';
-          abaDestino = deAprovacoes ? 'aprovacoes' : 'equipe';
-          parte = deAprovacoes
-              ? const {}
-              : switch (caminho) {
-                  '/acao/equipe/chegada' ||
-                  '/acao/equipe/saida' ||
-                  '/acao/equipe/voltou' => const {'ver': 'temporarios'},
-                  '/acao/equipe/mudar-pessoa' => {
-                    'ver': 'pessoas',
-                    'pessoa_id': ?_campoOpcional(form, 'pessoa_id'),
-                  },
-                  _ => const {'ver': 'pessoas'},
-                };
-          final quem = (admin: admin, origem: _origemDoPedido(req));
-          final depois = await switch (caminho) {
-            '/acao/equipe/nova-pessoa' => _acoesPessoas.cadastrar(form, quem),
-            '/acao/equipe/mudar-pessoa' => _acoesPessoas.mudar(form, quem),
-            '/acao/equipe/alternar-pessoa' => _acoesPessoas.alternar(
-              form,
-              quem,
-            ),
-            '/acao/equipe/chegada' => _acoesPessoas.chegaram(form, quem),
-            '/acao/equipe/saida' => _acoesPessoas.sairam(form, quem),
-            _ => _acoesPessoas.voltou(form, quem),
-          };
-          await _redirecionar(
-            req,
-            aba: abaDestino,
-            ok: depois.ok,
-            extra: deAprovacoes ? const {} : {'ver': depois.ver},
+          abaDestino = 'aprovacoes';
+          final depois = await _acoesPessoas.cadastrar(
+            form,
+            _quemMandou(req, admin),
+            rapido: true,
           );
+          await _redirecionar(req, aba: 'aprovacoes', ok: depois.ok);
 
         case '/acao/equipe/alternar-trabalhador':
           abaDestino = 'equipe';
@@ -1066,14 +1202,25 @@ class ServidorPainel {
           };
           await _redirecionar(req, aba: 'equipe', ok: ok, extra: parte);
 
-        case '/acao/folha/abrir':
-          abaDestino = 'folha';
-          await _abrirFolha(req, form, admin);
-          await _redirecionar(req, aba: 'folha');
-
-        case '/acao/folha/fechar':
-          _acoesFolha.fechar(_cookieSessao(req));
-          await _redirecionar(req, aba: 'folha', ok: 'Folha fechada.');
+        case '/acao/folha/abrir' || '/acao/folha/fechar':
+          // O salário do perfil abre com a mesma senha, e volta para lá.
+          final doPerfil = form.containsKey('pessoa_id');
+          final abrir = caminho == '/acao/folha/abrir';
+          abaDestino = doPerfil ? 'equipe' : 'folha';
+          parte = doPerfil
+              ? AcoesPerfil.lugarDe(form, parte: 'salario')
+              : const {};
+          if (abrir) {
+            await _abrirFolha(req, form, admin);
+          } else {
+            _acoesFolha.fechar(_cookieSessao(req));
+          }
+          await _redirecionar(
+            req,
+            aba: abaDestino,
+            ok: abrir ? null : 'Folha fechada.',
+            extra: abrir || !doPerfil ? parte : AcoesPerfil.lugarDe(form),
+          );
 
         case '/acao/folha/importar-confirmar':
           abaDestino = 'folha';
@@ -1157,43 +1304,11 @@ class ServidorPainel {
         case '/acao/cadastro-trabalhador':
           abaDestino = 'equipe';
           parte = const {'ver': 'celular'};
-          final nome = _campo(form, 'nome');
-          final pin = _campo(form, 'pin');
-          final trabalhador = await _autenticacaoCampo.criarUsuario(
-            nome: nome,
-            papel: PapelUsuario.trabalhador,
-            segredo: pin,
-            por: por,
-            porId: admin?.id,
-            origem: _origemDoPedido(req),
+          final depois = await _acoesPessoas.novoTrabalhador(
+            form,
+            _quemMandou(req, admin),
           );
-          _repos.auditoria.registrar(
-            tabela: 'usuario_campo',
-            chaveRegistro: '${trabalhador.id}',
-            acao: 'CADASTRO',
-            resumo: 'Trabalhador ${trabalhador.nome}',
-            origem: por,
-          );
-          try {
-            await garantirPessoaDoLogin(
-              _repos.pessoas,
-              usuarioCampoId: trabalhador.id!,
-              nome: trabalhador.nome,
-            );
-          } catch (erro, pilha) {
-            // O trabalhador já foi criado; o celular liga na próxima abertura.
-            RegistroErros.registrar(
-              'ligar trabalhador #${trabalhador.id} na equipe',
-              erro,
-              pilha,
-            );
-          }
-          await _redirecionar(
-            req,
-            aba: 'equipe',
-            ok: '"${trabalhador.nome}" já pode entrar no celular com o PIN.',
-            extra: parte,
-          );
+          await _redirecionar(req, aba: 'equipe', ok: depois.ok, extra: parte);
 
         case '/acao/trocar-pin-trabalhador':
           abaDestino = 'equipe';
@@ -2499,12 +2614,13 @@ class ServidorPainel {
     String? erro,
     Map<String, String> extra = const {},
     String? ancora,
+    bool comFiltros = true,
   }) async {
     final destino = Uri(
       path: '/',
       queryParameters: {
         for (final MapEntry(:key, :value) in {
-          ..._lugarNaTela(req, aba),
+          if (comFiltros) ..._lugarNaTela(req, aba),
           ...extra,
           'aba': aba,
           'ok': ?ok,

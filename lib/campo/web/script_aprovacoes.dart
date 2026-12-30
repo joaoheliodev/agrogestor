@@ -653,6 +653,11 @@ function valorDosAlqueires(alqueires, alqueire) {
   return Math.floor((centesimos(alqueires) * centesimos(alqueire.valor) + 50) / 100) / 100;
 }
 
+function recebeSoClt(pe) {
+  const id = String(pe.pessoaId || pe.quemE || '');
+  return lista('pessoas').some((p) => p.soClt && String(p.id) === id);
+}
+
 // Quem é o nome que veio escrito à mão numa colheita. Já vem respondido,
 // menos quando alguém da equipe tem o mesmo primeiro nome: pode ser a mesma
 // pessoa.
@@ -722,10 +727,11 @@ function montarDecisao(no, l) {
     const tfoot = no.querySelector('.cartao__pessoas-rodape');
     tfoot.replaceChildren();
     if (!unidade) return;
-    const quantos = pessoasEdit
-      .filter((pe) => !(naColheita() && pe.quemE === 'tirar'))
+    const quantosDe = (turma) => turma
       .map((pe) => numero(pe.quantidade))
       .filter((q) => q !== null && !Number.isNaN(q) && q > 0);
+    const turma = pessoasEdit.filter((pe) => !(naColheita() && pe.quemE === 'tirar'));
+    const quantos = quantosDe(turma);
     if (!quantos.length) return;
     const somar = (numeros) => numeros.reduce((t, n) => t + centesimos(n), 0) / 100;
     const tr = document.createElement('tr');
@@ -734,8 +740,11 @@ function montarDecisao(no, l) {
     const tdQtd = document.createElement('td');
     tdQtd.textContent = formatar(somar(quantos), 2) + ' ' + (emQuilos() ? 'kg' : unidade);
     if (naColheita()) {
-      const alqueires = quantos.map((q) => emAlqueires(q, emQuilos(), alqueire)).filter((q) => q !== null);
-      const valores = alqueires.map((q) => valorDosAlqueires(q, alqueire)).filter((v) => v !== null);
+      const alqueiresDe = (quais) => quais.map((q) => emAlqueires(q, emQuilos(), alqueire)).filter((q) => q !== null);
+      const alqueires = alqueiresDe(quantos);
+      // Quem recebe só CLT conta nos alqueires, e não no dinheiro.
+      const valores = alqueiresDe(quantosDe(turma.filter((pe) => !recebeSoClt(pe))))
+        .map((q) => valorDosAlqueires(q, alqueire)).filter((v) => v !== null);
       const mais = [];
       if (emQuilos() && alqueires.length) mais.push(formatar(somar(alqueires), 2) + ' alqueires');
       if (valores.length) mais.push(reais(somar(valores)));

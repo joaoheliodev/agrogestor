@@ -499,7 +499,7 @@ await caso('equipe: cadastra pessoa sem celular e desativa', async () => {
   await Promise.all([pa.waitForNavigation(), pa.click('#form-nova-pessoa button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
-  const linha = pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' });
+  const linha = pa.locator('#sec-pessoas-equipe tr', { has: pa.getByRole('link', { name: 'Beltrano Teste', exact: true, includeHidden: true }) });
   verdade(await linha.count() === 1, 'Beltrano Teste não apareceu na lista');
   const texto = await linha.innerText();
   verdade(texto.includes('Diarista'), 'dados errados: ' + texto);

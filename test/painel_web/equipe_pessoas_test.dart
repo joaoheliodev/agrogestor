@@ -201,7 +201,8 @@ void main() {
         });
         expect(
           r.erro,
-          'Já existe "Ana Teste" na equipe.',
+          'Já existe "Ana Teste" na equipe. Se é outra pessoa, escreva o '
+          'sobrenome ou o apelido, para não misturar as duas.',
           reason: '$acao $nome',
         );
         expect(r.ver, 'pessoas');

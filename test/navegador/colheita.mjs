@@ -211,8 +211,8 @@ await caso('vírgula esquecida pede para conferir, e a correção não se perde'
 
 await caso('quem era novo virou temporário, e a colheita abre pelo link', async () => {
   await abrir('/?aba=equipe&ver=temporarios');
-  igual(await pc.getByText('Zeca Novo', { exact: true }).count(), 1, 'Zeca na equipe');
-  igual(await pc.getByText('Paulo', { exact: true }).count(), 0, 'Paulo repetido');
+  igual(await pc.getByRole('link', { name: 'Zeca Novo', exact: true }).count(), 1, 'Zeca na equipe');
+  igual(await pc.getByRole('link', { name: 'Paulo', exact: true }).count(), 0, 'Paulo repetido');
   await abrir('/?aba=aprovacoes&situacao=aprovado');
   await pc.getByText('Ver na Colheita').first().click();
   contem(await pc.innerText('h2#titulo-onde-colheu'), 'Corrigir a colheita de');

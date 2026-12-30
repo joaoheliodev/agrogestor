@@ -430,6 +430,8 @@ a {
   min-width: 0;
   max-width: 82rem;
   padding: 1.25rem 1rem 4rem;
+  /* Uma palavra sem fim, de uma tecla presa, quebra em vez de alargar a tela. */
+  overflow-wrap: break-word;
 }
 
 .cc-main:focus {
@@ -503,6 +505,7 @@ a {
 }
 
 .cc-aviso__titulo {
+  overflow-wrap: anywhere;
   font-weight: 700;
 }
 
@@ -627,6 +630,7 @@ h3.cc-section-title,
   align-items: end;
   justify-content: space-between;
   gap: 0.5rem 1.25rem;
+  overflow-wrap: anywhere;
 }
 
 .cc-subtext {
@@ -1081,6 +1085,7 @@ fieldset.cc-parte {
 }
 
 .cc-label {
+  overflow-wrap: anywhere;
   font-size: 1rem;
   font-weight: 700;
 }
@@ -1934,6 +1939,174 @@ p.cc-alert-explain {
   overflow-wrap: anywhere;
 }
 
+/* ------------------------------------------------------------ equipe */
+
+/* Aqui a coluna cresceria com a palavra: ela quebra, sem espremer os nomes. */
+.cc-tabela .cc-nome {
+  min-width: 7rem;
+  overflow-wrap: anywhere;
+}
+
+/* Sem espaço para dois lados, o formulário fica embaixo da lista. Com alguém
+   escolhido, ou depois de um erro, ele sobe para junto do recado. */
+@media (max-width: 79.99rem) {
+  .cc-grid-equipe > .cc-ficha--antes {
+    order: -1;
+  }
+}
+
+/* A coluna da caixa de marcar tem só o tamanho do dedo. */
+.cc-tabela .cc-marcar {
+  width: 2.75rem;
+  padding-right: 0.25rem;
+}
+
+/* O que fazer com a lista de cima fica à mão enquanto ela rola. */
+.cc-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--linha);
+  background: var(--fundo);
+}
+
+.cc-barra .cc-actions-row {
+  margin-top: 0.25rem;
+}
+
+.cc-aviso-do-nome {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--raio);
+  background: var(--amarelo-claro);
+  color: var(--amarelo-tinta);
+}
+
+.cc-perfil {
+  margin-bottom: 1.75rem;
+}
+
+.cc-perfil__observacao {
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+/* A chamada do dia: as três escolhas perto do nome. */
+.cc-chamada {
+  max-width: 46rem;
+}
+
+.cc-escolha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.cc-tabela .cc-escolha .cc-check-card {
+  gap: 0.5rem;
+  margin-left: 0;
+}
+
+/* A folhinha do mês. O dia normal não tem cor: a falta é a única que grita. */
+.cc-calendario {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.cc-calendario th {
+  padding: 0.25rem 0;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.cc-calendario abbr {
+  text-decoration: none;
+}
+
+.cc-dia {
+  position: relative;
+  height: 3.75rem;
+  padding: 0;
+  border-radius: var(--raio);
+  background: var(--papel);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  vertical-align: top;
+}
+
+.cc-dia > * {
+  display: grid;
+  align-content: space-between;
+  height: 100%;
+  padding: 0.25rem 0.5rem;
+  line-height: 1.3;
+}
+
+.cc-dia > label {
+  cursor: pointer;
+}
+
+.cc-dia input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cc-dia__numero {
+  font-variant-numeric: tabular-nums;
+}
+
+.cc-dia__palavra {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  text-overflow: ellipsis;
+}
+
+.cc-dia__letra {
+  display: none;
+}
+
+.cc-dia--faltou {
+  background: var(--cereja-clara);
+  color: var(--cereja);
+}
+
+.cc-dia--faltou .cc-dia__palavra {
+  font-weight: 700;
+}
+
+.cc-dia--atestado {
+  background: var(--faixa);
+}
+
+.cc-dia--depois {
+  background: none;
+  color: var(--linha-forte);
+}
+
+.cc-dia:has(input:checked) {
+  background: var(--folha-clara);
+  box-shadow: inset 0 0 0 3px var(--folha);
+}
+
+.cc-dia:has(input:focus-visible) {
+  outline: 3px solid var(--folha);
+  outline-offset: 2px;
+}
+
+.cc-legenda {
+  display: none;
+  margin-top: 0.5rem;
+  color: var(--tinta-2);
+}
+
 /* ------------------------------------------------------------ abas, ajuda */
 
 .cc-tabs-bar {
@@ -2185,6 +2358,33 @@ code {
   .cc-resumo dd {
     font-size: 1.3125rem;
     overflow-wrap: anywhere;
+  }
+
+  /* No celular o dia é estreito: a letra no lugar da palavra, que só o leitor
+     de tela lê. */
+  .cc-dia {
+    height: 3.25rem;
+  }
+
+  .cc-dia > * {
+    justify-items: center;
+    padding-inline: 0;
+  }
+
+  .cc-dia__letra {
+    display: block;
+    font-weight: 700;
+  }
+
+  .cc-dia__palavra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .cc-legenda {
+    display: block;
   }
 }
 
