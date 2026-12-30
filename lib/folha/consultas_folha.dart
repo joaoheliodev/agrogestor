@@ -149,7 +149,7 @@ List<LancamentoFolha> historicoDoFuncionario(
   String funcionario,
   int ano,
 ) {
-  final chave = normalizar(funcionario);
+  final chave = chaveDoFuncionario(funcionario);
   return [
     for (final l in dados.lancamentos)
       if (l.mes.ano == ano && l.chaveFuncionario == chave) l,

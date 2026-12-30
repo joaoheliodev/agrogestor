@@ -11,6 +11,8 @@ const linhasDaColheita =
     "AND s.unidade_producao = '$unidadeColheita' "
     'AND (sp.quantidade IS NOT NULL OR sp.peso_kg IS NOT NULL)';
 
+const _daBalanca = '(s.id_importacao_balanca IS NOT NULL)';
+
 /// Último [coluna] anotado para o talhão até o dia do serviço.
 String _emVigor(String coluna) =>
     '(SELECT m.$coluna FROM talhao_alqueire m '
@@ -21,6 +23,9 @@ String _emVigor(String coluna) =>
 /// Refaz a conta da colheita que ainda não foi paga: põe em cada linha o peso
 /// e o valor do alqueire em vigor no dia e, no que veio em quilos, calcula os
 /// alqueires. O que já foi pago não muda.
+///
+/// No que veio do arquivo da balança só entra o valor: o peso do alqueire muda
+/// durante o dia, e os alqueires são a soma das pesagens.
 ///
 /// Roda dentro da transação de quem gravou o serviço ou a medida. Limita a
 /// [servicoId], [talhaoIds] ou [pessoaId] e devolve quantas linhas mudaram.
@@ -38,7 +43,8 @@ Future<int> medirColheita(
   ].join(' AND ');
   final mudou = await t.execute(
     'UPDATE $linhasDaColheita '
-    'SET sp.peso_alqueire_kg = ${_emVigor('peso_kg')}, '
+    'SET sp.peso_alqueire_kg = IF($_daBalanca, sp.peso_alqueire_kg, '
+    '${_emVigor('peso_kg')}), '
     'sp.valor_alqueire = ${_emVigor('valor')} '
     'WHERE $alvo',
   );
@@ -49,7 +55,7 @@ Future<int> medirColheita(
     'SET sp.quantidade = IF(sp.peso_alqueire_kg IS NULL, NULL, '
     'GREATEST(1, (sp.peso_kg * 20000 + sp.peso_alqueire_kg * 100) '
     'DIV (sp.peso_alqueire_kg * 200)) / 100) '
-    'WHERE sp.peso_kg IS NOT NULL AND $alvo',
+    'WHERE sp.peso_kg IS NOT NULL AND NOT $_daBalanca AND $alvo',
   );
   return mudou.affectedRows.toInt();
 }

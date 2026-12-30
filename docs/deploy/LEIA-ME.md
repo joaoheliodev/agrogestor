@@ -159,6 +159,8 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/gastos.sql
    dart run tool/aplicar_sql.dart banco/colheita.sql
    dart run tool/aplicar_sql.dart banco/dose_precisa.sql
+   dart run tool/aplicar_sql.dart banco/balanca.sql
+   dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -488,6 +490,45 @@ site que está no ar continua funcionando depois deles.
 O celular dos funcionários pega a tela nova sozinho na próxima vez que abrir com
 sinal. Os serviços da colheita passam a contar em `alqueires`.
 
+### Arquivo da balança (dezembro de 2026)
+
+Esta versão precisa do `banco/balanca.sql`, que guarda os arquivos da balança e
+quem é quem neles. Ele vem depois do `banco/colheita.sql`, só acrescenta, pode
+rodar de novo, e o site que está no ar continua funcionando depois dele.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/balanca.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                   # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
+4. Confira os talhões em **Cadastros** antes do primeiro arquivo: a tela pergunta
+   qual é cada talhão da balança, e ele precisa estar na lista.
+
+### Contagem do galpão, vários equipamentos e fotos do celular (dezembro de 2026)
+
+Esta versão precisa do `banco/contagem_equipamentos_fotos.sql`, que cria quatro
+tabelas: a das contagens, a de quanto cada equipamento fez e as duas das fotos.
+Ele só acrescenta, pode rodar de novo, em qualquer ordem com o da balança, e o
+site que está no ar continua funcionando depois dele.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql   # pede a senha do admin
+   dart run bin/testar_conexao.dart                                       # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
+
+O celular dos funcionários pega a tela nova, com as fotos, na próxima vez que
+abrir com sinal. O painel aberto no computador (`--mysql`) passa a pedir a senha
+do administrador: veja "Abrir o painel no computador", no fim deste guia.
+
 ### Menu do lado esquerdo, tela inicial e cópia dos dados (23/12/2026)
 
 Esta versão precisa do `banco/anos_de_uso.sql` no banco que já está no ar. Ele
@@ -591,14 +632,19 @@ documento ou valor entra na mesma lista.
   mesmo endereço bloqueiam o endereço.
 - O painel só abre com senha de administrador (sessão de 12 horas); o
   trabalhador só entra no caderno do campo, com PIN (sessão de 30 dias).
+- No computador com `--mysql`, assim que existe um administrador ativo no
+  banco, o painel local também passa a pedir a senha dele. Os cookies continuam
+  `HttpOnly` e `SameSite=Strict`, mas sem `Secure` (porque no computador o
+  endereço é `http://127.0.0.1`). A folha e a gestão de administradores
+  continuam só no site na internet.
 - Criar, desativar ou trocar a senha de administrador: só o dono
   (`SYSTEMAGRO_DONO`), com a senha dele digitada de novo. Senha errada nessa
   hora conta como erro de login.
 - Folha: só o dono, só online, com a senha de novo; fecha em 10 minutos
   parada. Nenhum valor nem nome da folha vai para os logs, e o nome do
   funcionário não aparece no endereço da página.
-- Cookie `Secure`, `HttpOnly` e `SameSite=Strict`; pedido vindo de outro site
-  ou para outro endereço é recusado.
+- Cookie `Secure`, `HttpOnly` e `SameSite=Strict` (online); pedido vindo de
+  outro site ou para outro endereço é recusado.
 - Telas com dados da fazenda não ficam guardadas no navegador; o aparelho só
   guarda a tela do caderno do campo (sem dados) para abrir sem sinal.
 - `--exemplo` (usuários de teste com PIN conhecido) é recusado com o banco e
@@ -607,6 +653,30 @@ documento ou valor entra na mesma lista.
   dos dados** no painel (ou `dart run tool/copia_de_seguranca.dart` no
   computador): um `.zip` com todas as tabelas, sem senha, PIN nem folha. Para
   voltar num banco novo e vazio, `dart run tool/voltar_copia.dart arquivo.zip`.
+
+### Abrir o painel no computador
+
+- **Em memória** (`dart run bin/painel.dart` ou `dart run bin/caderno.dart --web`,
+  sem `--mysql`): continua aberto sem senha, mesmo se houver usuários criados no
+  teste.
+- **Com o MySQL** (`dart run bin/painel.dart --mysql` ou
+  `dart run bin/caderno.dart --mysql --web`):
+  - Enquanto não existir nenhum administrador ativo no banco, o painel abre sem
+    senha para o primeiro uso (e o aviso no terminal mostra que a senha está
+    desligada).
+  - Assim que o primeiro administrador ativo for criado (por exemplo com
+    `dart run bin/campo.dart --mysql --usuarios`), o painel local passa a pedir
+    a senha dele no próximo acesso — sem precisar reiniciar — e continua pedindo
+    daí em diante.
+  - Se o banco cair durante o uso, o painel responde `503` ("O sistema está sem
+    o banco de dados") e nunca abre sem conferir a senha.
+  - A opção **Minha senha** aparece em **Equipe** para o administrador logado;
+    criar, desativar ou trocar a senha de outros administradores continua pelo
+    terminal (`bin/campo.dart --mysql --usuarios`) ou pelo site online (dono),
+    e a **Folha** continua só no site online.
+  - Para manter a sessão entre reinícios no computador, defina
+    `CAMPO_CHAVE_SESSAO` (pelo menos 16 letras) no `.env` ou no ambiente; se
+    não estiver definida, uma chave nova é gerada ao abrir.
 
 ---
 

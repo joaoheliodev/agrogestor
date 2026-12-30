@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 
 /// Equipamento usado para aplicar calda nos talhões.
 ///
@@ -72,16 +73,15 @@ abstract class Aplicador extends Entidade {
   /// Mostra `não informada` quando nenhuma capacidade foi cadastrada.
   String get capacidadeMaximaTexto {
     var partes = [
-      if (capacidadeMaximaL != null) '${_numero(capacidadeMaximaL!)} L',
-      if (capacidadeMaximaKg != null) '${_numero(capacidadeMaximaKg!)} kg',
+      if (capacidadeMaximaL case final litros?) '${quantidadeBr(litros)} L',
+      if (capacidadeMaximaKg case final quilos?) '${quantidadeBr(quilos)} kg',
     ];
     return partes.isEmpty ? 'não informada' : partes.join(' / ');
   }
 
-  /// Mostra `70` em vez de `70.0` quando o valor não tem casas decimais.
-  static String _numero(double valor) => valor == valor.truncateToDouble()
-      ? valor.toInt().toString()
-      : valor.toString();
+  /// Nome curto, com o tipo na frente: `Trator Valtra`, `Bomba costal 3`.
+  String get nome =>
+      nomeComRotulo('${tipo[0].toUpperCase()}${tipo.substring(1)}');
 
   /// Nome para mostrar nas listas: o [rotulo] do tipo (ex.: `Drone`) seguido do
   /// modelo ou, se não houver modelo, do id.

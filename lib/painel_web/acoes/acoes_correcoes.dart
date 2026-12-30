@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/cli/leitura.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/exceptions/exclusao_negada_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
+import 'package:caderno_fazenda/galpao/contagem_service.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
@@ -178,6 +179,7 @@ class AcoesCorrecoes {
          _repos.operacoes,
          _repos.aplicacoes,
          servicos: _repos.servicos,
+         temNoGalpao: ContagemService(_repos).temRegistro,
        ),
        _talhaoService = TalhaoService(_repos.areas, _repos.talhoes);
 

@@ -1,3 +1,4 @@
+import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/dose_invalida_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
@@ -8,6 +9,7 @@ import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/logica/totais_desperdicio.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_aplicador.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
 import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
@@ -23,6 +25,14 @@ import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
 import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/resultado_aplicacao.dart';
+
+/// Quanto um dos equipamentos fez, como a pessoa escreveu. A calda pode faltar
+/// quando o produto é sólido.
+typedef ParteDoEquipamento = ({
+  int aplicadorId,
+  double hectares,
+  double? taxaLitrosPorHa,
+});
 
 /// Caso de uso principal do sistema: registrar uma aplicação.
 ///
@@ -80,6 +90,10 @@ class AplicacaoService {
   /// aplicador tem a capacidade cadastrada (a do trator ainda não foi
   /// levantada); sem ela ficam nulas.
   ///
+  /// Quando vários equipamentos trabalharam, a [divisao] diz quantos hectares
+  /// cada um fez e a calda dele: ela vale no lugar de [aplicadorId] e
+  /// [taxaLitrosPorHa], e precisa somar a área dos talhões.
+  ///
   /// Lança `RegistroNaoEncontradoException` para id que não existe,
   /// `DadoInvalidoException` para dado inválido (taxa, unidade, lista vazia,
   /// horas negativas...) e [DoseInvalidaException] para dose inválida. Nada é
@@ -90,31 +104,44 @@ class AplicacaoService {
     required int aplicadorId,
     required List<int> talhaoIds,
     required List<DoseInformada> doses,
-    required double taxaLitrosPorHa,
+    required double? taxaLitrosPorHa,
+    List<ParteDoEquipamento> divisao = const [],
     double? horasAteChuva,
     MotivoReaplicacao? motivoReaplicacao,
     String? observacao,
     bool confirmado = false,
   }) async {
-    _exigirTaxa(taxaLitrosPorHa);
-    conferirDataDaAplicacao(data);
-    if (!confirmado && taxaLitrosPorHa > taxaCaldaMaximaComum) {
-      throw ValorForaDoComumException(
-        'taxa (L/ha)',
-        '${taxaLitrosPorHa.toStringAsFixed(0)} L/ha de calda é muito; drone '
-            'usa 10 a 20 e trator 200 a 600. Confira se não sobrou um zero',
-      );
+    if (divisao.isEmpty) {
+      _exigirTaxa(taxaLitrosPorHa);
     }
+    conferirDataDaAplicacao(data);
 
     final operacao = await _operacoes.exigirPorId(operacaoId, 'operação');
-    final aplicador = await _aplicadores.exigirPorId(aplicadorId, 'aplicador');
     final talhoes = await _buscarTalhoes(talhaoIds);
-    final itens = await _montarItens(doses, taxaLitrosPorHa);
+    final equipamentos = await _montarDivisao(divisao, talhoes);
+    final aplicador =
+        equipamentos.firstOrNull?.aplicador ??
+        await _aplicadores.exigirPorId(aplicadorId, 'aplicador');
+    if (!confirmado) {
+      _conferirTaxa(taxaLitrosPorHa);
+      equipamentos.map((e) => e.taxaLitrosPorHa).forEach(_conferirTaxa);
+    }
+    final taxa = equipamentos.isEmpty
+        ? taxaLitrosPorHa
+        : _taxaMedia(equipamentos);
+    final itens = await _montarItens(doses, taxa ?? _semCalda);
+    if (taxa == null && itens.any(_vaiEmCalda)) {
+      throw DadoInvalidoException(
+        'calda',
+        'escreva quantos litros por hectare cada equipamento usou',
+      );
+    }
 
     final aplicacao = Aplicacao(
       data: data,
       operacao: operacao,
       aplicador: aplicador,
+      equipamentos: equipamentos,
       talhoes: talhoes,
       insumos: itens,
       observacao: observacao,
@@ -122,7 +149,7 @@ class AplicacaoService {
       motivoReaplicacao: motivoReaplicacao,
     );
 
-    final carga = _carga(aplicacao, taxaLitrosPorHa);
+    final carga = _carga(aplicacao, taxa ?? _semCalda);
     final chuva = decisaoDeChuva(aplicacao);
     if (chuva == DecisaoChuva.reaplicar) {
       aplicacao.motivoReaplicacao ??= MotivoReaplicacao.chuva;
@@ -244,10 +271,70 @@ class AplicacaoService {
     }
   }
 
-  void _exigirTaxa(double taxa) {
-    if (!taxa.isFinite || taxa <= 0) {
+  void _exigirTaxa(double? taxa) {
+    if (taxa == null || !taxa.isFinite || taxa <= 0) {
       throw DadoInvalidoException('taxa (L/ha)', 'deve ser maior que zero');
     }
+  }
+
+  static void _conferirTaxa(double? taxa) {
+    if (taxa != null && taxa > taxaCaldaMaximaComum) {
+      throw ValorForaDoComumException(
+        'taxa (L/ha)',
+        '${taxa.toStringAsFixed(0)} L/ha de calda é muito; drone usa 10 a 20 e '
+            'trator 200 a 600. Confira se não sobrou um zero',
+      );
+    }
+  }
+
+  /// No lugar da taxa quando só tem produto sólido, que não vai em calda.
+  static const _semCalda = 1.0;
+
+  /// O que cada equipamento fez. A soma tem que dar a área dos [talhoes].
+  Future<List<AplicacaoAplicador>> _montarDivisao(
+    List<ParteDoEquipamento> divisao,
+    List<Talhao> talhoes,
+  ) async {
+    if (divisao.isEmpty) {
+      return const [];
+    }
+    final partes = [
+      for (final d in divisao)
+        AplicacaoAplicador(
+          aplicador: await _aplicadores.exigirPorId(
+            d.aplicadorId,
+            'equipamento',
+          ),
+          hectares: d.hectares,
+          taxaLitrosPorHa: d.taxaLitrosPorHa,
+        ),
+    ];
+    final soma = partes.fold<double>(0, (s, p) => s + p.hectares);
+    final area = talhoes.fold<double>(0, (s, t) => s + t.hectares);
+    if ((soma - area).abs() > folgaDaDivisaoHa + 1e-9) {
+      throw DadoInvalidoException(
+        'hectares de cada equipamento',
+        'somam ${formatarCompacto(soma)} ha, e os talhões marcados têm '
+            '${formatarCompacto(area)} ha',
+      );
+    }
+    return partes;
+  }
+
+  /// A calda de todos os equipamentos espalhada na área toda, ou nula se
+  /// faltou a de algum.
+  static double? _taxaMedia(List<AplicacaoAplicador> equipamentos) {
+    var litros = 0.0;
+    var hectares = 0.0;
+    for (final e in equipamentos) {
+      final taxa = e.taxaLitrosPorHa;
+      if (taxa == null) {
+        return null;
+      }
+      litros += taxa * e.hectares;
+      hectares += e.hectares;
+    }
+    return litros / hectares;
   }
 
   Future<List<Talhao>> _buscarTalhoes(List<int> ids) async {
@@ -314,17 +401,14 @@ class AplicacaoService {
   /// Passo 5: volume de calda = área x taxa. Só existe calda quando há insumo
   /// líquido; para aplicação só de sólidos o volume é nulo.
   double? _volumeDaCalda(Aplicacao aplicacao, double taxaLitrosPorHa) {
-    var temLiquido = false;
-    for (final item in aplicacao.insumos) {
-      if (item.unidade == UnidadeDose.litrosPorHectare) {
-        temLiquido = true;
-      }
-    }
-    if (!temLiquido) {
+    if (!aplicacao.insumos.any(_vaiEmCalda)) {
       return null;
     }
     return volumeCalda(aplicacao.areaTotalHa, taxaLitrosPorHa);
   }
+
+  static bool _vaiEmCalda(AplicacaoInsumo item) =>
+      item.unidade == UnidadeDose.litrosPorHectare;
 
   /// Passo 5: massa total, em kg, dos insumos sólidos; nula se não há sólido.
   double? _massaDeSolidos(Aplicacao aplicacao) {
@@ -345,13 +429,35 @@ class AplicacaoService {
     final volume = _volumeDaCalda(aplicacao, taxaLitrosPorHa);
     final massa = _massaDeSolidos(aplicacao);
     final aplicador = aplicacao.aplicador;
+    final equipamentos = aplicacao.equipamentos;
     return CargaAplicacao(
       volumeCaldaL: volume,
       massaProdutosKg: massa,
-      viagensCalda: _viagens(volume, aplicador.capacidadeMaximaL, 'L'),
-      viagensSolidos: _viagens(massa, aplicador.capacidadeMaximaKg, 'kg'),
+      viagensCalda: equipamentos.isEmpty || volume == null
+          ? _viagens(volume, aplicador.capacidadeMaximaL, 'L')
+          : _somarViagens([
+              for (final e in equipamentos)
+                _viagens(
+                  e.hectares * e.taxaLitrosPorHa!,
+                  e.aplicador.capacidadeMaximaL,
+                  'L',
+                ),
+            ]),
+      viagensSolidos: _somarViagens([
+        for (final (:aplicador, :parte) in aplicacao.partes)
+          _viagens(
+            massa == null ? null : massa * parte,
+            aplicador.capacidadeMaximaKg,
+            'kg',
+          ),
+      ]),
     );
   }
+
+  /// As viagens de todos os equipamentos, ou nula se faltou a conta de algum.
+  static int? _somarViagens(List<int?> viagens) => viagens.contains(null)
+      ? null
+      : viagens.fold<int>(0, (soma, v) => soma + v!);
 
   /// Passo 6: quantas viagens o aplicador faz para levar a [quantidade]. É
   /// nulo quando não há o que levar ou quando o aplicador não tem a

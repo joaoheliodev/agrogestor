@@ -186,11 +186,15 @@ class TabelaDeDados {
 /// Tabelas esvaziadas, na ordem em que são apagadas: quem aponta para outra
 /// tabela (chave estrangeira) sai antes dela.
 const tabelasParaLimpar = <TabelaDeDados>[
+  TabelaDeDados('pesagem_balanca', 'pesagens da balança'),
+  TabelaDeDados('balanca_pessoa', 'quem é quem na balança'),
+  TabelaDeDados('balanca_talhao', 'talhões na balança'),
   TabelaDeDados('servico_pessoa', 'pessoas e produção dos serviços'),
   TabelaDeDados('pagamento_colheita', 'acertos e adiantamentos da colheita'),
   TabelaDeDados('talhao_alqueire', 'peso e valor do alqueire dos talhões'),
   TabelaDeDados('servico_talhao', 'talhões dos serviços'),
   TabelaDeDados('servico', 'serviços aprovados'),
+  TabelaDeDados('importacao_balanca', 'arquivos da balança'),
   TabelaDeDados('lancamento_campo_item', 'insumos dos lançamentos do celular'),
   TabelaDeDados(
     'lancamento_campo_pessoa',
@@ -208,9 +212,15 @@ const tabelasParaLimpar = <TabelaDeDados>[
     'lancamento_campo_talhao',
     'talhões dos lançamentos do celular',
   ),
+  TabelaDeDados(
+    'lancamento_campo_foto_conteudo',
+    'conteúdo das fotos do celular',
+  ),
+  TabelaDeDados('lancamento_campo_foto', 'fotos das anotações do celular'),
   TabelaDeDados('lancamento_campo', 'lançamentos do celular'),
   TabelaDeDados('aplicacao_insumo', 'insumos das aplicações'),
   TabelaDeDados('aplicacao_talhao', 'talhões das aplicações'),
+  TabelaDeDados('aplicacao_aplicador', 'equipamentos das aplicações'),
   TabelaDeDados('aplicacao', 'aplicações'),
   TabelaDeDados('item_compra', 'itens das compras'),
   TabelaDeDados('compra', 'compras'),
@@ -228,6 +238,7 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('pessoa_equipe', 'pessoas da equipe'),
   TabelaDeDados('talhao', 'talhões'),
   TabelaDeDados('area', 'áreas'),
+  TabelaDeDados('contagem_galpao', 'contagens do galpão'),
   TabelaDeDados('insumo', 'insumos'),
   TabelaDeDados('aplicador', 'aplicadores'),
 ];

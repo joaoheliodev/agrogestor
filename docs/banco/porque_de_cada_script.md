@@ -148,7 +148,7 @@ mexer na restrição pelo nome depois.
 | `operacao` | `id_operacao` · `nome` VARCHAR(100) · `descricao` VARCHAR(255) NULL | `nome` UNIQUE | Tipo de trabalho: Adubação, Pulverização. Vocabulário fechado, sem duplicata. |
 | `aplicador` | `id_aplicador` · `modelo` VARCHAR(100) NOT NULL · `tipo` ENUM('trator','drone','bomba costal') NOT NULL · `capacidade_max_litros` DECIMAL(10,2) NULL · `capacidade_max_kg` DECIMAL(10,2) NULL | `CHECK` de cada capacidade: nula ou > 0 | O equipamento. A capacidade é o **máximo por viagem** (o programa usa para calcular quantas viagens). Pode ser nula quando ainda não foi levantada (é o caso do trator). |
 | `insumo` | `id_insumo` · `nome` VARCHAR(150) NOT NULL · `marca` VARCHAR(100) NULL · `tipo` VARCHAR(80) NOT NULL | PK | O produto aplicado. **Sem unidade de medida:** a unidade pertence à compra (`item_compra`) e à dose (`aplicacao_insumo`). |
-| `aplicacao` | `id_aplicacao` · `id_operacao` FK · `id_aplicador` FK · `data_aplicacao` DATE NOT NULL · `observacao` VARCHAR(255) NULL | FKs para `operacao` e `aplicador` | O fato central: uma operação feita num dia, com um aplicador. O próprio schema registra uma **pendência**: "um aplicador por aplicação (pendência dos dois equipamentos em aberto)". |
+| `aplicacao` | `id_aplicacao` · `id_operacao` FK · `id_aplicador` FK · `data_aplicacao` DATE NOT NULL · `observacao` VARCHAR(255) NULL | FKs para `operacao` e `aplicador` | O fato central: uma operação feita num dia, com um aplicador. O próprio schema registra uma **pendência**: "um aplicador por aplicação (pendência dos dois equipamentos em aberto)" (resolvida no SystemAgro, seção 9.7). |
 | `aplicacao_talhao` | `id_aplicacao` · `id_talhao` | PK composta (`id_aplicacao`, `id_talhao`) · FK `aplicacao` **ON DELETE CASCADE** · FK `talhao` | N:N: uma aplicação cobre vários talhões, e um talhão recebe várias aplicações. A regra "toda aplicação tem ao menos um talhão" **não** é do banco (ele só garante as chaves): é do programa. |
 | `aplicacao_insumo` | `id_aplicacao` · `id_insumo` · `dose_prevista` DECIMAL(10,3) NOT NULL · `dose_realizada` DECIMAL(10,3) NULL (13,6 no SystemAgro, `dose_precisa.sql`) · `unidade_dose` ENUM('L/ha','kg/ha') NOT NULL | PK composta · FK `aplicacao` **ON DELETE CASCADE** · FK `insumo` · `CHECK` doses ≥ 0 | N:N com atributos: a dose pertence ao **par** aplicação × insumo. `dose_realizada` fica vazia até a aplicação acontecer; **previsto × realizado é o desperdício**. |
 | `compra` | `id_compra` · `data_compra` DATE NOT NULL · `numero_nota` VARCHAR(50) NULL | PK | Cabeçalho da compra (a nota fiscal). |
@@ -1496,6 +1496,10 @@ triggers (531 e 519 linhas), o que é esperado.
 Registrado no próprio `schema.sql` como pendência ("pendência dos dois equipamentos em aberto"). Uma aplicação feita com trator
 **e** drone não cabe hoje. A solução seria uma tabela de ligação `aplicacao_aplicador` e mover `id_aplicador` para ela, o que
 exige migração dos dados e mudança no programa. Os 6 voos de drone do seed 04 foram deixados de fora por causa disso.
+
+**No SystemAgro** a tabela `aplicacao_aplicador` existe desde `banco/contagem_equipamentos_fotos.sql`: guarda os hectares e a
+calda de cada equipamento quando foram dois ou mais. Nada foi migrado: sem linha nela, vale o `aplicacao.id_aplicador`, e com
+linhas ele é uma delas.
 
 ### 9.8 Testes do código Dart que toca o banco
 

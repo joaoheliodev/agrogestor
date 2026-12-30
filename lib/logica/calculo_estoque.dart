@@ -64,6 +64,9 @@ class ResumoCalculoEstoque {
   });
 }
 
+/// As medidas em que a pessoa escreve o que chegou ou o que contou.
+const medidasDoGalpao = ['L', 'mL', 'kg', 'g', 'ton'];
+
 /// Converte uma [quantidade] recebida em estoque ou nota física para a base
 /// usada nas doses (`L` para `'L/ha'`, `kg` para `'kg/ha'`).
 ///
@@ -157,7 +160,7 @@ ResumoCalculoEstoque calcularSaldoEstoque({
     situacao = SituacaoEstoque.semUso;
   } else if (saldoAposReservado < 0) {
     situacao = SituacaoEstoque.faltaRepor;
-  } else if (entradas > 0 && saldoAposReservado <= base * 0.2) {
+  } else if (temEntradaRegistrada && saldoAposReservado <= base * 0.2) {
     situacao = SituacaoEstoque.estoqueBaixo;
   } else {
     situacao = SituacaoEstoque.disponivel;

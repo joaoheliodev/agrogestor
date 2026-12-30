@@ -586,10 +586,13 @@ void main() {
           lancar('Adubo 1a parcela'),
           recusa('Tipo de gasto: já existe um com esse nome'),
         );
-        await expectLater(
-          lancar('Uniforme', pessoas: [2147483647]),
-          recusa('Funcionário: um dos marcados não está mais na equipe'),
-        );
+        // O segundo nem cabe na coluna.
+        for (final ninguem in [2147483647, 9223372036854775807]) {
+          await expectLater(
+            lancar('Uniforme', pessoas: [ninguem]),
+            recusa('Funcionário: um dos marcados não está mais na equipe'),
+          );
+        }
         for (final (conta, valor) in [
           ('Cooperativa São José', 900.0),
           ('COOPERATIVA SAO JOSE', 950.0),
@@ -945,6 +948,29 @@ void main() {
         expect(dois.guias.map((g) => g.guiaInss), [300.12, 310]);
         expect(dois.ocorrencias.single.texto, 'Férias');
         expect(await _idsDaFolha(inicio.conexao!), containsAll(idAntes));
+
+        // De um mês para o outro o nome veio escrito de outro jeito, mas para o
+        // banco é o mesmo.
+        await inicio.repositorio.gravar(
+          dois.juntar(
+            DadosFolha(
+              lancamentos: const [
+                LancamentoFolha(
+                  mes: Competencia(2026, 3),
+                  funcionario: 'Mª Só',
+                ),
+                LancamentoFolha(
+                  mes: Competencia(2026, 4),
+                  funcionario: 'Ma So',
+                ),
+              ],
+            ),
+          ),
+        );
+        expect(
+          (await inicio.repositorio.carregar()).funcionarios,
+          hasLength(3),
+        );
 
         // Sai uma pessoa inteira.
         await inicio.repositorio.gravar(

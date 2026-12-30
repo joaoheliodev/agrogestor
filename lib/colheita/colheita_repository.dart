@@ -44,7 +44,7 @@ class TotalColheita {
   /// Parte do [valor] que já foi paga em acertos.
   final double pago;
 
-  /// Produções de talhão sem o peso do alqueire: as da balança ficam fora dos
+  /// Produções de talhão sem o peso do alqueire: as em quilos ficam fora dos
   /// [alqueires] e as contadas em alqueires, fora dos [quilos].
   final int semPeso;
 
@@ -83,6 +83,9 @@ class LancamentoColhido {
   /// Lançamento do celular que deu origem a este, quando houve.
   final int? lancamentoCampoId;
 
+  /// Arquivo da balança de onde este veio, quando foi o caso.
+  final int? importacaoBalancaId;
+
   const LancamentoColhido({
     required this.servicoId,
     required this.data,
@@ -91,6 +94,7 @@ class LancamentoColhido {
     required this.total,
     required this.pagas,
     this.lancamentoCampoId,
+    this.importacaoBalancaId,
   });
 }
 
@@ -101,11 +105,15 @@ class LinhaColheita {
   final int talhaoId;
   final ProducaoPessoa producao;
 
+  /// Veio do arquivo da balança, e não anotada à mão ou no celular.
+  final bool daBalanca;
+
   const LinhaColheita({
     required this.servicoId,
     required this.data,
     required this.talhaoId,
     required this.producao,
+    this.daBalanca = false,
   });
 }
 
@@ -261,6 +269,8 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
       for (final p in servico.pessoas)
         p.pago || !p.temProducao
             ? p
+            : servico.daBalanca
+            ? p.comValor(medida.valor)
             : p.medida(
                 pesoAlqueireKg: medida.pesoKg,
                 valorAlqueire: medida.valor,
@@ -314,6 +324,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
                 data: s.data,
                 talhaoId: s.talhaoIds.single,
                 producao: p,
+                daBalanca: s.daBalanca,
               ),
     ];
   }
@@ -416,6 +427,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
     final semConta = linhas.any(
       (l) =>
           !l.producao.pago &&
+          !l.daBalanca &&
           l.producao.pesoKg != null &&
           l.producao.pesoAlqueireKg != null &&
           MedidaDoDia.em(_medidas.values, l.talhaoId, l.data).pesoKg == null,
@@ -461,6 +473,7 @@ class ColheitaRepositoryMemoria implements ColheitaRepository {
           total: _somar(linhas),
           pagas: linhas.where((l) => l.producao.pago).length,
           lancamentoCampoId: servico.lancamentoCampoId,
+          importacaoBalancaId: servico.importacaoBalancaId,
         ),
       );
     }

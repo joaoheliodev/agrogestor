@@ -543,7 +543,7 @@ void main() {
         return carga(comDoses: [desconhecida]);
       });
 
-      expect(mensagemNegativa, 'Dose inválida: -1.0 mL/ha');
+      expect(mensagemNegativa, 'Dose inválida: -1 mL/ha');
       expect(
         mensagemDesconhecida,
         'Dado inválido: unidade da dose (Unidade desconhecida: caixa/ha)',
@@ -653,8 +653,8 @@ void main() {
         return registrar(comDoses: [negativa]);
       });
 
-      expect(mensagemZero, 'Dose inválida: 0.0 L/ha');
-      expect(mensagemNegativa, 'Dose inválida: -1.0 mL/ha');
+      expect(mensagemZero, 'Dose inválida: 0 L/ha');
+      expect(mensagemNegativa, 'Dose inválida: -1 mL/ha');
     });
 
     test('dose realizada negativa', () async {
@@ -662,7 +662,7 @@ void main() {
         return registrar(comDoses: [liquida(real: -5)]);
       });
 
-      expect(mensagem, 'Dose inválida: -5.0 mL/ha');
+      expect(mensagem, 'Dose inválida: -5 mL/ha');
     });
 
     // Uma dose que virava 0 no banco fazia o Início e o Histórico deixarem

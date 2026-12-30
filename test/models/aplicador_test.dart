@@ -72,7 +72,7 @@ void main() {
     });
 
     test('capacidadeMaximaTexto mostra so o que foi informado', () {
-      expect(Drone(capacidadeMaximaL: 2.5).capacidadeMaximaTexto, '2.5 L');
+      expect(Drone(capacidadeMaximaL: 2.5).capacidadeMaximaTexto, '2,5 L');
       expect(Drone(capacidadeMaximaKg: 10).capacidadeMaximaTexto, '10 kg');
       expect(Trator(id: 9).capacidadeMaximaTexto, 'não informada');
     });

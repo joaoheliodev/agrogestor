@@ -617,6 +617,12 @@ class ColheitaService {
         'esse lançamento não existe mais',
       );
     }
+    if (servico.daBalanca) {
+      throw DadoInvalidoException(
+        'colheita',
+        'este lançamento veio da balança; corrija ou desfaça na parte Balança',
+      );
+    }
     return servico;
   }
 

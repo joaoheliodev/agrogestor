@@ -53,6 +53,7 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 | Login, bloqueio após 5 erros, sessão assinada | `lib/campo/autenticacao.dart`, `lib/campo/segredo.dart` |
 | Aprovar, corrigir e recusar | `lib/campo/aprovacao_service.dart` |
 | Memória e MySQL | `lib/campo/campo_repository.dart`, `lib/campo/campo_repository_mysql.dart` |
+| Fotos da anotação | `lib/campo/fotos_campo.dart`, `lib/campo/fotos_campo_repository_mysql.dart` |
 | Servidor e API JSON | `lib/campo/servidor_campo.dart`, `bin/campo.dart` |
 | Telas (HTML, CSS e JavaScript) | `lib/campo/web/` |
 
@@ -66,10 +67,11 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
    **equipamentos** (no domínio do projeto, "aplicador" é o equipamento:
    trator, drone, bomba costal) e várias **pessoas** em "Quem aplicou" (quem
    enviou sempre conta). Ficam em `lancamento_campo_aplicador` e
-   `lancamento_campo_trabalhador`. A tabela `aplicacao` ainda tem uma coluna
-   `id_aplicador` só: a aprovação cria **uma** aplicação (o estoque baixa uma
-   vez), usa o primeiro equipamento como principal e escreve os outros
-   equipamentos e as pessoas na `observacao`.
+   `lancamento_campo_trabalhador`. A aprovação cria **uma** aplicação (o
+   estoque baixa uma vez) e pergunta quantos hectares e que calda cada
+   equipamento fez: vai para `aplicacao_aplicador`, e o desperdício conta cada
+   um com a sua parte. Quem não sabe a divisão marca "Não sei", e a conta fica
+   toda no primeiro equipamento. As pessoas vão para a `observacao`.
 3. **Toda lista tem "Outro".** Área, talhão, trabalho, equipamento, pessoa e
    produto têm a opção "Outro (não está na lista)" com um campo de texto. O
    lançamento chega com etiqueta "fora do cadastro" e caixas amarelas na tela
@@ -141,7 +143,7 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   mesmo assim", troca de PIN, dados com formato errado) e os abusos.
 - `dart test -t mysql test/campo` grava e aprova num MySQL de verdade (só
   num banco de teste, com `CADERNO_TESTE_PODE_APAGAR=sim`).
-- `test/navegador/usuario_perdido.mjs`: 81 cenários num navegador de verdade
+- `test/navegador/usuario_perdido.mjs`: 83 cenários num navegador de verdade
   simulando um trabalhador perdido (campos em branco, ordem errada, Voltar,
   área e talhão trocados, "Outro" em tudo, toque duplo, sinal caindo no meio
   do envio, servidor fora do ar, lista velha, sessão vencida, duas pessoas no
@@ -149,10 +151,12 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   chuva, filtros de Meus, "Corrigir e enviar de novo") e o administrador
   (resolver "Outros", aprovar mesmo assim, duplo clique, recusar, busca na
   fila, motivos rápidos). Como rodar está no começo do arquivo.
-- `test/navegador/painel_no_navegador.mjs`: 28 cenários do painel do
+- `test/navegador/fotos.mjs`: 17 cenários das fotos (sem sinal, sinal ruim,
+  celular cheio, anotação passando na frente, trocar de pessoa no meio).
+- `test/navegador/painel_no_navegador.mjs`: 36 cenários do painel do
   escritório (aprovações vindas do celular, calculadora, rascunho, estoque,
   impressão, troca de PIN e página de outro site tentando mexer no painel).
-- `test/navegador/colheita.mjs`: 30 passos da colheita, do celular do
+- `test/navegador/colheita.mjs`: 41 passos da colheita, do celular do
   funcionário até o recibo.
 
 ## Sem sinal
@@ -178,6 +182,7 @@ celular depois da primeira abertura com sinal.
   aceita JSON e recusa pedido de outro site.
 - Cabeçalhos de proteção (CSP, `X-Frame-Options`, `nosniff`); texto do usuário
   sempre entra na página como texto, nunca como HTML.
+
 ## No ar (AWS)
 
 Online, quem vai para a internet é o painel (`bin/painel.dart --dominio=...`),
@@ -198,9 +203,38 @@ serviço do systemd (`deploy/systemagro.service`) já vem com
 O painel (`bin/painel.dart`) também mostra os lançamentos em **Aprovações** e
 a tela do celular em `/campo/` (para testar no computador). Quando um valor
 sai do comum, a tela volta com o que foi digitado e uma caixa **Conferi**, que
-só aparece nessa hora. No computador, sem `--dominio`, o painel não tem login:
-fica só em `127.0.0.1`.
+só aparece nessa hora. No computador, sem `--dominio`, o painel fica só em
+`127.0.0.1` e, com o MySQL, pede a senha do administrador.
 
-## O que falta
+## Fotos
 
-- Foto opcional.
+O trabalhador pode tirar até três fotos junto com a anotação (a praga, o rótulo
+do produto, o que quebrou). **A foto nunca segura a anotação:** o que falha com
+ela não trava nem atrasa o resto.
+
+| Passo | Onde |
+| --- | --- |
+| O celular diminui a foto para 1.600 pixels, em JPEG. Isso também desvira a imagem e tira dela o lugar em que foi feita | `diminuirFoto` em `web/script_celular.dart` |
+| A imagem espera no IndexedDB do celular (banco `campo-fotos`). O rascunho, a fila e a lista `campo.fotos` guardam só o código dela | `nasFotos`, `fotosNaVez` |
+| A anotação vai primeiro, com o código de cada foto | `POST /api/lancamentos`, campo `fotos` |
+| Depois vão as fotos, uma por vez, até 3 MB cada | `POST /api/lancamentos/foto?codigo=...` |
+| O administrador vê as miniaturas e abre a foto grande | `/aprovacoes/foto?id=...` no painel, `/api/admin/fotos/<id>` no celular |
+
+- Se aparece uma anotação nova enquanto uma foto sobe, a foto para e a anotação
+  passa na frente.
+- Foto que não foi é tentada de novo depois de cinco minutos, quando o sinal
+  volta, quando outra anotação chega ou no botão "Enviar agora". Assim o sinal
+  ruim não gasta a internet da pessoa à toa.
+- Se o celular não consegue guardar a foto (cheio, por exemplo), a tela avisa e
+  a anotação vai sem ela.
+- Com foto ainda no celular, a aprovação mostra "Falta chegar 1 foto do celular
+  de quem anotou.", e dá para aprovar mesmo assim.
+- O servidor só aceita foto de quem fez a anotação, confere o formato pelos
+  primeiros bytes (JPEG, PNG ou WebP) e olha o login antes de receber a imagem.
+- "Corrigir" uma anotação que o servidor não aceitou leva as fotos junto.
+  "Corrigir e enviar de novo", de uma que o administrador recusou, e "outro
+  talhão" começam sem foto.
+- As imagens ficam em `lancamento_campo_foto_conteudo`
+  (`banco/contagem_equipamentos_fotos.sql`), **fora da "Cópia dos dados"**: só o
+  backup do RDS guarda. Cada foto ocupa menos de 0,5 MB. Quem volta os dados de
+  uma cópia vê "1 foto não veio na cópia dos dados.".

@@ -19,10 +19,15 @@ class PesoEValor extends ParteDaColheita {
   final int pagina;
   final bool pedirConferencia;
 
+  /// O dia em que o peso ou o valor começa a faltar, para quem vem de um aviso
+  /// ([linkDoPesoEValor]). A tabela mostra o que valia nesse dia.
+  final DateTime? desde;
+
   const PesoEValor({
     required this.hoje,
     required this.talhoes,
     required this.medidas,
+    this.desde,
     this.pagina = 1,
     this.pedirConferencia = false,
   });
@@ -31,8 +36,14 @@ class PesoEValor extends ParteDaColheita {
   String get aba => 'medidas';
 
   /// Na primeira vez, desde o começo do ano: pega a colheita que já foi
-  /// lançada. Depois, a partir de hoje.
-  DateTime get _valeDesde => medidas.isEmpty ? DateTime(hoje.year) : hoje;
+  /// lançada. Depois, a partir do dia do aviso, ou de hoje.
+  DateTime get _valeDesde {
+    final comecoDoAno = DateTime(hoje.year);
+    final pedido = desde ?? hoje;
+    return medidas.isEmpty && pedido.isAfter(comecoDoAno)
+        ? comecoDoAno
+        : pedido;
+  }
 
   @override
   void desenhar(StringBuffer buffer) {
@@ -57,6 +68,7 @@ class PesoEValor extends ParteDaColheita {
 <form method="post" action="/acao/colheita/medidas" class="cc-ficha cc-ficha--estreita" data-rascunho>
   <section class="cc-parte" aria-labelledby="titulo-medidas">
   <h2 id="titulo-medidas">Peso e valor de 1 alqueire</h2>
+  ${desde == null ? '' : '<input type="hidden" name="era_desde" value="${dataIso(desde!)}">'}
   <div class="cc-field">
     <label class="cc-label" for="md_desde">Vale a partir de</label>
     <input id="md_desde" class="cc-input cc-campo-curto" type="date" name="desde" value="${dataIso(_valeDesde)}" aria-describedby="md_desde_ajuda" required>
@@ -73,7 +85,7 @@ class PesoEValor extends ParteDaColheita {
     <th>Talhão</th><th class="cc-num">Peso (kg)</th><th class="cc-num">Valor (R\$)</th></tr></thead><tbody>''',
     );
     for (final t in talhoes) {
-      final m = MedidaDoDia.em(medidas, t.id!, hoje);
+      final m = MedidaDoDia.em(medidas, t.id!, desde ?? hoje);
       final nome = esc(t.nome);
       final peso = _campo(
         'peso_${t.id}',
@@ -98,7 +110,7 @@ class PesoEValor extends ParteDaColheita {
 </form>''');
   }
 
-  /// O número que vale hoje, para mudar. O `era_` diz ao servidor em quais a
+  /// O número que já vale, para mudar. O `era_` diz ao servidor em quais a
   /// pessoa mexeu.
   static String _campo(String nome, double? valor, {required String rotulo}) {
     final texto = valor == null ? '' : quantidadeBr(valor, 2);

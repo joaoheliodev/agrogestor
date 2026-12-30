@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/arquivo_no_banco.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
@@ -13,11 +14,6 @@ class RecibosRepositoryMysql implements RecibosRepository {
   final ConexaoMysql _banco;
 
   RecibosRepositoryMysql(this._banco);
-
-  /// Quantos bytes da foto vêm por vez. O driver junta cada linha do banco aos
-  /// pedacinhos, e refaz tudo a cada um: uma foto de 1 MB de uma vez parava o
-  /// site por 4 segundos, e aos pedaços leva 0,2.
-  static const _pedaco = 16 * 1024;
 
   static Recibo _recibo(Map<String, Object?> l) => Recibo(
     id: inteiro(l['id_gasto_anexo']),
@@ -59,24 +55,12 @@ class RecibosRepositoryMysql implements RecibosRepository {
       (await _ler('id_gasto_anexo', id)).firstOrNull;
 
   @override
-  Future<Uint8List?> conteudo(Recibo recibo) async {
-    final bytes = BytesBuilder(copy: false);
-    while (bytes.length < recibo.tamanho) {
-      // Um pedido por pedaço: quem está em outra tela passa no meio.
-      final pedaco = await _banco.usar('ler recibo', (c) async {
-        final r = await c.execute(
-          'SELECT SUBSTRING(conteudo, ${bytes.length + 1}, $_pedaco) '
-          'FROM gasto_anexo_conteudo WHERE id_gasto_anexo = ${recibo.id}',
-        );
-        return r.rows.firstOrNull?.colAt(0) as Uint8List?;
-      });
-      if (pedaco == null || pedaco.isEmpty) {
-        return null;
-      }
-      bytes.add(pedaco);
-    }
-    return bytes.takeBytes();
-  }
+  Future<Uint8List?> conteudo(Recibo recibo) => lerArquivoNoBanco(
+    _banco,
+    tabela: 'gasto_anexo_conteudo',
+    chave: 'id_gasto_anexo',
+    id: recibo.id,
+  );
 
   @override
   Future<void> guardar(
@@ -138,16 +122,14 @@ class RecibosRepositoryMysql implements RecibosRepository {
     String acao,
     Map<String, Object?> dados,
     String por,
-  ) => inserirLinhas(t, 'historico_alteracoes', [
-    {
-      'tabela_afetada': 'gasto_anexo',
-      'chave_registro': '$id',
-      'acao': acao,
-      'dados_anteriores': acao == 'DELETE' ? jsonEncode(dados) : null,
-      'dados_novos': acao == 'DELETE' ? null : jsonEncode(dados),
-      'usuario': por,
-    },
-  ]);
+  ) => anotarNoHistorico(
+    t,
+    tabela: 'gasto_anexo',
+    id: id,
+    acao: acao,
+    dados: dados,
+    por: por,
+  );
 
   /// O próprio banco apaga os recibos junto com o gasto.
   @override

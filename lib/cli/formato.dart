@@ -179,6 +179,19 @@ String descreverTalhao(Talhao talhao) {
       '${formatarNumero(talhao.hectares)} ha';
 }
 
+/// Os tipos de equipamento que trabalharam: `drone`, `trator e drone`.
+String tiposDeEquipamento(Aplicacao aplicacao) =>
+    {for (final p in aplicacao.partes) p.aplicador.tipo}.join(' e ');
+
+/// Cada equipamento da aplicação. Quando foram vários, com o que cada um fez:
+/// `Trator Valtra: 6 ha com 200 L/ha`.
+List<String> descreverEquipamentos(Aplicacao aplicacao) => [
+  if (aplicacao.equipamentos.isEmpty) aplicacao.aplicador.descreverCapacidade(),
+  for (final e in aplicacao.equipamentos)
+    '${e.aplicador.nome}: ${formatarCompacto(e.hectares)} ha'
+        '${e.taxaLitrosPorHa == null ? '' : ' com ${formatarCompacto(e.taxaLitrosPorHa!)} L/ha'}',
+];
+
 /// Uma aplicação em uma linha, para escolher em uma lista:
 /// `06/11/2026 | Pulverização | drone | Chico1, Chico2 (6,60 ha) | 2 insumos`.
 /// Com [reaplicar], a linha termina com ` | REAPLICAR`.
@@ -189,6 +202,6 @@ String descreverAplicacao(Aplicacao aplicacao, {bool reaplicar = false}) {
   final palavra = plural(quantidade, 'insumo', 'insumos');
   final marca = reaplicar ? ' | REAPLICAR' : '';
   return '${formatarData(aplicacao.data)} | ${aplicacao.operacao.descricao} | '
-      '${aplicacao.aplicador.tipo} | $talhoes ($area ha) | '
+      '${tiposDeEquipamento(aplicacao)} | $talhoes ($area ha) | '
       '$quantidade $palavra$marca';
 }

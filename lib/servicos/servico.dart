@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/models/validacoes.dart';
 import 'package:caderno_fazenda/repositories/interfaces/operacao_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Maior produção aceita para uma pessoa em um serviço.
@@ -100,6 +101,17 @@ class ProducaoPessoa {
     );
   }
 
+  /// Colheita da balança: esta mesma produção com outro valor do alqueire. O
+  /// peso é o de cada pesagem e não muda.
+  ProducaoPessoa comValor(double? valorAlqueire) => ProducaoPessoa(
+    pessoaId: pessoaId,
+    quantidade: quantidade,
+    pesoKg: pesoKg,
+    pesoAlqueireKg: pesoAlqueireKg,
+    valorAlqueire: valorAlqueire,
+    pagamentoId: pagamentoId,
+  );
+
   /// Colheita: esta mesma produção paga em [pagamentoId] (nulo = em aberto).
   ProducaoPessoa paga(int? pagamentoId) => ProducaoPessoa(
     pessoaId: pessoaId,
@@ -122,6 +134,10 @@ class Servico extends Entidade {
   final String? observacao;
   final int? lancamentoCampoId;
   final int? aplicacaoId;
+
+  /// Arquivo da balança de onde este serviço veio (`lib/balanca/`). Os quilos,
+  /// os alqueires e o peso do alqueire são a soma das pesagens dele.
+  final int? importacaoBalancaId;
   final int? criadoPor;
   final DateTime? criadoEm;
 
@@ -134,6 +150,7 @@ class Servico extends Entidade {
     String? observacao,
     this.lancamentoCampoId,
     this.aplicacaoId,
+    this.importacaoBalancaId,
     this.criadoPor,
     this.criadoEm,
     super.id,
@@ -167,6 +184,9 @@ class Servico extends Entidade {
   /// `true` quando é café colhido, contado em alqueires.
   bool get colheita => unidadeProducao == unidadeColheita;
 
+  /// `true` quando veio do arquivo da balança.
+  bool get daBalanca => importacaoBalancaId != null;
+
   /// Este serviço com outras [pessoas], mantendo o resto.
   Servico comPessoas(List<ProducaoPessoa> pessoas) => Servico(
     operacao: operacao,
@@ -177,6 +197,7 @@ class Servico extends Entidade {
     observacao: observacao,
     lancamentoCampoId: lancamentoCampoId,
     aplicacaoId: aplicacaoId,
+    importacaoBalancaId: importacaoBalancaId,
     criadoPor: criadoPor,
     criadoEm: criadoEm,
     id: id,
@@ -222,8 +243,9 @@ abstract interface class ServicoRepository {
   /// Grava o serviço e devolve como ficou.
   ///
   /// Na colheita, cada pessoa volta com o peso e o valor do alqueire do dia e
-  /// os alqueires calculados. Ao regravar um serviço, quem já recebeu fica
-  /// como estava: só muda o que ainda não foi pago.
+  /// os alqueires calculados. No que veio da balança só entra o valor. Ao
+  /// regravar um serviço, quem já recebeu fica como estava: só muda o que
+  /// ainda não foi pago.
   Future<Servico> salvar(Servico servico);
 
   /// Apaga o serviço [id]. Devolve `false` se ele não existe e recusa quando
@@ -446,79 +468,10 @@ class ServicoRepositoryMysql implements ServicoRepository {
   @override
   Future<Servico> salvar(Servico servico) {
     return _banco.usar('salvar serviço', (conexao) async {
-      final opId = servico.operacao.id;
-      if (opId == null) {
-        throw DadoInvalidoException('serviço', 'salve o tipo de serviço antes');
-      }
-      final novoId = await conexao.transactional((t) async {
-        final valores = <String, dynamic>{
-          'id_operacao': opId,
-          'data_servico': dataSql(servico.data),
-          'unidade_producao': servico.unidadeProducao,
-          'observacao': servico.observacao,
-          'id_lancamento_campo': servico.lancamentoCampoId,
-          'id_aplicacao': servico.aplicacaoId,
-          'criado_por': servico.criadoPor,
-        };
-        int id;
-        var jaPagos = const <int>{};
-        if (servico.id == null) {
-          id = await inserirLinha(t, 'servico', valores);
-        } else {
-          id = servico.id!;
-          jaPagos = await _pessoasPagas(t, id);
-          if (jaPagos.isNotEmpty) {
-            final antes = await t.execute(
-              'SELECT * FROM servico WHERE id_servico = :id',
-              {'id': id},
-            );
-            final atual = await _carregarEmLote(t, [antes.rows.first.assoc()]);
-            _exigirMesmoTrabalho(atual.single, servico);
-          }
-          await atualizarLinha(
-            t,
-            'servico',
-            'id_servico',
-            id,
-            valores,
-            entidade: 'serviço',
-          );
-          await t.execute('DELETE FROM servico_talhao WHERE id_servico = :id', {
-            'id': id,
-          });
-          await t.execute(
-            'DELETE FROM servico_pessoa '
-            'WHERE id_servico = :id AND id_pagamento_colheita IS NULL',
-            {'id': id},
-          );
-        }
-        for (final talhaoId in servico.talhaoIds) {
-          await t.execute(
-            'INSERT INTO servico_talhao (id_servico, id_talhao) '
-            'VALUES (:s, :t)',
-            {'s': id, 't': talhaoId},
-          );
-        }
-        for (final pessoa in servico.pessoas) {
-          if (jaPagos.contains(pessoa.pessoaId)) {
-            continue;
-          }
-          await inserirLinha(t, 'servico_pessoa', {
-            'id_servico': id,
-            'id_pessoa_equipe': pessoa.pessoaId,
-            'quantidade': pessoa.quantidade == null
-                ? null
-                : arredondar(pessoa.quantidade!, 2),
-            'peso_kg': pessoa.pesoKg == null
-                ? null
-                : arredondar(pessoa.pesoKg!, 2),
-          });
-        }
-        if (servico.colheita) {
-          await medirColheita(t, servicoId: id);
-        }
-        return id;
-      });
+      final novoId = await _banco.transacao(
+        'salvar serviço',
+        (t) => _gravar(t, servico),
+      );
       servico.definirId(novoId);
       if (!servico.colheita) {
         return servico;
@@ -531,20 +484,90 @@ class ServicoRepositoryMysql implements ServicoRepository {
     });
   }
 
-  @override
-  Future<bool> remover(int id) {
-    return _banco.usar('remover serviço', (conexao) {
-      return conexao.transactional((t) async {
-        if ((await _pessoasPagas(t, id)).isNotEmpty) {
-          throw _jaPago();
-        }
-        // Os talhões e as pessoas do serviço saem junto (ON DELETE CASCADE).
-        final r = await t.execute(
-          'DELETE FROM servico WHERE id_servico = :id',
+  Future<int> _gravar(MySQLConnection t, Servico servico) async {
+    final opId = servico.operacao.id;
+    if (opId == null) {
+      throw DadoInvalidoException('serviço', 'salve o tipo de serviço antes');
+    }
+    final valores = <String, dynamic>{
+      'id_operacao': opId,
+      'data_servico': dataSql(servico.data),
+      'unidade_producao': servico.unidadeProducao,
+      'observacao': servico.observacao,
+      'id_lancamento_campo': servico.lancamentoCampoId,
+      'id_aplicacao': servico.aplicacaoId,
+      'id_importacao_balanca': servico.importacaoBalancaId,
+      'criado_por': servico.criadoPor,
+    };
+    int id;
+    var jaPagos = const <int>{};
+    if (servico.id == null) {
+      id = await inserirLinha(t, 'servico', valores);
+    } else {
+      id = servico.id!;
+      jaPagos = await _pessoasPagas(t, id);
+      if (jaPagos.isNotEmpty) {
+        final antes = await t.execute(
+          'SELECT * FROM servico WHERE id_servico = :id',
           {'id': id},
         );
-        return r.affectedRows.toInt() > 0;
+        final atual = await _carregarEmLote(t, [antes.rows.first.assoc()]);
+        _exigirMesmoTrabalho(atual.single, servico);
+      }
+      await atualizarLinha(
+        t,
+        'servico',
+        'id_servico',
+        id,
+        valores,
+        entidade: 'serviço',
+      );
+      await t.execute('DELETE FROM servico_talhao WHERE id_servico = :id', {
+        'id': id,
       });
+      await t.execute(
+        'DELETE FROM servico_pessoa '
+        'WHERE id_servico = :id AND id_pagamento_colheita IS NULL',
+        {'id': id},
+      );
+    }
+    double? duasCasas(double? valor) =>
+        valor == null ? null : arredondar(valor, 2);
+    await inserirLinhas(t, 'servico_talhao', [
+      for (final talhaoId in servico.talhaoIds)
+        {'id_servico': id, 'id_talhao': talhaoId},
+    ]);
+    await inserirLinhas(t, 'servico_pessoa', [
+      for (final p in servico.pessoas)
+        if (!jaPagos.contains(p.pessoaId))
+          {
+            'id_servico': id,
+            'id_pessoa_equipe': p.pessoaId,
+            'quantidade': duasCasas(p.quantidade),
+            'peso_kg': duasCasas(p.pesoKg),
+            // No resto da colheita quem põe o peso é o medirColheita.
+            'peso_alqueire_kg': servico.daBalanca
+                ? duasCasas(p.pesoAlqueireKg)
+                : null,
+          },
+    ]);
+    if (servico.colheita) {
+      await medirColheita(t, servicoId: id);
+    }
+    return id;
+  }
+
+  @override
+  Future<bool> remover(int id) {
+    return _banco.transacao('remover serviço', (t) async {
+      if ((await _pessoasPagas(t, id)).isNotEmpty) {
+        throw _jaPago();
+      }
+      // Os talhões e as pessoas do serviço saem junto (ON DELETE CASCADE).
+      final r = await t.execute('DELETE FROM servico WHERE id_servico = :id', {
+        'id': id,
+      });
+      return r.affectedRows.toInt() > 0;
     });
   }
 
@@ -742,6 +765,9 @@ class ServicoRepositoryMysql implements ServicoRepository {
           aplicacaoId: c['id_aplicacao'] == null
               ? null
               : inteiro(c['id_aplicacao']),
+          importacaoBalancaId: c['id_importacao_balanca'] == null
+              ? null
+              : inteiro(c['id_importacao_balanca']),
           criadoPor: c['criado_por'] == null ? null : inteiro(c['criado_por']),
           criadoEm: c['criado_em'] == null
               ? null

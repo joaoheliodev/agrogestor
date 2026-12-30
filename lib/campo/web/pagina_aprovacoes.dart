@@ -296,6 +296,8 @@ String paginaAprovacoes({required String estilo, required String script}) =>
       <p class="cartao__quando"></p>
     </header>
     <dl class="dados cartao__dados"></dl>
+    <div class="fotos"></div>
+    <p class="recado recado--atencao cartao__recado-fotos" hidden></p>
     <form class="cartao__decisao" hidden>
       <fieldset class="grupo">
         <legend class="grupo__titulo">Talhões</legend>
@@ -342,6 +344,15 @@ String paginaAprovacoes({required String estilo, required String script}) =>
       <fieldset class="grupo cartao__grupo-produtos">
         <legend class="grupo__titulo">Produtos e doses</legend>
         <div class="cartao__produtos"></div>
+      </fieldset>
+      <fieldset class="grupo cartao__divisao" hidden>
+        <legend class="grupo__titulo">Quanto cada equipamento fez</legend>
+        <div class="cartao__partes"></div>
+        <p class="cartao__soma" role="status"></p>
+        <label class="marcar">
+          <input type="checkbox" class="cartao__sem-divisao">
+          <span>Não sei quanto cada um fez. Vou pôr uma calda só.</span>
+        </label>
       </fieldset>
       <div class="cartao__fim">
         <label class="campo-form cartao__bloco-taxa">

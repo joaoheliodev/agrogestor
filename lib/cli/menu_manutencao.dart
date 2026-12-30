@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/cli/interacao.dart';
+import 'package:caderno_fazenda/galpao/contagem_service.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/normalizacao_dose.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
@@ -67,6 +68,7 @@ class MenuManutencao {
          repositorios.operacoes,
          repositorios.aplicacoes,
          servicos: repositorios.servicos,
+         temNoGalpao: ContagemService(repositorios).temRegistro,
        ),
        _talhaoService = TalhaoService(repositorios.areas, repositorios.talhoes);
 

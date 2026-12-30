@@ -35,6 +35,10 @@ class CorrecaoLancamento {
   final List<PessoaLancamento>? pessoas;
   final List<ItemLancamento>? itens;
 
+  /// Quanto cada equipamento fez e a calda dele, quando foram vários e alguém
+  /// soube dizer. Vale no lugar da calda única.
+  final List<ParteDoEquipamento> divisao;
+
   const CorrecaoLancamento({
     this.data,
     this.operacaoId,
@@ -43,6 +47,7 @@ class CorrecaoLancamento {
     this.talhaoIds,
     this.pessoas,
     this.itens,
+    this.divisao = const [],
   });
 
   /// Equipamentos efetivos da correção (`aplicadorIds` tem precedência sobre
@@ -247,7 +252,8 @@ class AprovacaoService {
   /// Aprova o lançamento [id]: grava o [Servico] (com talhões e produção por
   /// pessoa) e, quando o serviço usa produto, cria também a aplicação.
   ///
-  /// [taxaLitrosPorHa] é obrigatória apenas quando o serviço usa produto.
+  /// [taxaLitrosPorHa] é obrigatória apenas quando o serviço usa produto e a
+  /// correção não diz a calda de cada equipamento.
   Future<ResultadoAprovacao> aprovar(
     int id,
     UsuarioCampo administrador, {
@@ -351,10 +357,25 @@ class AprovacaoService {
         if (a.id != null) a.id!: a,
     };
 
+    // Sem produto não há aplicação, onde a divisão fica guardada.
+    final divisao = operacao.usaInsumo
+        ? correcao.divisao
+        : const <ParteDoEquipamento>[];
+    if (divisao.isNotEmpty) {
+      final divididos = {for (final d in divisao) d.aplicadorId};
+      if (divididos.length != idsAplicadores.length ||
+          !divididos.containsAll(idsAplicadores)) {
+        throw DadoInvalidoException(
+          'equipamentos',
+          'diga quantos hectares fez cada um dos que estão marcados',
+        );
+      }
+    }
+
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
     if (operacao.usaInsumo) {
-      if (taxaLitrosPorHa == null) {
+      if (taxaLitrosPorHa == null && divisao.isEmpty) {
         throw DadoInvalidoException(
           'calda por hectare',
           'informe a calda por hectare',
@@ -405,7 +426,11 @@ class AprovacaoService {
     }
 
     final autor = await _campo.buscarUsuario(lancamento.usuarioId);
-    final obsTexto = await _observacao(lancamento, autor, aplicadores);
+    final obsTexto = await _observacao(
+      lancamento,
+      autor,
+      divisao.isEmpty ? aplicadores : const [],
+    );
     ResultadoAplicacao? resultadoAplicacao;
     Aplicacao? aplicacaoEfetiva;
     int? appIdParaCompensar;
@@ -424,7 +449,8 @@ class AprovacaoService {
             aplicadorId: idsAplicadores.first,
             talhaoIds: talhaoIds,
             doses: doses,
-            taxaLitrosPorHa: taxaLitrosPorHa!,
+            taxaLitrosPorHa: taxaLitrosPorHa,
+            divisao: divisao,
             horasAteChuva: lancamento.horasAteChuva,
             observacao: obsTexto,
             confirmado: confirmado,
@@ -588,7 +614,7 @@ class AprovacaoService {
         chegando[provisorio] = nome;
         return provisorio;
       });
-      if (!_estavaNoDia(equipe[id]!, dia)) {
+      if (!equipe[id]!.estavaNoDia(dia)) {
         chegando[id] = nome;
       }
       return id;
@@ -650,11 +676,6 @@ class AprovacaoService {
         else
           p,
     ];
-  }
-
-  static bool _estavaNoDia(PessoaEquipe pessoa, DateTime dia) {
-    final saida = pessoa.dataSaida;
-    return pessoa.ativo || (saida != null && !saida.isBefore(dia));
   }
 
   static List<ProducaoPessoa> _resolverPessoasParaServico(
@@ -832,6 +853,9 @@ class AprovacaoService {
     return primeira;
   }
 
+  /// O que o lançamento tem e a aplicação não guarda em outro lugar. Os
+  /// [aplicadores] entram quando foram vários e ninguém disse quanto cada um
+  /// fez.
   Future<String> _observacao(
     LancamentoCampo l,
     UsuarioCampo? autor,

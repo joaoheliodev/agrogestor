@@ -55,13 +55,14 @@ class DadosTelaEquipe {
 
   bool get logadoEhDono => ehDonoDaFazenda(logado, dono);
 
-  /// As partes que esta pessoa pode abrir. A senha própria só existe online.
+  /// As partes que esta pessoa pode abrir. A senha própria só aparece quando
+  /// há login.
   List<({String codigo, String texto})> get partes => [
     (codigo: 'celular', texto: 'Usam o celular'),
     (codigo: 'pessoas', texto: 'Equipe toda'),
     (codigo: 'temporarios', texto: 'Temporários'),
     (codigo: 'administradores', texto: 'Administradores'),
-    if (online && logado != null) (codigo: 'senha', texto: 'Minha senha'),
+    if (logado != null) (codigo: 'senha', texto: 'Minha senha'),
   ];
 
   String get parte =>
@@ -277,6 +278,11 @@ void _administradores(StringBuffer buffer, DadosTelaEquipe tela) {
 
 String _quemCuidaDosAdministradores(DadosTelaEquipe tela, String dono) {
   if (!tela.online) {
+    if (tela.logado != null) {
+      return 'Neste painel do computador, os administradores são cuidados pelo '
+          'terminal: <code>dart run bin/campo.dart --mysql --usuarios</code>. '
+          'No endereço da internet, o dono faz isso por aqui.';
+    }
     return 'Neste painel, sem login, os administradores são cuidados pelo '
         'terminal: <code>dart run bin/campo.dart --mysql --usuarios</code>. '
         'No endereço da internet, o dono faz isso por aqui.';

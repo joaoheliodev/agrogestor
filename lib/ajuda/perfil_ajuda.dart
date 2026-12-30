@@ -142,8 +142,9 @@ const String _instrucaoAdministrador =
     'Pix ou salários.\n'
     '- Nunca recomende produto, dose ou receita agronômica (papel do '
     'agrônomo).\n'
-    '- O site da fazenda pede login. O painel aberto só no computador do '
-    'escritório não pede, e nunca deve ser aberto para a internet.\n\n'
+    '- O site da fazenda e o painel aberto no computador do escritório pedem a '
+    'senha do administrador. O do computador nunca deve ser aberto para a '
+    'internet.\n\n'
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Como cadastro um tipo de serviço novo?\n'
     'Resposta: Em "Cadastros", no menu, na parte "Serviços".\n'
@@ -247,6 +248,16 @@ const List<PerguntaFrequente> _faqTrabalhador = [
         'enquanto faltar enviar.',
   ),
   PerguntaFrequente(
+    'Posso mandar uma foto junto com a anotação?',
+    'Sim, até três: a praga, o rótulo do produto ou o que quebrou.\n'
+        '1. No fim da tela "Anotar serviço", toque em "Tirar foto".\n'
+        '2. Se não ficou boa, toque em "Apagar esta foto" e tire de novo.\n'
+        '3. Toque em "Conferir antes de enviar" e depois em "Está certo, '
+        'enviar".\n'
+        'A anotação vai na frente. A foto vai depois, sozinha, quando o sinal '
+        'deixar.',
+  ),
+  PerguntaFrequente(
     'Um lançamento foi recusado. Como corrijo?',
     'Abra "Meus", leia o motivo da recusa e toque em "Corrigir e enviar '
         'de novo". Ajuste o que precisa e confirme o envio.',
@@ -322,6 +333,24 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'cada pessoa.',
   ),
   PerguntaFrequente(
+    'Como lanço a colheita com o arquivo da balança?',
+    'Em "Colheita", na parte "Balança", com o arquivo CSV que ela exporta.\n'
+        '1. Escolha o arquivo, sem abrir e salvar no Excel, e toque em '
+        '"Conferir o arquivo".\n'
+        '2. Diga quem é cada nome e qual é cada talhão. Quem o sistema já '
+        'conhece vem certo.\n'
+        '3. Confira o "Total" e toque em "Guardar na colheita".\n'
+        'Pode mandar um arquivo que repete dias: nada entra em dobro.',
+  ),
+  PerguntaFrequente(
+    'Uma pesagem da balança saiu no nome errado. Como arrumo?',
+    'Em "Colheita", na parte "Balança", tocando nos dias do arquivo.\n'
+        '1. Em "Pesagens", ache as erradas e marque.\n'
+        '2. Em "Corrigir", escolha a "Pessoa certa" ou o "Talhão certo".\n'
+        '3. Escreva o "Motivo" e toque em "Salvar correção".\n'
+        'Se a pessoa já recebeu por ela, desfaça antes o acerto em "Recibos".',
+  ),
+  PerguntaFrequente(
     'O valor ou o peso do alqueire mudou. Onde troco?',
     'Em "Colheita", na parte "Peso e valor".\n'
         '1. Em "Vale a partir de", escolha o dia em que passou a valer.\n'
@@ -379,6 +408,25 @@ const List<PerguntaFrequente> _faqAdministrador = [
         'botão aparece a caixa "Conferi".',
   ),
   PerguntaFrequente(
+    'Usamos dois equipamentos na mesma aplicação. Como anoto?',
+    'Marque os dois, em "Nova aplicação" ou na aprovação.\n'
+        '1. Aparece "Quanto cada equipamento fez". Escreva quantos hectares e '
+        'que calda cada um fez.\n'
+        '2. Confira a soma: ela tem que dar a área dos talhões marcados.\n'
+        '3. Se ninguém sabe a divisão, marque "Não sei quanto cada um fez. Vou '
+        'pôr uma calda só."',
+  ),
+  PerguntaFrequente(
+    'O estoque do sistema não bate com o galpão. Como acerto?',
+    'Contando o produto, em "Estoque".\n'
+        '1. Na linha dele, toque em "Contar".\n'
+        '2. Escreva "Quanto tem" e confira o dia.\n'
+        '3. Leia o recado, que diz quanto falta ou sobra, e toque em "Guardar '
+        'a contagem".\n'
+        'Se chegou produto e ninguém anotou, use "Anotar entrada" antes. O que '
+        'faltou aparece em "Desperdício".',
+  ),
+  PerguntaFrequente(
     'O que ainda não aprovei já baixa o estoque?',
     'Não. O que está para conferir, ou foi recusado, não entra no estoque, no '
         'desperdício nem no histórico. Só a aprovação grava.',
@@ -398,7 +446,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
         '1. Toque em "Baixar cópia" e espere o arquivo.\n'
         '2. Guarde fora do computador da fazenda: no Google Drive, num '
         'pendrive ou nos dois.\n'
-        'Uma por mês basta. A folha, as senhas, os PINs e as fotos dos recibos '
-        'não vão nela.',
+        'Uma por mês basta. A folha, as senhas, os PINs e as fotos (dos recibos '
+        'e do celular) não vão nela.',
   ),
 ];

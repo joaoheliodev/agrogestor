@@ -125,6 +125,22 @@ void main() {
     dotAll: true,
   ).firstMatch(tela)![1]!;
 
+  test('funcionário que não é da lista não some do gasto calado', () async {
+    final alguem = await pessoa('Fulano');
+    for (final ninguem in ['abc', '1.5', '9' * 20]) {
+      final foi = await mandar('lancar', {
+        ...gasto(),
+        'pessoas': ['${alguem.id}', ninguem],
+      });
+      expect(
+        foi.queryParameters['erro'],
+        'Escolha um funcionário da lista.',
+        reason: ninguem,
+      );
+    }
+    expect((await despesas.carregar()).contasDoMes, isEmpty);
+  });
+
   test('número absurdo é recusado em todos os formulários', () async {
     final alguem = await pessoa('Fulano');
     final g = await lancar(gasto(mais: {'pessoas': '${alguem.id}'}));

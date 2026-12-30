@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
@@ -29,6 +31,7 @@ import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
+import 'package:caderno_fazenda/services/aplicacao_service.dart';
 import 'package:caderno_fazenda/services/talhao_service.dart';
 import 'package:caderno_fazenda/util/um_por_vez.dart';
 
@@ -43,6 +46,10 @@ const cookieAparelho = 'campo_aparelho';
 /// menos que isso.
 const tamanhoMaximoPedido = 64 * 1024;
 
+/// Por onde chega a imagem de cada foto (`?codigo=`), uma por pedido e com o
+/// limite dela, [tamanhoMaximoFotoCampo].
+const rotaDaFoto = '/api/lancamentos/foto';
+
 /// Um pedido HTTP já lido, sem depender de `dart:io` (assim os testes
 /// chamam [ServidorCampo.responder] sem abrir porta).
 class PedidoCampo {
@@ -50,6 +57,9 @@ class PedidoCampo {
   final String caminho;
   final Map<String, String> parametros;
   final String corpo;
+
+  /// O corpo de [rotaDaFoto], que é a própria imagem.
+  final Uint8List? foto;
   final String? sessao;
 
   /// Cookie de aparelho (quem já entrou neste aparelho), ou null.
@@ -66,6 +76,7 @@ class PedidoCampo {
     this.caminho, {
     this.parametros = const {},
     this.corpo = '',
+    this.foto,
     this.sessao,
     this.aparelho,
     this.origem = '',
@@ -82,6 +93,9 @@ class RespostaCampo {
 
   /// Corpo de texto (páginas, CSS, JavaScript).
   final String? texto;
+
+  /// Corpo de uma foto.
+  final Uint8List? bytes;
   final ContentType? tipo;
 
   /// Valor novo do cookie de sessão: texto = entrar; vazio = sair.
@@ -97,6 +111,7 @@ class RespostaCampo {
     this.status, {
     this.json,
     this.texto,
+    this.bytes,
     this.tipo,
     this.novaSessao,
     this.novoAparelho,
@@ -121,6 +136,7 @@ class RespostaCampo {
 class ServidorCampo {
   final Repositorios _repos;
   final CampoRepository campo;
+  final FotosCampoRepository fotos;
   final Autenticacao autenticacao;
   final AprovacaoService aprovacao;
 
@@ -151,12 +167,19 @@ class ServidorCampo {
     this.campo,
     this.autenticacao,
     this.aprovacao, {
+    FotosCampoRepository? fotos,
     this.cookieSeguro = false,
     this.dominiosAceitos = const {},
     this.ajustarPagina,
     this.loginDoAdministrador = 'aprovacoes',
     AgenteAjuda? agenteAjuda,
-  }) : agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
+  }) : fotos = fotos ?? FotosCampoRepositoryMemoria(campo),
+       agenteAjuda = agenteAjuda ?? AgenteAjuda.semChave();
+
+  static final _entreDeNovo = RespostaCampo.erro(
+    401,
+    'Entre de novo com seu nome e PIN.',
+  );
 
   /// Porta em que o servidor está ouvindo, depois de [iniciar].
   int? get porta => _servidor?.port;
@@ -204,7 +227,18 @@ class ServidorCampo {
       if (await tentarServirAtivo(req, caminho)) {
         return;
       }
-      final corpo = await _lerCorpo(req);
+      final sessao = lerCookieDoPedido(req, cookieSessao);
+      final foto = req.method == 'POST' && caminho == rotaDaFoto;
+      if (foto && await autenticacao.usuarioDaSessao(sessao) == null) {
+        // Quem não entrou não enche a memória do servidor com fotos.
+        await req.drain<void>();
+        await _escrever(resposta, _entreDeNovo);
+        return;
+      }
+      final corpo = await _lerCorpo(
+        req,
+        foto ? tamanhoMaximoFotoCampo : tamanhoMaximoPedido,
+      );
       if (corpo == null) {
         await _escrever(
           resposta,
@@ -216,8 +250,9 @@ class ServidorCampo {
         req.method,
         caminho,
         parametros: req.uri.queryParameters,
-        corpo: corpo,
-        sessao: lerCookieDoPedido(req, cookieSessao),
+        corpo: foto ? '' : utf8.decode(corpo, allowMalformed: true),
+        foto: foto ? corpo : null,
+        sessao: sessao,
         aparelho: lerCookieDoPedido(req, cookieAparelho),
         origem: _origem(req),
         tipoConteudo: req.headers.contentType?.mimeType,
@@ -250,7 +285,9 @@ class ServidorCampo {
     if (!p.caminho.startsWith('/api/')) {
       return RespostaCampo.erro(404, 'Página não encontrada.');
     }
-    if (p.metodo == 'POST' && p.tipoConteudo != 'application/json') {
+    if (p.metodo == 'POST' &&
+        p.caminho != rotaDaFoto &&
+        p.tipoConteudo != 'application/json') {
       return RespostaCampo.erro(415, 'Envie os dados em JSON.');
     }
     try {
@@ -269,11 +306,13 @@ class ServidorCampo {
         // depois. Com 400 ele marcaria como recusado e pararia de tentar.
         return RespostaCampo.erro(
           503,
-          'O servidor está sem o banco agora. O que você anotou fica '
-          'guardado no celular e vai sozinho depois.',
+          p.caminho == '/api/lancamentos'
+              ? 'O servidor está sem o banco agora. O que você anotou fica '
+                    'guardado no celular e vai sozinho depois.'
+              : semConexaoComOBanco,
         );
       }
-      return RespostaCampo.erro(400, e.mensagem);
+      return RespostaCampo.erro(400, fraseNaTela(e));
     } on SystemAgroException catch (e) {
       return RespostaCampo.erro(400, e.mensagem);
     } on FormatException catch (e) {
@@ -326,7 +365,7 @@ class ServidorCampo {
 
     final usuario = await autenticacao.usuarioDaSessao(p.sessao);
     if (usuario == null) {
-      return RespostaCampo.erro(401, 'Entre de novo com seu nome e PIN.');
+      return _entreDeNovo;
     }
 
     switch (rota) {
@@ -343,6 +382,17 @@ class ServidorCampo {
           'codigo': l.codigo,
           'situacao': l.situacao.codigo,
         });
+      case ('POST', rotaDaFoto):
+        final imagem = p.foto ?? Uint8List(0);
+        conferirFoto(imagem);
+        final achou = await fotos.guardar(
+          codigo: p.parametros['codigo'] ?? '',
+          usuarioId: usuario.id!,
+          imagem: imagem,
+        );
+        return achou
+            ? const RespostaCampo.ok({'ok': true})
+            : RespostaCampo.erro(404, 'Nenhuma anotação sua espera esta foto.');
       case ('GET', '/api/lancamentos/meus'):
         final lista = await campo.listarLancamentos(
           usuarioId: usuario.id,
@@ -359,12 +409,16 @@ class ServidorCampo {
           for (final pe in await _repos.pessoas.listar())
             if (pe.id != null) pe.id!: pe,
         };
+        final fotosPorLanc = await fotos.listarPorLancamentos(
+          lista.map((l) => l.id!),
+        );
         return RespostaCampo.ok([
           for (final l in lista)
             _resumo(
               l,
               operacoesPorId: operacoesPorId,
               pessoasPorId: pessoasPorId,
+              fotos: fotosPorLanc[l.id] ?? const [],
             ),
         ]);
       case ('GET', '/api/ajuda/info'):
@@ -481,6 +535,9 @@ class ServidorCampo {
       final servicoIdPorLanc = aprovadosIds.isEmpty
           ? const <int, int>{}
           : await _repos.servicos.buscarIdsPorLancamentos(aprovadosIds);
+      final fotosPorLanc = await fotos.listarPorLancamentos(
+        lista.map((l) => l.id!),
+      );
       return RespostaCampo.ok([
         for (final l in lista)
           await _detalhe(
@@ -492,8 +549,20 @@ class ServidorCampo {
             pessoasPorId: pessoasPorId,
             medidas: medidas,
             servicoId: l.id == null ? null : servicoIdPorLanc[l.id],
+            fotos: fotosPorLanc[l.id] ?? const [],
           ),
       ]);
+    }
+    final foto = RegExp(r'^/api/admin/fotos/(\d{1,9})$').firstMatch(p.caminho);
+    if (p.metodo == 'GET' && foto != null) {
+      final imagem = await fotos.imagem(int.parse(foto.group(1)!));
+      return imagem == null
+          ? RespostaCampo.erro(404, 'Foto não encontrada.')
+          : RespostaCampo(
+              200,
+              bytes: imagem,
+              tipo: ContentType.parse(formatoDaFoto(imagem)!.mime),
+            );
     }
     if (p.metodo == 'POST' && p.caminho.startsWith('/api/admin/cadastros/')) {
       return _cadastros.fazer(() => _cadastrarAdmin(p, admin));
@@ -843,6 +912,9 @@ class ServidorCampo {
       pessoas: pessoas,
       unidadeProducaoOutro: _textoOuNulo(d['unidadeProducaoOutro']),
       itens: _itens(d['itens']),
+      codigosFotos: [
+        for (final codigo in d['fotos'] as List? ?? const []) codigo as String,
+      ],
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
       horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
       observacao: _textoOuNulo(d['observacao']),
@@ -881,7 +953,25 @@ class ServidorCampo {
           : _inteiros(c['talhaoIds'], 'talhões'),
       pessoas: c['pessoas'] == null ? null : _pessoas(c['pessoas']),
       itens: c['itens'] == null ? null : _itens(c['itens']),
+      divisao: c['divisao'] == null ? const [] : _divisao(c['divisao']),
     );
+  }
+
+  List<ParteDoEquipamento> _divisao(Object? lista) {
+    if (lista is! List || lista.length > 50) {
+      throw const FormatException('lista de equipamentos inválida');
+    }
+    return [
+      for (final p in lista.cast<Map<String, dynamic>>())
+        (
+          aplicadorId: _inteiro(p['aplicadorId'], 'equipamento'),
+          hectares: _numero(p['hectares'], 'hectares de cada equipamento'),
+          taxaLitrosPorHa: _numeroOuNulo(
+            p['taxa'],
+            'calda de cada equipamento',
+          ),
+        ),
+    ];
   }
 
   List<PessoaLancamento> _pessoas(Object? lista) {
@@ -1081,6 +1171,7 @@ class ServidorCampo {
     LancamentoCampo l, {
     Map<int, Operacao>? operacoesPorId,
     Map<int, PessoaEquipe>? pessoasPorId,
+    List<FotoCampo> fotos = const [],
   }) {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
     final unidade = op?.unidadeProducao ?? l.unidadeProducaoOutro;
@@ -1123,6 +1214,7 @@ class ServidorCampo {
       'horasAteChuva': l.horasAteChuva,
       'observacao': l.observacao,
       'enviadoEm': l.enviadoEm.toUtc().toIso8601String(),
+      'fotos': resumoDasFotos(fotos),
     };
   }
 
@@ -1135,6 +1227,7 @@ class ServidorCampo {
     Map<int, PessoaEquipe>? pessoasPorId,
     List<MedidaAlqueire>? medidas,
     int? servicoId,
+    List<FotoCampo> fotos = const [],
   }) async {
     final op = l.operacaoId == null ? null : operacoesPorId?[l.operacaoId!];
     final perfil = op == null
@@ -1146,7 +1239,12 @@ class ServidorCampo {
             'unidadeProducao': op.unidadeProducao,
           };
     return {
-      ..._resumo(l, operacoesPorId: operacoesPorId, pessoasPorId: pessoasPorId),
+      ..._resumo(
+        l,
+        operacoesPorId: operacoesPorId,
+        pessoasPorId: pessoasPorId,
+        fotos: fotos,
+      ),
       'autor': autor,
       'foraDoCadastro': l.foraDoCadastro,
       'perfil': perfil,
@@ -1245,18 +1343,21 @@ class ServidorCampo {
         uri.authority.toLowerCase() == host.toLowerCase();
   }
 
-  static Future<String?> _lerCorpo(HttpRequest req) async {
-    if (req.method != 'POST') {
-      return '';
-    }
-    final bytes = <int>[];
+  /// O corpo do pedido, ou null se passar de [limite] bytes.
+  static Future<Uint8List?> _lerCorpo(HttpRequest req, int limite) async {
+    final bytes = BytesBuilder(copy: false);
+    var cabe = true;
     await for (final pedaco in req) {
-      if (bytes.length + pedaco.length > tamanhoMaximoPedido) {
-        return null;
+      cabe = cabe && bytes.length + pedaco.length <= limite;
+      if (cabe) {
+        bytes.add(pedaco);
+      } else {
+        // Lê o resto e joga fora: sem isso a conexão cai, e quem mandou fica
+        // sem resposta.
+        bytes.clear();
       }
-      bytes.addAll(pedaco);
     }
-    return utf8.decode(bytes, allowMalformed: true);
+    return cabe ? bytes.takeBytes() : null;
   }
 
   /// IP de quem pediu. Atrás do Caddy (na mesma máquina), vem no cabeçalho
@@ -1292,7 +1393,10 @@ class ServidorCampo {
         'public, max-age=31536000, immutable',
       );
     }
-    if (r.texto != null) {
+    if (r.bytes case final bytes?) {
+      resposta.headers.contentType = r.tipo;
+      resposta.add(bytes);
+    } else if (r.texto != null) {
       resposta.headers.contentType = r.tipo ?? ContentType.html;
       resposta.write(r.texto);
     } else {

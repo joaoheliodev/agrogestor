@@ -16,8 +16,19 @@ void main() {
       expect(textoObrigatorio('São \t  José', 'nome'), 'São José');
     });
 
-    test('recusa nulo, vazio e so espacos', () {
-      for (var valor in [null, '', '   ']) {
+    test('tira as letras que nao aparecem', () {
+      for (var valor in [
+        '\u202eSão José',
+        'São \u200b José\u00ad',
+        '\ufeffSão\u0000 Jo\u200dsé',
+      ]) {
+        expect(textoObrigatorio(valor, 'nome'), 'São José');
+      }
+      expect(textoObrigatorio('São\nJosé', 'nome'), 'São José');
+    });
+
+    test('recusa nulo, vazio, so espacos e so letra que nao aparece', () {
+      for (var valor in [null, '', '   ', '\u200b \u202e']) {
         expect(() => textoObrigatorio(valor, 'nome'), recusa);
       }
     });

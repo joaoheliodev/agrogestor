@@ -126,7 +126,7 @@ void _linha(
     '<tr id="app-${app.id}">'
     '<td class="cc-tabular">${formatarData(app.data)}<small>#${app.id}</small></td>'
     '<td><strong>${esc(app.operacao.descricao)}</strong>'
-    '<small>${esc(app.aplicador.descreverCapacidade())}</small>'
+    '${[for (final e in descreverEquipamentos(app)) '<small>${esc(e)}</small>'].join()}'
     '${app.observacao == null ? '' : '<small>${esc(app.observacao)}</small>'}</td>'
     '<td>${esc(app.talhoes.map((t) => t.nome).join(', '))}'
     '<small>${formatarNumero(app.areaTotalHa)} ha</small></td>'

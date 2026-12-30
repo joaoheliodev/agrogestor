@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 
 /// Lançada quando a dose informada de um insumo não é aceita pela regra de
 /// negócio (por exemplo, dose negativa ou zero).
@@ -13,5 +14,5 @@ class DoseInvalidaException extends SystemAgroException {
 
   /// Cria a exceção com a [dose] e a [unidade] recebidas.
   DoseInvalidaException(this.dose, this.unidade)
-    : super('Dose inválida: $dose $unidade');
+    : super('Dose inválida: ${quantidadeBr(dose.toDouble())} $unidade');
 }

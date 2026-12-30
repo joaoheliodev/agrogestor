@@ -24,7 +24,8 @@ Abre com dados inventados: "Administradora Teste" (senha `senha-forte-1`) e, em
    34 kg. Por isso um lançamento é de um talhão só.
 2. **Alqueires ou quilos.** Quem mede em alqueires escreve alqueires. Quem usa a
    balança escreve os quilos, e o sistema passa para alqueires com o peso do
-   talhão, com duas casas.
+   talhão, com duas casas. Quem traz o arquivo da balança em **Balança** não
+   escreve nada: a conta sai de cada pesagem ([`balanca.md`](balanca.md)).
 3. **O preço vale a partir de um dia.** Mudar o peso ou o valor no meio da
    colheita não muda o que foi colhido antes desse dia.
 4. **O que já foi pago não muda.** Nem quando o peso ou o valor muda, nem por
@@ -82,11 +83,12 @@ Isso vale também para a folha de cheque repetida, na turma ou nos gastos.
 
 | Parte | Arquivo |
 |---|---|
-| Tabelas e colunas | `banco/colheita.sql` (já está no `banco/systemagro.sql`) |
+| Tabelas e colunas | `banco/colheita.sql` e `banco/balanca.sql` (já estão no `banco/systemagro.sql`) |
 | Regras: lançar, medidas, acerto, turma, adiantamento, recibo | `lib/colheita/colheita_service.dart` |
 | Contas em centésimos inteiros | `lib/colheita/contas_colheita.dart` |
 | Peso e valor por data | `lib/colheita/medida_alqueire.dart` |
 | Memória e MySQL | `lib/colheita/colheita_repository.dart`, `lib/colheita/colheita_repository_mysql.dart` |
+| O arquivo da balança | `lib/balanca/` e [`balanca.md`](balanca.md) |
 | Ligação com os gastos | `lib/colheita/gastos_da_colheita.dart`, `lib/colheita/gastos_da_colheita_despesas.dart` |
 | Telas do painel | `lib/painel_web/telas/colheita/`, `lib/painel_web/acoes/acoes_colheita.dart` |
 | Temporários | `lib/equipe/temporarios.dart`, `lib/painel_web/telas/tela_equipe_pessoas.dart` |
@@ -107,8 +109,9 @@ continuar abrindo depois de rodar o `colheita.sql`.
   `CADERNO_TESTE_PODE_APAGAR=sim`.
 - `test/navegador/colheita.mjs`: 41 passos num navegador de verdade, do celular
   do funcionário até o recibo impresso. Como rodar está no começo do arquivo.
+- `test/navegador/balanca.mjs`: 31 passos com o arquivo da balança.
 
 ## O que falta
 
-- **A leitura do arquivo da balança.** Como o arquivo é, e por que a conta sai
-  de cada pesagem e não dos quilos do dia, está em [`balanca.md`](balanca.md).
+- **A resposta da fazenda sobre o arquivo da balança**, antes de ele ir para o
+  site: se o pagamento sai de cada pesagem. Está em [`balanca.md`](balanca.md).

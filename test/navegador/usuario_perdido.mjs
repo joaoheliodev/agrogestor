@@ -224,6 +224,12 @@ await caso('quantidade de produto com letra é recusada com explicação', async
   verdade((await msg()).includes('não é um número'), await msg());
 });
 
+await caso('quantidade pequena demais avisa na hora, sem esperar o envio', async () => {
+  await cel.fill('.produto__qtd >> nth=0', '0,0002');
+  await conferir();
+  verdade((await msg()).includes('o menor é 0,001'), await msg());
+});
+
 await caso('quantidade zero ou negativa é recusada', async () => {
   await cel.fill('.produto__qtd >> nth=0', '0');
   await conferir();
@@ -896,10 +902,37 @@ await caso('serviço sem produto aprova sem calda', async () => {
   await adm.waitForFunction(() => /virou o serviço #/.test(document.querySelector('#mensagem').textContent));
 });
 
+await caso('dois equipamentos: pergunta quanto cada um fez, e completa o último', async () => {
+  const c = adm.locator('#lista .cartao', { hasText: 'Orkestra SC' }).first();
+  verdade(await c.locator('.cartao__bloco-taxa').isHidden(), 'pediu a calda única');
+  const fez = c.locator('.linha-parte:visible .linha-parte__fez');
+  igual(await fez.count(), 2, 'linhas');
+  await fez.first().fill('1');
+  verdade(/a área toda dos talhões marcados/.test(await c.locator('.cartao__soma').innerText()), 'não completou a área');
+  const resto = await fez.last().inputValue();
+  await fez.first().fill('1,5');
+  verdade(await fez.last().inputValue() !== resto, 'não refez a conta');
+  await fez.last().fill('90');
+  verdade(/ha a mais que a área/.test(await c.locator('.cartao__soma').innerText()), await c.locator('.cartao__soma').innerText());
+  await c.locator('.linha-parte:visible .linha-parte__calda').first().fill('5000');
+  await c.locator('.linha-parte:visible .linha-parte__calda').last().fill('10');
+  await limparMsg();
+  await c.locator('.cartao__aprovar').click();
+  await adm.waitForFunction(() => /somam 91,5 ha/.test(document.querySelector('#mensagem').textContent));
+  // Quem não sabe volta para a calda única; desmarcando, nada se perdeu.
+  await c.locator('.cartao__sem-divisao').check();
+  verdade(await c.locator('.cartao__bloco-taxa').isVisible(), 'sem a calda única');
+  igual(await fez.count(), 0, 'ainda pede a divisão');
+  await c.locator('.cartao__sem-divisao').uncheck();
+  igual(await fez.first().inputValue(), '1,5', 'perdeu o que estava escrito');
+  await fez.last().fill('');
+  await fez.last().blur();
+  await foto(adm, 'adm-3-dois-equipamentos');
+});
+
 await caso('calda absurda pede "Aprovar mesmo assim" e aprova (aplicação com produto)', async () => {
   const c = adm.locator('#lista .cartao', { hasText: 'Orkestra SC' }).first();
   await limparMsg();
-  await c.locator('.cartao__taxa').fill('5000');
   await c.locator('.cartao__aprovar').click();
   await c.locator('.cartao__fora-do-comum:not([hidden])').waitFor();
   igual(await c.locator('.cartao__aprovar').innerText(), 'Aprovar mesmo assim', 'texto do botão');

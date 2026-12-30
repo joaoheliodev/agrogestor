@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
+import 'package:caderno_fazenda/models/aplicacao_aplicador.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
@@ -17,13 +18,15 @@ import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/talhao_repository.dart';
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
 import 'package:caderno_fazenda/repositories/mysql/conexao_mysql.dart';
+import 'package:caderno_fazenda/repositories/mysql/gravar_diferenca.dart';
 import 'package:mysql_client_plus/mysql_client_plus.dart';
 
 /// Guarda as aplicações no MySQL.
 ///
-/// Uma [Aplicacao] ocupa três tabelas: `aplicacao` (a linha principal),
-/// `aplicacao_talhao` (os talhões) e `aplicacao_insumo` (os insumos, com as
-/// doses). O [salvar] e o [remover] rodam dentro de uma transação
+/// Uma [Aplicacao] ocupa quatro tabelas: `aplicacao` (a linha principal),
+/// `aplicacao_talhao` (os talhões), `aplicacao_insumo` (os insumos, com as
+/// doses) e `aplicacao_aplicador` (quanto cada equipamento fez, quando foram
+/// vários). O [salvar] e o [remover] rodam dentro de uma transação
 /// (`START TRANSACTION` / `COMMIT` / `ROLLBACK`): ou gravam tudo ou não
 /// gravam nada.
 ///
@@ -32,7 +35,7 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// isso eles são recebidos no construtor, e tudo precisa estar salvo (com id)
 /// antes de salvar uma aplicação.
 ///
-/// As tabelas filhas têm triggers de auditoria: cada linha gravada ou apagada
+/// Talhões e insumos têm triggers de auditoria: cada linha gravada ou apagada
 /// gera uma linha em `historico_alteracoes`.
 class AplicacaoRepositoryMysql implements AplicacaoRepository {
   final ConexaoMysql _banco;
@@ -66,7 +69,7 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         'id_aplicador': aplicacao.aplicador.id,
         'data_aplicacao': dataSql(aplicacao.data),
         'observacao': aplicacao.observacao,
-        'horas_ate_chuva': _horasParaSql(aplicacao.horasAteChuva),
+        'horas_ate_chuva': _duasCasas(aplicacao.horasAteChuva),
         'motivo_reaplicacao': aplicacao.motivoReaplicacao?.codigo,
       };
 
@@ -248,6 +251,11 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
     if (aplicacao.aplicador.id == null) {
       throw DadoInvalidoException('aplicador', aviso);
     }
+    for (final e in aplicacao.equipamentos) {
+      if (e.aplicador.id == null) {
+        throw DadoInvalidoException(e.aplicador.nome, aviso);
+      }
+    }
     for (final talhao in aplicacao.talhoes) {
       if (talhao.id == null) {
         throw DadoInvalidoException('talhão ${talhao.nome}', aviso);
@@ -292,17 +300,29 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         },
       );
     }
+    if (aplicacao.equipamentos.isNotEmpty) {
+      await inserirLinhas(conexao, 'aplicacao_aplicador', [
+        for (final e in aplicacao.equipamentos)
+          {
+            'id_aplicacao': id,
+            'id_aplicador': e.aplicador.id,
+            'hectares': arredondar(e.hectares, 2),
+            'taxa_l_ha': _duasCasas(e.taxaLitrosPorHa),
+          },
+      ]);
+    }
   }
 
   Future<void> _apagarFilhos(MySQLConnection conexao, int id) async {
-    await conexao.execute(
-      'DELETE FROM aplicacao_insumo WHERE id_aplicacao = :id',
-      {'id': id},
-    );
-    await conexao.execute(
-      'DELETE FROM aplicacao_talhao WHERE id_aplicacao = :id',
-      {'id': id},
-    );
+    for (final tabela in const [
+      'aplicacao_insumo',
+      'aplicacao_talhao',
+      'aplicacao_aplicador',
+    ]) {
+      await conexao.execute('DELETE FROM $tabela WHERE id_aplicacao = :id', {
+        'id': id,
+      });
+    }
   }
 
   /// Desfaz a transação. Se até o ROLLBACK falhar (a conexão caiu), o erro
@@ -336,10 +356,10 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
 
   /// Transforma as [linhas] de `aplicacao` em objetos [Aplicacao].
   ///
-  /// Os talhões e os insumos de todas as linhas vêm em duas consultas (e não
-  /// uma por aplicação), e cada operação, aplicador, talhão e insumo é buscado
-  /// uma única vez, mesmo que várias aplicações o usem. Isso importa porque
-  /// cada ida ao banco na AWS leva uma fração de segundo.
+  /// Os talhões, os insumos e os equipamentos de todas as linhas vêm em três
+  /// consultas (e não por aplicação), e cada operação, aplicador, talhão e
+  /// insumo é buscado uma única vez, mesmo que várias aplicações o usem. Isso
+  /// importa porque cada ida ao banco na AWS leva uma fração de segundo.
   Future<List<Aplicacao>> _montar(
     MySQLConnection conexao,
     List<Map<String, dynamic>> linhas,
@@ -374,8 +394,30 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
       doses.putIfAbsent(inteiro(dados['id_aplicacao']), () => []).add(dados);
     }
 
+    // O principal vem primeiro, como a pessoa marcou.
+    final porEquipamento = await conexao.execute(
+      'SELECT e.id_aplicacao, e.id_aplicador, e.hectares, e.taxa_l_ha '
+      'FROM aplicacao_aplicador e '
+      'JOIN aplicacao a ON a.id_aplicacao = e.id_aplicacao '
+      'WHERE e.id_aplicacao IN ($lista) ORDER BY e.id_aplicacao, '
+      'e.id_aplicador = a.id_aplicador DESC, e.id_aplicador',
+    );
+    final divisoes = <int, List<Map<String, dynamic>>>{};
+    for (final linha in porEquipamento.rows) {
+      final dados = linha.assoc();
+      divisoes.putIfAbsent(inteiro(dados['id_aplicacao']), () => []).add(dados);
+    }
+
     final operacoes = <int, Operacao>{};
     final aplicadores = <int, Aplicador>{};
+    Future<Aplicador> buscarAplicador(Object? id) async {
+      final chave = inteiro(id);
+      return aplicadores[chave] ??= await _aplicadores.exigirPorId(
+        chave,
+        'aplicador',
+      );
+    }
+
     final talhoes = <int, Talhao>{};
     final insumos = <int, Insumo>{};
 
@@ -388,10 +430,6 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
         idOperacao,
         'operação',
       );
-
-      final idAplicador = inteiro(linha['id_aplicador']);
-      final aplicador = aplicadores[idAplicador] ??= await _aplicadores
-          .exigirPorId(idAplicador, 'aplicador');
 
       final dosesDaAplicacao = <AplicacaoInsumo>[];
       for (final dados in doses[id] ?? const <Map<String, dynamic>>[]) {
@@ -422,7 +460,15 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
           id: id,
           data: DateTime.parse(linha['data_aplicacao'].toString()),
           operacao: operacao,
-          aplicador: aplicador,
+          aplicador: await buscarAplicador(linha['id_aplicador']),
+          equipamentos: [
+            for (final d in divisoes[id] ?? const <Map<String, dynamic>>[])
+              AplicacaoAplicador(
+                aplicador: await buscarAplicador(d['id_aplicador']),
+                hectares: decimal(d['hectares']),
+                taxaLitrosPorHa: decimalOuNulo(d['taxa_l_ha']),
+              ),
+          ],
           talhoes: talhoesDaAplicacao,
           insumos: dosesDaAplicacao,
           observacao: textoOuNulo(linha['observacao']),
@@ -442,10 +488,10 @@ class AplicacaoRepositoryMysql implements AplicacaoRepository {
     return dose == 0 ? 0.001 : dose;
   }
 
-  /// Horas até a chuva arredondadas para as 2 casas da coluna
-  /// (`DECIMAL(6,2)`), para não mandar ruído de ponto flutuante.
-  double? _horasParaSql(double? horas) {
-    return horas == null ? null : arredondar(horas, 2);
+  /// O [valor] com as duas casas da coluna, para não mandar ruído de ponto
+  /// flutuante.
+  double? _duasCasas(double? valor) {
+    return valor == null ? null : arredondar(valor, 2);
   }
 
   /// Converte o texto da coluna `motivo_reaplicacao`; vazio ou NULL é sem

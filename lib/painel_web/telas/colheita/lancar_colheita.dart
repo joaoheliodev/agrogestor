@@ -300,10 +300,20 @@ void escreverLancamentos(
   for (final l in lancamentos) {
     final nome = talhoes[l.talhaoId]?.nome ?? 'Talhão #${l.talhaoId}';
     final t = l.total;
-    final corrigir = linkDaColheita('lancar', mais: {'id': '${l.servicoId}'});
+    final arquivo = l.importacaoBalancaId;
+    final corrigir = arquivo == null
+        ? linkDaColheita('lancar', mais: {'id': '${l.servicoId}'})
+        : linkDaColheita(
+            'balanca',
+            mais: {
+              'arquivo': '$arquivo',
+              'dia': dataIso(l.data),
+              'talhao_id': '${l.talhaoId}',
+            },
+          );
     buffer.writeln(
       '<tr>${comDia ? '<td>${formatarData(l.data)}</td>' : ''}'
-      '<td><strong>${esc(nome)}</strong></td>'
+      '<td><strong>${esc(nome)}</strong>${arquivo == null ? '' : '<small>Da balança</small>'}</td>'
       '<td class="cc-num">${t.pessoas}</td>'
       '<td class="cc-num">${quantidadeBr(t.alqueires, 2)}${t.semPeso > 0 && t.alqueires == 0 ? '<small>${quantidadeBr(t.quilos, 2)} kg, falta o peso do alqueire</small>' : ''}</td>'
       '<td class="cc-num">${valorDaSoma(t)}</td>'

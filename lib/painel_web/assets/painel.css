@@ -1200,6 +1200,13 @@ textarea.cc-input {
   font-weight: 700;
 }
 
+.cc-check-card small {
+  display: block;
+  color: var(--tinta-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
 /* Aparece quando o valor digitado foge do comum. */
 .cc-check-card.cc-conferi {
   margin-block: 0.75rem 1rem;
@@ -1217,6 +1224,15 @@ textarea.cc-input {
 .cc-area-group__legend {
   padding: 0.25rem 0;
   font-weight: 700;
+}
+
+legend.cc-label {
+  padding: 0;
+}
+
+/* Quanto cada equipamento fez: os números perto do nome. */
+.cc-divisao {
+  max-width: 40rem;
 }
 
 .cc-selection-summary {
@@ -1714,6 +1730,16 @@ p.cc-alert-explain {
   background: none;
 }
 
+/* Quem é quem no arquivo da balança: a escolha tem sempre a mesma largura, e o
+   que ela pede vem logo embaixo. */
+.cc-tabela--escolha th:last-child {
+  width: 50%;
+}
+
+.cc-tabela--escolha .cc-select ~ * {
+  margin-top: 0.375rem;
+}
+
 /* O nome do campo e o campo, lado a lado, dentro de uma linha da lista. */
 .cc-campo-na-linha {
   display: flex;
@@ -1802,6 +1828,7 @@ p.cc-alert-explain {
 .cc-linha-de-acao > p {
   flex: 1 1 18rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Um campo e o botão que salva só ele, na mesma linha. */

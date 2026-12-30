@@ -2,6 +2,7 @@ import 'package:caderno_fazenda/exceptions/talhao_invalido_exception.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 
 /// Pedaço de terra de uma [Area], medido em hectares.
 ///
@@ -53,7 +54,10 @@ class Talhao extends Entidade {
   set hectares(double valor) {
     if (!valor.isFinite || valor <= 0) {
       const motivo = 'área deve ser maior que zero';
-      throw TalhaoInvalidoException('$valor ha', motivo: motivo);
+      throw TalhaoInvalidoException(
+        '${quantidadeBr(valor)} ha',
+        motivo: motivo,
+      );
     }
     cabeNaColuna(valor, 'hectares', casas: 2, maximo: 99999999.99);
     _hectares = valor;

@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/config/variaveis_ambiente.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -75,7 +76,7 @@ Future<void> main(List<String> argumentos) async {
     return;
   }
   final online = dominios.isNotEmpty;
-  final chaveSessao = _chaveCampoDoAmbiente();
+  final chaveSessao = chaveDaSessaoDoAmbiente();
   if (online) {
     final problema = _problemaParaFicarOnline(
       dominios,
@@ -160,6 +161,7 @@ Future<void> main(List<String> argumentos) async {
       dono: dono,
       folha: folha?.conexao == null ? null : folha!.repositorio,
       motivoFolhaDesligada: motivoFolha,
+      pastasGuardadas: PastasGuardadas.padrao(),
       // A cópia de segurança lê o banco inteiro: conexão só dela, com prazo
       // maior, para não segurar quem está usando o painel.
       abrirConexaoDaCopia: inicio.conexao == null
@@ -221,6 +223,9 @@ Future<void> main(List<String> argumentos) async {
     stdout.writeln('Tela do trabalhador (cel.): ${servidor.url}campo/');
     stdout.writeln('  (dados das compras: ${compras.origem})');
     stdout.writeln('  (dados do campo:    ${campo.origem})');
+    stdout.writeln(
+      '  (senha no painel:   ${await servidor.situacaoDaSenha()})',
+    );
     stdout.writeln('Abra esse endereço no navegador.');
     stdout.writeln('Pressione Ctrl+C para encerrar.\n');
 
@@ -270,23 +275,6 @@ String? _problemaParaFicarOnline(
   if (chaveSessao == null) {
     return 'falta CAMPO_CHAVE_SESSAO no .env (pelo menos 16 letras). Sem ela, '
         'todo mundo teria que entrar de novo a cada reinício do servidor.';
-  }
-  return null;
-}
-
-String? _chaveCampoDoAmbiente() {
-  final env = Platform.environment['CAMPO_CHAVE_SESSAO'];
-  if (env != null && env.length >= 16) {
-    return env;
-  }
-  final arquivo = File('.env');
-  if (arquivo.existsSync()) {
-    final chave = lerArquivoEnv(
-      arquivo.readAsStringSync(),
-    )['CAMPO_CHAVE_SESSAO'];
-    if (chave != null && chave.length >= 16) {
-      return chave;
-    }
   }
   return null;
 }

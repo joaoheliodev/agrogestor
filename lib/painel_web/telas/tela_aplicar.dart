@@ -4,6 +4,7 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/divisao_dos_equipamentos.dart';
 
 const _unidadesDaFicha = ['mL/ha', 'L/ha', 'L/1000L', 'g/ha', 'kg/ha'];
 
@@ -58,15 +59,9 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
         <legend class="cc-label">Equipamento (um ou mais)</legend>
         <div class="cc-check-grid">''');
   for (final ap in dados.aplicadores) {
-    final litros = ap.capacidadeMaximaL == null
-        ? ''
-        : ' data-capacidade-l="${ap.capacidadeMaximaL}"';
-    final quilos = ap.capacidadeMaximaKg == null
-        ? ''
-        : ' data-capacidade-kg="${ap.capacidadeMaximaKg}"';
     buffer.writeln(
       '<label class="cc-check-card">'
-      '<input type="checkbox" name="aplicador_ids" value="${ap.id}"${umEquipamento ? ' checked' : ''}$litros$quilos>'
+      '<input type="checkbox" name="aplicador_ids" value="${ap.id}"${umEquipamento ? ' checked' : ''}${capacidadeDoEquipamento(ap)}>'
       '<span>${esc(ap.descreverCapacidade())}</span></label>',
     );
   }
@@ -132,11 +127,10 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
           <label class="cc-label" for="dose_realizada">Dose aplicada de verdade</label>
           <input id="dose_realizada" class="cc-input" type="text" inputmode="decimal" name="dose_realizada" placeholder="Em branco se ainda vai aplicar">
         </div>
-        <div class="cc-field">
-          <label class="cc-label" for="taxa">Calda por hectare (L)</label>
-          <input id="taxa" class="cc-input" type="text" inputmode="decimal" name="taxa" value="10" placeholder="Ex.: 10" required>
-        </div>
-      </div>
+        ${campoCaldaUnica(id: 'taxa', valor: '10', exemplo: 'Ex.: 10')}
+      </div>''');
+  escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);
+  buffer.writeln('''
     </section>
 
     <section class="cc-parte">

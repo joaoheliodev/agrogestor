@@ -244,6 +244,36 @@ const List<PecaDoBanco> pecasDoBanco = [
     coluna: 'dose_realizada',
     casas: 6,
   ),
+  PecaDoBanco('importacao_balanca', 'balanca.sql', 'arquivos da balança'),
+  PecaDoBanco(
+    'servico',
+    'balanca.sql',
+    'colheita que veio da balança',
+    coluna: 'id_importacao_balanca',
+  ),
+  PecaDoBanco('pesagem_balanca', 'balanca.sql', 'pesagens da balança'),
+  PecaDoBanco('balanca_pessoa', 'balanca.sql', 'quem é quem na balança'),
+  PecaDoBanco('balanca_talhao', 'balanca.sql', 'talhões na balança'),
+  PecaDoBanco(
+    'contagem_galpao',
+    'contagem_equipamentos_fotos.sql',
+    'contagem do galpão',
+  ),
+  PecaDoBanco(
+    'aplicacao_aplicador',
+    'contagem_equipamentos_fotos.sql',
+    'quanto cada equipamento fez',
+  ),
+  PecaDoBanco(
+    'lancamento_campo_foto',
+    'contagem_equipamentos_fotos.sql',
+    'fotos do celular',
+  ),
+  PecaDoBanco(
+    'lancamento_campo_foto_conteudo',
+    'contagem_equipamentos_fotos.sql',
+    'fotos do celular',
+  ),
 ];
 
 /// Resultado da conferência do banco.

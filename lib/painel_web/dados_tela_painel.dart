@@ -1,9 +1,11 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/area.dart';
 import 'package:caderno_fazenda/models/insumo.dart';
@@ -17,6 +19,7 @@ import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
@@ -57,6 +60,9 @@ class DadosTelaPainel {
   final int? filtroAreaId;
   final int? filtroTalhaoId;
   final int? filtroInsumoId;
+
+  /// A medida do produto escolhido no Estoque (`L` ou `kg`).
+  final String? filtroMedida;
   final int? filtroAplicacaoId;
   final bool filtroApenasAlertas;
 
@@ -77,12 +83,17 @@ class DadosTelaPainel {
   final int? conferirLancamento;
 
   final ResumoEstoque? estoque;
+
+  /// As contagens do produto que a pessoa está contando no Estoque, da mais
+  /// nova para a mais antiga. Nula quando ela não está contando.
+  final List<ContagemConferida>? contagensDoProduto;
   final List<ConsumoTalhaoSafra>? consumoTalhaoSafra;
   final RelatorioDesperdicio? desperdicio;
   final HistoricoFazenda? historico;
 
   final String filtroSituacaoCampo;
   final List<LancamentoCampo> lancamentosCampo;
+  final Map<int, List<FotoCampo>> fotosCampo;
   final Map<int, SugestaoAprovacao> sugestoesCampo;
 
   /// Peso e valor do alqueire de cada talhão, para aprovar a colheita.
@@ -101,6 +112,7 @@ class DadosTelaPainel {
   /// A parte aberta da tela Colheita.
   final ParteDaColheita? colheita;
   final DadosTelaCopia? copia;
+  final ResumoGuardado? guardado;
   final List<PessoaEquipe> pessoasEquipe;
   final Map<int, int> servicosPorLancamento;
 
@@ -128,6 +140,7 @@ class DadosTelaPainel {
     this.filtroAreaId,
     this.filtroTalhaoId,
     this.filtroInsumoId,
+    this.filtroMedida,
     this.filtroAplicacaoId,
     this.filtroApenasAlertas = false,
     this.mudancasAntesDe,
@@ -136,11 +149,13 @@ class DadosTelaPainel {
     this.pedirConferencia = false,
     this.conferirLancamento,
     this.estoque,
+    this.contagensDoProduto,
     this.consumoTalhaoSafra,
     this.desperdicio,
     this.historico,
     this.filtroSituacaoCampo = 'pendente',
     this.lancamentosCampo = const [],
+    this.fotosCampo = const {},
     this.sugestoesCampo = const {},
     this.medidasAlqueire = const [],
     this.contagemCampo = (pendentes: 0, aprovados: 0, recusados: 0),
@@ -155,6 +170,7 @@ class DadosTelaPainel {
     this.servicosTela,
     this.colheita,
     this.copia,
+    this.guardado,
     this.pessoasEquipe = const [],
     this.servicosPorLancamento = const {},
     this.online = false,

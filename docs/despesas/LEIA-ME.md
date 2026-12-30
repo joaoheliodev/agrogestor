@@ -108,6 +108,36 @@ O menu do terminal (`dart run bin/caderno.dart`, opção **13**, com `--mysql`
 para o banco da AWS) usa as mesmas regras. Sem o banco, os dados ficam em
 `dados/despesas/`, que não vai para o git.
 
+## Mandar para o sistema o que ficou no computador
+
+Quando o computador trabalhou sem o banco, os gastos do terminal ficam em
+`dados/despesas/` e as notas de compra em `dados/notas_fiscais.csv`. Com o banco
+de volta, o **Início** do painel aberto no computador avisa, com o link
+**Conferir e mandar** (`/?aba=guardado`). No site e no modo memória essa tela
+não existe.
+
+A comparação é pelo conteúdo, porque os números de `id` mudam de um lugar para
+o outro (`lib/guardado/comparar_gastos.dart`):
+
+| No sistema | Onde aparece | Vai? |
+|---|---|---|
+| Não há nada parecido | Gastos novos | Vai, com quem mandou como quem lançou |
+| O mesmo gasto (tipo, mês, dia, descrição, observação e valor), com o mesmo pagamento | Não aparece | Já está lá |
+| Outro do mesmo tipo, mês e valor (conta fixa: do mesmo tipo e mês) | É o mesmo gasto ou são dois? | Só se a pessoa marcar |
+| O mesmo gasto, com outro pagamento | Confira à mão | Não: arruma-se na tela Gastos |
+| Gasto que fala de pessoas da equipe | Confira à mão | Não: o arquivo guarda só o número da pessoa, que no sistema pode ser de outra |
+
+- O tipo de gasto que o sistema já tem não muda. O que ele não tem é criado.
+- As ligações com o extrato do banco não vão: são feitas de novo na tela Banco.
+- Nas notas de compra vale a mesma regra de repetida da tela Compras.
+- A folha (`dados/folha/folha_de_pagamento.csv`) nunca é aberta nem movida. O
+  painel só diz que ela existe, para mandar pela tela **Folha** do site.
+
+O que foi vai para `dados/enviados/AAAA-MM-DD-HHMM/`. Enquanto sobra algo para
+conferir, o arquivo fica no lugar; mandar de novo não repete nada. Quando não há
+mais nada novo, **Guardar os arquivos** leva o resto para lá, e o aviso some.
+Nada é apagado.
+
 ## Velocidade
 
 A leitura dos gastos fica na memória do servidor e só é refeita quando a soma

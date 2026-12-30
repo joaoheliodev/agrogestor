@@ -48,7 +48,7 @@ class Temporarios {
     }
     final vistos = <String>{};
     for (final (:numero, :nome) in linhas) {
-      if (_naoENome.hasMatch(nome) || !_letra.hasMatch(nome)) {
+      if (!pareceNome(nome)) {
         throw DadoInvalidoException(
           'nomes',
           'escreva só o nome em cada linha, sem telefone nem documento '
@@ -65,6 +65,10 @@ class Temporarios {
     }
     return [for (final linha in linhas) linha.nome];
   }
+
+  /// Se [texto] é só um nome, sem telefone nem documento junto.
+  static bool pareceNome(String texto) =>
+      _letra.hasMatch(texto) && !_naoENome.hasMatch(texto);
 
   /// Onde está o engano, só com o nome que houver na linha. O recado vai no
   /// endereço da página, que o servidor anota: telefone, documento e e-mail

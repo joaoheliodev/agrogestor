@@ -102,6 +102,36 @@ void main() {
 
       tearDownAll(() async => banco.fechar());
 
+      test('nome que só o banco acha igual: diz qual já existe', () async {
+        final auth = Autenticacao(
+          campo,
+          chaveAssinatura: 'chave-de-teste-com-mais-de-16',
+          voltas: 10,
+        );
+        Future<void> criar(String nome) => auth.criarUsuario(
+          nome: '$nome $sufixo',
+          papel: PapelUsuario.trabalhador,
+          segredo: '123456',
+        );
+        for (final (nome, outro) in [
+          ('Strauß', 'Strauss'),
+          ('2º Turno', '2o Turno'),
+          ('Andr\u00e9', 'Andre\u0301'),
+        ]) {
+          await criar(nome);
+          await expectLater(
+            criar(outro),
+            throwsA(
+              isA<DadoInvalidoException>().having(
+                (e) => e.motivo,
+                'motivo',
+                'já existe "$nome $sufixo"',
+              ),
+            ),
+          );
+        }
+      });
+
       test('grava "Outros", pessoas e equipamentos e lê igual', () async {
         final l = await aprovacao.receber(
           LancamentoCampo(

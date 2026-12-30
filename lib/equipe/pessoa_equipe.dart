@@ -82,6 +82,12 @@ class PessoaEquipe extends Entidade {
 
   set chavePix(String? valor) => _chavePix = chavePixValida(valor);
 
+  /// Se a pessoa ainda não tinha ido embora no [dia].
+  bool estavaNoDia(DateTime dia) {
+    final saida = dataSaida;
+    return ativo || (saida != null && !saida.isBefore(dia));
+  }
+
   /// Recusa um dia de saída antes do dia em que a pessoa chegou.
   void conferirSaida(DateTime dia) {
     final entrada = dataEntrada;

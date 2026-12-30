@@ -15,6 +15,7 @@ import 'package:caderno_fazenda/painel_web/telas/tela_desperdicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_estoque.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_guardado.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_historico.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
@@ -47,6 +48,7 @@ const _titulos = <String, ({String titulo, String? linha})>{
   ),
   'parametros': (titulo: 'Parâmetros', linha: null),
   'copia': (titulo: 'Cópia dos dados', linha: null),
+  'guardado': (titulo: 'Mandar para o sistema', linha: null),
   'ajuda': (titulo: 'Ajuda', linha: null),
 };
 
@@ -59,7 +61,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   final buffer = StringBuffer();
   _cabeca(buffer, dados, titulo: titulo, linha: linha);
   _avisos(buffer, dados);
-  if (dados.talhoes.isEmpty && dados.insumos.isEmpty && !dados.online) {
+  if (dados.talhoes.isEmpty &&
+      dados.insumos.isEmpty &&
+      !dados.online &&
+      !dados.statusBanco.conectadoAoBanco) {
     _primeiraVez(buffer);
   }
   _tela(buffer, dados);
@@ -181,6 +186,8 @@ void _tela(StringBuffer buffer, DadosTelaPainel dados) {
       renderizarAbaFolha(buffer, dados.folha!);
     case 'copia':
       renderizarAbaCopia(buffer, dados.copia!);
+    case 'guardado':
+      renderizarAbaGuardado(buffer, dados.guardado!);
     case 'ajuda':
       renderizarAbaAjuda(buffer, dados);
     default:

@@ -9,6 +9,7 @@
 /// constante do repositório; o que a pessoa digitou passa por [literalSql].
 library;
 
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:caderno_fazenda/repositories/mysql/ajuda_mysql.dart';
@@ -125,7 +126,7 @@ Future<List<int>> inserirLinhas(
   List<Map<String, Object?>> linhas,
 ) async {
   final ids = <int>[];
-  for (final lote in _emLotes(linhas)) {
+  for (final lote in emLotes(linhas)) {
     final colunas = lote.first.keys;
     final valores = [
       for (final linha in lote)
@@ -142,6 +143,27 @@ Future<List<int>> inserirLinhas(
   return ids;
 }
 
+/// Escreve no histórico o que [por] fez com o registro [id] da [tabela]:
+/// `INSERT`, `UPDATE` ou `DELETE`. É o que os triggers fazem nas aplicações,
+/// só que com o nome da pessoa no lugar do usuário do banco.
+Future<void> anotarNoHistorico(
+  MySQLConnection t, {
+  required String tabela,
+  required int id,
+  required String acao,
+  required Map<String, Object?> dados,
+  required String por,
+}) => inserirLinhas(t, 'historico_alteracoes', [
+  {
+    'tabela_afetada': tabela,
+    'chave_registro': '$id',
+    'acao': acao,
+    'dados_anteriores': acao == 'DELETE' ? jsonEncode(dados) : null,
+    'dados_novos': acao == 'DELETE' ? null : jsonEncode(dados),
+    'usuario': por,
+  },
+]);
+
 /// Apaga as linhas de [tabela] com esses [ids].
 Future<void> apagarLinhas(
   MySQLConnection conexao,
@@ -149,14 +171,15 @@ Future<void> apagarLinhas(
   String colunaId,
   List<int> ids,
 ) async {
-  for (final lote in _emLotes(ids)) {
+  for (final lote in emLotes(ids)) {
     await conexao.execute(
       'DELETE FROM $tabela WHERE $colunaId IN (${lote.join(', ')})',
     );
   }
 }
 
-Iterable<List<T>> _emLotes<T>(List<T> itens) sync* {
+/// Parte [itens] em pedaços que cabem num comando.
+Iterable<List<T>> emLotes<T>(List<T> itens) sync* {
   for (var i = 0; i < itens.length; i += _linhasPorComando) {
     yield itens.sublist(i, min(i + _linhasPorComando, itens.length));
   }

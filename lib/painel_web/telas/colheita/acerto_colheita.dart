@@ -212,13 +212,14 @@ class AcertoDaPessoa extends ParteDaColheita {
   <div class="cc-ficha">
     <section class="cc-parte" aria-labelledby="titulo-dias-acerto">
       <h2 id="titulo-dias-acerto">Dias que vai pagar</h2>''');
-    if (prontos.length < conta.dias.length) {
+    final falta = conta.dias.where((d) => d.valor == null).firstOrNull;
+    if (falta != null) {
       escreverAviso(
         buffer,
         tom: Tom.pendente,
         titulo: 'Tem dia sem o peso ou o valor do alqueire',
         detalheHtml:
-            'Preencha em <a href="${linkDaColheita('medidas')}">Peso e valor</a> '
+            'Preencha em <a href="${linkDoPesoEValor(falta.data)}">Peso e valor</a> '
             'para poder pagar esses dias.',
       );
     }

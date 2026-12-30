@@ -98,6 +98,12 @@ class MenuPainelRural {
 
       final u = item.medida;
       _ui.linha('      Situação: ${item.situacao.texto}');
+      if (item.contagem case final contagem?) {
+        _ui.linha(
+          '      Contado em ${formatarData(contagem.dia)}: '
+          '${formatarNumero(contagem.quantidade)} $u. Depois disso:',
+        );
+      }
       _ui.linha(
         '      Entrou no galpão: ${formatarNumero(item.entradasFisicas)} $u | '
         'Aplicado: ${formatarNumero(item.consumoAplicado)} $u | '
@@ -142,12 +148,14 @@ class MenuPainelRural {
     if (insumo == null) {
       return;
     }
-    const unidades = ['L', 'mL', 'kg', 'g', 'ton'];
-    final posUnidade = _ui.escolherOpcao('Unidade da embalagem', unidades);
+    final posUnidade = _ui.escolherOpcao(
+      'Unidade da embalagem',
+      medidasDoGalpao,
+    );
     if (posUnidade == null) {
       return;
     }
-    final unidade = unidades[posUnidade];
+    final unidade = medidasDoGalpao[posUnidade];
     final quantidade = _ui.perguntarNumero(
       'Quantidade que entrou ($unidade)',
       minimo: 0,
@@ -345,7 +353,7 @@ class MenuPainelRural {
         final marca = alertas.isEmpty ? 'OK' : alertas.join(', ');
         _ui.linha(
           '  [${app.id}] ${formatarData(app.data)} (Safra ${item.safra}) | '
-          '${app.operacao.descricao} | ${app.aplicador.tipo} | '
+          '${app.operacao.descricao} | ${tiposDeEquipamento(app)} | '
           '${app.talhoes.map((t) => t.nome).join(', ')} '
           '(${formatarNumero(app.areaTotalHa)} ha) -> $marca',
         );

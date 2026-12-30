@@ -231,6 +231,58 @@ void main() {
       expect((await repos.colheita.total(_tudo)).valor, 90);
     });
 
+    test('quem vem do acerto preenche a partir do dia que falta', () async {
+      // O preço de antes acaba no meio do que falta pagar, e muda depois.
+      Future<void> valor(int talhao, String quanto, int diasAtras) async {
+        final foi = await painel.mandar('colheita/medidas', {
+          'desde': dataIso(atras(diasAtras)),
+          'valor_$talhao': quanto,
+        });
+        expect(foi.queryParameters['erro'], isNull);
+      }
+
+      await valor(c.morro.id!, '20', 60);
+      await valor(c.morro.id!, '25', 1);
+      await valor(c.baixada.id!, '30', 1);
+      await lancar({c.ana.id!: '2'}, diasAtras: 5);
+      await lancar({c.ana.id!: '2'}, diasAtras: 4);
+
+      final acerto = await painel.abrir(
+        '/?aba=colheita&ver=acerto&pessoa_id=${c.ana.id}',
+      );
+      final link = RegExp('href="([^"]*desde[^"]*)"').firstMatch(acerto)![1]!;
+      final tela = await painel.abrir(
+        link.replaceAll('&#47;', '/').replaceAll('&amp;', '&'),
+      );
+      expect(tela, contains('name="desde" value="${dataIso(atras(5))}"'));
+      // A tabela mostra o que valia naquele dia, e não o preço de hoje.
+      expect(tela, contains('name="era_valor_${c.morro.id}" value="20"'));
+      expect(tela, contains('name="era_valor_${c.baixada.id}" value=""'));
+
+      final errado = await painel.mandar('colheita/medidas', {
+        'era_desde': dataIso(atras(5)),
+        'desde': dataIso(atras(5)),
+        'valor_${c.baixada.id}': 'trinta',
+      });
+      expect(errado.queryParameters['erro'], isNotNull);
+      expect(errado.queryParameters['desde'], dataIso(atras(5)));
+
+      final certo = await painel.mandar('colheita/medidas', {
+        'era_desde': dataIso(atras(5)),
+        'desde': dataIso(atras(5)),
+        'era_valor_${c.morro.id}': '20',
+        'valor_${c.morro.id}': '20',
+        'valor_${c.baixada.id}': '30',
+      });
+      expect(certo.queryParameters['erro'], isNull);
+      expect(certo.queryParameters['desde'], isNull);
+      expect(
+        await painel.abrir('/?aba=colheita&ver=acerto&pessoa_id=${c.ana.id}'),
+        isNot(contains('Tem dia sem o peso')),
+      );
+      expect((await repos.colheita.total(_tudo)).valor, 120);
+    });
+
     test('tirar uma anotação errada', () async {
       await medidas(valor: '35');
       final id = (await repos.colheita.listarMedidas()).single.id;
@@ -905,6 +957,19 @@ void main() {
           endsWith('Escreva como 3,5.'),
         ),
       );
+    }
+    for (final (acao, campo) in [
+      ('lancar', 'data'),
+      ('acerto', 'pessoa_id'),
+      ('turma', 'de'),
+      ('medidas', 'era_desde'),
+      ('balanca-guardar', 'previa'),
+      ('balanca-corrigir', 'arquivo'),
+      ('balanca-desfazer', 'arquivo'),
+    ]) {
+      final foi = await painel.mandar('colheita/$acao', {campo: colado});
+      expect('$foi'.length, lessThan(3000), reason: acao);
+      expect((await painel.pedir('$foi')).status, 200, reason: acao);
     }
   });
 

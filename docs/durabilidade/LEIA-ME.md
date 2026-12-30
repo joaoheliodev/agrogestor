@@ -4,7 +4,7 @@
 
 | Quando | O quê |
 |---|---|
-| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. As fotos dos recibos não vão nela: guardar os recibos de papel. |
+| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. As fotos (dos recibos e do celular) não vão nela: guardar os recibos de papel. |
 | Todo mês | Em **Gastos > Banco**, trazer o extrato do mês e resolver o que ninguém lançou. |
 | Todo ano, em janeiro | Domínio: ver o vencimento no Registro.br e pagar. Dá para pagar vários anos de uma vez. Vencido, ele para depois de duas semanas. |
 | Todo ano, em janeiro | Publicar de novo, mesmo sem novidade: o instalador atualiza o certificado do RDS, as faixas da Cloudflare e o Caddyfile. |
@@ -119,21 +119,18 @@ programa gravou e leu de volta em cada tabela nova.
    fechar. O aviso aparece, mas é fácil não ler. Sugestão: no modo offline,
    não deixar cadastrar aplicação (só consultar), ou guardar numa fila local
    que sobe quando o banco voltar.
-2. **Notas, gastos e folha gravados em arquivo com o banco fora do ar não sobem
-   sozinhos** para o MySQL quando ele volta. Hoje é preciso lançar de novo, ou
-   trazer a planilha (notas e folha).
+2. **A folha gravada em arquivo com o banco fora do ar não sobe sozinha** para o
+   MySQL quando ele volta: é preciso trazer a planilha de novo. Os gastos e as
+   notas o painel do computador oferece para mandar
+   ([`docs/despesas/LEIA-ME.md`](../despesas/LEIA-ME.md)).
 3. **Painel e terminal salvando gastos no mesmo instante** ainda podem se
    atropelar. Pelo painel, que faz uma coisa de cada vez, não acontece.
-4. **Estoque sem "ajuste de inventário".** O saldo é tudo o que entrou menos
-   tudo o que foi aplicado, desde sempre. Com os anos, vazamento e perda fazem
-   o número do sistema se afastar do galpão. Sugestão: uma contagem por safra
-   que acerta o saldo.
-5. **Área corrigida muda o passado.** A quantidade gasta é dose × hectares do
+4. **Área corrigida muda o passado.** A quantidade gasta é dose × hectares do
    talhão: corrigir os hectares muda também as aplicações antigas dele.
-6. **Sem número de versão do banco.** O `testar_conexao` já diz o que falta;
+5. **Sem número de versão do banco.** O `testar_conexao` já diz o que falta;
    ao criar tabela ou coluna nova, acrescente em
    `lib/repositories/mysql/conferencia_esquema.dart`.
-7. **Fuso horário.** O RDS e a EC2 vêm em UTC: o `data_hora` do histórico fica
+6. **Fuso horário.** O RDS e a EC2 vêm em UTC: o `data_hora` do histórico fica
    3 horas à frente, e um servidor na EC2 sem `TZ=America/Sao_Paulo` troca o
    dia depois das 21h.
 

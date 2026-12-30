@@ -5,9 +5,13 @@ import 'dart:typed_data';
 
 import 'package:caderno_fazenda/ajuda/agente_deepseek.dart';
 import 'package:caderno_fazenda/ajuda/perfil_ajuda.dart';
+import 'package:caderno_fazenda/balanca/balanca_service.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
+import 'package:caderno_fazenda/campo/fotos_campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
@@ -26,6 +30,7 @@ import 'package:caderno_fazenda/despesas/recibos.dart';
 import 'package:caderno_fazenda/despesas/recibos_repository_mysql.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
@@ -33,6 +38,7 @@ import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -41,14 +47,18 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/painel/servidor_compras.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_balanca.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_colheita.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_guardado.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/em_espera.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_multipart.dart';
 import 'package:caderno_fazenda/painel_web/acoes/leitor_upload_csv.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -119,14 +129,19 @@ class ServidorPainel {
   late final AcoesGastos _acoesGastos;
   late final ArquivosDosGastos _arquivosDosGastos;
   late final ColheitaService _colheita;
+  late final AcoesBalanca _acoesBalanca;
   late final AcoesColheita _acoesColheita;
   late final ParametrosRepository _parametrosRepo;
   late final AcoesParametros _acoesParametros;
+  late final AcoesEstoque _acoesEstoque;
   late final AcoesCorrecoes _acoesCorrecoes;
   late final AcoesEquipe _acoesEquipe;
   late final AcoesPessoas _acoesPessoas;
   late final AcoesFolha _acoesFolha;
+  late final GuardadoNoComputador? _guardado;
+  late final AcoesGuardado? _acoesGuardado;
   late final CampoRepository _campoRepo;
+  late final FotosCampoRepository _fotosCampo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
   late final ServidorCampo _servidorCampo;
@@ -147,8 +162,41 @@ class ServidorPainel {
   /// APK assinado deste site, para o `/.well-known/assetlinks.json`.
   final ConfiguracaoApk? apk;
 
+  bool _temAdministradorCadastrado = false;
+
   /// `true` quando o painel está na internet (veja [dominios]).
   bool get online => dominios.isNotEmpty;
+
+  /// `true` quando o painel exige senha de administrador agora: sempre online,
+  /// ou no computador quando está conectado ao MySQL e já existe pelo menos um
+  /// administrador ativo. Depois de achar o primeiro, não consulta mais o
+  /// banco a cada pedido.
+  Future<bool> pedeSenha() async {
+    if (online) {
+      return true;
+    }
+    if (!statusBanco.conectadoAoBanco) {
+      return false;
+    }
+    if (_temAdministradorCadastrado) {
+      return true;
+    }
+    return _temAdministradorCadastrado = (await _administradores()).isNotEmpty;
+  }
+
+  /// A senha do painel em palavras, para o recado do terminal.
+  Future<String> situacaoDaSenha() async {
+    if (!online && !statusBanco.conectadoAoBanco) {
+      return 'desligada, sem banco de dados';
+    }
+    try {
+      return await pedeSenha()
+          ? 'ligada'
+          : 'desligada até existir um administrador';
+    } on Exception {
+      return 'ligada assim que o banco responder';
+    }
+  }
 
   /// Nome do administrador que é o dono (`SYSTEMAGRO_DONO`). Só ele cuida
   /// dos administradores e vê a folha (e só online).
@@ -170,6 +218,7 @@ class ServidorPainel {
     DespesasRepository? despesas,
     RecibosRepository? recibos,
     CampoRepository? campo,
+    FotosCampoRepository? fotosCampo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
     Set<String> dominios = const {},
@@ -177,6 +226,7 @@ class ServidorPainel {
     String? dono,
     FolhaRepository? folha,
     String? motivoFolhaDesligada,
+    PastasGuardadas? pastasGuardadas,
     RegistroCopias? copias,
     this.abrirConexaoDaCopia,
   }) : dono = (dono?.trim().isEmpty ?? true) ? null : dono!.trim(),
@@ -219,9 +269,27 @@ class ServidorPainel {
       aoAtualizar: (novos) => _parametros = novos,
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
-    _campoRepo = campo ?? CampoRepositoryMemoria();
+    _acoesEstoque = AcoesEstoque(_repos, agora: _agoraBrasilia);
+    _campoRepo =
+        campo ??
+        (conexao == null
+            ? CampoRepositoryMemoria()
+            : CampoRepositoryMysql(conexao));
+    _fotosCampo =
+        fotosCampo ??
+        (conexao == null
+            ? FotosCampoRepositoryMemoria(_campoRepo)
+            : FotosCampoRepositoryMysql(conexao));
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
-    _acoesColheita = AcoesColheita(_colheita, _repos, _campoRepo);
+    final balanca = BalancaService(_repos);
+    final arquivosDaBalanca = EmEspera<ArquivoParaConferir>(maximo: 5);
+    _acoesBalanca = AcoesBalanca(balanca, _repos.auditoria, arquivosDaBalanca);
+    _acoesColheita = AcoesColheita(
+      _colheita,
+      _repos,
+      _campoRepo,
+      _acoesBalanca,
+    );
     _arquivosDosGastos = ArquivosDosGastos(
       gastos,
       _recibos,
@@ -248,6 +316,18 @@ class ServidorPainel {
       online ? folha : null,
       motivoDesligada: motivoFolhaDesligada,
     );
+    final guardado =
+        !online && statusBanco.conectadoAoBanco && pastasGuardadas != null
+        ? GuardadoNoComputador(
+            pastas: pastasGuardadas,
+            gravadorDespesas: gastos.gravador,
+            compras: _compras.compras,
+            aoGravarNotas: _compras.limparCache,
+            agora: _agoraBrasilia,
+          )
+        : null;
+    _guardado = guardado;
+    _acoesGuardado = guardado == null ? null : AcoesGuardado(guardado);
     _aprovacaoCampo = AprovacaoService(
       _campoRepo,
       _repos,
@@ -258,21 +338,31 @@ class ServidorPainel {
       _campoRepo,
       _autenticacaoCampo,
       _aprovacaoCampo,
+      fotos: _fotosCampo,
       agenteAjuda: _agenteAjuda,
       cookieSeguro: online,
       ajustarPagina: online ? comAppInstalavel : null,
-      loginDoAdministrador: online ? '/entrar' : '/',
+      loginDoAdministrador: (online || statusBanco.conectadoAoBanco)
+          ? '/entrar'
+          : '/',
     );
     _telas = CarregadorDeTelas(
       statusBanco: statusBanco,
       parametros: () => this.parametros,
       campo: _campoRepo,
+      fotosCampo: _fotosCampo,
       aprovacao: _aprovacaoCampo,
-      colheita: CarregadorColheita(_repos, _colheita),
+      colheita: CarregadorColheita(
+        _repos,
+        _colheita,
+        balanca,
+        arquivosDaBalanca,
+      ),
       gastos: CarregadorGastos(gastos, _recibos, envios),
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
       copias: _copias,
+      guardado: _guardado,
       online: online,
       dono: this.dono,
       ajudaAtiva: _agenteAjuda.ativo,
@@ -375,12 +465,27 @@ class ServidorPainel {
       await _servidorCampo.atender(req, prefixo: '/campo');
       return;
     }
+    final bool exigeSenha;
+    try {
+      exigeSenha = await pedeSenha();
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel conferir acesso $caminho', erro, pilha);
+      await req.drain<void>().catchError((_) {});
+      await _enviarSemBanco(req);
+      return;
+    }
     UsuarioCampo? admin;
-    if (online) {
-      admin = await _conferirAcessoOnline(req);
+    if (exigeSenha) {
+      admin = await _conferirAcesso(req);
       if (admin == null) {
         return;
       }
+    } else if (caminho == '/entrar' || caminho == '/sair') {
+      // Sem senha ativa (ex.: banco sem administrador ainda), o link
+      // "Administrador" de /campo/ cai direto no painel.
+      await req.drain<void>().catchError((_) {});
+      await _irPara(req, '/');
+      return;
     }
     if (caminho == '/compras' || caminho.startsWith('/compras/')) {
       await _compras.atender(
@@ -404,13 +509,21 @@ class ServidorPainel {
       // O detalhe vai para logs/erros.log; a tela não mostra texto do erro
       // (pode ter dado digitado pelo usuário ou detalhe do banco).
       RegistroErros.registrar('painel ${req.method} $caminho', erro, pilha);
+      final semBanco =
+          erro is PersistenciaException && falhaDeConexaoComBanco(erro);
       await _enviarAviso(
         req,
-        status: HttpStatus.internalServerError,
-        titulo: 'Não deu para abrir esta tela',
-        texto:
-            'O problema ficou anotado. Tente de novo; se continuar, avise '
-            'quem cuida do sistema.',
+        status: semBanco
+            ? HttpStatus.serviceUnavailable
+            : HttpStatus.internalServerError,
+        titulo: semBanco
+            ? 'O sistema está sem conexão com o banco'
+            : 'Não deu para abrir esta tela',
+        texto: semBanco
+            ? 'O que já estava guardado continua lá. Espere um minuto e tente '
+                  'de novo; se continuar, avise quem cuida do sistema.'
+            : 'O problema ficou anotado. Tente de novo; se continuar, avise '
+                  'quem cuida do sistema.',
         link: (href: '/', texto: 'Voltar ao início'),
       );
     }
@@ -421,6 +534,10 @@ class ServidorPainel {
     final q = req.uri.queryParameters;
     switch (req.uri.path) {
       case '/':
+        if (q['aba'] == 'guardado' && _guardado == null) {
+          await _enviarNaoExiste(req);
+          return;
+        }
         await _enviarHtml(
           req,
           renderizarPaginaPainel(
@@ -434,6 +551,8 @@ class ServidorPainel {
         );
       case '/aprovacoes':
         await _redirecionar(req, aba: 'aprovacoes');
+      case '/aprovacoes/foto':
+        await _mostrarFotoDoCampo(req);
       case '/api/ajuda/info':
         await _enviarJson(req, {
           'ativo': _agenteAjuda.ativo,
@@ -442,6 +561,11 @@ class ServidorPainel {
             for (final f in PerfilAjuda.administrador.faqOffline) f.toJson(),
           ],
         });
+      case '/estoque/contagem':
+        await _enviarJson(
+          req,
+          await _acoesEstoque.previa(req.uri.queryParametersAll),
+        );
       case '/exportar/servicos.csv':
         await _enviarArquivo(
           req,
@@ -541,6 +665,24 @@ class ServidorPainel {
     );
   }
 
+  /// A foto de uma anotação do celular, aberta no próprio navegador.
+  Future<void> _mostrarFotoDoCampo(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final imagem = id == null ? null : await _fotosCampo.imagem(id);
+    if (imagem == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    final formato = formatoDaFoto(imagem)!;
+    await _enviarArquivo(
+      req,
+      nome: 'foto-$id.${formato.extensao}',
+      tipo: ContentType.parse(formato.mime),
+      bytes: imagem,
+      baixar: false,
+    );
+  }
+
   /// A foto (ou o PDF) do recibo de um gasto, aberta no próprio navegador.
   Future<void> _mostrarFotoDoRecibo(HttpRequest req) async {
     final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
@@ -572,11 +714,17 @@ class ServidorPainel {
     switch (req.uri.path) {
       case final caminho when caminho.startsWith(_acaoDosGastos):
         await _receberGastos(req, admin);
+      case '${_acaoDaColheita}balanca-previa':
+        await _receberBalanca(req);
       case '/acao/folha/importar-previa':
         await _tratarUploadFolha(req, admin);
       case '/acao/copia':
         await req.drain<void>().timeout(tempoParaReceber);
         await _baixarCopia(req, admin);
+      case '/acao/guardado/mandar' || '/acao/guardado/guardar-arquivos'
+          when _guardado == null:
+        await req.drain<void>().catchError((_) {});
+        await _enviarNaoExiste(req);
       default:
         final Map<String, List<String>> formulario;
         try {
@@ -623,6 +771,25 @@ class ServidorPainel {
         ),
       ),
     );
+  }
+
+  /// Lê o arquivo da balança e abre a tela de conferir. Ainda não grava nada.
+  Future<void> _receberBalanca(HttpRequest req) async {
+    try {
+      final senha = await _acoesBalanca.receber(req);
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        extra: {'ver': 'balanca', 'previa': senha},
+      );
+    } on FormatException catch (erro) {
+      await _redirecionar(
+        req,
+        aba: 'colheita',
+        erro: erro.message,
+        extra: const {'ver': 'balanca'},
+      );
+    }
   }
 
   /// Monta o arquivo com tudo o que está no banco e manda para baixar.
@@ -718,7 +885,7 @@ class ServidorPainel {
     } on DadoInvalidoException catch (erro) {
       await voltar(comPonto(erro.frase));
     } on SystemAgroException catch (erro) {
-      await voltar(erro.mensagem);
+      await voltar(fraseNaTela(erro));
     } on FormatException catch (erro) {
       await voltar(erro.message);
     }
@@ -835,7 +1002,7 @@ class ServidorPainel {
           parte = const {'ver': 'senha'};
           if (admin == null) {
             throw const FormatException(
-              'A senha só se troca no site, depois de entrar com ela.',
+              'A senha só se troca depois de entrar com ela.',
             );
           }
           final aparelho = _cookieAparelho(req);
@@ -950,10 +1117,13 @@ class ServidorPainel {
           await _redirecionar(req, aba: 'folha', ok: ok, extra: parte);
 
         case '/acao/exemplo':
-          if (online) {
-            throw const FormatException(
-              'Online não se carregam dados de exemplo: iriam para o banco da '
-              'fazenda.',
+          if (online || statusBanco.conectadoAoBanco) {
+            throw FormatException(
+              online
+                  ? 'Online não se carregam dados de exemplo: iriam para o banco '
+                        'da fazenda.'
+                  : 'Com o banco de dados ligado não se carregam dados de '
+                        'exemplo: iriam para o banco da fazenda.',
             );
           }
           await garantirDadosExemplo(_repos);
@@ -963,6 +1133,16 @@ class ServidorPainel {
             aba: 'inicio',
             ok: 'Dados de exemplo carregados.',
           );
+
+        case '/acao/guardado/mandar':
+          abaDestino = 'guardado';
+          final r = await _acoesGuardado!.mandar(form, por: por);
+          await _redirecionar(req, aba: 'guardado', ok: r.ok, erro: r.erro);
+
+        case '/acao/guardado/guardar-arquivos':
+          abaDestino = 'guardado';
+          final r = await _acoesGuardado!.guardarArquivos();
+          await _redirecionar(req, aba: 'guardado', ok: r.ok, erro: r.erro);
 
         case '/acao/aprovar-campo':
           abaDestino = 'aprovacoes';
@@ -1059,6 +1239,18 @@ class ServidorPainel {
           abaDestino = 'estoque';
           final mensagem = await _acaoEntradaEstoque(form);
           await _redirecionar(req, aba: 'estoque', ok: mensagem);
+
+        case '/acao/contar-estoque':
+          abaDestino = 'estoque';
+          parte = _contandoNoGalpao(form);
+          final mensagem = await _acoesEstoque.contar(form, por: por);
+          await _redirecionar(req, aba: 'estoque', ok: mensagem);
+
+        case '/acao/desfazer-contagem':
+          abaDestino = 'estoque';
+          parte = _contandoNoGalpao(form);
+          final mensagem = await _acoesEstoque.desfazer(form, por: por);
+          await _redirecionar(req, aba: 'estoque', ok: mensagem, extra: parte);
 
         case '/acao/informar-dose':
           abaDestino = 'historico';
@@ -1247,7 +1439,7 @@ class ServidorPainel {
         req,
         aba: abaDestino,
         erro:
-            '${lancamento == null ? erro.mensagem : erro.frase}. Se está certo, '
+            '${erro.frase}. Se está certo, '
             '${switch (abaDestino) {
               // No Histórico a dose é um campo só, sem lugar para a caixa.
               'historico' => 'toque em "Corrigir" nessa aplicação e confirme lá',
@@ -1261,11 +1453,9 @@ class ServidorPainel {
       await _redirecionar(
         req,
         aba: abaDestino,
-        erro:
-            erro is DadoInvalidoException &&
-                const {'aprovacoes', 'equipe'}.contains(abaDestino)
+        erro: erro is DadoInvalidoException
             ? '${erro.frase}.'
-            : erro.mensagem,
+            : fraseNaTela(erro),
         extra: parte,
       );
     } on FormatException catch (erro) {
@@ -1307,7 +1497,10 @@ class ServidorPainel {
 
     final dataTexto = _campoOpcional(form, 'data');
     final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
-    final taxa = _campoNumero(form, 'taxa', 'taxa de calda');
+    final divisao = _divisao(form, aplicadorIds);
+    final taxa = divisao.isEmpty
+        ? _campoNumero(form, 'taxa', 'calda por hectare')
+        : null;
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
       form,
@@ -1324,7 +1517,9 @@ class ServidorPainel {
         ? null
         : MotivoReaplicacao.deCodigo(motivoTexto);
     final observacaoBase = _campoOpcional(form, 'observacao');
-    final observacao = _observacaoComEquipamentos(aplicadores, observacaoBase);
+    final observacao = divisao.isEmpty
+        ? _observacaoComEquipamentos(aplicadores, observacaoBase)
+        : observacaoBase;
     final unidade = _campoOpcional(form, 'unidade');
     if (unidade == null) {
       throw const FormatException(
@@ -1356,6 +1551,7 @@ class ServidorPainel {
         ),
       ],
       taxaLitrosPorHa: taxa,
+      divisao: divisao,
       horasAteChuva: horasChuva,
       motivoReaplicacao: motivo,
       observacao: observacao,
@@ -1371,6 +1567,13 @@ class ServidorPainel {
     return resultado.aplicacao;
   }
 
+  /// O endereço que volta para o produto que a pessoa estava contando.
+  Map<String, String> _contandoNoGalpao(Map<String, List<String>> form) => {
+    'contar': '1',
+    'insumo_id': _campo(form, 'insumo_id'),
+    'medida': ?_campoOpcional(form, 'unidade'),
+  };
+
   Future<String> _acaoEntradaEstoque(Map<String, List<String>> form) async {
     final insumoId = _campoInteiro(form, 'insumo_id', 'produto');
     final quantidade = _campoNumero(form, 'quantidade', 'quantidade');
@@ -1382,6 +1585,7 @@ class ServidorPainel {
           insumoId: insumoId,
           quantidade: quantidade,
           unidade: unidade,
+          data: _agoraBrasilia(),
           observacao: obs,
         );
     final medida = entrada.unidadeBase.split('/').first;
@@ -1442,9 +1646,6 @@ class ServidorPainel {
     final precisaInsumo =
         operacaoEfetiva?.usaInsumo ??
         (itemCount > 0 || (lancamentoAtual?.itens.isNotEmpty ?? false));
-    final taxa = precisaInsumo
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
 
     final talhaoIds = [
       for (final raw in form['talhao_ids'] ?? const <String>[])
@@ -1463,6 +1664,12 @@ class ServidorPainel {
     if (exigeEquipamento && aplicadorIds.isEmpty) {
       throw const FormatException('Marque pelo menos um equipamento.');
     }
+    final divisao = precisaInsumo
+        ? _divisao(form, aplicadorIds)
+        : const <ParteDoEquipamento>[];
+    final taxa = precisaInsumo && divisao.isEmpty
+        ? _campoNumero(form, 'taxa', 'calda por hectare')
+        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
 
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
@@ -1477,7 +1684,7 @@ class ServidorPainel {
           );
         }
         final qtd = _campoNumero(form, 'item_qtd_$i', 'quantidade ${i + 1}');
-        final unidade = _campo(form, 'item_un_$i');
+        final unidade = _campo(form, 'item_un_$i', 'medida ${i + 1}');
         final prev = _campoNumeroOpcional(
           form,
           'item_prevista_$i',
@@ -1535,6 +1742,7 @@ class ServidorPainel {
         aplicadorIds: aplicadorIds,
         pessoas: pessoas,
         itens: precisaInsumo ? (itens.isEmpty ? null : itens) : const [],
+        divisao: divisao,
       ),
       confirmado: _campoOpcional(form, 'confirmado') == 'sim',
     );
@@ -1590,10 +1798,10 @@ class ServidorPainel {
     return 'Anotação recusada. O funcionário vê o motivo no celular.';
   }
 
-  /// Online, só o administrador logado passa daqui. Devolve o administrador
-  /// ou `null` depois de já ter respondido (página de entrada, formulário de
-  /// senha, redirecionamento ou recusa).
-  Future<UsuarioCampo?> _conferirAcessoOnline(HttpRequest req) async {
+  /// Com senha ([pedeSenha]), só o administrador logado passa daqui. Devolve o
+  /// administrador ou `null` depois de já ter respondido (página de entrada,
+  /// formulário de senha, redirecionamento ou recusa).
+  Future<UsuarioCampo?> _conferirAcesso(HttpRequest req) async {
     final caminho = req.uri.path;
     final UsuarioCampo? usuario;
     try {
@@ -1601,13 +1809,7 @@ class ServidorPainel {
     } catch (erro, pilha) {
       RegistroErros.registrar('painel sessão $caminho', erro, pilha);
       await req.drain<void>().catchError((_) {});
-      await _enviarAviso(
-        req,
-        status: HttpStatus.serviceUnavailable,
-        titulo: 'O sistema está sem o banco de dados',
-        texto: 'Costuma voltar sozinho em alguns minutos.',
-        link: (href: '/', texto: 'Tentar de novo'),
-      );
+      await _enviarSemBanco(req);
       return null;
     }
     if (caminho == '/entrar') {
@@ -1642,7 +1844,10 @@ class ServidorPainel {
       if (req.uri.query.isEmpty) {
         await _enviarHtml(
           req,
-          renderizarPaginaEntrada(noCelular: _noCelular(req)),
+          renderizarPaginaEntrada(
+            noCelular: _noCelular(req),
+            appInstalavel: online,
+          ),
           jaTemApp: true,
         );
         return null;
@@ -1680,9 +1885,17 @@ class ServidorPainel {
         await req.response.close();
         return;
       }
+      final List<UsuarioCampo> admins;
+      try {
+        admins = await _administradores();
+      } catch (erro, pilha) {
+        RegistroErros.registrar('painel entrar listar', erro, pilha);
+        await _enviarSemBanco(req);
+        return;
+      }
       await _enviarHtml(
         req,
-        renderizarPaginaLogin(administradores: await _administradores()),
+        renderizarPaginaLogin(administradores: admins, appInstalavel: online),
         jaTemApp: true,
       );
       return;
@@ -1703,16 +1916,28 @@ class ServidorPainel {
     final rawId = _campoOpcional(form, 'usuario_id');
     final id = int.tryParse(rawId ?? '');
     final senha = form['senha']?.firstOrNull ?? '';
-    Future<void> recusar(String mensagem) async => _enviarHtml(
-      req,
-      renderizarPaginaLogin(
-        administradores: await _administradores(),
-        erro: mensagem,
-        escolhido: id,
-      ),
-      status: HttpStatus.unauthorized,
-      jaTemApp: true,
-    );
+    Future<void> recusar(String mensagem) async {
+      final List<UsuarioCampo> admins;
+      try {
+        admins = await _administradores();
+      } catch (erro, pilha) {
+        RegistroErros.registrar('painel entrar recusar', erro, pilha);
+        await _enviarSemBanco(req);
+        return;
+      }
+      await _enviarHtml(
+        req,
+        renderizarPaginaLogin(
+          administradores: admins,
+          erro: mensagem,
+          escolhido: id,
+          appInstalavel: online,
+        ),
+        status: HttpStatus.unauthorized,
+        jaTemApp: true,
+      );
+    }
+
     if (id == null) {
       if (rawId != null && rawId.trim().isNotEmpty) {
         RegistroSeguranca.registrar(
@@ -1725,7 +1950,14 @@ class ServidorPainel {
       await recusar('Escolha o seu nome.');
       return;
     }
-    final alvo = await _campoRepo.buscarUsuario(id);
+    final UsuarioCampo? alvo;
+    try {
+      alvo = await _campoRepo.buscarUsuario(id);
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel entrar buscar', erro, pilha);
+      await _enviarSemBanco(req);
+      return;
+    }
     if (alvo == null || !alvo.administrador) {
       // Trabalhador não entra no painel, nem com o PIN certo (e o PIN não é
       // conferido aqui, para este formulário não virar um jeito de chutar).
@@ -1743,6 +1975,10 @@ class ServidorPainel {
       );
     } on AcessoNegadoException catch (erro) {
       await recusar(mensagemDeLoginDoPainel(erro.mensagem));
+      return;
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel entrar autenticar', erro, pilha);
+      await _enviarSemBanco(req);
       return;
     }
     req.response.statusCode = HttpStatus.seeOther;
@@ -1765,10 +2001,20 @@ class ServidorPainel {
     await req.response.close();
   }
 
+  /// Quem entra no painel com senha.
   Future<List<UsuarioCampo>> _administradores() async => [
     for (final u in await _campoRepo.listarUsuarios())
-      if (u.administrador && u.ativo) u,
+      if (u.administrador && u.ativo && !_soAssinaPeloPainel(u)) u,
   ];
+
+  /// O administrador que o painel aberto cria para assinar as aprovações
+  /// ([_obterAdminCampo]). A senha dele é sorteada e ninguém sabe: se ele
+  /// contasse, a primeira aprovação trancaria o painel. Passa a contar quando
+  /// alguém troca a senha dele.
+  static bool _soAssinaPeloPainel(UsuarioCampo u) =>
+      u.nome == _nomeDoPainel && u.versaoSessao == 1;
+
+  static const _nomeDoPainel = 'Administrador do Painel';
 
   /// Cookie de aparelho (em quem já entrou neste navegador), ou null.
   static String? _cookieAparelho(HttpRequest req) =>
@@ -1806,7 +2052,7 @@ class ServidorPainel {
       return existente;
     }
     return _autenticacaoCampo.criarUsuario(
-      nome: 'Administrador do Painel',
+      nome: _nomeDoPainel,
       papel: PapelUsuario.administrador,
       segredo: textoAleatorio(),
       por: 'painel do escritório',
@@ -1847,6 +2093,46 @@ class ServidorPainel {
         );
       }
     }
+  }
+
+  /// Quanto cada equipamento marcado fez, quando foram vários. Vazia quando a
+  /// pessoa não sabe, ou quando o formulário só tem a calda única.
+  List<ParteDoEquipamento> _divisao(
+    Map<String, List<String>> form,
+    List<int> aplicadorIds,
+  ) {
+    final ids = aplicadorIds.toSet();
+    final preenchido = [
+      for (final id in ids) ...[
+        _campoOpcional(form, 'fez_$id'),
+        _campoOpcional(form, 'calda_$id'),
+      ],
+    ].nonNulls.isNotEmpty;
+    if (ids.length < 2 ||
+        !preenchido ||
+        _campoOpcional(form, 'sem_divisao') == 'sim') {
+      return const [];
+    }
+    return [
+      for (final id in ids)
+        (
+          aplicadorId: id,
+          hectares:
+              _campoNumeroOpcional(
+                form,
+                'fez_$id',
+                'hectares de cada equipamento',
+              ) ??
+              (throw const FormatException(
+                'Escreva quantos hectares cada equipamento fez.',
+              )),
+          taxaLitrosPorHa: _campoNumeroOpcional(
+            form,
+            'calda_$id',
+            'calda de cada equipamento',
+          ),
+        ),
+    ];
   }
 
   static String? _observacaoComEquipamentos(
@@ -1934,7 +2220,12 @@ class ServidorPainel {
     } on FormatException catch (erro) {
       await _redirecionar(req, aba: 'folha', erro: erro.message, extra: parte);
     } on SystemAgroException catch (erro) {
-      await _redirecionar(req, aba: 'folha', erro: erro.mensagem, extra: parte);
+      await _redirecionar(
+        req,
+        aba: 'folha',
+        erro: fraseNaTela(erro),
+        extra: parte,
+      );
     } catch (erro) {
       // Só o tipo do erro vai para o log: a mensagem pode ter um pedaço da
       // planilha (salário, nome).
@@ -1984,10 +2275,10 @@ class ServidorPainel {
     return mapa;
   }
 
-  String _campo(Map<String, List<String>> form, String nome) {
+  String _campo(Map<String, List<String>> form, String nome, [String? rotulo]) {
     final valor = form[nome]?.firstOrNull?.trim() ?? '';
     if (valor.isEmpty) {
-      throw FormatException('Preencha o campo "$nome".');
+      throw FormatException('Preencha o campo "${rotulo ?? nome}".');
     }
     return valor;
   }
@@ -2002,7 +2293,7 @@ class ServidorPainel {
     String nome,
     String rotulo,
   ) {
-    final valor = int.tryParse(_campo(form, nome));
+    final valor = int.tryParse(_campo(form, nome, rotulo));
     if (valor == null) {
       throw FormatException('Escolha um valor válido para $rotulo.');
     }
@@ -2014,7 +2305,7 @@ class ServidorPainel {
     String nome,
     String rotulo,
   ) {
-    final valor = lerNumero(_campo(form, nome));
+    final valor = lerNumero(_campo(form, nome, rotulo));
     if (valor == null) {
       throw FormatException('Número inválido para $rotulo (use 2,8 ou 2.8).');
     }
@@ -2135,6 +2426,14 @@ class ServidorPainel {
     await req.response.close();
   }
 
+  Future<void> _enviarSemBanco(HttpRequest req) => _enviarAviso(
+    req,
+    status: HttpStatus.serviceUnavailable,
+    titulo: 'O sistema está sem o banco de dados',
+    texto: 'Costuma voltar sozinho em alguns minutos.',
+    link: (href: '/', texto: 'Tentar de novo'),
+  );
+
   /// Uma página só com um recado e, se couber, para onde ir.
   Future<void> _enviarAviso(
     HttpRequest req, {
@@ -2144,7 +2443,12 @@ class ServidorPainel {
     ({String href, String texto})? link,
   }) => _enviarHtml(
     req,
-    renderizarPaginaAviso(titulo: titulo, texto: texto, link: link),
+    renderizarPaginaAviso(
+      titulo: titulo,
+      texto: texto,
+      link: link,
+      appInstalavel: online,
+    ),
     status: status,
     jaTemApp: true,
   );
@@ -2199,11 +2503,14 @@ class ServidorPainel {
     final destino = Uri(
       path: '/',
       queryParameters: {
-        ..._lugarNaTela(req, aba),
-        ...extra,
-        'aba': aba,
-        'ok': ?ok,
-        'erro': ?_curta(erro),
+        for (final MapEntry(:key, :value) in {
+          ..._lugarNaTela(req, aba),
+          ...extra,
+          'aba': aba,
+          'ok': ?ok,
+          'erro': ?erro,
+        }.entries)
+          key: _curto(value),
       },
       fragment: ancora,
     );
@@ -2216,10 +2523,10 @@ class ServidorPainel {
     await req.response.close();
   }
 
-  /// A frase de erro repete o que foi digitado: um texto colado por engano não
-  /// pode ir inteiro no endereço da página.
-  static String? _curta(String? erro) =>
-      erro == null || erro.length <= 500 ? erro : '${erro.substring(0, 499)}…';
+  /// O recado e o lugar da tela repetem o que foi digitado: um texto colado por
+  /// engano não pode ir inteiro no endereço da página.
+  static String _curto(String texto) =>
+      texto.length <= 500 ? texto : '${texto.substring(0, 499)}…';
 
   /// Os filtros e a página da lista de onde o pedido saiu, para a pessoa
   /// voltar ao mesmo lugar depois de salvar.
@@ -2231,6 +2538,7 @@ class ServidorPainel {
       'area_id',
       'talhao_id',
       'insumo_id',
+      'medida',
       'alertas',
       'situacao',
       'tipo',

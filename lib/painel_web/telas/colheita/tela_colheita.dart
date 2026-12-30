@@ -16,6 +16,7 @@ abstract class ParteDaColheita {
   /// chega a hora de pagar.
   static const abas = [
     (codigo: padrao, texto: 'Lançar'),
+    (codigo: 'balanca', texto: 'Balança'),
     (codigo: 'acerto', texto: 'Acerto'),
     (codigo: 'colhido', texto: 'Colhido'),
     (codigo: 'recibos', texto: 'Recibos'),
@@ -54,6 +55,11 @@ String linkDaColheita(
   String? ancora,
 }) =>
     linkDaAba('colheita', parametros: {'ver': parte, ...mais}, ancora: ancora);
+
+/// Endereço de **Peso e valor** para preencher o que falta [desde] um dia. Sem
+/// ele a tela abre no dia de hoje, e o que já foi colhido continuaria sem.
+String linkDoPesoEValor(DateTime desde) =>
+    linkDaColheita('medidas', mais: {'desde': dataIso(desde)});
 
 /// Endereço do recibo de cada um dos [pagamentos], para imprimir.
 String linkDosRecibos(Iterable<int?> pagamentos) =>

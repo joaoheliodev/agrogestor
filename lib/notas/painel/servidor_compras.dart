@@ -19,6 +19,7 @@ import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/ativos_painel.dart';
 import 'package:caderno_fazenda/painel_web/moldura_painel.dart';
 import 'package:caderno_fazenda/painel_web/protecao_pedidos.dart';
+import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/util/um_por_vez.dart';
 
 /// As compras no navegador: a tela "Compras e notas" (resumo, notas, gastos,
@@ -53,6 +54,10 @@ class ServidorCompras {
 
   Future<List<ItemNota>>? _lidas;
   final _desdeALeitura = Stopwatch();
+
+  /// Descarta a leitura guardada na memória (usado ao enviar notas novas de
+  /// outro lugar do painel).
+  void limparCache() => _lidas = null;
 
   /// Todas as compras. A tela pede várias contas de uma vez e cada uma leria a
   /// tabela inteira, então a leitura vale por meio minuto. Quem vai gravar lê
@@ -150,7 +155,9 @@ class ServidorCompras {
     } on _ErroDoPedido catch (erro) {
       _escreverJson(resposta, erro.status, {'erro': erro.mensagem});
     } on SystemAgroException catch (erro) {
-      _escreverJson(resposta, HttpStatus.badRequest, {'erro': erro.mensagem});
+      _escreverJson(resposta, HttpStatus.badRequest, {
+        'erro': fraseNaTela(erro),
+      });
     } catch (erro, pilha) {
       // O detalhe fica no registro de erros: pode ter dado digitado.
       RegistroErros.registrar('compras ${pedido.method} $caminho', erro, pilha);
@@ -452,8 +459,18 @@ class ServidorCompras {
     };
   }
 
+  /// A lista que a tela mandou no [corpo].
+  static List<Map<String, dynamic>> _lista(String corpo) {
+    final lista = jsonDecode(corpo);
+    if (lista is List && lista.every((l) => l is Map<String, dynamic>)) {
+      return lista.cast();
+    }
+    throw const FormatException();
+  }
+
   static ItemNota _deJson(Map<String, dynamic> j) {
-    double? n(Object? v) => v == null ? null : (v as num).toDouble();
+    double? n(Object? v) =>
+        v is num? ? v?.toDouble() : throw const FormatException();
     return ItemNota(
       produto: (j['produto'] ?? '').toString(),
       data: lerDataBr(j['data']?.toString()),
@@ -471,7 +488,7 @@ class ServidorCompras {
   }
 
   Object _previaXml(String corpo, List<ItemNota> todos) {
-    final arquivos = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
+    final arquivos = _lista(corpo);
     final historico = HistoricoCompras(todos);
     final escolhidas = <String>{};
     return [
@@ -513,7 +530,7 @@ class ServidorCompras {
   }
 
   Future<Object> _gravarLinhas(String corpo, List<ItemNota> todos) async {
-    final linhas = (jsonDecode(corpo) as List).cast<Map<String, dynamic>>();
+    final linhas = _lista(corpo);
     final itens = [for (final l in linhas) _deJson(l)];
     // Entre a prévia e o botão, outra pessoa pode ter guardado a mesma nota, ou
     // a internet caiu depois de gravar e a pessoa apertou de novo.
@@ -566,7 +583,10 @@ class ServidorCompras {
   }
 
   Future<Object> _gravarPlanilha(String corpo, List<ItemNota> todos) async {
-    final pedido = jsonDecode(corpo) as Map<String, dynamic>;
+    final pedido = jsonDecode(corpo);
+    if (pedido is! Map) {
+      throw const FormatException();
+    }
     final leitura = lerPlanilha(pedido['csv'].toString());
     _recusarVazia(leitura);
     final (limpos, _) = semDuplicadas(leitura.itens);

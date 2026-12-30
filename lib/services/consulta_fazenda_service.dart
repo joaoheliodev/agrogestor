@@ -1,6 +1,8 @@
 import 'dart:math';
 
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
+import 'package:caderno_fazenda/galpao/contagem_service.dart';
 import 'package:caderno_fazenda/logica/alertas_operacionais.dart';
 import 'package:caderno_fazenda/logica/calculo_desperdicio.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
@@ -34,6 +36,10 @@ class ItemEstoqueInsumo {
     return unidadeBase!.split('/').first;
   }
 
+  /// A contagem do galpão que está valendo. Nula se ninguém contou ainda.
+  final ContagemGalpao? contagem;
+
+  /// O que entrou e o que foi aplicado: depois da [contagem], ou desde sempre.
   final double entradasFisicas;
   final double consumoAplicado;
   final double reservadoPendente;
@@ -49,6 +55,7 @@ class ItemEstoqueInsumo {
   const ItemEstoqueInsumo({
     required this.insumo,
     required this.unidadeBase,
+    this.contagem,
     required this.entradasFisicas,
     required this.consumoAplicado,
     required this.reservadoPendente,
@@ -200,6 +207,10 @@ class RelatorioDesperdicio {
   final List<DesperdicioPorEquipamento> porEquipamento;
   final Map<MotivoReaplicacao, int> reaplicacoesPorImprevisto;
 
+  /// As contagens do galpão em que faltou produto, da mais nova para a mais
+  /// antiga.
+  final List<ContagemConferida> faltasNaContagem;
+
   const RelatorioDesperdicio({
     required this.safraFiltrada,
     required this.totaisGerais,
@@ -207,6 +218,7 @@ class RelatorioDesperdicio {
     required this.porTalhao,
     required this.porEquipamento,
     required this.reaplicacoesPorImprevisto,
+    required this.faltasNaContagem,
   });
 }
 
@@ -344,7 +356,7 @@ class ConsultaFazendaService {
 
   /// Consulta o saldo físico de cada insumo combinando entradas do banco
   /// (quando conectado ao MySQL), entradas manuais no galpão e saídas das
-  /// aplicações registradas.
+  /// aplicações registradas. Produto que já foi contado parte da contagem.
   ///
   /// Quem soma é o banco. [agora] só muda nos testes.
   Future<ResumoEstoque> consultarEstoque({DateTime? agora}) async {
@@ -407,6 +419,21 @@ class ConsultaFazendaService {
         (saida.insumoId, saida.unidade): saida,
     };
 
+    final contagens = {
+      for (final c in await _repositorios.contagens.valendo())
+        (c.insumoId, '${c.medida}/ha'): c,
+    };
+    // Só o que veio depois da contagem mais velha que ainda vale.
+    final movimentos = contagens.isEmpty
+        ? const <MovimentoGalpao>[]
+        : await movimentosDoGalpao(
+            _repositorios,
+            {for (final c in contagens.values) c.insumoId},
+            desde: contagens.values
+                .map((c) => c.dia)
+                .reduce((a, b) => a.isBefore(b) ? a : b),
+          );
+
     final fator = _parametros().fatorCompra;
     final itens = <ItemEstoqueInsumo>[];
 
@@ -419,7 +446,8 @@ class ConsultaFazendaService {
         for (final unidade in const ['L/ha', 'kg/ha'])
           if ((entradasPorChave[(id, unidade)]?.total ?? 0) > 0 ||
               (saidasPorChave[(id, unidade)]?.consumo ?? 0) > 0 ||
-              (saidasPorChave[(id, unidade)]?.reservado ?? 0) > 0)
+              (saidasPorChave[(id, unidade)]?.reservado ?? 0) > 0 ||
+              contagens.containsKey((id, unidade)))
             unidade,
       };
 
@@ -446,12 +474,21 @@ class ConsultaFazendaService {
       for (final unidade in unidades) {
         final entrada = entradasPorChave[(id, unidade)];
         final saida = saidasPorChave[(id, unidade)];
-        final entradas = entrada?.total ?? 0;
-        final consumo = saida?.consumo ?? 0;
+        final contagem = contagens[(id, unidade)];
+        final depois = contagem == null
+            ? (entrou: entrada?.total ?? 0.0, usou: saida?.consumo ?? 0.0)
+            : depoisDaContagem(contagem, movimentos);
+        final entradas = depois.entrou;
+        final consumo = depois.usou;
         final reservado = saida?.reservado ?? 0;
+        final contado = contagem?.quantidade ?? 0;
         final resumo = calcularSaldoEstoque(
-          entradas: entradas,
-          temEntradaRegistrada: entradas > 0,
+          entradas: contado + entradas,
+          // Contar zero de um produto que nunca entrou nem saiu não diz que
+          // ele acabou.
+          temEntradaRegistrada:
+              contado + entradas > 0 ||
+              (contagem != null && (entrada != null || saida != null)),
           consumoRealizado: consumo,
           reservadoPendente: reservado,
           fatorCompra: fator,
@@ -465,6 +502,7 @@ class ConsultaFazendaService {
           ItemEstoqueInsumo(
             insumo: insumo,
             unidadeBase: unidade,
+            contagem: contagem,
             entradasFisicas: entradas,
             consumoAplicado: consumo,
             reservadoPendente: reservado,
@@ -498,9 +536,15 @@ class ConsultaFazendaService {
 
   /// Lista as safras cafeeiras presentes nas aplicações, da mais recente para a
   /// mais antiga.
-  Future<List<String>> listarSafras() async {
+  Future<List<String>> listarSafras({bool comContagens = false}) async {
     final meses = await _repositorios.aplicacoes.listarMeses();
-    final safras = <String>{for (final mes in meses) safraDeCafe(mes)}.toList();
+    final contagens = comContagens
+        ? await _repositorios.contagens.listar()
+        : const <ContagemGalpao>[];
+    final safras = <String>{
+      for (final mes in meses) safraDeCafe(mes),
+      for (final c in contagens) safraDeCafe(c.dia),
+    }.toList();
     safras.sort((a, b) => b.compareTo(a));
     return safras;
   }
@@ -613,7 +657,8 @@ class ConsultaFazendaService {
   }
 
   /// Gera a visão detalhada de desperdício (totais gerais, por insumo,
-  /// por talhão, por tipo de equipamento e reaplicações por imprevisto).
+  /// por talhão, por tipo de equipamento, reaplicações por imprevisto e o que
+  /// faltou quando o galpão foi contado).
   Future<RelatorioDesperdicio> consultarDesperdicioDetalhado({
     String? safra,
   }) async {
@@ -637,11 +682,20 @@ class ConsultaFazendaService {
         porImprevisto[motivo] = (porImprevisto[motivo] ?? 0) + 1;
       }
 
-      final accEquip = porEquipamento.putIfAbsent(
-        aplicacao.aplicador.tipo,
-        () => _AcumuladorDesperdicioEquipamento(aplicacao.aplicador.tipo),
-      );
-      accEquip.aplicacoes++;
+      // Dois tratores na mesma aplicação são uma aplicação de trator.
+      final equipamentos = <String, double>{};
+      for (final (:aplicador, :parte) in aplicacao.partes) {
+        equipamentos.update(
+          aplicador.tipo,
+          (soma) => soma + parte,
+          ifAbsent: () => parte,
+        );
+      }
+      for (final tipo in equipamentos.keys) {
+        porEquipamento
+            .putIfAbsent(tipo, () => _AcumuladorDesperdicioEquipamento(tipo))
+            .aplicacoes++;
+      }
 
       final areaTotal = aplicacao.areaTotalHa;
       for (final item in aplicacao.insumos) {
@@ -688,12 +742,15 @@ class ConsultaFazendaService {
           }
         }
 
-        if (item.unidade == UnidadeDose.litrosPorHectare) {
-          accEquip.previstoL += previsto;
-          accEquip.desperdicadoL += desperdicio;
-        } else {
-          accEquip.previstoKg += previsto;
-          accEquip.desperdicadoKg += desperdicio;
+        for (final MapEntry(key: tipo, value: parte) in equipamentos.entries) {
+          final accEquip = porEquipamento[tipo]!;
+          if (item.unidade == UnidadeDose.litrosPorHectare) {
+            accEquip.previstoL += previsto * parte;
+            accEquip.desperdicadoL += desperdicio * parte;
+          } else {
+            accEquip.previstoKg += previsto * parte;
+            accEquip.desperdicadoKg += desperdicio * parte;
+          }
         }
 
         for (final talhao in aplicacao.talhoes) {
@@ -742,6 +799,7 @@ class ConsultaFazendaService {
       for (final acc in porEquipamento.values) acc.construir(),
     ]..sort((a, b) => b.aplicacoes.compareTo(a.aplicacoes));
 
+    final periodo = filtroSafra == null ? null : periodoDaSafra(filtroSafra);
     return RelatorioDesperdicio(
       safraFiltrada: filtroSafra,
       totaisGerais: totalizarPorUnidade(dosesParaTotal),
@@ -749,6 +807,8 @@ class ConsultaFazendaService {
       porTalhao: listaTalhoes,
       porEquipamento: listaEquipamentos,
       reaplicacoesPorImprevisto: porImprevisto,
+      faltasNaContagem: await ContagemService(_repositorios)
+          .comFalta(inicio: periodo?.inicio, fim: periodo?.fim),
     );
   }
 

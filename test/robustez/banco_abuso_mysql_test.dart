@@ -90,7 +90,7 @@ void main() {
           final salva = await repos.areas.salvar(Area(nome: '$nome $marca'));
           areasCriadas.add(salva.id!);
           final lida = await repos.areas.buscarPorId(salva.id!);
-          expect(lida!.nome, '$nome $marca');
+          expect(lida!.nome, '${nome.replaceAll('\u0000', '')} $marca');
           // A tabela continua lá.
           expect(await repos.areas.listarTodos(), isNotEmpty);
         });

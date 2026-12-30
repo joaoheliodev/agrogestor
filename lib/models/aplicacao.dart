@@ -1,4 +1,5 @@
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/models/aplicacao_aplicador.dart';
 import 'package:caderno_fazenda/models/aplicacao_insumo.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/entidade.dart';
@@ -30,8 +31,12 @@ class Aplicacao extends Entidade {
   /// Tipo de trabalho feito (ex.: pulverização).
   final Operacao operacao;
 
-  /// Equipamento usado na aplicação.
+  /// Equipamento usado na aplicação. Quando foram vários, o primeiro.
   final Aplicador aplicador;
+
+  /// Quanto cada equipamento fez, quando foram vários e alguém soube dizer. O
+  /// primeiro é o [aplicador]. Vazia nas outras aplicações.
+  final List<AplicacaoAplicador> equipamentos;
 
   final List<Talhao> _talhoes = [];
   final List<AplicacaoInsumo> _insumos = [];
@@ -40,18 +45,19 @@ class Aplicacao extends Entidade {
   double? _horasAteChuva;
 
   /// Cria a aplicação. Lança `DadoInvalidoException` se faltar talhão ou
-  /// insumo, ou se algum deles estiver repetido.
+  /// insumo, ou se algum deles ou dos equipamentos estiver repetido.
   Aplicacao({
     required DateTime data,
     required this.operacao,
     required this.aplicador,
     required List<Talhao> talhoes,
     required List<AplicacaoInsumo> insumos,
+    List<AplicacaoAplicador> equipamentos = const [],
     String? observacao,
     double? horasAteChuva,
     this.motivoReaplicacao,
     super.id,
-  }) {
+  }) : equipamentos = List.unmodifiable(equipamentos) {
     this.data = data;
     this.observacao = observacao;
     this.horasAteChuva = horasAteChuva;
@@ -60,6 +66,16 @@ class Aplicacao extends Entidade {
     }
     for (final insumo in insumos) {
       adicionarInsumo(insumo);
+    }
+    for (final (i, e) in equipamentos.indexed) {
+      if (equipamentos
+          .take(i)
+          .any((x) => x.aplicador.mesmoRegistro(e.aplicador))) {
+        throw DadoInvalidoException(
+          'equipamentos',
+          '${e.aplicador.nome} repetido',
+        );
+      }
     }
     if (_talhoes.isEmpty) {
       throw DadoInvalidoException('talhões', 'informe ao menos um talhão');
@@ -122,6 +138,20 @@ class Aplicacao extends Entidade {
       total += talhao.hectares;
     }
     return total;
+  }
+
+  /// Que parte da aplicação cada equipamento fez: 1 é ela inteira.
+  List<({Aplicador aplicador, double parte})> get partes {
+    if (equipamentos.isEmpty) {
+      return [(aplicador: aplicador, parte: 1)];
+    }
+    // A soma dos hectares, e não a área dos talhões, que pode ser corrigida
+    // depois.
+    final total = equipamentos.fold<double>(0, (s, e) => s + e.hectares);
+    return [
+      for (final e in equipamentos)
+        (aplicador: e.aplicador, parte: e.hectares / total),
+    ];
   }
 
   /// Inclui um talhão. Lança `DadoInvalidoException` se ele já estiver na

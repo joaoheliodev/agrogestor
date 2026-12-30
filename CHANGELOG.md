@@ -2,6 +2,27 @@
 
 ### Adicionado
 
+- **Contagem do galpão, vários equipamentos, fotos do celular e painel do computador (30/12/2026):** precisa de `banco/contagem_equipamentos_fotos.sql`, que só acrescenta: o site antigo continua abrindo o banco.
+  - **Contagem do galpão:** em **Estoque**, **Contar** acerta o saldo com o que tem de verdade. O que faltou aparece em **Desperdício** e some sozinho quando chega a anotação que o explica. Dá para desfazer. Guia em `docs/estoque/LEIA-ME.md`.
+  - **Vários equipamentos na mesma aplicação:** cada um tem os hectares que fez e a calda dele, na **Nova aplicação** e nas **Aprovações** (no computador e no celular). As viagens e o desperdício contam a parte de cada um. Quem não sabe a divisão marca isso e põe uma calda só.
+  - **Fotos no celular:** até três por anotação, se a pessoa quiser. A anotação vai primeiro e nunca espera a foto; sem sinal, a foto fica no celular e vai depois. O administrador vê as fotos antes de aprovar. Não vão na Cópia dos dados.
+  - **Painel aberto no computador:** com o banco ligado, pede a senha do administrador, como o site.
+  - **Mandar para o sistema:** os gastos e as notas que ficaram guardados no computador quando o banco caiu aparecem no **Início** e vão com um botão, sem repetir o que já está lá.
+  - Sem o banco, as telas do computador dizem isso numa frase simples. No celular, quantidade pequena demais para a área avisa antes de enviar.
+  - A capacidade do equipamento e a dose recusada saem com vírgula: "12,5 L", e não "12.5 L".
+
+- **Arquivo da balança da colheita (29/12/2026):** guia em `docs/colheita/balanca.md`. Precisa de `banco/balanca.sql`, que só acrescenta: o site antigo continua abrindo o banco.
+  - **Colheita > Balança** lê o arquivo que a balança exporta. A tela mostra o que tem nele, a secretária diz quem é cada um e qual é cada talhão, e a colheita do período entra de uma vez. Nos arquivos seguintes, quem já foi dito vem certo.
+  - Os alqueires saem de cada pesagem, com o peso do alqueire daquela hora. Mudar **Peso e valor** só muda o valor em reais.
+  - A mesma pesagem não entra duas vezes, e a colheita que já estava anotada à mão ou pelo celular pergunta antes de somar.
+  - Pesagem no nome errado se corrige com o motivo, e o arquivo inteiro pode ser desfeito. Quem já recebeu não muda sem desfazer o acerto.
+  - O aviso de que falta o valor do alqueire abre **Peso e valor** no dia em que falta, e não mais no de hoje, também no acerto.
+
+- **Recados que ainda saíam técnicos (29/12/2026):** o que a terceira rodada dos testes de abuso achou, em `docs/durabilidade/testes_de_abuso.md`.
+  - Nome que o banco acha igual a outro ("Mª" e "Ma", letra invisível copiada do WhatsApp) volta dizendo qual já existe, e não com "Erro de persistência". Na folha, aparece como repetido na prévia.
+  - Gasto com funcionário que não existe e pedido inválido em Compras são recusados com uma frase.
+  - Texto enorme colado num campo não volta mais inteiro no endereço da página.
+
 - **Medida e dose na Nova aplicação (24/12/2026):** precisa de `banco/dose_precisa.sql`, que não muda nenhuma dose: o site antigo continua abrindo o banco.
   - A medida (mL, L, g ou kg) não vem mais escolhida: antes vinha em mL, e quem escrevia 0,4 pensando em litros gravava 0,4 mL.
   - A dose é guardada com seis casas, e não três: vai até 0,001 mL ou 0,001 g por hectare. A dose que sai do total anotado no celular também fica mais exata.

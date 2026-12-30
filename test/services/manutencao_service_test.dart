@@ -518,7 +518,7 @@ void main() {
         );
       });
 
-      expect(mensagem, 'Dose inválida: -1.0 L/ha');
+      expect(mensagem, 'Dose inválida: -1 L/ha');
       expect(aplicacao.data, DateTime(2026, 11, 6));
       expect(aplicacao.observacao, 'primeira');
       expect(aplicacao.insumos.first.doseRealizada, closeTo(0.31, 1e-9));

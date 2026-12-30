@@ -161,14 +161,19 @@ void main() {
     );
   });
 
-  test('nome que só muda no acento ou no espaço também é o mesmo', () async {
+  test('nome que muda no que a pessoa não vê também é o mesmo', () async {
     Future<void> criar(String nome) => a.auth.criarUsuario(
       nome: nome,
       papel: PapelUsuario.trabalhador,
       segredo: '654321',
     );
     await criar('São José');
-    for (final nome in ['Sao Jose', 'SÃO  JOSÉ', ' são josé ']) {
+    for (final nome in [
+      'Sao Jose',
+      'SÃO  JOSÉ',
+      ' são josé ',
+      '\u202eSão Jo\u200bsé',
+    ]) {
       await expectLater(
         criar(nome),
         throwsA(

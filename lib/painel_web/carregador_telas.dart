@@ -1,11 +1,14 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/galpao/contagem_service.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -53,12 +56,14 @@ class CarregadorDeTelas {
   final ResultadoInicializacaoBanco statusBanco;
   final ParametrosOperacionais Function() parametros;
   final CampoRepository campo;
+  final FotosCampoRepository fotosCampo;
   final AprovacaoService aprovacao;
   final CarregadorColheita colheita;
   final CarregadorGastos gastos;
   final AcoesCorrecoes acoesCorrecoes;
   final AcoesFolha acoesFolha;
   final RegistroCopias copias;
+  final GuardadoNoComputador? guardado;
   final bool online;
   final String? dono;
   final bool ajudaAtiva;
@@ -70,12 +75,14 @@ class CarregadorDeTelas {
     required this.statusBanco,
     required this.parametros,
     required this.campo,
+    required this.fotosCampo,
     required this.aprovacao,
     required this.colheita,
     required this.gastos,
     required this.acoesCorrecoes,
     required this.acoesFolha,
     required this.copias,
+    this.guardado,
     required this.online,
     required this.dono,
     required this.ajudaAtiva,
@@ -118,7 +125,7 @@ class CarregadorDeTelas {
       'historico',
     }.contains(aba);
     final safras = usaSafra
-        ? await _consultas.listarSafras()
+        ? await _consultas.listarSafras(comContagens: aba == 'desperdicio')
         : const <String>[];
     final safra = usaSafra ? _safraPedida(q['safra'], safras, hoje) : null;
     final areaId = int.tryParse(q['area_id'] ?? '');
@@ -152,6 +159,7 @@ class CarregadorDeTelas {
       filtroAreaId: areaId,
       filtroTalhaoId: talhaoId,
       filtroInsumoId: insumoId,
+      filtroMedida: q['medida'],
       filtroAplicacaoId: aplicacaoId,
       filtroApenasAlertas: apenasAlertas,
       mudancasAntesDe: mudancasAntesDe,
@@ -167,6 +175,7 @@ class CarregadorDeTelas {
       ajudaAtiva: ajudaAtiva,
       filtroSituacaoCampo: aprovacoes?.situacao ?? 'pendente',
       lancamentosCampo: aprovacoes?.lancamentos ?? const [],
+      fotosCampo: aprovacoes?.fotos ?? const {},
       sugestoesCampo: aprovacoes?.sugestoes ?? const {},
       medidasAlqueire: aprovacoes?.medidas ?? const [],
       servicosPorLancamento: aprovacoes?.servicos ?? const {},
@@ -208,6 +217,12 @@ class CarregadorDeTelas {
       estoque: aba == 'estoque'
           ? await _consultas.consultarEstoque(agora: hoje)
           : null,
+      contagensDoProduto:
+          aba == 'estoque' &&
+              q['contar'] == '1' &&
+              cadastros.insumos.any((i) => i.id == insumoId)
+          ? await ContagemService(_repos).doProduto(insumoId!)
+          : null,
       consumoTalhaoSafra: aba == 'consumo'
           ? await _consultas.consultarConsumoPorTalhaoESafra(
               safra: safra,
@@ -237,6 +252,7 @@ class CarregadorDeTelas {
           ? DadosTelaParametros(parametros: parametros())
           : null,
       copia: aba == 'copia' ? await copiaDosDados(hoje) : null,
+      guardado: aba == 'guardado' ? await guardado?.conferir() : null,
     );
   }
 
@@ -283,6 +299,7 @@ class CarregadorDeTelas {
       String situacao,
       int pagina,
       List<LancamentoCampo> lancamentos,
+      Map<int, List<FotoCampo>> fotos,
       Map<int, SugestaoAprovacao> sugestoes,
       List<MedidaAlqueire> medidas,
       Map<int, int> servicos,
@@ -329,6 +346,9 @@ class CarregadorDeTelas {
       situacao: situacao,
       pagina: atual,
       lancamentos: lancamentos,
+      fotos: await fotosCampo.listarPorLancamentos(
+        lancamentos.map((l) => l.id!),
+      ),
       sugestoes: {
         for (final l in lancamentos)
           if (l.situacao == SituacaoLancamento.pendente && l.id != null)
@@ -408,6 +428,7 @@ class CarregadorDeTelas {
       // Numa fazenda que acabou de começar ainda não há o que perder.
       copiaAtrasada: copia.atrasada && ultimas.isNotEmpty ? copia : null,
       gastos: await gastos.paraResolver(),
+      guardado: await guardado?.conferir(),
     );
   }
 

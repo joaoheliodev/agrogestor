@@ -30,7 +30,8 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
       'AS sem_valor';
 
   static const _linha =
-      'SELECT s.id_servico, s.data_servico, st.id_talhao, '
+      'SELECT s.id_servico, s.data_servico, s.id_importacao_balanca, '
+      'st.id_talhao, '
       'sp.id_servico_pessoa, sp.id_pessoa_equipe, sp.quantidade, sp.peso_kg, '
       'sp.peso_alqueire_kg, sp.valor_alqueire, sp.id_pagamento_colheita '
       'FROM $linhasDaColheita';
@@ -50,6 +51,7 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
     servicoId: inteiro(l['id_servico']),
     data: DateTime.parse(l['data_servico'].toString()),
     talhaoId: inteiro(l['id_talhao']),
+    daBalanca: l['id_importacao_balanca'] != null,
     producao: ProducaoPessoa(
       pessoaId: inteiro(l['id_pessoa_equipe']),
       quantidade: decimalOuNulo(l['quantidade']),
@@ -203,7 +205,8 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
     return _banco.usar('listar a colheita', (conexao) async {
       final r = await conexao.execute(
         'SELECT s.id_servico, s.data_servico, s.id_operacao, '
-        's.id_lancamento_campo, MIN(st.id_talhao) AS id_talhao, '
+        's.id_lancamento_campo, s.id_importacao_balanca, '
+        'MIN(st.id_talhao) AS id_talhao, '
         'SUM(sp.id_pagamento_colheita IS NOT NULL) AS pagas, $_soma '
         'FROM $linhasDaColheita ${_onde(filtro)} GROUP BY s.id_servico '
         'ORDER BY s.data_servico DESC, s.id_servico DESC '
@@ -221,6 +224,9 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
             lancamentoCampoId: l['id_lancamento_campo'] == null
                 ? null
                 : inteiro(l['id_lancamento_campo']),
+            importacaoBalancaId: l['id_importacao_balanca'] == null
+                ? null
+                : inteiro(l['id_importacao_balanca']),
           ),
       ];
     });
