@@ -471,8 +471,27 @@ function cartao(l) {
   dado(dl, 'Aplicação criada', l.aplicacaoId ? '#' + l.aplicacaoId : null);
   dado(dl, 'Serviço criado', l.servicoId ? '#' + l.servicoId : null);
 
+  mostrarFotos(no, l.fotos);
   if (l.situacao === 'pendente') montarDecisao(no, l);
   return no;
+}
+
+function mostrarFotos(no, fotos) {
+  no.querySelector('.fotos').replaceChildren(...fotos.ids.map((id, i) => {
+    const link = document.createElement('a');
+    link.href = 'api/admin/fotos/' + id;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    const imagem = document.createElement('img');
+    imagem.loading = 'lazy';
+    imagem.alt = 'Foto ' + (i + 1);
+    imagem.src = link.href;
+    link.appendChild(imagem);
+    return link;
+  }));
+  const recado = no.querySelector('.cartao__recado-fotos');
+  recado.textContent = fotos.recado;
+  recado.hidden = !fotos.recado;
 }
 
 function marcarItem(pai, valor, texto, marcado) {

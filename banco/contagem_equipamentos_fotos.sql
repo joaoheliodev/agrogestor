@@ -1,7 +1,8 @@
 -- ============================================================
 -- banco/contagem_equipamentos_fotos.sql
 -- Atualiza um banco SystemAgro já existente (MySQL 8.4) para a
--- contagem do galpão e para a aplicação com vários equipamentos.
+-- contagem do galpão, para a aplicação com vários equipamentos e
+-- para as fotos das anotações do celular.
 --
 -- 100% idempotente: pode rodar mais de uma vez sem duplicar nem
 -- apagar dados. Só acrescenta: a versão do site que já está no ar
@@ -61,4 +62,37 @@ CREATE TABLE IF NOT EXISTS aplicacao_aplicador (
         FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador),
     CONSTRAINT ck_apaplicador_hectares CHECK (hectares > 0),
     CONSTRAINT ck_apaplicador_taxa CHECK (taxa_l_ha IS NULL OR taxa_l_ha > 0)
+);
+
+-- ------------------------------------------------------------
+-- 3. LANCAMENTO_CAMPO_FOTO: as fotos de uma anotação do celular. A
+--    anotação chega antes e diz o código de cada foto.
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto (
+    id_lancamento_campo_foto INT         NOT NULL AUTO_INCREMENT,
+    id_lancamento_campo      INT         NOT NULL,
+    codigo                   VARCHAR(64) NOT NULL,
+    -- Vazio enquanto a foto não chega do celular.
+    recebida_em              DATETIME    NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT uq_lcfoto_codigo UNIQUE (codigo),
+    CONSTRAINT fk_lcfoto_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE
+);
+
+-- A imagem fica à parte, para as listas não carregarem as fotos e a
+-- Cópia dos dados não levar.
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto_conteudo (
+    id_lancamento_campo_foto INT        NOT NULL,
+    conteudo                 MEDIUMBLOB NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto_conteudo
+        PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT fk_lcfotoconteudo_foto
+        FOREIGN KEY (id_lancamento_campo_foto)
+        REFERENCES lancamento_campo_foto (id_lancamento_campo_foto)
+        ON DELETE CASCADE
 );

@@ -264,6 +264,16 @@ const List<PecaDoBanco> pecasDoBanco = [
     'contagem_equipamentos_fotos.sql',
     'quanto cada equipamento fez',
   ),
+  PecaDoBanco(
+    'lancamento_campo_foto',
+    'contagem_equipamentos_fotos.sql',
+    'fotos do celular',
+  ),
+  PecaDoBanco(
+    'lancamento_campo_foto_conteudo',
+    'contagem_equipamentos_fotos.sql',
+    'fotos do celular',
+  ),
 ];
 
 /// Resultado da conferência do banco.

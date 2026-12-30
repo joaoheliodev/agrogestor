@@ -18,12 +18,18 @@ const CHAVE_USUARIO = 'campo.usuario';
 const CHAVE_RASCUNHO = 'campo.rascunho';
 const CHAVE_FAQ = 'campo.ajuda.faq';
 const CHAVE_MEDIDA = 'campo.medida-da-colheita';
+const CHAVE_FOTOS = 'campo.fotos';
 const OUTRO = '__outro__';
 const LIMITE_QTD = 9999999;
 const LIMITE_PRODUCAO = 1000000;
 const MAX_PESSOAS = 200;
+const MAX_FOTOS = 3;
+const LADO_DA_FOTO = 1600;
 const MUITAS_PESSOAS = 12; // com mais nomes que isto a lista ganha uma busca
 const TEMPO_LIMITE_MS = 20000;
+const TEMPO_LIMITE_FOTO_MS = 120000; // com sinal fraco, uma foto leva mais de um minuto
+const ESPERA_FOTO_MS = 300000; // entre uma tentativa de foto que falhou e a outra
+const PRAZO_FOTO_MS = 5000; // para guardar ou ler uma foto no celular
 
 const CATEGORIAS_PADRAO = [
   'Colheita',
@@ -105,6 +111,227 @@ function fila() {
 
 function minhaFila() {
   return fila().filter((x) => !usuario || x.usuarioId === usuario.id || x.usuarioId == null);
+}
+
+function temAnotacaoParaEnviar() {
+  return minhaFila().some((x) => !x.erro);
+}
+
+// ---------------- Fotos ----------------
+// As imagens ficam no IndexedDB, onde cabe bem mais que os 5 MB do
+// localStorage. No rascunho, na fila e em CHAVE_FOTOS vai só o código de cada
+// uma. A foto é um extra: se o lugar dela falhar ou demorar, a anotação segue.
+
+let lugarDasFotos = null;
+
+function abrirLugarDasFotos() {
+  lugarDasFotos = lugarDasFotos || new Promise((pronto, falhou) => {
+    const pedido = indexedDB.open('campo-fotos', 1);
+    pedido.onupgradeneeded = () => pedido.result.createObjectStore('fotos');
+    pedido.onsuccess = () => pronto(pedido.result);
+    pedido.onerror = falhou;
+  });
+  return lugarDasFotos;
+}
+
+// Faz a ação nas fotos guardadas e devolve o resultado, ou null se não deu.
+function nasFotos(modo, acao) {
+  const tarefa = async () => {
+    const lugar = await abrirLugarDasFotos();
+    return new Promise((pronto, falhou) => {
+      const t = lugar.transaction('fotos', modo);
+      const pedido = acao(t.objectStore('fotos'));
+      t.oncomplete = () => pronto(pedido.result);
+      t.onerror = falhou;
+      t.onabort = falhou; // celular cheio
+    });
+  };
+  const prazo = new Promise((pronto, falhou) => { setTimeout(falhou, PRAZO_FOTO_MS); });
+  return Promise.race([tarefa(), prazo]).catch(() => {
+    lugarDasFotos = null; // o Safari às vezes fecha sozinho: abre de novo depois
+    return null;
+  });
+}
+
+function apagarFotos(codigos) {
+  for (const codigo of codigos || []) nasFotos('readwrite', (l) => l.delete(codigo));
+}
+
+// As que faltam mandar, de anotações que o servidor já recebeu.
+function fotosNaVez() {
+  const f = lerLocal(CHAVE_FOTOS, []);
+  return Array.isArray(f) ? f : [];
+}
+
+function minhasFotos() {
+  return fotosNaVez().filter((f) => usuario && f.usuarioId === usuario.id);
+}
+
+// Sobra foto quando um rascunho dá lugar a outro ou a página fecha no meio.
+async function apagarFotosSemDono() {
+  const guardadas = await nasFotos('readonly', (l) => l.getAllKeys());
+  const usadas = new Set([
+    ...((lerLocal(CHAVE_RASCUNHO, null) || {}).fotos || []),
+    ...fila().flatMap((x) => x.fotos || []),
+    ...fotosNaVez().map((f) => f.codigo),
+  ]);
+  apagarFotos((guardadas || []).filter((codigo) => !usadas.has(codigo)));
+}
+
+function comoDataUrl(arquivo) {
+  return new Promise((pronto, falhou) => {
+    const leitor = new FileReader();
+    leitor.onload = () => pronto(leitor.result);
+    leitor.onerror = falhou;
+    leitor.readAsDataURL(arquivo);
+  });
+}
+
+// Desenhar de novo, além de diminuir, vira a foto para o lado certo e tira
+// dela o lugar em que foi feita.
+async function diminuirFoto(arquivo) {
+  const imagem = new Image();
+  imagem.src = await comoDataUrl(arquivo);
+  await imagem.decode();
+  const escala = Math.min(1, LADO_DA_FOTO / Math.max(imagem.naturalWidth, imagem.naturalHeight));
+  const tela = document.createElement('canvas');
+  tela.width = Math.max(1, Math.round(imagem.naturalWidth * escala));
+  tela.height = Math.max(1, Math.round(imagem.naturalHeight * escala));
+  const pincel = tela.getContext('2d');
+  pincel.fillStyle = '#ffffff';
+  pincel.fillRect(0, 0, tela.width, tela.height);
+  pincel.drawImage(imagem, 0, 0, tela.width, tela.height);
+  const menor = await new Promise((pronto) => { tela.toBlob(pronto, 'image/jpeg', 0.8); });
+  if (!menor) throw new Error('a foto não coube na memória');
+  return new Response(menor).arrayBuffer();
+}
+
+let preparandoFoto = null;
+
+async function aoTirarFoto(evento) {
+  const arquivo = evento.target.files[0];
+  evento.target.value = '';
+  if (!arquivo || preparandoFoto) return;
+  preparandoFoto = guardarFoto(arquivo);
+  await preparandoFoto;
+  preparandoFoto = null;
+}
+
+async function guardarFoto(arquivo) {
+  const rascunho = estado;
+  let erro = '';
+  $('tirar-foto').disabled = true;
+  $('tirar-foto').textContent = 'Guardando a foto…';
+  try {
+    const imagem = await diminuirFoto(arquivo);
+    const codigo = codigoNovo();
+    if (!await nasFotos('readwrite', (l) => l.put(imagem, codigo))) {
+      erro = 'Não deu para guardar esta foto no celular. A anotação pode ir sem ela.';
+    } else if (estado === rascunho) {
+      estado.fotos.push(codigo);
+      salvarRascunho();
+      // Pede ao navegador para não apagar o que está guardado.
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    }
+  } catch (e) {
+    erro = 'Não deu para usar esta foto. Tire outra.';
+  }
+  $('tirar-foto').disabled = false;
+  desenharFotos(erro);
+}
+
+function desenharFotos(erro) {
+  $('erro-foto').textContent = erro || '';
+  $('erro-foto').hidden = !erro;
+  $('tirar-foto').hidden = estado.fotos.length >= MAX_FOTOS;
+  $('tirar-foto').textContent = estado.fotos.length ? 'Tirar outra foto' : 'Tirar foto';
+  $('lista-fotos').replaceChildren(...estado.fotos.map((codigo, i) => {
+    const caixa = document.createElement('div');
+    const imagem = document.createElement('img');
+    imagem.alt = 'Foto ' + (i + 1);
+    nasFotos('readonly', (l) => l.get(codigo)).then(async (dados) => {
+      if (dados) imagem.src = await comoDataUrl(new Blob([dados], { type: 'image/jpeg' }));
+    });
+    const apagar = document.createElement('button');
+    apagar.type = 'button';
+    apagar.className = 'botao botao--perigo';
+    apagar.textContent = 'Apagar esta foto';
+    apagar.addEventListener('click', () => {
+      estado.fotos = estado.fotos.filter((c) => c !== codigo);
+      salvarRascunho();
+      apagarFotos([codigo]);
+      desenharFotos();
+    });
+    caixa.append(imagem, apagar);
+    return caixa;
+  }));
+}
+
+function faltaMandarFotos(n, quando) {
+  return (n === 1 ? 'Falta mandar 1 foto. Vai sozinha ' : 'Faltam mandar ' + n + ' fotos. Vão sozinhas ') +
+    (quando || 'quando tiver sinal') + '.';
+}
+
+let enviandoFotos = false;
+let fotoIndo = null; // para a que está subindo quando uma anotação precisa do sinal
+let fotosSoDepoisDe = 0;
+
+// Devolve o código da resposta, ou 0 se a foto não chegou.
+async function mandarFoto(codigo, imagem) {
+  const controle = typeof AbortController === 'function' ? new AbortController() : { abort() {} };
+  const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_FOTO_MS);
+  fotoIndo = controle;
+  try {
+    const r = await fetch('api/lancamentos/foto?codigo=' + codigo, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: imagem,
+      signal: controle.signal,
+    });
+    return r.status;
+  } catch (e) {
+    return 0;
+  } finally {
+    clearTimeout(relogio);
+    fotoIndo = null;
+  }
+}
+
+// Uma por vez, depois das anotações.
+async function enviarFotos() {
+  if (enviandoFotos || Date.now() < fotosSoDepoisDe) return;
+  enviandoFotos = true;
+  try {
+    for (const { codigo, usuarioId } of minhasFotos()) {
+      const imagem = await nasFotos('readonly', (l) => l.get(codigo));
+      if (imagem === null) return; // o lugar das fotos não abriu agora
+      if (!usuario || usuario.id !== usuarioId) return; // saiu, ou entrou outra pessoa
+      // Sem imagem, o navegador apagou a foto: não há o que mandar.
+      const status = imagem ? await mandarFoto(codigo, imagem) : 404;
+      if (status === 401) {
+        await mostrarEntrar('Entre de novo para enviar o que está guardado.');
+        return;
+      }
+      if (status !== 200 && ![400, 404, 413].includes(status)) {
+        // Com sinal ruim, cada tentativa gasta a internet da pessoa à toa.
+        if (!temAnotacaoParaEnviar()) fotosSoDepoisDe = Date.now() + ESPERA_FOTO_MS;
+        return;
+      }
+      // Foi, ou o servidor não quer esta foto e mandar de novo não adianta.
+      gravarLocal(CHAVE_FOTOS, fotosNaVez().filter((f) => f.codigo !== codigo));
+      apagarFotos([codigo]);
+      atualizarAvisos();
+      if (!$('tela-meus').hidden) desenharMeus();
+    }
+  } finally {
+    enviandoFotos = false;
+  }
+}
+
+function enviarAgora() {
+  fotosSoDepoisDe = 0;
+  enviarFila();
 }
 
 // ---------------- Tela e utilidades ----------------
@@ -220,16 +447,17 @@ function aoVoltar() {
 // Sem rede, ou com rede mas sem o servidor responder enquanto há o que enviar.
 function semSinal() {
   return !navigator.onLine ||
-    (servidorSemResposta && minhaFila().some((x) => !x.erro));
+    (servidorSemResposta && temAnotacaoParaEnviar());
 }
 
 // O sinal só aparece na tela quando falta.
 function atualizarAvisos() {
   const guardados = minhaFila();
   const paraEnviar = guardados.filter((x) => !x.erro).length;
+  const fotos = minhasFotos().length;
   const sem = semSinal();
-  $('aviso-fila').hidden = guardados.length === 0;
-  $('aviso-offline').hidden = !sem || guardados.length > 0;
+  $('aviso-fila').hidden = !guardados.length && !fotos;
+  $('aviso-offline').hidden = !sem || !$('aviso-fila').hidden;
   if (paraEnviar > 0) {
     const quantas = contar(paraEnviar, 'anotação guardada', 'anotações guardadas') + ' no celular';
     $('texto-fila').textContent = sem
@@ -240,8 +468,10 @@ function atualizarAvisos() {
   } else if (guardados.length) {
     $('texto-fila').textContent = contar(guardados.length,
       'anotação não foi aceita', 'anotações não foram aceitas') + '. Abra "Meus" para corrigir.';
+  } else if (fotos) {
+    $('texto-fila').textContent = faltaMandarFotos(fotos);
   }
-  $('enviar-agora').hidden = !paraEnviar || !navigator.onLine;
+  $('enviar-agora').hidden = (!paraEnviar && !fotos) || !navigator.onLine;
   $('conta-meus').textContent = String(guardados.length);
   $('conta-meus').hidden = guardados.length === 0;
 }
@@ -378,9 +608,10 @@ async function sair() {
     return;
   }
   try { await api('POST', 'api/sair', {}); } catch (e) { /* sem sinal */ }
+  const fotos = minhasFotos().length;
   localStorage.removeItem(CHAVE_USUARIO);
   definirVisibilidadeSegredo('pin', 'mostrar-pin', false);
-  mostrarEntrar();
+  mostrarEntrar(fotos && faltaMandarFotos(fotos, 'quando você entrar de novo neste celular'));
 }
 
 // ---------------- Listas do cadastro ----------------
@@ -621,6 +852,7 @@ function estadoVazio() {
     pessoaOutroMarcado: false, pessoaOutro: '',
     produtos: [{ insumo: '', nome: '', qtd: '', unidade: '' }],
     tanques: '', choveu: 'nao', horas: '', observacao: '',
+    fotos: [],
   };
 }
 
@@ -713,7 +945,8 @@ function rascunhoTemConteudo(e) {
     (e.outrasPessoas && e.outrasPessoas.some((o) => o.nome || o.qtd)) ||
     (e.quantidades && Object.values(e.quantidades).some((v) => String(v || '').trim())) ||
     e.tanques ||
-    e.observacao,
+    e.observacao ||
+    (e.fotos && e.fotos.length),
   );
 }
 
@@ -837,6 +1070,7 @@ function montarFormulario(novo, manterPosEnvio) {
   $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
   $('horas-chuva').value = estado.horas;
   $('observacao').value = estado.observacao;
+  desenharFotos();
   aplicarVisibilidadePerfil();
   atualizarProgressoFormulario();
 }
@@ -1925,6 +2159,7 @@ function descreverLancamento(d) {
     linhas.push(['Chuva', 'não choveu']);
   }
   if (d.observacao) linhas.push(['Observação', d.observacao]);
+  if (d.fotos.length) linhas.push(['Fotos', String(d.fotos.length)]);
   return linhas;
 }
 
@@ -1973,8 +2208,10 @@ function renderizarTabelaProducaoConferir(d) {
   bloco.hidden = false;
 }
 
-function conferir(evento) {
+async function conferir(evento) {
   evento.preventDefault();
+  await preparandoFoto; // a que acabou de ser tirada vai junto
+  if ($('tela-nova').hidden) return; // tocou mais de uma vez enquanto esperava
   let d;
   try { d = montarLancamento(); } catch (e) {
     mensagem(e.message, 'erro');
@@ -1984,6 +2221,7 @@ function conferir(evento) {
   mensagem('');
   destacar(null);
   d.codigo = codigoNovo();
+  d.fotos = estado.fotos.slice();
   pronto = d;
   renderizarTabelaProducaoConferir(d);
   const dl = $('resumo-conferir');
@@ -2087,6 +2325,7 @@ function voltarCorrigir() {
 }
 
 function limparRascunho() {
+  apagarFotos(estado.fotos);
   localStorage.removeItem(CHAVE_RASCUNHO);
   montarFormulario(true);
   mensagem('');
@@ -2097,6 +2336,8 @@ function limparRascunho() {
 async function enviarFila() {
   if (enviando || !usuario) return;
   enviando = true;
+  if (fotoIndo && temAnotacaoParaEnviar()) fotoIndo.abort(); // a anotação passa na frente
+  let chegouAoServidor = true;
   const enviados = [];
   try {
     for (const item of minhaFila()) {
@@ -2107,9 +2348,12 @@ async function enviarFila() {
         const { guardadoEm, erro, usuarioId, ...dados } = item;
         r = await api('POST', 'api/lancamentos', dados);
       } catch (e) {
+        chegouAoServidor = false;
         break; // sem sinal ou demorou demais: tenta de novo depois
       }
       if (r.status === 200) {
+        gravarLocal(CHAVE_FOTOS, fotosNaVez().concat((item.fotos || []).map((codigo) => (
+          { codigo: codigo, anotacao: item.codigo, usuarioId: item.usuarioId }))));
         gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
         enviados.push(item.codigo);
       } else if (r.status === 401) {
@@ -2121,6 +2365,7 @@ async function enviarFila() {
         if (achado) achado.erro = (r.corpo && r.corpo.erro) || 'Recusado pelo servidor';
         gravarLocal(CHAVE_FILA, f);
       } else {
+        chegouAoServidor = false;
         break; // servidor com problema: tenta de novo depois
       }
     }
@@ -2137,8 +2382,10 @@ async function enviarFila() {
         ' para o administrador conferir.', 'ok');
     }
     carregarCadastro();
+    fotosSoDepoisDe = 0; // o sinal voltou
   }
   if (!$('tela-meus').hidden) desenharMeus();
+  if (chegouAoServidor) enviarFotos();
 }
 
 // ---------------- Meus lançamentos ----------------
@@ -2184,7 +2431,9 @@ function itemLista(l, situacao, detalhe, acoes) {
   titulo.textContent = [servico, nomesDosTalhoes(l)].filter(Boolean).join(', ');
   const s = document.createElement('span');
   s.className = 'lancamento__situacao';
-  s.textContent = TEXTO_SITUACAO[situacao];
+  const fotos = l.fotos || {}; // na fila é a lista delas, sem total
+  s.textContent = TEXTO_SITUACAO[situacao] +
+    (fotos.total && !fotos.faltam ? ', com ' + contar(fotos.total, 'foto', 'fotos') : '');
   const p = document.createElement('p');
   p.className = 'lancamento__texto';
   p.textContent = resumoDoLancamento(l);
@@ -2286,7 +2535,9 @@ function esperarSegundoToque(chave, botao) {
 async function abrirParaCorrigir(item, botao) {
   if (esperarSegundoToque('corrigir-' + item.codigo, botao)) return;
   await carregarCadastro();
-  gravarLocal(CHAVE_RASCUNHO, preencherRascunhoDeLancamento(item));
+  const rascunho = preencherRascunhoDeLancamento(item);
+  rascunho.fotos = item.fotos || [];
+  gravarLocal(CHAVE_RASCUNHO, rascunho);
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
   atualizarAvisos();
   montarFormulario(false);
@@ -2317,6 +2568,7 @@ function descartar(item, botao) {
     return;
   }
   confirmandoDescarte = null;
+  apagarFotos(item.fotos);
   gravarLocal(CHAVE_FILA, fila().filter((x) => x.codigo !== item.codigo));
   atualizarAvisos();
   desenharMeus();
@@ -2403,6 +2655,14 @@ function desenharFiltrosMeus(total) {
   aplicarFiltroMeus();
 }
 
+// O que falta das fotos de uma anotação que o servidor já recebeu.
+function faltaDasFotos(l) {
+  const faltam = l.fotos ? l.fotos.faltam : 0;
+  if (!faltam) return '';
+  const aqui = minhasFotos().filter((f) => f.anotacao === l.codigo).length;
+  return aqui ? faltaMandarFotos(aqui) : contar(faltam, 'foto não chegou', 'fotos não chegaram') + '.';
+}
+
 let desenhandoMeus = 0;
 async function desenharMeus() {
   const vez = ++desenhandoMeus;
@@ -2417,7 +2677,8 @@ async function desenharMeus() {
         ['Descartar', 'botao--perigo', (b) => descartar(item, b)],
       ]));
     } else {
-      itens.push(itemLista(item, 'guardado'));
+      itens.push(itemLista(item, 'guardado',
+        item.fotos && item.fotos.length ? 'Com ' + contar(item.fotos.length, 'foto', 'fotos') + '.' : null));
     }
   }
   try {
@@ -2427,9 +2688,8 @@ async function desenharMeus() {
         const acoes = l.situacao === 'recusado'
           ? [['Corrigir e enviar de novo', '', (b) => copiarRecusadoParaNovo(l, b)]]
           : null;
-        itens.push(itemLista(l, l.situacao,
-          l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : null,
-          acoes));
+        const motivo = l.situacao === 'recusado' ? 'Motivo: ' + (l.motivoRecusa || '') : '';
+        itens.push(itemLista(l, l.situacao, [motivo, faltaDasFotos(l)].filter(Boolean).join(' '), acoes));
       }
     }
   } catch (e) { /* sem sinal: mostra só o guardado */ }
@@ -2580,7 +2840,8 @@ async function iniciarLogado(u) {
   history.replaceState({ tela: inicial }, '', '#' + inicial.replace('tela-', ''));
   mostrarTela(inicial, true);
   atualizarAvisos();
-  enviarFila();
+  apagarFotosSemDono();
+  enviarAgora();
 }
 
 async function iniciar() {
@@ -2630,13 +2891,15 @@ async function iniciar() {
     salvarRascunho();
   });
   $('mais-outra-pessoa').addEventListener('click', adicionarOutraPessoa);
+  $('tirar-foto').addEventListener('click', () => $('entrada-foto').click());
+  $('entrada-foto').addEventListener('change', aoTirarFoto);
   $('lancar-outro-talhao').addEventListener('click', lancarMesmoServicoOutroTalhao);
   $('form-aplicacao').addEventListener('submit', conferir);
   $('mais-produto').addEventListener('click', adicionarProduto);
   $('confirmar-envio').addEventListener('click', confirmarEnvio);
   $('voltar-corrigir').addEventListener('click', voltarCorrigir);
   $('limpar-rascunho').addEventListener('click', limparRascunho);
-  $('enviar-agora').addEventListener('click', enviarFila);
+  $('enviar-agora').addEventListener('click', enviarAgora);
   $('form-ajuda').addEventListener('submit', enviarPerguntaAjuda);
   $('ajuda-limpar').addEventListener('click', () => {
     historicoAjuda = [];
@@ -2651,7 +2914,7 @@ async function iniciar() {
   window.addEventListener('online', () => {
     servidorSemResposta = false;
     atualizarAvisos();
-    enviarFila();
+    enviarAgora();
   });
   window.addEventListener('offline', atualizarAvisos);
   setInterval(enviarFila, 30000);

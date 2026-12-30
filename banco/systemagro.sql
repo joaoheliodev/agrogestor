@@ -13,7 +13,7 @@
 --   * notas fiscais (nota_fiscal_item);
 --   * gastos e cheques (conta_despesa, conta_mes, pagamento_despesa,
 --     gasto fixo, gasto de funcionário, extrato do banco e recibos);
---   * registro pelo celular (usuario_campo, lancamento_campo e 5 ligações);
+--   * registro pelo celular (usuario_campo, lancamento_campo, 5 ligações e fotos);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
 --   * colheita do café (talhao_alqueire, pagamento_colheita);
 --   * balança da colheita (importacao_balanca, pesagem_balanca, balanca_pessoa, balanca_talhao);
@@ -697,6 +697,37 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_pessoa (
     CONSTRAINT ck_lcpessoa_quantidade
         CHECK (quantidade IS NULL OR quantidade > 0),
     CONSTRAINT ck_lcpessoa_peso CHECK (peso_kg IS NULL OR peso_kg > 0)
+);
+
+-- As fotos de uma anotação do celular. A anotação chega antes e diz o
+-- código de cada foto.
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto (
+    id_lancamento_campo_foto INT         NOT NULL AUTO_INCREMENT,
+    id_lancamento_campo      INT         NOT NULL,
+    codigo                   VARCHAR(64) NOT NULL,
+    -- Vazio enquanto a foto não chega do celular.
+    recebida_em              DATETIME    NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT uq_lcfoto_codigo UNIQUE (codigo),
+    CONSTRAINT fk_lcfoto_lancamento
+        FOREIGN KEY (id_lancamento_campo)
+        REFERENCES lancamento_campo (id_lancamento_campo)
+        ON DELETE CASCADE
+);
+
+-- A imagem fica à parte, para as listas não carregarem as fotos e a
+-- Cópia dos dados não levar.
+CREATE TABLE IF NOT EXISTS lancamento_campo_foto_conteudo (
+    id_lancamento_campo_foto INT        NOT NULL,
+    conteudo                 MEDIUMBLOB NOT NULL,
+
+    CONSTRAINT pk_lancamento_campo_foto_conteudo
+        PRIMARY KEY (id_lancamento_campo_foto),
+    CONSTRAINT fk_lcfotoconteudo_foto
+        FOREIGN KEY (id_lancamento_campo_foto)
+        REFERENCES lancamento_campo_foto (id_lancamento_campo_foto)
+        ON DELETE CASCADE
 );
 
 -- Um arquivo da balança da colheita que foi guardado. Desfeito,

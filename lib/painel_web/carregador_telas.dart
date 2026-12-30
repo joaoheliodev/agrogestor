@@ -1,5 +1,6 @@
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
@@ -55,6 +56,7 @@ class CarregadorDeTelas {
   final ResultadoInicializacaoBanco statusBanco;
   final ParametrosOperacionais Function() parametros;
   final CampoRepository campo;
+  final FotosCampoRepository fotosCampo;
   final AprovacaoService aprovacao;
   final CarregadorColheita colheita;
   final CarregadorGastos gastos;
@@ -73,6 +75,7 @@ class CarregadorDeTelas {
     required this.statusBanco,
     required this.parametros,
     required this.campo,
+    required this.fotosCampo,
     required this.aprovacao,
     required this.colheita,
     required this.gastos,
@@ -172,6 +175,7 @@ class CarregadorDeTelas {
       ajudaAtiva: ajudaAtiva,
       filtroSituacaoCampo: aprovacoes?.situacao ?? 'pendente',
       lancamentosCampo: aprovacoes?.lancamentos ?? const [],
+      fotosCampo: aprovacoes?.fotos ?? const {},
       sugestoesCampo: aprovacoes?.sugestoes ?? const {},
       medidasAlqueire: aprovacoes?.medidas ?? const [],
       servicosPorLancamento: aprovacoes?.servicos ?? const {},
@@ -295,6 +299,7 @@ class CarregadorDeTelas {
       String situacao,
       int pagina,
       List<LancamentoCampo> lancamentos,
+      Map<int, List<FotoCampo>> fotos,
       Map<int, SugestaoAprovacao> sugestoes,
       List<MedidaAlqueire> medidas,
       Map<int, int> servicos,
@@ -341,6 +346,9 @@ class CarregadorDeTelas {
       situacao: situacao,
       pagina: atual,
       lancamentos: lancamentos,
+      fotos: await fotosCampo.listarPorLancamentos(
+        lancamentos.map((l) => l.id!),
+      ),
       sugestoes: {
         for (final l in lancamentos)
           if (l.situacao == SituacaoLancamento.pendente && l.id != null)

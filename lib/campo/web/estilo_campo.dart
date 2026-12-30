@@ -269,6 +269,12 @@ select.campo-form__entrada {
 .produto__dica-dose--alerta { padding: 0.75rem 1rem; border-radius: 6px; background: var(--amarelo-claro); color: var(--amarelo-tinta); }
 .produto__remover { margin-top: 0.75rem; }
 
+.fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 0.75rem; margin-block: 0.875rem; }
+.fotos:empty { display: none; }
+.fotos img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--linha); border-radius: 6px; background: var(--papel); }
+.fotos .botao { width: 100%; margin-top: 0.375rem; font-size: 0.9375rem; }
+#erro-foto { margin-top: 0.75rem; }
+
 .abrir { border-bottom: 1px solid var(--linha); }
 .abrir summary { min-height: var(--toque); padding: 0.875rem 0; font-weight: 700; cursor: pointer; }
 .abrir[open] summary { color: var(--folha); }

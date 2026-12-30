@@ -231,7 +231,6 @@ tool/           aplicar_sql.dart (roda um .sql no RDS), copia_de_seguranca.dart,
 - **Com o agrônomo:** chuva em exatamente 3 horas (hoje não reaplica),
   tolerância de sobredose, doses sólidas por 1000 L (`g/1000L`, `kg/1000L`) e a
   capacidade do trator.
-- **Celular:** foto opcional.
 - **Balança da colheita:** falta a fazenda dizer se paga por pesagem ou por um
   peso só no dia (veja [`docs/colheita/balanca.md`](docs/colheita/balanca.md)).
 - **Gastos:** conferir a leitura do extrato com um arquivo OFX de verdade do

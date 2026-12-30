@@ -213,6 +213,15 @@ String paginaCelular({
       </label>
     </fieldset>
 
+    <fieldset class="grupo">
+      <legend class="grupo__titulo">Foto (se quiser)</legend>
+      <p class="dica">Da praga, do rótulo ou do que quebrou. A anotação vai na frente, e a foto vai quando o sinal deixar.</p>
+      <div class="fotos" id="lista-fotos"></div>
+      <input id="entrada-foto" type="file" accept="image/*" capture="environment" hidden>
+      <button type="button" class="botao" id="tirar-foto">Tirar foto</button>
+      <p class="recado recado--erro" id="erro-foto" role="alert" hidden></p>
+    </fieldset>
+
     <div class="fim-do-formulario">
       <p id="progresso-form" aria-live="polite" hidden></p>
       <button type="submit" class="botao botao--principal">Conferir antes de enviar</button>

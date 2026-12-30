@@ -296,6 +296,8 @@ String paginaAprovacoes({required String estilo, required String script}) =>
       <p class="cartao__quando"></p>
     </header>
     <dl class="dados cartao__dados"></dl>
+    <div class="fotos"></div>
+    <p class="recado recado--atencao cartao__recado-fotos" hidden></p>
     <form class="cartao__decisao" hidden>
       <fieldset class="grupo">
         <legend class="grupo__titulo">Talhões</legend>

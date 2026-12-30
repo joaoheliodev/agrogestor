@@ -11,6 +11,7 @@ import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/aprovar_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/colheita/tela_colheita.dart';
 import 'package:caderno_fazenda/painel_web/telas/divisao_dos_equipamentos.dart';
+import 'package:caderno_fazenda/painel_web/telas/fotos_da_anotacao.dart';
 
 /// Quantas anotações cabem numa página: a pendente vem com o formulário
 /// inteiro, a já decidida é só uma linha.
@@ -133,6 +134,7 @@ void _cartao(
     usaInsumo: usaInsumo,
     colheita: colheita,
   );
+  escreverFotos(buffer, dados.fotosCampo[id] ?? const []);
   if (colheita) {
     AprovarColheita(
       l,
@@ -519,7 +521,7 @@ void _tabela(
       '${l.itens.isEmpty ? '' : '<small>${esc(nomesResumidos(l.itens.map(nomes.produto)))}</small>'}</td>'
       '<td>${esc(nomesResumidos(nomes.nomesDosTalhoes(l)))}</td>'
       '<td data-rotulo="Enviado por">${esc(nomes.autor(l))}</td>'
-      '<td>$resultado</td></tr>',
+      '<td>$resultado${linksDasFotos(dados.fotosCampo[l.id] ?? const [])}</td></tr>',
     );
   }
   buffer.writeln('</tbody></table></div>');

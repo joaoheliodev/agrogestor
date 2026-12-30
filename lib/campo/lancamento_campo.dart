@@ -196,6 +196,9 @@ void conferirUmaMedidaSo(Iterable<PessoaLancamento> pessoas) {
   }
 }
 
+/// Quantas fotos cabem em cada anotação.
+const int maximoDeFotos = 3;
+
 /// Uma aplicação ou serviço anotado no celular, esperando aprovação (tabela
 /// `lancamento_campo`).
 ///
@@ -260,6 +263,10 @@ class LancamentoCampo extends Entidade {
   /// Produtos e quanto foi gasto (exigido em serviço com produto e no formato antigo).
   final List<ItemLancamento> itens;
 
+  /// O código de cada foto que o celular ainda vai mandar. Só a anotação que
+  /// acabou de chegar tem: depois, as fotos são lidas à parte.
+  final List<String> codigosFotos;
+
   /// Quantas bombas ou tanques foram usados, se o trabalhador informou.
   final double? tanques;
 
@@ -307,6 +314,7 @@ class LancamentoCampo extends Entidade {
     List<PessoaLancamento> pessoas = const [],
     String? unidadeProducaoOutro,
     required List<ItemLancamento> itens,
+    List<String> codigosFotos = const [],
     required this.enviadoEm,
     this.tanques,
     this.horasAteChuva,
@@ -337,6 +345,7 @@ class LancamentoCampo extends Entidade {
        areaOutro = _outroValido(areaOutro, 'área (outra)'),
        trabalhadorOutro = _outroValido(trabalhadorOutro, 'quem aplicou'),
        itens = List.unmodifiable(itens),
+       codigosFotos = _fotosValidas(codigosFotos),
        observacao = textoOpcional(observacao) {
     if (operacaoId == null && this.operacaoOutro == null) {
       throw DadoInvalidoException('trabalho', 'escolha o trabalho feito');
@@ -435,6 +444,16 @@ class LancamentoCampo extends Entidade {
       throw DadoInvalidoException('código', 'código do celular inválido');
     }
     return texto;
+  }
+
+  static List<String> _fotosValidas(List<String> codigos) {
+    if (codigos.length > maximoDeFotos) {
+      throw DadoInvalidoException(
+        'fotos',
+        'cabem no máximo $maximoDeFotos em cada anotação',
+      );
+    }
+    return List.unmodifiable({for (final c in codigos) _codigoValido(c)});
   }
 
   /// `true` enquanto espera o administrador.

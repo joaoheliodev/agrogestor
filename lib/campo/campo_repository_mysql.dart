@@ -148,6 +148,15 @@ class CampoRepositoryMysql implements CampoRepository {
             'unidade': item.unidade,
           });
         }
+        for (final foto in lancamento.codigosFotos) {
+          // Se o código já é de outra anotação, a foto fica lá: um erro aqui
+          // prenderia a anotação no celular para sempre.
+          await t.execute(
+            'INSERT IGNORE INTO lancamento_campo_foto '
+            '(id_lancamento_campo, codigo) VALUES (:l, :c)',
+            {'l': id, 'c': foto},
+          );
+        }
         lancamento.definirId(id);
         return lancamento;
       });

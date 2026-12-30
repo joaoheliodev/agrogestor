@@ -10,6 +10,8 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
+import 'package:caderno_fazenda/campo/fotos_campo.dart';
+import 'package:caderno_fazenda/campo/fotos_campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
@@ -139,6 +141,7 @@ class ServidorPainel {
   late final GuardadoNoComputador? _guardado;
   late final AcoesGuardado? _acoesGuardado;
   late final CampoRepository _campoRepo;
+  late final FotosCampoRepository _fotosCampo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
   late final ServidorCampo _servidorCampo;
@@ -215,6 +218,7 @@ class ServidorPainel {
     DespesasRepository? despesas,
     RecibosRepository? recibos,
     CampoRepository? campo,
+    FotosCampoRepository? fotosCampo,
     String? chaveSessaoCampo,
     AgenteAjuda? agenteAjuda,
     Set<String> dominios = const {},
@@ -271,6 +275,11 @@ class ServidorPainel {
         (conexao == null
             ? CampoRepositoryMemoria()
             : CampoRepositoryMysql(conexao));
+    _fotosCampo =
+        fotosCampo ??
+        (conexao == null
+            ? FotosCampoRepositoryMemoria(_campoRepo)
+            : FotosCampoRepositoryMysql(conexao));
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     final balanca = BalancaService(_repos);
     final arquivosDaBalanca = EmEspera<ArquivoParaConferir>(maximo: 5);
@@ -329,6 +338,7 @@ class ServidorPainel {
       _campoRepo,
       _autenticacaoCampo,
       _aprovacaoCampo,
+      fotos: _fotosCampo,
       agenteAjuda: _agenteAjuda,
       cookieSeguro: online,
       ajustarPagina: online ? comAppInstalavel : null,
@@ -340,6 +350,7 @@ class ServidorPainel {
       statusBanco: statusBanco,
       parametros: () => this.parametros,
       campo: _campoRepo,
+      fotosCampo: _fotosCampo,
       aprovacao: _aprovacaoCampo,
       colheita: CarregadorColheita(
         _repos,
@@ -540,6 +551,8 @@ class ServidorPainel {
         );
       case '/aprovacoes':
         await _redirecionar(req, aba: 'aprovacoes');
+      case '/aprovacoes/foto':
+        await _mostrarFotoDoCampo(req);
       case '/api/ajuda/info':
         await _enviarJson(req, {
           'ativo': _agenteAjuda.ativo,
@@ -649,6 +662,24 @@ class ServidorPainel {
         fazenda: parametros.nomeFazenda,
         acabouDeFechar: q['novo'] == '1',
       ),
+    );
+  }
+
+  /// A foto de uma anotação do celular, aberta no próprio navegador.
+  Future<void> _mostrarFotoDoCampo(HttpRequest req) async {
+    final id = int.tryParse(req.uri.queryParameters['id'] ?? '');
+    final imagem = id == null ? null : await _fotosCampo.imagem(id);
+    if (imagem == null) {
+      await _enviarNaoExiste(req);
+      return;
+    }
+    final formato = formatoDaFoto(imagem)!;
+    await _enviarArquivo(
+      req,
+      nome: 'foto-$id.${formato.extensao}',
+      tipo: ContentType.parse(formato.mime),
+      bytes: imagem,
+      baixar: false,
     );
   }
 

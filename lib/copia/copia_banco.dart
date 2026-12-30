@@ -20,9 +20,12 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// cópia, senhas e PINs são cadastrados de novo.
 const colunasForaDaCopia = {'segredo_hash'};
 
-/// Tabelas que não vão na cópia. As fotos dos recibos encheriam a memória do
-/// servidor de uma vez: elas são baixadas à parte, um mês por vez.
-const tabelasForaDaCopia = {'gasto_anexo_conteudo'};
+/// Tabelas que não vão na cópia. As fotos dos recibos e das anotações do
+/// celular encheriam a memória do servidor de uma vez.
+const tabelasForaDaCopia = {
+  'gasto_anexo_conteudo',
+  'lancamento_campo_foto_conteudo',
+};
 
 /// Quantas linhas são lidas do banco por vez.
 const _linhasPorPedaco = 5000;
