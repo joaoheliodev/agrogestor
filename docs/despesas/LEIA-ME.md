@@ -120,7 +120,7 @@ A tela compara pelo conteúdo (ignorando os números de `id` do arquivo):
 - o que é **novo** vai ao clicar em **Mandar**;
 - o que já está no sistema com o mesmo pagamento é pulado;
 - quando já existe um gasto igual no sistema e aparece outro igual no arquivo,
-  ele fica em **É o mesmo gasto ou são dois?**, desmarcado por padrão;
+  ou quando só mudam o dia ou a observação, ele fica em **É o mesmo gasto ou são dois?**, desmarcado por padrão;
 - pagamento diferente, pessoa fora da equipe ou categoria diferente ficam em
   **Confira à mão**, sem sobrescrever nada;
 - a folha (`dados/folha/folha_de_pagamento.csv`) nunca é aberta nem movida — só

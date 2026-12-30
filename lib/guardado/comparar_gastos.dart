@@ -53,8 +53,8 @@ class ComparacaoGastos {
   final List<GastoLocal> novos;
   final int jaNoSistema;
 
-  /// Gastos com o mesmo conteúdo de algo que já está no sistema: só vão se a
-  /// pessoa marcar cada um.
+  /// Gastos iguais a algo que já está no sistema, ou que só mudam no dia ou na
+  /// observação: só vão se a pessoa marcar cada um.
   final List<GastoLocal> duvidas;
 
   /// Gastos que nunca vão sozinhos (pagamento diferente, pessoa que não está
@@ -83,6 +83,21 @@ String chaveConteudoGasto(ContaDoMes g) {
     g.data == null ? '' : dataIso(g.data!),
     normalizar(g.descricao),
     normalizar(g.observacao),
+    pessoas.join(','),
+    '${centavosInteiros(g.valor)}',
+  ].join('\u0001');
+}
+
+/// O que faz dois gastos parecerem o mesmo: conta, mês, descrição, pessoas e
+/// valor. Quem lança de novo no site costuma mudar o dia ou a observação.
+String chaveGastoParecido(ContaDoMes g) {
+  final pessoas = [
+    for (final p in g.pessoas) '${p.idPessoa}:${centavosInteiros(p.valor)}',
+  ]..sort();
+  return [
+    normalizar(g.conta),
+    g.mes.iso,
+    normalizar(g.descricao),
     pessoas.join(','),
     '${centavosInteiros(g.valor)}',
   ].join('\u0001');
@@ -149,6 +164,13 @@ ComparacaoGastos compararGastos({
   final conflitos = <ConflitoGasto>[];
   var jaNoSistema = 0;
 
+  // Gastos do sistema que não são par de nenhum gasto idêntico daqui.
+  final parecidosNoSistema = {
+    for (final MapEntry(:key, :value) in gruposSistema.entries)
+      if (value.length > (gruposLocais[key]?.length ?? 0))
+        chaveGastoParecido(value.first.gasto),
+  };
+
   final chavesOrdenadas = gruposLocais.keys.toList()..sort();
   for (final chave in chavesOrdenadas) {
     final listaLocal = gruposLocais[chave]!..sort(_compararItem);
@@ -184,6 +206,10 @@ ComparacaoGastos compararGastos({
         );
         if (bloqueio != null) {
           conflitos.add(bloqueio);
+        } else if (parecidosNoSistema.contains(
+          chaveGastoParecido(e.local.gasto),
+        )) {
+          duvidas.add(e.local);
         } else {
           novos.add(e.local);
         }

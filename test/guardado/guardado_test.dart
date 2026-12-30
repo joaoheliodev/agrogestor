@@ -674,7 +674,7 @@ void main() {
   });
 
   test(
-    'dois gastos não pagos no mesmo mês em dias diferentes são mantidos',
+    'mesmo gasto em outro dia vira dúvida e, marcado, os dois ficam',
     () async {
       await despesasRepo.gravar(
         DadosDespesas(
@@ -706,15 +706,57 @@ void main() {
       );
 
       final resumo = await guardado.conferir();
-      expect(resumo.gastosNovos, 1);
+      expect(resumo.gastosNovos, 0);
       expect(resumo.gastos.jaNoSistema, 0);
-      expect(resumo.gastos.duvidas, isEmpty);
+      expect(resumo.gastos.duvidas, hasLength(1));
       expect(resumo.gastos.conflitos, isEmpty);
 
-      final envio = await guardado.mandar(por: 'escritório');
+      final semMarcar = await guardado.mandar(por: 'escritório');
+      expect(semMarcar.gastosEnviados, 0);
+      expect(semMarcar.gastosMovidos, isFalse);
+      expect((await despesasRepo.carregar()).contasDoMes.length, 1);
+
+      final envio = await guardado.mandar(
+        por: 'escritório',
+        duvidasEscolhidas: {resumo.gastos.duvidas.single.chave},
+      );
       expect(envio.gastosEnviados, 1);
       expect(envio.gastosMovidos, isTrue);
       expect((await despesasRepo.carregar()).contasDoMes.length, 2);
+    },
+  );
+
+  test(
+    'gasto digitado de novo no site com outra observação vira dúvida',
+    () async {
+      DadosDespesas com(List<ContaDoMes> gastos) => DadosDespesas(
+        contas: [const ContaDespesa(id: 1, nome: 'Combustível')],
+        contasDoMes: gastos,
+      );
+      ContaDoMes gasto(int id, String observacao) => ContaDoMes(
+        id: id,
+        conta: 'Combustível',
+        mes: Competencia(2026, 12),
+        numero: id,
+        valor: 200,
+        descricao: 'Diesel',
+        data: DateTime(2026, 12, 5),
+        observacao: observacao,
+      );
+      await despesasRepo.gravar(com([gasto(1, 'digitado no site')]));
+      await gravarGastosLocais(com([gasto(1, '')]));
+      final um = await guardado.conferir();
+      expect(um.gastosNovos, 0);
+      expect(um.gastos.duvidas, hasLength(1));
+
+      // O do sistema já é par de um idêntico daqui: o outro é mesmo novo.
+      await gravarGastosLocais(
+        com([gasto(1, 'digitado no site'), gasto(2, 'outro posto')]),
+      );
+      final dois = await guardado.conferir();
+      expect(dois.gastos.jaNoSistema, 1);
+      expect(dois.gastosNovos, 1);
+      expect(dois.gastos.duvidas, isEmpty);
     },
   );
 

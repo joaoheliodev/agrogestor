@@ -236,7 +236,7 @@ void _secaoDuvidas(StringBuffer buffer, List<GastoLocal> duvidas) {
   <section aria-labelledby="titulo-gastos-duvida">
     <div class="cc-table-header">
       <h2 id="titulo-gastos-duvida">É o mesmo gasto ou são dois?</h2>
-      <p>Já existe um gasto igual no sistema. Marque só os que forem outro gasto de verdade.</p>
+      <p>Já existe no sistema um gasto igual ou que só muda no dia ou na observação. Marque só os que forem outro gasto de verdade.</p>
     </div>
     <div class="cc-stack">''');
   for (final d in duvidas) {
