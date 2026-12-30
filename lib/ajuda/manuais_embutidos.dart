@@ -855,7 +855,7 @@ Os nomes com uma setinha são grupos. Clique no grupo para ver as telas que est�
 - Sempre à vista: **"Início"**, **"Aprovações"** e **"Ajuda"**.
 - **"Campo"**: "Nova aplicação", "Serviços", "Colheita" e "Histórico".
 - **"Galpão"**: "Estoque" e "Compras e notas".
-- **"Relatórios"**: "Talhão e safra" e "Desperdício".
+- **"Relatórios"**: "Talhão e safra", "Preço" e "Desperdício".
 - **"Dinheiro"**: "Gastos" e "Folha" (a folha só aparece para o dono, pela internet). Para quem não vê a folha, **"Gastos"** fica direto no menu, sem grupo.
 - **"Ajustes"**: "Cadastros", "Equipe", "Correções", "Parâmetros" e "Cópia dos dados".
 - No pé do menu: o seu nome e o botão **"Sair"**.
@@ -870,6 +870,7 @@ Os nomes com uma setinha são grupos. Clique no grupo para ver as telas que est�
 - **"Colheita":** quanto cada pessoa colheu, o arquivo da balança, o peso e o valor do alqueire de cada talhão, o acerto e os recibos.
 - **"Estoque":** saldo, quanto está planejado e quanto comprar de cada produto. **"Anotar entrada"** soma o que chegou ao galpão, e **"Contar"** acerta o saldo com o que tem de verdade. Veja o guia de estoque e contagem do galpão.
 - **"Talhão e safra":** quanto de produto foi para cada talhão em cada safra.
+- **"Preço":** quanto cada talhão gastou de produto, em reais. Em **"Preço dos produtos"**, escreva quanto custa 1 litro ou 1 quilo de cada um e clique em **"Salvar preços"**. É opcional: escreva só os que quiser. O produto sem preço fica fora da soma, e a tela diz quais faltam. Cada produto tem um preço só, que vale também para as aplicações antigas. Para tirar um preço, apague o número e salve. Um preço muito alto pede para conferir a vírgula. Os funcionários não veem esta tela no celular.
 - **"Desperdício":** a diferença entre o que foi pedido e o que foi aplicado, e o que faltou na contagem do galpão.
 - **"Histórico":** as aplicações registradas, com o total de calda e o motivo de cada alerta, e as últimas alterações feitas no sistema, com quem fez. **"Ver as mais antigas"** volta no tempo.
 - **"Compras e notas":** compras, notas fiscais (XML da NF-e), preços e gastos.
@@ -1081,6 +1082,7 @@ Mandar duas vezes não repete gasto nem nota. A folha de pagamento não vai por 
 | `Estoque` | Saldo do galpão, planejado, quanto comprar, **"Anotar entrada"** e **"Contar"**, para acertar o saldo com o que tem de verdade. |
 | `Compras e notas` | Compras, notas fiscais (XML da NF-e), gastos e preços por período. **"Trazer nota"** lê o XML. |
 | `Talhão e safra` | Quanto de produto foi para cada talhão em cada safra. |
+| `Preço` | Quanto cada talhão gastou de produto, em reais, no total e por hectare. Você escreve o preço por litro ou por quilo. É opcional e só aparece no painel. |
 | `Desperdício` | A diferença entre o que foi pedido e o que foi aplicado, por produto, talhão e equipamento, e o que faltou na contagem do galpão. |
 | `Gastos` | Lançar cada gasto com a foto do recibo, o que falta resolver, o extrato com o PDF para a dona da fazenda, os cheques, a conferência com o banco, os gastos de cada funcionário e o que vem todo mês. |
 | `Folha` | **Só pela internet e só para o dono.** Pede a senha de novo ao abrir e fecha sozinha depois de **10 minutos** parada. **Nunca escreva salário para o ajudante.** |
