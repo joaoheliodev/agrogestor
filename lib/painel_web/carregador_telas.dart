@@ -6,6 +6,7 @@ import 'package:caderno_fazenda/colheita/colheita_repository.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/copia/registro_copias.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
@@ -59,6 +60,7 @@ class CarregadorDeTelas {
   final AcoesCorrecoes acoesCorrecoes;
   final AcoesFolha acoesFolha;
   final RegistroCopias copias;
+  final GuardadoNoComputador? guardado;
   final bool online;
   final String? dono;
   final bool ajudaAtiva;
@@ -76,6 +78,7 @@ class CarregadorDeTelas {
     required this.acoesCorrecoes,
     required this.acoesFolha,
     required this.copias,
+    this.guardado,
     required this.online,
     required this.dono,
     required this.ajudaAtiva,
@@ -237,6 +240,7 @@ class CarregadorDeTelas {
           ? DadosTelaParametros(parametros: parametros())
           : null,
       copia: aba == 'copia' ? await copiaDosDados(hoje) : null,
+      guardado: aba == 'guardado' ? await guardado?.conferir() : null,
     );
   }
 
@@ -408,6 +412,7 @@ class CarregadorDeTelas {
       // Numa fazenda que acabou de começar ainda não há o que perder.
       copiaAtrasada: copia.atrasada && ultimas.isNotEmpty ? copia : null,
       gastos: await gastos.paraResolver(),
+      guardado: await guardado?.conferir(),
     );
   }
 

@@ -17,6 +17,7 @@ import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_folha.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_inicio.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_parametros.dart';
@@ -101,6 +102,7 @@ class DadosTelaPainel {
   /// A parte aberta da tela Colheita.
   final ParteDaColheita? colheita;
   final DadosTelaCopia? copia;
+  final ResumoGuardado? guardado;
   final List<PessoaEquipe> pessoasEquipe;
   final Map<int, int> servicosPorLancamento;
 
@@ -155,6 +157,7 @@ class DadosTelaPainel {
     this.servicosTela,
     this.colheita,
     this.copia,
+    this.guardado,
     this.pessoasEquipe = const [],
     this.servicosPorLancamento = const {},
     this.online = false,

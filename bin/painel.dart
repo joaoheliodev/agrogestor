@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/config/variaveis_ambiente.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/notas/compras_repository.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/app_instalavel.dart';
@@ -160,6 +161,9 @@ Future<void> main(List<String> argumentos) async {
       dono: dono,
       folha: folha?.conexao == null ? null : folha!.repositorio,
       motivoFolhaDesligada: motivoFolha,
+      pastasGuardadas: (!online && inicio.conectadoAoBanco)
+          ? PastasGuardadas.padrao()
+          : null,
       // A cópia de segurança lê o banco inteiro: conexão só dela, com prazo
       // maior, para não segurar quem está usando o painel.
       abrirConexaoDaCopia: inicio.conexao == null

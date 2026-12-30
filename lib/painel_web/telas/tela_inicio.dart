@@ -1,11 +1,13 @@
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/despesas/pendencias.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/logica/calculo_estoque.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/gastos/para_resolver.dart';
 import 'package:caderno_fazenda/painel_web/telas/gastos/tela_gastos.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_copia.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_guardado.dart';
 import 'package:caderno_fazenda/services/consulta_fazenda_service.dart';
 
 /// Uma anotação do celular esperando aprovação, em poucas palavras.
@@ -39,6 +41,9 @@ class DadosTelaInicio {
   /// O que falta resolver nos gastos.
   final PendenciasDosGastos gastos;
 
+  /// Só no computador do escritório com MySQL, quando ficou algo guardado lá.
+  final ResumoGuardado? guardado;
+
   const DadosTelaInicio({
     required this.pendentesCampo,
     required this.pendentes,
@@ -47,12 +52,19 @@ class DadosTelaInicio {
     this.servicosSemana = const [],
     this.copiaAtrasada,
     this.gastos = const PendenciasDosGastos(),
+    this.guardado,
   });
 }
 
 /// O que pede atenção hoje: o que veio do celular, os gastos por resolver, o
 /// que falta no galpão, o serviço da semana e as últimas aplicações.
 void renderizarAbaInicio(StringBuffer buffer, DadosTelaInicio tela) {
+  final guardado = tela.guardado;
+  if (guardado != null && guardado.temAlgo) {
+    buffer.writeln('<div class="cc-avisos">');
+    escreverAvisoGuardadoInicio(buffer, guardado);
+    buffer.writeln('</div>');
+  }
   buffer.writeln('<div class="cc-grid-2 cc-grid-inicio">');
   buffer.writeln('<div class="cc-stack">');
   _pendentes(buffer, tela);

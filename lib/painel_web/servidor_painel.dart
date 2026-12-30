@@ -35,6 +35,7 @@ import 'package:caderno_fazenda/logs/registro_seguranca.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/aplicador_fabrica.dart';
 import 'package:caderno_fazenda/folha/folha_repository.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/logica/safra_cafe.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/area.dart';
@@ -49,6 +50,7 @@ import 'package:caderno_fazenda/painel_web/acoes/acoes_correcoes.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_folha.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_gastos.dart';
+import 'package:caderno_fazenda/painel_web/acoes/acoes_guardado.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_parametros.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_pessoas.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_servicos.dart';
@@ -131,6 +133,8 @@ class ServidorPainel {
   late final AcoesEquipe _acoesEquipe;
   late final AcoesPessoas _acoesPessoas;
   late final AcoesFolha _acoesFolha;
+  late final GuardadoNoComputador? _guardado;
+  late final AcoesGuardado? _acoesGuardado;
   late final CampoRepository _campoRepo;
   late final Autenticacao _autenticacaoCampo;
   late final AprovacaoService _aprovacaoCampo;
@@ -182,6 +186,7 @@ class ServidorPainel {
     String? dono,
     FolhaRepository? folha,
     String? motivoFolhaDesligada,
+    PastasGuardadas? pastasGuardadas,
     RegistroCopias? copias,
     this.abrirConexaoDaCopia,
   }) : dono = (dono?.trim().isEmpty ?? true) ? null : dono!.trim(),
@@ -261,6 +266,22 @@ class ServidorPainel {
       online ? folha : null,
       motivoDesligada: motivoFolhaDesligada,
     );
+    final guardado =
+        !online && statusBanco.conectadoAoBanco && pastasGuardadas != null
+        ? GuardadoNoComputador(
+            pastas: pastasGuardadas,
+            gravadorDespesas: gastos.gravador,
+            compras: _compras.compras,
+            pessoasValidas: () async => {
+              for (final p in await _repos.pessoas.listar())
+                if (p.id != null) p.id!,
+            },
+            aoGravarNotas: _compras.limparCache,
+            agora: _agoraBrasilia,
+          )
+        : null;
+    _guardado = guardado;
+    _acoesGuardado = guardado == null ? null : AcoesGuardado(guardado);
     _aprovacaoCampo = AprovacaoService(
       _campoRepo,
       _repos,
@@ -291,6 +312,7 @@ class ServidorPainel {
       acoesCorrecoes: _acoesCorrecoes,
       acoesFolha: _acoesFolha,
       copias: _copias,
+      guardado: _guardado,
       online: online,
       dono: this.dono,
       ajudaAtiva: _agenteAjuda.ativo,
@@ -447,6 +469,10 @@ class ServidorPainel {
     final q = req.uri.queryParameters;
     switch (req.uri.path) {
       case '/':
+        if (q['aba'] == 'guardado' && _guardado == null) {
+          await _enviarNaoExiste(req);
+          return;
+        }
         await _enviarHtml(
           req,
           renderizarPaginaPainel(
@@ -458,6 +484,12 @@ class ServidorPainel {
             ),
           ),
         );
+      case '/guardado':
+        if (_guardado == null) {
+          await _enviarNaoExiste(req);
+          return;
+        }
+        await _redirecionar(req, aba: 'guardado');
       case '/aprovacoes':
         await _redirecionar(req, aba: 'aprovacoes');
       case '/api/ajuda/info':
@@ -605,6 +637,9 @@ class ServidorPainel {
       case '/acao/copia':
         await req.drain<void>().timeout(tempoParaReceber);
         await _baixarCopia(req, admin);
+      case '/acao/guardado/mandar' when _guardado == null:
+        await req.drain<void>().catchError((_) {});
+        await _enviarNaoExiste(req);
       default:
         final Map<String, List<String>> formulario;
         try {
@@ -1010,6 +1045,11 @@ class ServidorPainel {
             aba: 'inicio',
             ok: 'Dados de exemplo carregados.',
           );
+
+        case '/acao/guardado/mandar':
+          abaDestino = 'guardado';
+          final r = await _acoesGuardado!.mandar(form, por: por);
+          await _redirecionar(req, aba: 'guardado', ok: r.ok, erro: r.erro);
 
         case '/acao/aprovar-campo':
           abaDestino = 'aprovacoes';

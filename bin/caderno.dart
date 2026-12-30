@@ -7,6 +7,7 @@ import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
 import 'package:caderno_fazenda/exceptions/systemagro_exception.dart';
 import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
+import 'package:caderno_fazenda/guardado/guardado_no_computador.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
@@ -72,6 +73,9 @@ Future<void> main(List<String> argumentos) async {
       servidorWeb = ServidorPainel(
         inicio,
         compras: escolherRepositorioDeCompras(inicio.conexao),
+        pastasGuardadas: inicio.conectadoAoBanco
+            ? PastasGuardadas.padrao()
+            : null,
       );
       await servidorWeb.iniciar(porta: portaWeb);
       stdout.writeln('Painel Web Rural pronto em: ${servidorWeb.url}');

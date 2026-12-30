@@ -108,6 +108,27 @@ O menu do terminal (`dart run bin/caderno.dart`, opção **13**, com `--mysql`
 para o banco da AWS) usa as mesmas regras. Sem o banco, os dados ficam em
 `dados/despesas/`, que não vai para o git.
 
+## Mandar para o sistema o que ficou no computador
+
+Quando o computador trabalhou sem o banco, os gastos ficam em `dados/despesas/`
+e as notas de compra em `dados/notas_fiscais.csv`. Ao abrir o painel local
+conectado ao MySQL (nunca no site online nem em modo memória), a tela **Início**
+mostra um aviso amarelo com o link **Mandar para o sistema** (`/?aba=guardado`).
+
+A tela compara pelo conteúdo (ignorando os números de `id` do arquivo):
+
+- o que é **novo** vai ao clicar em **Mandar**;
+- o que já está no sistema com o mesmo pagamento é pulado;
+- quando já existe um gasto igual no sistema e aparece outro igual no arquivo,
+  ele fica em **É o mesmo gasto ou são dois?**, desmarcado por padrão;
+- pagamento diferente, pessoa fora da equipe ou categoria diferente ficam em
+  **Confira à mão**, sem sobrescrever nada;
+- a folha (`dados/folha/folha_de_pagamento.csv`) nunca é aberta nem movida — só
+  avisamos que o arquivo existe, para mandar pela tela **Folha** no site.
+
+Depois do envio, os arquivos processados vão para
+`dados/enviados/AAAA-MM-DD-HHMM/`. Nada é apagado.
+
 ## Velocidade
 
 A leitura dos gastos fica na memória do servidor e só é refeita quando a soma
