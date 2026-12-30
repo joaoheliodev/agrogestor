@@ -161,6 +161,7 @@ No console da AWS, em **RDS > Bancos de dados**, escolha o banco.
    dart run tool/aplicar_sql.dart banco/dose_precisa.sql
    dart run tool/aplicar_sql.dart banco/balanca.sql
    dart run tool/aplicar_sql.dart banco/contagem_equipamentos_fotos.sql
+   dart run tool/aplicar_sql.dart banco/equipe_perfil.sql
    dart run bin/testar_conexao.dart        # tem que terminar com "OK"
    ```
 
@@ -446,6 +447,30 @@ Se a versão nova trouxer script SQL, rode antes (com snapshot). Se esquecer,
 o publicar para sem trocar nada: o servidor confere o banco com a versão nova
 antes de desligar a antiga, e o site continua no ar na versão anterior.
 Como a chave das sessões está no `.env`, ninguém precisa entrar de novo.
+
+### Cadastro e perfil da equipe (dezembro de 2026)
+
+Esta versão precisa do `banco/equipe_perfil.sql`, que acrescenta ao cadastro da
+equipe o que faltava e cria as tabelas dos dias, das faltas e dos atestados. Ele só
+acrescenta, pode rodar de novo, e quem já está cadastrado continua valendo. O site
+que está no ar continua funcionando depois dele.
+
+O salário fica no banco da folha: para usar **Salário bruto e líquido**, rode
+também o `banco/folha.sql`, mesmo que ele já tenha sido rodado antes. Sem ele, o
+resto da tela funciona, e só o salário avisa que falta.
+
+1. No console do RDS, tire um snapshot manual do `systemagro-db`.
+2. Na raiz do repositório, com o `.env` do banco:
+
+   ```bash
+   git checkout main && git pull
+   dart run tool/aplicar_sql.dart banco/equipe_perfil.sql   # pede a senha do admin
+   dart run tool/aplicar_sql.dart banco/folha.sql           # pede a senha do admin
+   dart run bin/testar_conexao.dart                         # tem que terminar com "OK"
+   ```
+3. Publique com o Dart oficial, como no passo 4.
+4. Em **Equipe > Equipe toda**, olhe quem ficou com **Falta o sobrenome** e marque
+   quem não é do campo.
 
 ### Dose com mais precisão (dezembro de 2026)
 

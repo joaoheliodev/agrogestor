@@ -49,6 +49,14 @@ O Caderno **nunca** usa o usuário do aplicativo (`DB_USER`) para a folha. O ban
    EC2 (o script usa `'%'`, e o grupo de segurança do RDS só deixa a EC2 chegar).
 4. `dart run bin/caderno.dart --mysql`. O topo do menu da folha diz onde ela está.
 
+### Salário no perfil da pessoa
+
+O salário bruto e o líquido de quem é fixo, com o ganho por dia, são digitados no perfil da
+pessoa, na tela **Equipe**, e ficam aqui, na tabela `folha_salario`. É uma anotação do dono:
+não muda os lançamentos da planilha. Quem criou o banco antes de 30/12/2026 roda o
+`banco/folha.sql` de novo, que só acrescenta a tabela. As regras estão em
+[`docs/equipe/LEIA-ME.md`](../equipe/LEIA-ME.md).
+
 ## Trazer a folha da planilha
 
 1. Na planilha, aba "Folha 2026": Arquivo > Fazer download > Valores separados por vírgula.
