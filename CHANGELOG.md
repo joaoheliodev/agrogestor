@@ -12,6 +12,8 @@
   - Quem não trabalha no campo não aparece na lista do celular do funcionário.
   - Um valor pela metade num campo que a tela escondeu não trava mais o botão de salvar, em nenhum formulário.
 
+- **Publicar pelo navegador (30/12/2026):** o `deploy/pela_aws.sh` publica de qualquer computador, pelo CloudShell da AWS, sem o Dart, o `.env` nem a chave SSH. Pede só a senha do administrador do banco e fecha sozinho a entrada que abriu no servidor. Guia em `docs/deploy/LEIA-ME.md`.
+
 - **Contagem do galpão, vários equipamentos, fotos do celular e painel do computador (30/12/2026):** precisa de `banco/contagem_equipamentos_fotos.sql`, que só acrescenta: o site antigo continua abrindo o banco.
   - **Contagem do galpão:** em **Estoque**, **Contar** acerta o saldo com o que tem de verdade. O que faltou aparece em **Desperdício** e some sozinho quando chega a anotação que o explica. Dá para desfazer. Guia em `docs/estoque/LEIA-ME.md`.
   - **Vários equipamentos na mesma aplicação:** cada um tem os hectares que fez e a calda dele, na **Nova aplicação** e nas **Aprovações** (no computador e no celular). As viagens e o desperdício contam a parte de cada um. Quem não sabe a divisão marca isso e põe uma calda só.
