@@ -79,6 +79,7 @@ class AmbienteCampo {
     String codigo = 'codigo-teste-0001',
     List<ItemLancamento>? itens,
     double? tanques,
+    double? caldaTotalL,
   }) {
     return LancamentoCampo(
       codigo: codigo,
@@ -97,6 +98,7 @@ class AmbienteCampo {
             ),
           ],
       tanques: tanques,
+      caldaTotalL: caldaTotalL,
       enviadoEm: agora,
     );
   }

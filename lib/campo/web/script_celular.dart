@@ -776,9 +776,7 @@ function perfilServicoAtual() {
 
 function talhoesValidosMarcados() {
   if (!estado) return [];
-  if (estado.area === OUTRO) return [];
-  const daArea = new Set(talhoesDaArea().map((t) => t.id));
-  return (estado.talhoes || []).filter((id) => daArea.has(id));
+  return talhoesMarcados().map((t) => t.id);
 }
 
 function temMaisDeUmTalhao() {
@@ -834,12 +832,16 @@ function pessoasPadrao(naColheita) {
   return usuario ? [usuario.id] : [];
 }
 
+function produtoVazio() {
+  return { insumo: '', nome: '', qtd: '', unidade: '', receita: '', receitaUnidade: 'L', receitaAgua: '1000' };
+}
+
 function estadoVazio() {
   return {
     usuarioId: usuario ? usuario.id : null,
     data: hoje(),
     area: '', areaOutro: '',
-    talhoes: [], talhaoOutroMarcado: false, talhaoOutro: '',
+    talhoes: [], talhaoOutroMarcado: false, talhaoOutro: '', talhaoOutroArea: '',
     operacao: '', operacaoOutro: '', unidadeProducaoOutro: '',
     aplicadores: [], aplicadorOutroMarcado: false, aplicadorOutro: '',
     pessoas: pessoasPadrao(),
@@ -850,8 +852,8 @@ function estadoVazio() {
     outrasPessoas: [],
     // Campos antigos mantidos apenas para migração de rascunho/fila legada
     pessoaOutroMarcado: false, pessoaOutro: '',
-    produtos: [{ insumo: '', nome: '', qtd: '', unidade: '' }],
-    tanques: '', choveu: 'nao', horas: '', observacao: '',
+    produtos: [produtoVazio()],
+    calda: '', tanques: '', choveu: 'nao', horas: '', observacao: '',
     fotos: [],
   };
 }
@@ -867,9 +869,9 @@ function migrarRascunho(e) {
   if (!Array.isArray(e.pessoas)) e.pessoas = [];
   if (!Array.isArray(e.talhoes)) e.talhoes = [];
   if (!Array.isArray(e.aplicadores)) e.aplicadores = [];
-  if (!Array.isArray(e.produtos) || !e.produtos.length) {
-    e.produtos = [{ insumo: '', nome: '', qtd: '', unidade: '' }];
-  }
+  if (!Array.isArray(e.produtos) || !e.produtos.length) e.produtos = [{}];
+  e.produtos = e.produtos.map((p) => ({ ...produtoVazio(), ...p }));
+  if (typeof e.calda !== 'string') e.calda = '';
   if (typeof e.unidadeProducaoOutro !== 'string') e.unidadeProducaoOutro = '';
   if (e.medida !== 'quilos') e.medida = UNIDADE_COLHEITA;
   if (!e.pessoasIniciadas && !e.pessoas.length && !e.outrasPessoas.length) {
@@ -941,7 +943,8 @@ function rascunhoTemConteudo(e) {
     e.operacao ||
     e.operacaoOutro ||
     (e.aplicadores && e.aplicadores.length) ||
-    (e.produtos && e.produtos.some((p) => p.insumo || p.qtd)) ||
+    (e.produtos && e.produtos.some((p) => p.insumo || p.qtd || p.receita)) ||
+    e.calda ||
     (e.outrasPessoas && e.outrasPessoas.some((o) => o.nome || o.qtd)) ||
     (e.quantidades && Object.values(e.quantidades).some((v) => String(v || '').trim())) ||
     e.tanques ||
@@ -1066,6 +1069,7 @@ function montarFormulario(novo, manterPosEnvio) {
   montarMarcarAplicadores();
   montarPessoas();
   desenharProdutos();
+  $('calda').value = estado.calda;
   $('tanques').value = estado.tanques;
   $('choveu').value = estado.choveu === 'sim' ? 'sim' : 'nao';
   $('horas-chuva').value = estado.horas;
@@ -1221,14 +1225,44 @@ function talhoesDaArea() {
   return lista('talhoes').filter((t) => String(t.areaId) === String(estado.area));
 }
 
+// Os marcados em todas as áreas: um serviço pode pegar mais de uma. Área fora
+// da lista vai sozinha, porque o talhão dela também é escrito à mão.
+function talhoesMarcados() {
+  if (!estado || estado.area === OUTRO) return [];
+  return lista('talhoes').filter((t) => (estado.talhoes || []).includes(t.id));
+}
+
+// O talhão escrito à mão fica na área em que foi escrito.
+function areaDoOutroTalhao() {
+  return estado.talhaoOutroMarcado ? estado.talhaoOutroArea || estado.area : '';
+}
+
+// "Sede: Chico1, Chico2; Bela Vista: Baixada".
+function talhoesPorArea(talhoes) {
+  const areas = new Map();
+  for (const t of talhoes) areas.set(t.area, (areas.get(t.area) || []).concat(t.nome));
+  return Array.from(areas, ([area, nomes]) => area + ': ' + nomes.join(', ')).join('; ');
+}
+
 function trocarArea() {
   if (!estado) return;
   const nova = $('area').value;
   if (nova === estado.area) return;
+  const tinha = talhoesMarcados().length;
+  if (estado.area === OUTRO || !estado.talhaoOutro.trim()) estado.talhaoOutroMarcado = false;
+  if (estado.talhaoOutroMarcado) estado.talhaoOutroArea = areaDoOutroTalhao();
   estado.area = nova;
-  const daArea = new Set(talhoesDaArea().map((t) => t.id));
-  estado.talhoes = estado.talhoes.filter((id) => daArea.has(id));
-  if (nova === OUTRO) estado.talhaoOutroMarcado = true;
+  // Na colheita é um talhão por vez.
+  if (perfilServicoAtual().colheita) {
+    estado.talhoes = [];
+    estado.talhaoOutroMarcado = false;
+  }
+  if (nova === OUTRO) {
+    estado.talhoes = [];
+    estado.talhaoOutroMarcado = true;
+    estado.talhaoOutroArea = OUTRO;
+    if (tinha) mensagem('Área fora da lista vai numa anotação só dela. Os talhões marcados antes foram desmarcados.');
+  }
   desenharTalhoes();
   aplicarVisibilidadePerfil();
   salvarRascunho();
@@ -1240,6 +1274,7 @@ function desenharTalhoes() {
   const areaOutra = estado.area === OUTRO;
   $('campo-area-outro').hidden = !areaOutra;
   $('cabecalho-talhoes').hidden = !estado.area;
+  $('dica-areas').hidden = !estado.area || areaOutra || lista('areas').length < 2 || perfilServicoAtual().colheita;
   if (!estado.area) {
     avisoVazio(caixa, 'Escolha a área para ver os talhões dela.');
     $('campo-talhao-outro').hidden = true;
@@ -1281,16 +1316,17 @@ function desenharTalhoes() {
     $('campo-talhao-outro').hidden = false;
   } else {
     caixa.appendChild(caixaDeMarcar('talhao-outro', OUTRO, 'Outro talhão (não está na lista)',
-      estado.talhaoOutroMarcado, (marcado) => {
+      areaDoOutroTalhao() === estado.area, (marcado) => {
         if (umPorVez) estado.talhoes = [];
         estado.talhaoOutroMarcado = marcado;
+        estado.talhaoOutroArea = estado.area;
         $('campo-talhao-outro').hidden = !marcado;
         atualizarResumoTalhoes();
         aplicarVisibilidadePerfil();
         salvarRascunho();
         if (marcado) $('talhao-outro').focus();
       }, { umPorVez: umPorVez }));
-    $('campo-talhao-outro').hidden = !estado.talhaoOutroMarcado;
+    $('campo-talhao-outro').hidden = areaDoOutroTalhao() !== estado.area;
   }
   $('talhao-outro').value = estado.talhaoOutro;
   atualizarBotaoMarcarArea();
@@ -1325,7 +1361,8 @@ function atualizarBotaoMarcarArea() {
 function alternarMarcarArea() {
   const visiveis = talhoesDaArea();
   const todos = visiveis.every((t) => estado.talhoes.includes(t.id));
-  estado.talhoes = todos ? [] : visiveis.map((t) => t.id);
+  const daArea = visiveis.map((t) => t.id);
+  estado.talhoes = estado.talhoes.filter((id) => !daArea.includes(id)).concat(todos ? [] : daArea);
   desenharTalhoes();
   aplicarVisibilidadePerfil();
   salvarRascunho();
@@ -1632,12 +1669,74 @@ function limitePorHa(insumoId, nomeOutro, unidade) {
 }
 
 function areaTalhoesMarcados() {
-  return talhoesDaArea()
-    .filter((t) => estado && estado.talhoes.includes(t.id))
-    .reduce((s, t) => s + Number(t.hectares || 0), 0);
+  return talhoesMarcados().reduce((s, t) => s + Number(t.hectares || 0), 0);
+}
+
+// Os litros de calda: o que a pessoa escreveu ou, sem isso, os tanques vezes a
+// capacidade, quando ela é a mesma em todos os equipamentos marcados.
+function litrosDeCalda() {
+  const escrito = numero(estado.calda);
+  if (escrito !== null) return escrito > 0 ? escrito : null;
+  const caps = new Set(estado.aplicadores.map((id) => (acharPorId('aplicadores', id) || {}).capacidadeLitros));
+  const tanques = numero(estado.tanques);
+  const cabe = Array.from(caps)[0];
+  return tanques > 0 && caps.size === 1 && cabe > 0 && !estado.aplicadorOutroMarcado ? tanques * cabe : null;
+}
+
+const ehLiquido = (unidade) => unidade === 'L' || unidade === 'mL';
+
+// Quanto produto a receita manda pôr em tantos litros de calda, em L ou kg.
+function pelaReceita(receita, medida, litros) {
+  const [unidade, agua] = medida.split('/');
+  const base = unidade === 'mL' || unidade === 'g' ? receita / 1000 : receita;
+  return base * litros / parseInt(agua, 10);
+}
+
+function descreverReceita(receita, medida) {
+  const [unidade, agua] = medida.split('/');
+  return formatarNumero(receita, 3) + ' ' + unidade + ' a cada ' + formatarNumero(parseInt(agua, 10), 0) + ' L';
+}
+
+// A receita escrita vira o total de produto. Ele vai para "Quanto gastou" até a
+// pessoa escrever outro número: quem gastou diferente corrige.
+function calcularReceitas() {
+  const calda = litrosDeCalda();
+  document.querySelectorAll('#lista-produtos .produto').forEach((card, i) => {
+    const p = estado.produtos[i];
+    const dica = card.querySelector('.produto__dica-receita');
+    const receita = numero(p.receita);
+    const temReceita = receita > 0;
+    const total = temReceita && calda ? pelaReceita(receita, p.receitaUnidade + '/' + p.receitaAgua + 'L', calda) : null;
+    dica.hidden = !temReceita;
+    let conta = null;
+    if (total !== null) {
+      const pequeno = total < 1;
+      const unidade = ehLiquido(p.receitaUnidade) ? (pequeno ? 'mL' : 'L') : (pequeno ? 'g' : 'kg');
+      conta = { qtd: formatarSemMilhar(pequeno ? total * 1000 : total), unidade: unidade };
+      dica.textContent = 'Em ' + formatarNumero(calda, 2) + ' L de calda, a receita dá ' +
+        formatarNumero(pequeno ? total * 1000 : total, 3) + ' ' + unidade + '.';
+    } else if (temReceita) {
+      dica.textContent = 'Escreva o total de calda para ver quanto dá de produto.';
+    }
+    const qtd = card.querySelector('.produto__qtd');
+    if (qtd === document.activeElement || (p.qtd.trim() && p.qtd !== p.posto)) return;
+    if (!conta && !p.posto) return;
+    p.qtd = conta ? conta.qtd : '';
+    p.posto = p.qtd;
+    qtd.value = p.qtd;
+    if (conta) {
+      p.unidade = conta.unidade;
+      card.querySelector('.produto__unidade').value = p.unidade;
+    }
+  });
+}
+
+function formatarSemMilhar(n) {
+  return Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3, useGrouping: false });
 }
 
 function atualizarPreviasDose() {
+  calcularReceitas();
   const ha = areaTalhoesMarcados();
   for (const card of document.querySelectorAll('#lista-produtos .produto')) {
     const dica = card.querySelector('.produto__dica-dose');
@@ -1672,15 +1771,20 @@ function atualizarPreviasDose() {
 
 function atualizarResumoTalhoes() {
   const resumo = $('resumo-talhoes');
-  const marcados = talhoesDaArea().filter((t) => estado.talhoes.includes(t.id));
+  const marcados = talhoesMarcados();
+  const ha = marcados.reduce((s, t) => s + Number(t.hectares || 0), 0);
+  // O que está marcado em outra área não aparece na lista de cima.
+  const outra = areaDoOutroTalhao();
+  const escrito = outra && outra !== estado.area;
+  if (escrito) marcados.push({ area: nomeDe('areas', outra), nome: estado.talhaoOutro.trim() + ' (outro)' });
+  const longe = escrito || marcados.some((t) => t.areaId !== Number(estado.area));
   if (!marcados.length || perfilServicoAtual().colheita) {
     resumo.hidden = true;
     atualizarPreviasDose();
     return;
   }
-  const ha = marcados.reduce((s, t) => s + Number(t.hectares || 0), 0);
   resumo.textContent = contar(marcados.length, 'talhão marcado', 'talhões marcados') +
-    ', ' + formatarNumero(ha, 2) + ' ha';
+    ', ' + formatarNumero(ha, 2) + ' ha' + (longe ? '. ' + talhoesPorArea(marcados) : '');
   resumo.hidden = false;
   atualizarPreviasDose();
 }
@@ -1719,6 +1823,24 @@ function linhaProduto(p, indice) {
   if (!p.unidade) p.unidade = unidade.options[0] ? unidade.options[0].value : 'L';
   unidade.value = p.unidade;
 
+  const receita = no.querySelector('.produto__receita-qtd');
+  const receitaUnidade = no.querySelector('.produto__receita-unidade');
+  const receitaAgua = no.querySelector('.produto__receita-agua');
+  for (const o of unidade.options) opcao(receitaUnidade, o.value, o.textContent);
+  receita.value = p.receita;
+  receitaUnidade.value = p.receitaUnidade;
+  receitaAgua.value = p.receitaAgua;
+  const mudouReceita = () => {
+    p.receita = receita.value;
+    p.receitaUnidade = receitaUnidade.value;
+    p.receitaAgua = receitaAgua.value;
+    atualizarPreviasDose();
+    salvarRascunho();
+  };
+  receita.addEventListener('input', mudouReceita);
+  receitaUnidade.addEventListener('change', mudouReceita);
+  receitaAgua.addEventListener('change', mudouReceita);
+
   insumo.addEventListener('change', () => {
     p.insumo = insumo.value;
     caixaOutro.hidden = p.insumo !== OUTRO;
@@ -1736,8 +1858,15 @@ function linhaProduto(p, indice) {
     salvarRascunho();
     atualizarPreviasDose();
   });
+  // Apagou o número: volta a conta da receita.
+  qtd.addEventListener('blur', () => {
+    atualizarPreviasDose();
+    salvarRascunho();
+  });
   unidade.addEventListener('change', () => {
     p.unidade = unidade.value;
+    p.posto = '';
+    if (!p.receita) p.receitaUnidade = receitaUnidade.value = p.unidade;
     salvarRascunho();
     atualizarPreviasDose();
   });
@@ -1755,7 +1884,7 @@ function adicionarProduto() {
     mensagem('No máximo 20 produtos por aplicação.', 'erro');
     return;
   }
-  estado.produtos.push({ insumo: '', nome: '', qtd: '', unidade: '' });
+  estado.produtos.push(produtoVazio());
   salvarRascunho();
   desenharProdutos();
   const ultimo = $('lista-produtos').lastElementChild;
@@ -1835,9 +1964,14 @@ function montarLancamento() {
     d.talhaoIds = [];
     d.talhaoOutro = textoOutro(e.talhaoOutro, 'o nome do talhão', 'bloco-onde');
   } else {
-    d.areaId = Number(e.area);
-    const daArea = new Set(talhoesDaArea().map((t) => t.id));
-    d.talhaoIds = e.talhoes.filter((id) => daArea.has(id));
+    const marcados = talhoesMarcados();
+    d.talhaoIds = marcados.map((t) => t.id);
+    // Com talhões de áreas diferentes não há uma área só: ela diz onde fica o
+    // talhão escrito à mão, se houver.
+    const areas = new Set(marcados.map((t) => t.areaId));
+    if (e.talhaoOutroMarcado) d.areaId = Number(areaDoOutroTalhao());
+    else if (areas.size === 1) d.areaId = Array.from(areas)[0];
+    else if (!areas.size) d.areaId = Number(e.area);
     if (e.talhaoOutroMarcado) d.talhaoOutro = textoOutro(e.talhaoOutro, 'o nome do talhão', 'bloco-onde');
     if (!d.talhaoIds.length && !d.talhaoOutro) {
       throw new ErroFormulario('Marque pelo menos um talhão (ou "Outro talhão").', 'bloco-onde');
@@ -1915,7 +2049,7 @@ function montarLancamento() {
     const vistos = new Set();
     const obrigatorio = perfil.usaInsumo === true;
     e.produtos.forEach((p, i) => {
-      const temAlgumaCoisa = Boolean(p.insumo || String(p.qtd || '').trim() || String(p.nome || '').trim());
+      const temAlgumaCoisa = Boolean(p.insumo || String(p.qtd || '').trim() || String(p.nome || '').trim() || p.receita.trim());
       if (!obrigatorio && !temAlgumaCoisa) return;
       const n = e.produtos.length > 1 ? ' (produto ' + (i + 1) + ')' : '';
       if (!p.insumo) throw new ErroFormulario('Escolha o produto' + n + '.', 'bloco-produtos');
@@ -1926,6 +2060,17 @@ function montarLancamento() {
       if (qtd > LIMITE_QTD) throw new ErroFormulario('Quantidade grande demais' + n + '. Confira.', 'bloco-produtos');
       if (pequenoDemais(qtd, 3)) throw new ErroFormulario('Quantidade pequena demais' + n + ': o menor é 0,001. Confira a vírgula e a medida.', 'bloco-produtos');
       const item = { quantidade: qtd, unidade: p.unidade || 'L' };
+      const receita = numero(p.receita);
+      if (receita !== null) {
+        if (Number.isNaN(receita) || !(receita > 0)) throw new ErroFormulario('Receita' + n + ': use um número maior que zero, ex.: 5, ou deixe em branco.', 'bloco-produtos');
+        if (receita > LIMITE_QTD) throw new ErroFormulario('Receita grande demais' + n + '. Confira.', 'bloco-produtos');
+        if (pequenoDemais(receita, 3)) throw new ErroFormulario('Receita pequena demais' + n + ': o menor é 0,001. Confira a vírgula e a medida.', 'bloco-produtos');
+        if (ehLiquido(p.receitaUnidade) !== ehLiquido(item.unidade)) {
+          throw new ErroFormulario('A receita e o que gastou estão em medidas diferentes' + n + '. Use litros nos dois ou quilos nos dois.', 'bloco-produtos');
+        }
+        item.receita = receita;
+        item.receitaMedida = p.receitaUnidade + '/' + p.receitaAgua + 'L';
+      }
       let chave;
       if (p.insumo === OUTRO) {
         const nome = String(p.nome || '').trim();
@@ -1945,6 +2090,18 @@ function montarLancamento() {
     });
     if (obrigatorio && !d.itens.length) {
       throw new ErroFormulario('Informe pelo menos um produto.', 'bloco-produtos');
+    }
+  }
+
+  if (d.itens.length) {
+    const calda = numero(e.calda);
+    if (calda !== null) {
+      if (Number.isNaN(calda) || !(calda > 0)) {
+        throw new ErroFormulario('Total de calda: use um número maior que zero, ou deixe em branco.', 'bloco-calda');
+      }
+      if (calda > LIMITE_QTD) throw new ErroFormulario('Total de calda grande demais. Confira.', 'bloco-calda');
+      if (pequenoDemais(calda, 2)) throw new ErroFormulario('Total de calda pequeno demais: o menor é 0,01. Confira a vírgula.', 'bloco-calda');
+      d.caldaTotal = calda;
     }
   }
 
@@ -2094,6 +2251,20 @@ function avisosDoLancamento(d) {
       }
     }
   }
+  const emBase = (i) => ((i.unidade === 'mL' || i.unidade === 'g') ? i.quantidade / 1000 : i.quantidade);
+  const liquido = (d.itens || []).filter((i) => ehLiquido(i.unidade)).reduce((s, i) => s + emBase(i), 0);
+  if (d.caldaTotal && d.caldaTotal < liquido) {
+    avisos.push('O total de calda é menor que o produto. Ele é a água mais o produto: confira.');
+  }
+  for (const i of (d.itens || [])) {
+    if (!i.receita || !d.caldaTotal) continue;
+    const certo = pelaReceita(i.receita, i.receitaMedida, d.caldaTotal);
+    if (Math.abs(emBase(i) - certo) > certo * 0.1) {
+      const medida = ehLiquido(i.unidade) ? 'L' : 'kg';
+      avisos.push('Pela receita dava ' + formatarNumero(certo, 3) + ' ' + medida + ' de ' + nomeProduto(i) +
+        ', e você escreveu ' + formatarNumero(emBase(i), 3) + ' ' + medida + '. Se foi isso mesmo, pode enviar.');
+    }
+  }
   if (d.tanques && d.tanques > 500) avisos.push('Mais de 500 tanques? Confira o número.');
   const foraDaLista = [d.areaOutro, d.talhaoOutro, d.operacaoOutro, d.aplicadorOutro]
     .concat((d.pessoas || []).map((p) => p.nomeOutro))
@@ -2131,10 +2302,17 @@ function descreverLancamento(d) {
   const linhas = [];
   linhas.push(['Serviço', d.operacaoId ? nomeDe('operacoes', d.operacaoId) : (d.operacaoOutro || '') + ' (outro)']);
   linhas.push(['Dia', diaEmTexto(d.data)]);
-  linhas.push(['Área', d.areaId ? nomeDe('areas', d.areaId) : (d.areaOutro || '') + ' (outra)']);
-  const talhoes = (d.talhaoIds || []).map((id) => nomeDe('talhoes', id));
-  if (d.talhaoOutro) talhoes.push(d.talhaoOutro + ' (outro)');
-  linhas.push([talhoes.length > 1 ? 'Talhões' : 'Talhão', talhoes.join(', ')]);
+  const onde = (d.talhaoIds || []).map((id) => acharPorId('talhoes', id)).filter(Boolean);
+  const areas = new Set(onde.map((t) => t.area));
+  if (d.areaId) areas.add(nomeDe('areas', d.areaId));
+  if (d.areaOutro) areas.add(d.areaOutro + ' (outra)');
+  linhas.push([areas.size > 1 ? 'Áreas' : 'Área', juntar(Array.from(areas))]);
+  const escrito = d.talhaoOutro ? [{ area: d.areaId ? nomeDe('areas', d.areaId) : d.areaOutro, nome: d.talhaoOutro + ' (outro)' }] : [];
+  const talhoes = areas.size > 1
+    ? [talhoesPorArea(onde.concat(escrito))]
+    : (d.talhaoIds || []).map((id) => nomeDe('talhoes', id)).concat(escrito.map((t) => t.nome));
+  const quantos = (d.talhaoIds || []).length + escrito.length;
+  linhas.push([quantos > 1 ? 'Talhões' : 'Talhão', talhoes.join(', ')]);
   const equip = (d.aplicadorIds || []).map((id) => nomeDe('aplicadores', id));
   if (d.aplicadorOutro) equip.push(d.aplicadorOutro + ' (outro)');
   if (equip.length) linhas.push([equip.length > 1 ? 'Equipamentos' : 'Equipamento', juntar(equip)]);
@@ -2150,8 +2328,10 @@ function descreverLancamento(d) {
   }
   if (Array.isArray(d.itens) && d.itens.length) {
     linhas.push([d.itens.length > 1 ? 'Produtos' : 'Produto', d.itens.map((i) => nomeProduto(i) + ', ' +
-      formatarNumero(i.quantidade, 3) + ' ' + i.unidade).join('; ')]);
+      formatarNumero(i.quantidade, 3) + ' ' + i.unidade +
+      (i.receita ? ' (receita: ' + descreverReceita(i.receita, i.receitaMedida) + ')' : '')).join('; ')]);
   }
+  if (d.caldaTotal != null) linhas.push(['Total de calda', formatarNumero(d.caldaTotal, 2) + ' L']);
   if (d.tanques != null) linhas.push(['Tanques', formatarNumero(d.tanques, 2)]);
   if (d.horasAteChuva != null) {
     linhas.push(['Chuva', formatarNumero(d.horasAteChuva, 1) + ' h depois']);
@@ -2282,12 +2462,19 @@ function contarDoUltimoEnvio(enviandoAgora) {
         : 'Guardado no celular. Vai sozinho quando tiver sinal.';
 }
 
+// A área que abre escolhida: com talhões de várias, a do primeiro.
+function areaDoLancamento(d) {
+  if (d.areaOutro) return OUTRO;
+  const id = d.areaId || (acharPorId('talhoes', (d.talhaoIds || [])[0]) || {}).areaId;
+  return id ? String(id) : '';
+}
+
 function lancarMesmoServicoOutroTalhao() {
   if (!ultimoEnviado) return;
   const base = ultimoEnviado;
   const e = estadoVazio();
   e.data = base.data || hoje();
-  e.area = base.areaOutro ? OUTRO : (base.areaId ? String(base.areaId) : '');
+  e.area = areaDoLancamento(base);
   e.areaOutro = base.areaOutro || '';
   e.talhoes = [];
   e.talhaoOutroMarcado = false;
@@ -2455,10 +2642,16 @@ function itemLista(l, situacao, detalhe, acoes) {
   return li;
 }
 
+function receitaDoItem(i) {
+  if (i.receita == null) return { receita: '', receitaUnidade: ehLiquido(i.unidade) ? 'L' : 'kg', receitaAgua: '1000' };
+  const [unidade, agua] = i.receitaMedida.split('/');
+  return { receita: formatarSemMilhar(i.receita), receitaUnidade: unidade, receitaAgua: String(parseInt(agua, 10)) };
+}
+
 function preencherRascunhoDeLancamento(item) {
   const e = estadoVazio();
   e.data = item.data || hoje();
-  e.area = item.areaOutro ? OUTRO : (item.areaId ? String(item.areaId) : '');
+  e.area = areaDoLancamento(item);
   e.areaOutro = item.areaOutro || '';
   e.talhoes = Array.isArray(item.talhaoIds) ? item.talhaoIds.slice() : [];
   e.talhaoOutroMarcado = Boolean(item.talhaoOutro);
@@ -2502,8 +2695,10 @@ function preencherRascunhoDeLancamento(item) {
       nome: i.produtoOutro || '',
       qtd: String(i.quantidade).replace('.', ','),
       unidade: i.unidade,
+      ...receitaDoItem(i),
     }))
-    : [{ insumo: '', nome: '', qtd: '', unidade: '' }];
+    : [produtoVazio()];
+  e.calda = item.caldaTotal == null ? '' : formatarSemMilhar(item.caldaTotal);
   e.tanques = item.tanques == null ? '' : String(item.tanques).replace('.', ',');
   e.choveu = item.horasAteChuva == null ? 'nao' : 'sim';
   e.horas = item.horasAteChuva == null ? '' : String(item.horasAteChuva).replace('.', ',');
@@ -2879,7 +3074,9 @@ async function iniciar() {
   ligarCampo('talhao-outro', 'talhaoOutro');
   ligarCampo('operacao-outro', 'operacaoOutro');
   ligarCampo('aplicador-outro', 'aplicadorOutro');
+  ligarCampo('calda', 'calda');
   ligarCampo('tanques', 'tanques');
+  for (const id of ['calda', 'tanques']) $(id).addEventListener('input', atualizarPreviasDose);
   ligarCampo('horas-chuva', 'horas');
   $('horas-chuva').addEventListener('input', atualizarDicaChuva);
   ligarCampo('observacao', 'observacao');

@@ -10,6 +10,7 @@ import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
 import 'package:caderno_fazenda/campo/fotos_campo.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/campo/web/arquivos_web.dart';
 import 'package:caderno_fazenda/cli/leitura.dart';
@@ -917,6 +918,7 @@ class ServidorCampo {
         for (final codigo in d['fotos'] as List? ?? const []) codigo as String,
       ],
       tanques: _numeroOuNulo(d['tanques'], 'tanques'),
+      caldaTotalL: _numeroOuNulo(d['caldaTotal'], 'total de calda'),
       horasAteChuva: _numeroOuNulo(d['horasAteChuva'], 'horas até a chuva'),
       observacao: _textoOuNulo(d['observacao']),
       enviadoEm: DateTime.now().toUtc(),
@@ -1008,6 +1010,10 @@ class ServidorCampo {
           produtoOutro: i['produtoOutro']?.toString(),
           quantidade: _numero(i['quantidade'], 'quantidade'),
           unidade: (i['unidade'] ?? '').toString(),
+          receita: Receita.ouNula(
+            _numeroOuNulo(i['receita'], 'receita'),
+            _textoOuNulo(i['receitaMedida']),
+          ),
         ),
     ];
   }
@@ -1213,9 +1219,10 @@ class ServidorCampo {
       'totalProducao': l.totalProducao,
       'totalKg': l.totalKg,
       'itens': [for (final i in l.itens) _item(i)],
-      // O celular usa estes três para "Corrigir e enviar de novo" sem perder
+      // O celular usa estes quatro para "Corrigir e enviar de novo" sem perder
       // nada do que a pessoa anotou.
       'tanques': l.tanques,
+      'caldaTotal': l.caldaTotalL,
       'horasAteChuva': l.horasAteChuva,
       'observacao': l.observacao,
       'enviadoEm': l.enviadoEm.toUtc().toIso8601String(),
@@ -1271,6 +1278,8 @@ class ServidorCampo {
     'produtoOutro': i.produtoOutro,
     'quantidade': i.quantidade,
     'unidade': i.unidade,
+    'receita': i.receita?.quantidade,
+    'receitaMedida': i.receita?.medida,
   };
 
   static Map<String, Object?> _sugestao(SugestaoAprovacao s) => {

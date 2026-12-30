@@ -18,7 +18,7 @@ class DoseNormalizada {
 }
 
 /// Unidades que medem volume (produto líquido), em minúsculas.
-const Set<String> _unidadesDeVolume = {'l/ha', 'ml/ha', 'l/1000l'};
+const Set<String> _unidadesDeVolume = {'l/ha', 'ml/ha', 'l/1000l', 'l/100l'};
 
 /// Unidades que medem massa (produto sólido), em minúsculas.
 const Set<String> _unidadesDeMassa = {'kg/ha', 'g/ha', 'kg/1000l', 'g/1000l'};
@@ -29,7 +29,7 @@ const Set<String> _unidadesDeMassa = {'kg/ha', 'g/ha', 'kg/1000l', 'g/1000l'};
 /// dados: a ficha de papel traz a dose em unidades variadas, e o banco só
 /// aceita `L/ha` e `kg/ha`.
 ///
-/// - Unidade de volume (`L/ha`, `mL/ha`, `L/1000L`): converte com
+/// - Unidade de volume (`L/ha`, `mL/ha`, `L/1000L`, `L/100L`): converte com
 ///   `normalizarDose` e devolve em `L/ha`.
 /// - Unidade de massa (`kg/ha`, `g/ha`): converte com `normalizarDoseMassa` e
 ///   devolve em `kg/ha`.

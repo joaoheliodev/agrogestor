@@ -6,7 +6,14 @@ import 'package:caderno_fazenda/painel_web/dados_tela_painel.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
 import 'package:caderno_fazenda/painel_web/telas/divisao_dos_equipamentos.dart';
 
-const _unidadesDaFicha = ['mL/ha', 'L/ha', 'L/1000L', 'g/ha', 'kg/ha'];
+const _unidadesDaFicha = [
+  'mL/ha',
+  'L/ha',
+  'L/1000L',
+  'L/100L',
+  'g/ha',
+  'kg/ha',
+];
 
 /// **Nova aplicação** (`/?aba=aplicar`): um formulário só, com a conta da
 /// calda e do produto aparecendo ao lado enquanto se preenche.
@@ -76,6 +83,7 @@ void renderizarAbaAplicar(StringBuffer buffer, DadosTelaPainel dados) {
   buffer.writeln(
     '''
         </select>
+        ${dados.areas.length < 2 ? '' : '<p class="cc-ajuda-campo">Aplicou em mais de uma área? Marque os talhões desta e depois escolha a outra.</p>'}
       </div>
       <p class="cc-label" id="rotulo_talhoes">Talhões que receberam a aplicação</p>''',
   );

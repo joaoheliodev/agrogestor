@@ -264,8 +264,11 @@ select.campo-form__entrada {
 .produto { margin-bottom: 1.25rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--linha); }
 .produto:only-child { margin-bottom: 1rem; padding-bottom: 0; border-bottom: 0; }
 .produto:only-child .produto__remover { display: none; }
-.produto__quantidade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
-.produto__dica-dose { color: var(--tinta-2); }
+.produto__quantidade, .produto__receita { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-items: end; }
+.produto__receita-agua-campo { grid-column: 1 / -1; }
+.produto__dica-dose, .produto__dica-receita { color: var(--tinta-2); }
+.produto__dica-receita { margin-bottom: 1rem; }
+.campo-form .dica { display: block; }
 .produto__dica-dose--alerta { padding: 0.75rem 1rem; border-radius: 6px; background: var(--amarelo-claro); color: var(--amarelo-tinta); }
 .produto__remover { margin-top: 0.75rem; }
 
@@ -404,7 +407,7 @@ select.campo-form__entrada {
 .cartao__outras-areas > div { padding-bottom: 1rem; }
 .cartao__fim { margin-top: 2rem; }
 .cartao__fim > .botao { width: 100%; min-height: 3.5rem; }
-.cartao__fora-do-comum { margin-bottom: 1rem; }
+.cartao__fora-do-comum, .cartao__pela-receita { margin-bottom: 1rem; }
 .cartao__por-ha:not(:empty) { margin-top: 0.5rem; }
 .cartao__recusa { margin-top: 0.75rem; }
 
@@ -460,6 +463,7 @@ select.campo-form__entrada {
   .barra-fila .botao { margin-bottom: 1rem; }
   .linha-produto { grid-template-columns: minmax(0, 1fr) 7rem 6rem 8.5rem 8rem; }
   .linha-produto__campo--nome { grid-column: auto; }
+  .linha-produto__campo--receita { grid-column: span 2; }
   .linha-parte { grid-template-columns: minmax(0, 1fr) 8rem 8rem 9rem; align-items: end; }
   .linha-parte__nome, .linha-parte__por-ha { grid-column: auto; padding-bottom: 0.75rem; }
 }

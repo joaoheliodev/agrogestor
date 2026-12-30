@@ -240,10 +240,14 @@ void regrasDosEquipamentos({
       ]);
     });
 
-    test('produto em quilos não tem, nem se alguém escrever', () async {
-      final app = await com(total: 600, unidade: 'kg/ha');
+    test('produto em quilos não precisa', () async {
+      final app = await com(unidade: 'kg/ha');
       expect(app.caldaTotalL, isNull);
       expect(descreverCalda(app), isNull);
+    });
+
+    test('produto em quilos que vai na água pode ter', () async {
+      expect((await com(total: 600, unidade: 'kg/ha')).caldaTotalL, 600);
     });
 
     test('produto líquido sem o total não passa', () async {

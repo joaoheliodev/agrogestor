@@ -63,6 +63,13 @@ void main() {
       expect(dose.unidade, 'L/ha');
     });
 
+    test('L/100L usa a taxa de aplicacao', () {
+      var dose = normalizarDoseInformada(2, 'L/100L', 20);
+
+      expect(dose.valor, closeTo(0.4, 1e-9));
+      expect(dose.unidade, 'L/ha');
+    });
+
     test('ignora maiusculas e espacos nas pontas', () {
       var dose = normalizarDoseInformada(500, ' ML/HA ', 20);
 

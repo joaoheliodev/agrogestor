@@ -7,6 +7,7 @@ import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
+import 'package:caderno_fazenda/campo/receita.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
@@ -147,11 +148,13 @@ void main() {
             talhaoOutro: "Baixada d'água",
             trabalhadorIds: [tiao.id!],
             trabalhadorOutro: 'Zé da diária 🌱',
+            caldaTotalL: 299.95,
             itens: [
               ItemLancamento(
                 insumoId: insumo.id,
                 quantidade: 1.5,
                 unidade: 'L',
+                receita: Receita(500.125, 'mL/100L'),
               ),
               ItemLancamento(
                 insumoId: null,
@@ -173,6 +176,10 @@ void main() {
         expect(lido.trabalhadorIds, unorderedEquals([ze.id, tiao.id]));
         expect(lido.trabalhadorOutro, 'Zé da diária 🌱');
         expect(lido.itens.last.produtoOutro, 'Roundup');
+        expect(lido.caldaTotalL, 299.95);
+        expect(lido.itens.first.receita!.quantidade, 500.125);
+        expect(lido.itens.first.receita!.medida, 'mL/100L');
+        expect(lido.itens.last.receita, isNull);
         expect(lido.foraDoCadastro, hasLength(4));
 
         // Reenvio do mesmo código (sinal caiu): devolve o mesmo.
