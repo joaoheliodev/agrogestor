@@ -9,6 +9,7 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
+import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/util/encerramento.dart';
 
@@ -72,9 +73,13 @@ Future<void> main(List<String> argumentos) async {
       servidorWeb = ServidorPainel(
         inicio,
         compras: escolherRepositorioDeCompras(inicio.conexao),
+        chaveSessaoCampo: chaveDaSessaoDoAmbiente(),
       );
       await servidorWeb.iniciar(porta: portaWeb);
       stdout.writeln('Painel Web Rural pronto em: ${servidorWeb.url}');
+      stdout.writeln(
+        'Senha no painel: ${await servidorWeb.situacaoDaSenha()}.',
+      );
       stdout.writeln('Pressione Ctrl+C para encerrar.');
       await esperarPedidoDeEncerrar();
       return;

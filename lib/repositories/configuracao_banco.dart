@@ -252,3 +252,15 @@ Map<String, String> lerArquivoEnv(String conteudo) {
   }
   return mapa;
 }
+
+/// A chave que assina as sessões de quem entra com senha ou PIN
+/// (`CAMPO_CHAVE_SESSAO`), da máquina ou do `.env` da pasta atual. `null`
+/// quando falta ou tem menos de 16 letras.
+String? chaveDaSessaoDoAmbiente() {
+  final arquivo = File('.env');
+  return [
+    Platform.environment['CAMPO_CHAVE_SESSAO'],
+    if (arquivo.existsSync())
+      lerArquivoEnv(arquivo.readAsStringSync())['CAMPO_CHAVE_SESSAO'],
+  ].nonNulls.where((chave) => chave.length >= 16).firstOrNull;
+}
