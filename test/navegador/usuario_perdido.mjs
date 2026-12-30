@@ -830,7 +830,7 @@ await caso('administrador corrige uma quantidade, cadastra "Outra pessoa" e apro
   verdade(await c.locator('.cartao__aprovar').isDisabled(), 'deveria travar enquanto Ciclano não é resolvido');
   // Serviço sem produto não mostra produtos nem calda
   verdade(await c.locator('.cartao__grupo-produtos').isHidden(), 'produtos deve estar escondido');
-  verdade(await c.locator('.cartao__bloco-taxa').isHidden(), 'calda deve estar escondida');
+  verdade(await c.locator('.cartao__bloco-calda').isHidden(), 'calda deve estar escondida');
   // Motivos rápidos de serviço
   verdade((await c.locator('[data-motivo-rapido="Faltou alguém"]').count()) === 1, 'motivo rápido Faltou alguém');
   // Corrige a quantidade de Fulano (400 -> 410) e cadastra Ciclano
@@ -857,7 +857,7 @@ await caso('aprovar sem resolver os "Outros" é barrado', async () => {
   // Resolve a pessoa primeiro para o botão liberar
   await cartaoOutros().locator('.pessoa-outro-cadastrar').click();
   await adm.waitForFunction(() => /Zé da diária/.test(document.querySelector('#mensagem').textContent));
-  await cartaoOutros().locator('.cartao__taxa').fill('100');
+  await cartaoOutros().locator('.cartao__calda').fill('100');
   await cartaoOutros().locator('.cartao__aprovar').click();
   verdade((await amsg()).includes('amarelo'), await amsg());
 });
@@ -889,7 +889,7 @@ await caso('cadastrar na hora: área nova + talhão, trabalho, equipamento e pro
 await caso('aprovar com os "Outros" resolvidos vira aplicação', async () => {
   const c = cartaoOutros();
   await limparMsg();
-  await c.locator('.cartao__taxa').fill('100');
+  await c.locator('.cartao__calda').fill('100');
   await c.locator('.cartao__aprovar').click();
   await adm.waitForFunction(() => /aprovado/.test(document.querySelector('#mensagem').textContent));
 });
@@ -897,14 +897,14 @@ await caso('aprovar com os "Outros" resolvidos vira aplicação', async () => {
 await caso('serviço sem produto aprova sem calda', async () => {
   const c = adm.locator('#lista .cartao', { hasText: 'desbrota-sem-qtd' });
   await limparMsg();
-  verdade(await c.locator('.cartao__bloco-taxa').isHidden(), 'sem campo de calda');
+  verdade(await c.locator('.cartao__bloco-calda').isHidden(), 'sem campo de calda');
   await c.locator('.cartao__aprovar').click();
   await adm.waitForFunction(() => /virou o serviço #/.test(document.querySelector('#mensagem').textContent));
 });
 
 await caso('dois equipamentos: pergunta quanto cada um fez, e completa o último', async () => {
   const c = adm.locator('#lista .cartao', { hasText: 'Orkestra SC' }).first();
-  verdade(await c.locator('.cartao__bloco-taxa').isHidden(), 'pediu a calda única');
+  verdade(await c.locator('.cartao__bloco-calda').isHidden(), 'pediu a calda única');
   const fez = c.locator('.linha-parte:visible .linha-parte__fez');
   igual(await fez.count(), 2, 'linhas');
   await fez.first().fill('1');
@@ -914,15 +914,32 @@ await caso('dois equipamentos: pergunta quanto cada um fez, e completa o último
   verdade(await fez.last().inputValue() !== resto, 'não refez a conta');
   await fez.last().fill('90');
   verdade(/ha a mais que a área/.test(await c.locator('.cartao__soma').innerText()), await c.locator('.cartao__soma').innerText());
-  await c.locator('.linha-parte:visible .linha-parte__calda').first().fill('5000');
+  // Cada um escreve o total de litros dele, e a tela diz quanto dá por hectare.
+  const porHa = c.locator('.linha-parte:visible .linha-parte__por-ha');
+  await c.locator('.linha-parte:visible .linha-parte__calda').first().fill('300');
+  igual(await porHa.first().innerText(), 'Dá 200 L/ha', 'por hectare');
+  await c.locator('.linha-parte:visible .linha-parte__calda').first().fill('7.500');
   await c.locator('.linha-parte:visible .linha-parte__calda').last().fill('10');
   await limparMsg();
   await c.locator('.cartao__aprovar').click();
   await adm.waitForFunction(() => /somam 91,5 ha/.test(document.querySelector('#mensagem').textContent));
   // Quem não sabe volta para a calda única; desmarcando, nada se perdeu.
   await c.locator('.cartao__sem-divisao').check();
-  verdade(await c.locator('.cartao__bloco-taxa').isVisible(), 'sem a calda única');
+  verdade(await c.locator('.cartao__bloco-calda').isVisible(), 'sem a calda única');
   igual(await fez.count(), 0, 'ainda pede a divisão');
+  const talhoesDoCartao = c.locator('.cartao__talhoes input:checked');
+  const ha = (await talhoesDoCartao.evaluateAll((cs) => cs.map((x) => x.closest('label').innerText)))
+    .reduce((soma, t) => soma + Number(t.match(/\(([\d,]+) ha\)/)[1].replace(',', '.')), 0);
+  await c.locator('.cartao__calda').fill('1.400');
+  const br = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  igual(await c.locator('.cartao__por-ha').innerText(), `Dá ${br(1400 / ha)} L/ha nos ${br(ha)} ha marcados.`, 'por hectare');
+  // Sem talhão marcado não há por quanto dividir; marcando de novo, a conta volta.
+  const talhao = await talhoesDoCartao.elementHandles();
+  for (const t of talhao) await t.uncheck();
+  igual(await c.locator('.cartao__por-ha').innerText(), 'Marque os talhões para ver quanto dá por hectare.');
+  for (const t of talhao) await t.check();
+  verdade((await c.locator('.cartao__por-ha').innerText()).startsWith('Dá '), 'a conta não voltou');
+  await foto(adm, 'adm-3-calda-total');
   await c.locator('.cartao__sem-divisao').uncheck();
   igual(await fez.first().inputValue(), '1,5', 'perdeu o que estava escrito');
   await fez.last().fill('');
@@ -945,7 +962,7 @@ await caso('duplo clique em aprovar cria uma aplicação só', async () => {
   const antes = (await apiAdmin('GET', '/api/admin/lancamentos?situacao=aprovado')).corpo.length;
   const c = adm.locator('#lista .cartao', { hasText: 'Boro Super' }).first();
   await limparMsg();
-  await c.locator('.cartao__taxa').fill('100');
+  await c.locator('.cartao__calda').fill('100');
   await c.locator('.cartao__aprovar').dblclick();
   await adm.waitForFunction(() => document.querySelector('#mensagem').textContent ||
     [...document.querySelectorAll('#lista .cartao .cartao__fora-do-comum')].some((el) => !el.hidden));

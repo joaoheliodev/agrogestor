@@ -6,11 +6,14 @@ import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/equipe/temporarios.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
+import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -97,9 +100,9 @@ class SugestaoAprovacao {
   /// Dose por hectare de cada produto.
   final List<DoseSugerida> doses;
 
-  /// Calda por hectare estimada (tanques x capacidade ÷ área), quando o
-  /// trabalhador informou os tanques e o equipamento tem capacidade.
-  final double? taxaSugeridaLPorHa;
+  /// Total de calda estimado (tanques x capacidade), quando o trabalhador
+  /// informou os tanques e o equipamento tem capacidade.
+  final double? caldaSugeridaL;
 
   /// Quanto pesava e quanto valia 1 alqueire do talhão naquele dia, para
   /// conferir a colheita. Nula quando não há um talhão só.
@@ -108,7 +111,7 @@ class SugestaoAprovacao {
   const SugestaoAprovacao({
     required this.areaTotalHa,
     required this.doses,
-    this.taxaSugeridaLPorHa,
+    this.caldaSugeridaL,
     this.alqueire,
   });
 }
@@ -236,8 +239,8 @@ class AprovacaoService {
             item.liquido ? 'L/ha' : 'kg/ha',
           ),
       ],
-      taxaSugeridaLPorHa: (tanques != null && capacidade != null && area > 0)
-          ? tanques * capacidade / area
+      caldaSugeridaL: tanques != null && capacidade != null
+          ? tanques * capacidade
           : null,
       alqueire: talhaoIds.length == 1
           ? MedidaDoDia.em(
@@ -252,11 +255,15 @@ class AprovacaoService {
   /// Aprova o lançamento [id]: grava o [Servico] (com talhões e produção por
   /// pessoa) e, quando o serviço usa produto, cria também a aplicação.
   ///
-  /// [taxaLitrosPorHa] é obrigatória apenas quando o serviço usa produto e a
-  /// correção não diz a calda de cada equipamento.
+  /// [caldaTotalL] são os litros de água mais produto, divididos aqui pela
+  /// área dos talhões. É obrigatória apenas quando o serviço usa produto e a
+  /// correção não diz a calda de cada equipamento. [taxaLitrosPorHa] é a mesma
+  /// calda já por hectare: é o que manda a tela que ficou aberta desde antes de
+  /// a pergunta mudar.
   Future<ResultadoAprovacao> aprovar(
     int id,
     UsuarioCampo administrador, {
+    double? caldaTotalL,
     double? taxaLitrosPorHa,
     Map<int, double> dosesPrevistas = const {},
     CorrecaoLancamento correcao = const CorrecaoLancamento(),
@@ -374,11 +381,13 @@ class AprovacaoService {
 
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
+    var taxa = taxaLitrosPorHa;
     if (operacao.usaInsumo) {
-      if (taxaLitrosPorHa == null && divisao.isEmpty) {
+      positivoOuNulo(caldaTotalL, 'total de calda');
+      if (caldaTotalL == null && taxa == null && divisao.isEmpty) {
         throw DadoInvalidoException(
-          'calda por hectare',
-          'informe a calda por hectare',
+          'total de calda',
+          'escreva quantos litros foram, somando água e produto',
         );
       }
       final sugestao = await sugerir(
@@ -387,6 +396,15 @@ class AprovacaoService {
         talhoesPorId: talhoesPorId,
         aplicadoresPorId: aplicadoresPorId,
       );
+      if (caldaTotalL != null) {
+        taxa = caldaTotalL / sugestao.areaTotalHa;
+      }
+      if (!confirmado) {
+        _conferirCalda(
+          divisao.isEmpty ? caldaTotalL : _litrosDaDivisao(divisao),
+          itensEfetivos,
+        );
+      }
       for (final dose in sugestao.doses) {
         final insumoId = dose.item.insumoId;
         if (insumoId == null) {
@@ -449,7 +467,7 @@ class AprovacaoService {
             aplicadorId: idsAplicadores.first,
             talhaoIds: talhaoIds,
             doses: doses,
-            taxaLitrosPorHa: taxaLitrosPorHa,
+            taxaLitrosPorHa: taxa,
             divisao: divisao,
             horasAteChuva: lancamento.horasAteChuva,
             observacao: obsTexto,
@@ -834,6 +852,39 @@ class AprovacaoService {
   static void _exigirAdministrador(UsuarioCampo usuario) {
     if (!usuario.administrador || !usuario.ativo) {
       throw DadoInvalidoException('usuário', 'só o administrador decide');
+    }
+  }
+
+  /// Os litros de calda de todos os equipamentos juntos, ou nulo se faltou a
+  /// de algum.
+  static double? _litrosDaDivisao(List<ParteDoEquipamento> divisao) {
+    var litros = 0.0;
+    for (final d in divisao) {
+      final taxa = d.taxaLitrosPorHa;
+      if (taxa == null) {
+        return null;
+      }
+      litros += taxa * d.hectares;
+    }
+    return litros;
+  }
+
+  /// O produto faz parte da calda. Menos [litros] que o produto gasto é quase
+  /// sempre a calda por hectare, ou uma vírgula, no lugar do total.
+  static void _conferirCalda(double? litros, List<ItemLancamento> itens) {
+    // Zero ou menos é recusado depois, com a frase de cada campo.
+    if (litros == null || litros <= 0) {
+      return;
+    }
+    final produto = itens
+        .where((i) => i.liquido)
+        .fold<double>(0, (soma, i) => soma + i.quantidadeBase);
+    if (litros < produto - 1e-6) {
+      throw ValorForaDoComumException(
+        'total de calda',
+        '${quantidadeBr(litros)} L é menos que os ${quantidadeBr(produto)} L '
+            'de produto. O total é a água mais o produto',
+      );
     }
   }
 

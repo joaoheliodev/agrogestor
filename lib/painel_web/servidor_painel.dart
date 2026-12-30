@@ -1667,9 +1667,12 @@ class ServidorPainel {
     final divisao = precisaInsumo
         ? _divisao(form, aplicadorIds)
         : const <ParteDoEquipamento>[];
-    final taxa = precisaInsumo && divisao.isEmpty
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
+    // Por hectare só chega da tela que ficou aberta desde antes de a pergunta
+    // virar o total.
+    final taxa = _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
+    final calda = precisaInsumo && divisao.isEmpty && taxa == null
+        ? _campoNumero(form, 'calda_total', 'total de calda')
+        : _campoNumeroOpcional(form, 'calda_total', 'total de calda');
 
     final itens = <ItemLancamento>[];
     final previstas = <int, double>{};
@@ -1733,6 +1736,7 @@ class ServidorPainel {
     final resultado = await _aprovacaoCampo.aprovar(
       id,
       admin,
+      caldaTotalL: calda,
       taxaLitrosPorHa: taxa,
       dosesPrevistas: previstas,
       correcao: CorrecaoLancamento(
@@ -2106,6 +2110,7 @@ class ServidorPainel {
       for (final id in ids) ...[
         _campoOpcional(form, 'fez_$id'),
         _campoOpcional(form, 'calda_$id'),
+        _campoOpcional(form, 'litros_$id'),
       ],
     ].nonNulls.isNotEmpty;
     if (ids.length < 2 ||
@@ -2115,8 +2120,8 @@ class ServidorPainel {
     }
     return [
       for (final id in ids)
-        (
-          aplicadorId: id,
+        parteDoEquipamento(
+          id,
           hectares:
               _campoNumeroOpcional(
                 form,
@@ -2126,7 +2131,12 @@ class ServidorPainel {
               (throw const FormatException(
                 'Escreva quantos hectares cada equipamento fez.',
               )),
-          taxaLitrosPorHa: _campoNumeroOpcional(
+          litros: _campoNumeroOpcional(
+            form,
+            'litros_$id',
+            'calda de cada equipamento',
+          ),
+          taxa: _campoNumeroOpcional(
             form,
             'calda_$id',
             'calda de cada equipamento',

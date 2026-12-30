@@ -604,6 +604,7 @@ class ServidorCampo {
         final r = await aprovacao.aprovar(
           id,
           admin,
+          caldaTotalL: _numeroOuNulo(dados['caldaTotal'], 'total de calda'),
           taxaLitrosPorHa: _numeroOuNulo(dados['taxa'], 'calda por hectare'),
           dosesPrevistas: previstas,
           correcao: _correcao(dados),
@@ -963,13 +964,11 @@ class ServidorCampo {
     }
     return [
       for (final p in lista.cast<Map<String, dynamic>>())
-        (
-          aplicadorId: _inteiro(p['aplicadorId'], 'equipamento'),
+        parteDoEquipamento(
+          _inteiro(p['aplicadorId'], 'equipamento'),
           hectares: _numero(p['hectares'], 'hectares de cada equipamento'),
-          taxaLitrosPorHa: _numeroOuNulo(
-            p['taxa'],
-            'calda de cada equipamento',
-          ),
+          litros: _numeroOuNulo(p['litros'], 'calda de cada equipamento'),
+          taxa: _numeroOuNulo(p['taxa'], 'calda de cada equipamento'),
         ),
     ];
   }
@@ -1270,7 +1269,7 @@ class ServidorCampo {
 
   static Map<String, Object?> _sugestao(SugestaoAprovacao s) => {
     'areaTotalHa': s.areaTotalHa,
-    'taxaSugerida': s.taxaSugeridaLPorHa,
+    'caldaSugerida': s.caldaSugeridaL,
     'doses': [
       for (final d in s.doses)
         {

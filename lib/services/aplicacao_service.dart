@@ -26,13 +26,27 @@ import 'package:caderno_fazenda/services/dose_informada.dart';
 import 'package:caderno_fazenda/services/parametros_operacionais.dart';
 import 'package:caderno_fazenda/services/resultado_aplicacao.dart';
 
-/// Quanto um dos equipamentos fez, como a pessoa escreveu. A calda pode faltar
-/// quando o produto é sólido.
+/// Quanto um dos equipamentos fez. A calda pode faltar quando o produto é
+/// sólido.
 typedef ParteDoEquipamento = ({
   int aplicadorId,
   double hectares,
   double? taxaLitrosPorHa,
 });
+
+/// A parte do equipamento [id], de quem escreveu o total de [litros] dele ou a
+/// [taxa] já por hectare. [hectares] que não servem são recusados ao registrar,
+/// antes de a conta valer.
+ParteDoEquipamento parteDoEquipamento(
+  int id, {
+  required double hectares,
+  double? litros,
+  double? taxa,
+}) => (
+  aplicadorId: id,
+  hectares: hectares,
+  taxaLitrosPorHa: litros == null ? taxa : litros / hectares,
+);
 
 /// Caso de uso principal do sistema: registrar uma aplicação.
 ///
@@ -133,7 +147,7 @@ class AplicacaoService {
     if (taxa == null && itens.any(_vaiEmCalda)) {
       throw DadoInvalidoException(
         'calda',
-        'escreva quantos litros por hectare cada equipamento usou',
+        'escreva quantos litros cada equipamento usou',
       );
     }
 

@@ -449,7 +449,7 @@ await caso('serviço sem produto: envia pelo celular, aprova sem calda, aparece 
   // Aprova no painel sem calda (botão "Aprovar serviço").
   await pa.goto(PAINEL + '/?aba=aprovacoes');
   const cartaoDesbrota = pa.locator('article.cc-campo-card', { has: pa.locator('h2', { hasText: 'Desbrota' }) });
-  igual(await cartaoDesbrota.locator('input[name=taxa]').count(), 0, 'mostrou campo de calda para serviço sem produto');
+  igual(await cartaoDesbrota.locator('input[name=calda_total]').count(), 0, 'mostrou campo de calda para serviço sem produto');
   await Promise.all([pa.waitForNavigation(), cartaoDesbrota.locator('button:has-text("Aprovar serviço")').click()]);
   verdade(/Servi%C3%A7o|Serviço/.test(pa.url()) || /ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
@@ -647,12 +647,41 @@ await caso('dois equipamentos: a secretária aprova o que veio do celular', asyn
   await pa.goto(PAINEL + '/?aba=aprovacoes');
   const cartao = pa.locator('article', { has: pa.locator('[data-divisao]:visible') });
   igual(await cartao.count(), 1, 'cartões com dois equipamentos');
-  igual(await cartao.locator('input[name=taxa]:visible').count(), 0, 'pediu a calda única');
+  const total = cartao.locator('input[name=calda_total]');
+  verdade(await total.isHidden(), 'pediu a calda única');
   await parte('Trator', 0).fill('2');
   igual(await parte('Drone', 0).inputValue(), '0,8', 'resto da área');
-  await parte('Trator', 1).fill('200');
-  await parte('Drone', 1).fill('10');
+  // Aqui cada um escreve o total de litros, e a tela diz quanto dá por hectare.
+  await parte('Trator', 1).fill('400');
+  await parte('Drone', 1).fill('70');
+  igual(await cartao.locator('[data-por-ha]:visible').allInnerTexts(), ['87,5', '200'], 'por hectare');
+  igual(await cartao.locator('[data-viagens]:visible').allInnerTexts(), ['1', '1'], 'viagens');
+  await parte('Drone', 1).fill('8');
   await foto(pa, 'painel-aprovar-dois-equipamentos');
+
+  // Quem não sabe a parte de cada um escreve o total dos dois.
+  const porHa = cartao.locator('[data-calda-por-ha]');
+  await cartao.locator('input[name=sem_divisao]').check();
+  igual(await porHa.innerText(), '', 'fez conta sem o total');
+  await total.fill('1.400');
+  igual(await porHa.innerText(), 'Dá 500 L/ha nos 2,8 ha marcados.');
+  await foto(pa, 'painel-aprovar-calda-total');
+  await cartao.locator('summary', { hasText: 'Corrigir antes de aprovar' }).click();
+  await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.5"]').check();
+  igual(await porHa.innerText(), 'Dá 264,15 L/ha nos 5,3 ha marcados.', 'outro talhão');
+  await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.5"]').uncheck();
+  await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.8"]').uncheck();
+  igual(await porHa.innerText(), 'Marque os talhões para ver quanto dá por hectare.');
+  await cartao.locator('input[name=talhao_ids][data-talhao-ha="2.8"]').check();
+
+  // Menos que o produto: volta com o que estava escrito e pede para conferir.
+  await total.fill('1');
+  await Promise.all([pa.waitForNavigation(), cartao.locator('button:has-text("Aprovar aplicação")').click()]);
+  verdade(/1 L é menos que os 1,4 L de produto/.test(decodeURIComponent(pa.url()).replaceAll('+', ' ')), decodeURIComponent(pa.url()));
+  igual([await total.inputValue(), await porHa.innerText()], ['1', 'Dá 0,36 L/ha nos 2,8 ha marcados.'], 'não voltou como estava');
+  verdade(await cartao.locator('input[name=confirmado]').isVisible(), 'sem a caixa Conferi');
+  await cartao.locator('input[name=sem_divisao]').uncheck();
+  igual([await parte('Trator', 0).inputValue(), await parte('Trator', 1).inputValue()], ['2', '400'], 'perdeu a parte do trator');
   await Promise.all([pa.waitForNavigation(), cartao.locator('button:has-text("Aprovar aplicação")').click()]);
   verdade(/virou a aplicação #/.test(decodeURIComponent(pa.url()).replaceAll('+', ' ')), decodeURIComponent(pa.url()));
   await pa.goto(PAINEL + '/?aba=historico');

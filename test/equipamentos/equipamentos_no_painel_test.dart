@@ -132,7 +132,7 @@ void main() {
         ),
         (
           divisao(calda10: ''),
-          'Calda: escreva quantos litros por hectare cada equipamento usou.',
+          'Calda: escreva quantos litros cada equipamento usou.',
         ),
         (divisao(calda10: '0'), 'Calda de Drone T40: deve ser maior que zero.'),
         (
@@ -213,18 +213,40 @@ void main() {
           ...mais,
         });
 
+    /// O total de litros de cada um: 200 L/ha no trator e 10 no drone.
+    Map<String, Object> litros({
+      String drone2 = '2',
+      String trator1200 = '1.200',
+      String drone20 = '20',
+    }) => {
+      'fez_$trator': '6',
+      'litros_$trator': trator1200,
+      'fez_$drone': drone2,
+      'litros_$drone': drone20,
+    };
+
+    test('a tela pede o total de calda, e não por hectare', () async {
+      await anotar();
+      final tela = await painel.abrir('/?aba=aprovacoes');
+      expect(tela, contains('Total de calda, água mais produto (L)'));
+      expect(tela, contains('name="calda_total"'));
+      expect(tela, contains('name="litros_$trator"'));
+      expect(tela, isNot(contains('name="taxa"')));
+      expect(tela, isNot(contains('name="calda_$trator"')));
+    });
+
     test('a secretária diz quanto cada um fez', () async {
       final id = await anotar();
       final tela = await painel.abrir('/?aba=aprovacoes');
       expect(tela, contains('name="fez_$trator"'));
       expect(tela, contains('data-talhao-ha="8.0"'));
 
-      final errado = await aprovar(id, divisao(drone2: '3'));
+      final errado = await aprovar(id, litros(drone2: '3'));
       expect(errado.queryParameters['erro'], contains('somam 9 ha'));
       expect((await campo.buscarLancamento(id))!.pendente, isTrue);
       expect(await repos.aplicacoes.listarTodos(), isEmpty);
 
-      final certo = await aprovar(id, divisao());
+      final certo = await aprovar(id, litros());
       expect(certo.queryParameters['erro'], isNull);
       final app = await unica();
       expect(descreverEquipamentos(app), [
@@ -236,7 +258,10 @@ void main() {
 
     test('sem saber, aprova com uma calda só, como antes', () async {
       final id = await anotar();
-      final ida = await aprovar(id, {'sem_divisao': 'sim', 'taxa': '150'});
+      final ida = await aprovar(id, {
+        'sem_divisao': 'sim',
+        'calda_total': '1.200',
+      });
       expect(ida.queryParameters['erro'], isNull);
       final app = await unica();
       expect(app.equipamentos, isEmpty);
@@ -244,6 +269,52 @@ void main() {
         app.observacao,
         contains('Equipamentos: trator Valtra, drone T40'),
       );
+    });
+
+    test('o que falta ou não serve volta com a frase', () async {
+      final id = await anotar();
+      for (final (mais, frase) in [
+        (
+          {'sem_divisao': 'sim', 'calda_total': ''},
+          'Preencha o campo "total de calda"',
+        ),
+        (
+          {'sem_divisao': 'sim', 'calda_total': 'uns 500'},
+          'Número inválido para total de calda',
+        ),
+        (
+          {'sem_divisao': 'sim', 'calda_total': '0'},
+          'Total de calda: deve ser maior que zero.',
+        ),
+        (
+          {'sem_divisao': 'sim', 'calda_total': '3,5'},
+          '3,5 L é menos que os 4 L de produto. O total é a água mais o '
+              'produto. Se está certo, marque "Conferi"',
+        ),
+        (litros(trator1200: ''), 'escreva quantos litros cada equipamento'),
+        (litros(drone20: '0'), 'Calda de Drone T40: deve ser maior que zero.'),
+      ]) {
+        final ida = await aprovar(id, mais);
+        expect(ida.queryParameters['erro'], contains(frase));
+      }
+      expect((await campo.buscarLancamento(id))!.pendente, isTrue);
+      expect(await repos.aplicacoes.listarTodos(), isEmpty);
+    });
+
+    test('a tela aberta desde antes ainda manda por hectare', () async {
+      final id = await anotar();
+      expect((await aprovar(id, divisao())).queryParameters['erro'], isNull);
+      expect(descreverEquipamentos(await unica()), [
+        'Trator Valtra: 6 ha com 200 L/ha',
+        'Drone T40: 2 ha com 10 L/ha',
+      ]);
+      final outro = await anotar();
+      final ida = await aprovar(outro, {
+        'sem_divisao': 'sim',
+        'taxa': '150',
+        'confirmado': 'sim',
+      });
+      expect(ida.queryParameters['erro'], isNull);
     });
 
     test('serviço sem produto não pergunta', () async {

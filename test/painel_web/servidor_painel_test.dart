@@ -397,7 +397,7 @@ void main() {
     );
     expect(outraTela.corpo, contains('title="3 para conferir">3</span>'));
 
-    // Calda fora do comum (5000 L/ha) sem marcar "Conferi": não grava e
+    // Calda fora do comum (14.000 L em 2,8 ha) sem marcar "Conferi": não grava e
     // explica o que fazer.
     const formAprovar =
         'lancamento_id=1&item_count=1&talhao_ids=1&aplicador_ids=1&aplicador_ids=2'
@@ -406,7 +406,7 @@ void main() {
       cliente,
       'POST',
       base.resolve('/acao/aprovar-campo'),
-      corpoForm: '$formAprovar&taxa=5000',
+      corpoForm: '$formAprovar&calda_total=14.000',
     );
     expect(foraDoComum.status, HttpStatus.seeOther);
     expect(
@@ -436,7 +436,7 @@ void main() {
       cliente,
       'POST',
       base.resolve('/acao/aprovar-campo'),
-      corpoForm: '$formAprovar&taxa=100',
+      corpoForm: '$formAprovar&calda_total=280',
     );
     expect(aprovar.status, HttpStatus.seeOther);
     expect(aprovar.location, contains('aba=aprovacoes'));
@@ -462,7 +462,7 @@ void main() {
       base.resolve('/acao/aprovar-campo'),
       corpoForm:
           '${formAprovar.replaceFirst('lancamento_id=1', 'lancamento_id=3')}'
-          '&taxa=5000&confirmado=sim',
+          '&calda_total=14.000&confirmado=sim',
     );
     expect(confirmado.status, HttpStatus.seeOther);
     expect(confirmado.location, isNot(contains('erro')));
@@ -558,7 +558,7 @@ void main() {
         base.resolve('/acao/aprovar-campo'),
         corpoForm:
             'lancamento_id=1&operacao_id=1&talhao_ids=1&aplicador_ids=1'
-            '&item_count=1&item_insumo_0=1&item_qtd_0=2&item_un_0=L&taxa=100',
+            '&item_count=1&item_insumo_0=1&item_qtd_0=2&item_un_0=L&calda_total=280',
       );
       expect(aprovar.status, HttpStatus.seeOther);
       expect(aprovar.location, isNot(contains('erro')));

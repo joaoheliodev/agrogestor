@@ -152,10 +152,11 @@ const String _instrucaoAdministrador =
     '2. Marque "Usa produto e baixa do estoque" se o serviço gasta produto do galpão.\n'
     '3. Escolha o "Equipamento" e, para contar o que cada um fez, a medida em "Conta a produção em (opcional)".\n'
     '4. Toque em "Cadastrar serviço". Ele aparece na hora no celular dos funcionários.\n\n'
-    'Pergunta: Posso aprovar um lançamento sem informar calda por hectare?\n'
-    'Resposta: Em serviço que usa produto, não: a calda (L/ha) é obrigatória.\n'
+    'Pergunta: Posso aprovar um lançamento sem informar a calda?\n'
+    'Resposta: Em serviço que usa produto, não: o total de calda é obrigatório.\n'
     '1. Se o serviço não usa produto, a calda nem aparece: toque em "Aprovar serviço".\n'
-    '2. Se usa, preencha a calda por hectare e toque em "Aprovar aplicação".\n'
+    '2. Se usa, escreva o total de litros, água mais produto. A tela mostra '
+    'quanto dá por hectare. Depois toque em "Aprovar aplicação".\n'
     '3. O que estiver em amarelo é item fora do cadastro: resolva antes de aprovar.\n'
     '4. Se aparecer aviso de valor fora do comum, confira os números antes de '
     'tocar em "Aprovar mesmo assim" (no painel, marque "Conferi").\n\n'
@@ -398,20 +399,26 @@ const List<PerguntaFrequente> _faqAdministrador = [
     'Por que o botão de aprovar não libera?',
     'Porque falta resolver alguma coisa: um item fora do cadastro, uma "Outra '
         'pessoa" que ainda não é da equipe, o serviço ou, somente em serviços '
-        'que usam produto, a calda por hectare.',
+        'que usam produto, o total de calda.',
   ),
   PerguntaFrequente(
     'Quando aparece "Aprovar mesmo assim"?',
-    'Quando um valor está fora do comum: calda acima de 1.000 L/ha, dose 10 '
-        'vezes a prevista, talhão acima de 500 ha ou aplicação igual no mesmo '
-        'dia. Confira os números antes de confirmar. No painel, em vez desse '
-        'botão aparece a caixa "Conferi".',
+    'Quando um valor está fora do comum: calda acima de 1.000 L/ha ou menor '
+        'que o produto gasto, dose 10 vezes a prevista, talhão acima de 500 ha '
+        'ou aplicação igual no mesmo dia. Confira os números antes de '
+        'confirmar. No painel, em vez desse botão aparece a caixa "Conferi".',
+  ),
+  PerguntaFrequente(
+    'Só sei o total de calda. Como aprovo?',
+    'Escreva o total mesmo, em litros, somando a água e o produto. A tela '
+        'divide pela área dos talhões marcados e mostra quanto dá por hectare.',
   ),
   PerguntaFrequente(
     'Usamos dois equipamentos na mesma aplicação. Como anoto?',
     'Marque os dois, em "Nova aplicação" ou na aprovação.\n'
-        '1. Aparece "Quanto cada equipamento fez". Escreva quantos hectares e '
-        'que calda cada um fez.\n'
+        '1. Aparece "Quanto cada equipamento fez". Escreva quantos hectares '
+        'cada um fez e a calda dele: na aprovação, o total de litros; em "Nova '
+        'aplicação", por hectare.\n'
         '2. Confira a soma: ela tem que dar a área dos talhões marcados.\n'
         '3. Se ninguém sabe a divisão, marque "Não sei quanto cada um fez. Vou '
         'pôr uma calda só."',

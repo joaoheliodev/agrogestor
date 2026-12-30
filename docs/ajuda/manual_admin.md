@@ -331,9 +331,9 @@ Não dá para aprovar enquanto sobrar item ou pessoa sem resolver. Na colheita a
 
 ## 2. Conferir campos obrigatórios
 - **"Serviço":** obrigatório. Sem ele a aprovação não passa.
-- **Calda por hectare (L/ha):** obrigatória **somente em serviços que usam produto** (aplicações). Serviços sem produto não pedem calda nem mexem no estoque. Quando o funcionário informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o valor.
+- **Total de calda, água mais produto (L):** obrigatório **somente em serviços que usam produto** (aplicações). Escreva quantos litros foram ao todo, somando a água e o produto. Não precisa fazer conta: a tela divide pela área dos talhões marcados e mostra quanto dá por hectare. Serviços sem produto não pedem calda nem mexem no estoque. Quando o funcionário informou quantas bombas/tanques usou e os equipamentos têm a mesma capacidade em litros cadastrada, a tela já sugere o total.
 - **Quantidade e dose:** em serviços com produto, o funcionário envia o **total gasto** (`L`, `mL`, `kg` ou `g`), e o sistema divide pela área dos talhões selecionados para calcular a dose por hectare.
-- **Vários equipamentos:** com mais de um marcado, em serviço com produto, aparece **"Quanto cada equipamento fez"**. Escreva quantos hectares e que calda cada um fez: a soma tem que dar a área dos talhões marcados. Se ninguém sabe, marque **"Não sei quanto cada um fez. Vou pôr uma calda só."**, e a tela **"Desperdício"** conta tudo no primeiro equipamento.
+- **Vários equipamentos:** com mais de um marcado, em serviço com produto, aparece **"Quanto cada equipamento fez"**. Escreva quantos hectares cada um fez e quantos litros de calda ele gastou. Os hectares têm que somar a área dos talhões marcados, e a tela mostra quanto dá por hectare em cada um. Se ninguém sabe, marque **"Não sei quanto cada um fez. Vou pôr uma calda só."**, e a tela **"Desperdício"** conta tudo no primeiro equipamento.
 - **Várias pessoas:** a aprovação grava o serviço com a equipe (e a produção de cada um, quando houver). O estoque baixa uma vez só.
 - **Trocar o equipamento depois de aprovar:** a tela **"Correções"** não muda o equipamento nem a divisão. Exclua a aplicação e anote de novo.
 
@@ -344,7 +344,7 @@ Se faltar chegar alguma, o lançamento avisa. A foto ainda está no celular da p
 
 ## 4. Aprovar (e "Aprovar mesmo assim")
 - Toque em **"Aprovar aplicação"** (com produto), **"Aprovar serviço"** (sem produto) ou **"Aprovar colheita"**.
-- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
+- Se houver **valor fora do comum** (calda acima de 1.000 L/ha, total de calda menor que o produto gasto, dose 10 vezes a prevista, dose menor que 1 mL ou 1 g por hectare, talhão acima de 500 ha ou aplicação igual no mesmo dia), aparece um aviso e o botão muda para **"Aprovar mesmo assim"**. Só confirme depois de checar se o número está certo de verdade. *(No painel, marque a caixa **"Conferi"**, que aparece junto com o aviso, e aprove de novo.)*
 - **Trava contra aprovação dupla:** duplo clique ou duas abas abertas não criam duas aplicações. Se ocorrer erro ao gravar, o lançamento volta para a fila.
 
 ---

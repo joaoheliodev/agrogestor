@@ -113,9 +113,9 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   anotações estão guardadas. Vale também quando o celular tem rede mas o envio
   não chega ao servidor.
 - Duas pessoas no mesmo celular: cada uma só envia o que ela anotou.
-- Valor fora do comum na aprovação (calda alta, dose dez vezes maior,
-  aplicação igual no mesmo dia) não é proibido: a tela mostra o aviso e o
-  botão vira **Aprovar mesmo assim**.
+- Valor fora do comum na aprovação (calda alta ou menor que o produto, dose
+  dez vezes maior, aplicação igual no mesmo dia) não é proibido: a tela mostra
+  o aviso e o botão vira **Aprovar mesmo assim**.
 - Na tela `/aprovacoes`, **Cadastros** cadastra áreas, talhões (dentro de uma
   área), equipamentos, trabalhos, produtos e trabalhadores (PIN de 6 números),
   e troca o PIN de quem esqueceu ou ficou travado.
@@ -125,9 +125,13 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
 - O trabalhador informa a **quantidade total gasta** de cada produto (L, mL,
   kg ou g). Na aprovação, o sistema divide pela área dos talhões e chega na
   dose por hectare que o Caderno usa.
-- O administrador informa a calda por hectare. Se o trabalhador disse quantos
+- O administrador escreve o **total de calda**, água mais produto, e o sistema
+  divide pela área dos talhões marcados. A tela mostra quanto dá por hectare
+  enquanto ele digita, e o servidor faz a conta de novo ao gravar. Com vários
+  equipamentos, cada um tem os seus litros. Se o trabalhador disse quantos
   tanques usou e todos os equipamentos selecionados têm a mesma capacidade em
-  litros cadastrada, a tela já sugere.
+  litros cadastrada, a tela já sugere o total. A calda por hectare (`taxa`)
+  ainda é aceita, para a tela que ficou aberta desde antes da mudança.
 - A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
 - O administrador pode corrigir talhões, trabalho, equipamentos, produtos e
   quantidades antes de aprovar. A correção vale para a aplicação criada; o que

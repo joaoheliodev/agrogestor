@@ -45,10 +45,10 @@ void main() {
     ),
   );
 
-  Map<String, Object?> fez(int id, Object hectares, [Object? taxa]) => {
+  Map<String, Object?> fez(int id, Object hectares, [Object? litros]) => {
     'aplicadorId': id,
     'hectares': hectares,
-    'taxa': taxa,
+    'litros': litros,
   };
 
   String erro(RespostaCampo r) => (r.json as Map)['erro'] as String;
@@ -56,8 +56,8 @@ void main() {
   Future<bool> pendente() async =>
       (await a.campo.buscarLancamento(1))!.pendente;
 
-  test('guarda quanto cada um fez, sem precisar da calda única', () async {
-    final r = await aprovar([fez(trator, 2, 200), fez(drone, 0.8, 10)]);
+  test('guarda quanto cada um fez, com a calda por hectare', () async {
+    final r = await aprovar([fez(trator, 2, 400), fez(drone, 0.8, 8)]);
     expect(r.status, 200, reason: '${r.json}');
     final app = (await a.repos.aplicacoes.listarTodos()).single;
     expect(descreverEquipamentos(app), [
@@ -67,8 +67,21 @@ void main() {
     expect(app.observacao, 'Celular #1 (Zé)');
   });
 
+  test('a tela aberta desde antes ainda manda por hectare', () async {
+    final r = await aprovar([
+      {'aplicadorId': trator, 'hectares': 2, 'taxa': 200},
+      {'aplicadorId': drone, 'hectares': 0.8, 'taxa': 10},
+    ]);
+    expect(r.status, 200, reason: '${r.json}');
+    final app = (await a.repos.aplicacoes.listarTodos()).single;
+    expect(descreverEquipamentos(app), [
+      'Trator Valtra: 2 ha com 200 L/ha',
+      'Drone DJI: 0,8 ha com 10 L/ha',
+    ]);
+  });
+
   test('sem a divisão, a calda única vale para todos', () async {
-    final r = await aprovar(<Object>[], mais: {'taxa': 100});
+    final r = await aprovar(<Object>[], mais: {'caldaTotal': 280});
     expect(r.status, 200, reason: '${r.json}');
     final app = (await a.repos.aplicacoes.listarTodos()).single;
     expect(app.equipamentos, isEmpty);
@@ -90,7 +103,12 @@ void main() {
         null,
         'cada um dos que estão marcados',
       ),
-      (null, null, 'informe a calda por hectare'),
+      (
+        [fez(trator, 2, 400), fez(drone, 0.8, 0)],
+        null,
+        'Calda de Drone DJI: deve ser maior que zero',
+      ),
+      (null, null, 'escreva quantos litros foram, somando água e produto'),
     ]) {
       final r = await aprovar(divisao, equipamentos: equipamentos);
       expect(r.status, 400, reason: '$divisao');
@@ -116,10 +134,20 @@ void main() {
   });
 
   test('calda fora do comum pergunta antes', () async {
-    final divisao = [fez(trator, 2, 200), fez(drone, 0.8, 1010)];
-    expect((await aprovar(divisao)).status, 409);
-    expect(await pendente(), isTrue);
-    final r = await aprovar(divisao, mais: {'confirmado': true});
+    // O drone passou de 1.000 L/ha; a calda não cobre nem o 1,5 L de produto.
+    for (final (divisao, frase) in [
+      ([fez(trator, 2, 400), fez(drone, 0.8, 808)], '1010 L/ha de calda'),
+      ([fez(trator, 2, 1), fez(drone, 0.8, 0.4)], '1,4 L é menos que os 1,5 L'),
+    ]) {
+      final r = await aprovar(divisao);
+      expect(r.status, 409, reason: '${r.json}');
+      expect(erro(r), contains(frase));
+      expect(await pendente(), isTrue);
+    }
+    final r = await aprovar(
+      [fez(trator, 2, 400), fez(drone, 0.8, 808)],
+      mais: {'confirmado': true},
+    );
     expect(r.status, 200, reason: '${r.json}');
   });
 
