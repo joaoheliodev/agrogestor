@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/cli/menu_caderno.dart';
 import 'package:caderno_fazenda/cli/terminal.dart';
 import 'package:caderno_fazenda/despesas/despesas_repository_mysql.dart';
@@ -9,6 +11,7 @@ import 'package:caderno_fazenda/exceptions/persistencia_exception.dart';
 import 'package:caderno_fazenda/folha/folha_repository_mysql.dart';
 import 'package:caderno_fazenda/notas/compras_repository_mysql.dart';
 import 'package:caderno_fazenda/painel_web/servidor_painel.dart';
+import 'package:caderno_fazenda/repositories/configuracao_banco.dart';
 import 'package:caderno_fazenda/repositories/inicializador_banco.dart';
 import 'package:caderno_fazenda/util/encerramento.dart';
 
@@ -69,12 +72,29 @@ Future<void> main(List<String> argumentos) async {
       stdout.writeln('${inicio.mensagemStatus}\n');
     }
     if (abrirWeb) {
+      final CampoRepository? campo = inicio.conexao == null
+          ? null
+          : CampoRepositoryMysql(inicio.conexao!);
       servidorWeb = ServidorPainel(
         inicio,
         compras: escolherRepositorioDeCompras(inicio.conexao),
+        campo: campo,
+        chaveSessaoCampo: _chaveCampoDoAmbiente(),
       );
       await servidorWeb.iniciar(porta: portaWeb);
       stdout.writeln('Painel Web Rural pronto em: ${servidorWeb.url}');
+      if (inicio.conectadoAoBanco) {
+        try {
+          final comSenha = await servidorWeb.pedeSenha();
+          stdout.writeln(
+            comSenha
+                ? 'Senha no painel: ligada (há administrador cadastrado).'
+                : 'Senha no painel: desligada (sem administrador ativo ainda).',
+          );
+        } catch (_) {
+          stdout.writeln('Senha no painel: ativa assim que o banco responder.');
+        }
+      }
       stdout.writeln('Pressione Ctrl+C para encerrar.');
       await esperarPedidoDeEncerrar();
       return;
@@ -107,6 +127,23 @@ Future<void> main(List<String> argumentos) async {
     await inicio?.conexao?.fechar();
     await folha?.conexao?.fechar();
   }
+}
+
+String? _chaveCampoDoAmbiente() {
+  final env = Platform.environment['CAMPO_CHAVE_SESSAO'];
+  if (env != null && env.length >= 16) {
+    return env;
+  }
+  final arquivo = File('.env');
+  if (arquivo.existsSync()) {
+    final chave = lerArquivoEnv(
+      arquivo.readAsStringSync(),
+    )['CAMPO_CHAVE_SESSAO'];
+    if (chave != null && chave.length >= 16) {
+      return chave;
+    }
+  }
+  return null;
 }
 
 const _argumentosConhecidos = {

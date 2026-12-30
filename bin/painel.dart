@@ -221,6 +221,22 @@ Future<void> main(List<String> argumentos) async {
     stdout.writeln('Tela do trabalhador (cel.): ${servidor.url}campo/');
     stdout.writeln('  (dados das compras: ${compras.origem})');
     stdout.writeln('  (dados do campo:    ${campo.origem})');
+    if (inicio.conectadoAoBanco) {
+      try {
+        final comSenha = await servidor.pedeSenha();
+        stdout.writeln(
+          comSenha
+              ? '  (senha no painel:   ligada — há administrador cadastrado)'
+              : '  (senha no painel:   desligada — sem administrador ativo ainda)',
+        );
+      } catch (_) {
+        stdout.writeln(
+          '  (senha no painel:   ativa assim que o banco responder)',
+        );
+      }
+    } else {
+      stdout.writeln('  (senha no painel:   desligada — modo sem banco)');
+    }
     stdout.writeln('Abra esse endereço no navegador.');
     stdout.writeln('Pressione Ctrl+C para encerrar.\n');
 

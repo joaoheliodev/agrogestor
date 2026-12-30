@@ -9,6 +9,7 @@ import 'package:caderno_fazenda/balanca/balanca_service.dart';
 import 'package:caderno_fazenda/campo/aprovacao_service.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/campo_repository.dart';
+import 'package:caderno_fazenda/campo/campo_repository_mysql.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/campo/segredo.dart';
 import 'package:caderno_fazenda/campo/servidor_campo.dart';
@@ -152,8 +153,32 @@ class ServidorPainel {
   /// APK assinado deste site, para o `/.well-known/assetlinks.json`.
   final ConfiguracaoApk? apk;
 
+  bool _temAdministradorCadastrado = false;
+
   /// `true` quando o painel está na internet (veja [dominios]).
   bool get online => dominios.isNotEmpty;
+
+  /// `true` quando o painel exige senha de administrador agora: sempre online,
+  /// ou no computador quando está conectado ao MySQL e já existe pelo menos um
+  /// administrador ativo. Depois de achar o primeiro, não consulta mais o
+  /// banco a cada pedido.
+  Future<bool> pedeSenha() async {
+    if (online) {
+      return true;
+    }
+    if (!statusBanco.conectadoAoBanco) {
+      return false;
+    }
+    if (_temAdministradorCadastrado) {
+      return true;
+    }
+    final admins = await _administradores();
+    if (admins.isNotEmpty) {
+      _temAdministradorCadastrado = true;
+      return true;
+    }
+    return false;
+  }
 
   /// Nome do administrador que é o dono (`SYSTEMAGRO_DONO`). Só ele cuida
   /// dos administradores e vê a folha (e só online).
@@ -224,7 +249,11 @@ class ServidorPainel {
       aoAtualizar: (novos) => _parametros = novos,
     );
     _acoesCorrecoes = AcoesCorrecoes(_repos, parametros: () => this.parametros);
-    _campoRepo = campo ?? CampoRepositoryMemoria();
+    _campoRepo =
+        campo ??
+        (conexao == null
+            ? CampoRepositoryMemoria()
+            : CampoRepositoryMysql(conexao));
     _colheita = ColheitaService(_repos, gastos: ColheitaNosGastos(gastos));
     final balanca = BalancaService(_repos);
     final arquivosDaBalanca = EmEspera<ArquivoParaConferir>(maximo: 5);
@@ -274,7 +303,9 @@ class ServidorPainel {
       agenteAjuda: _agenteAjuda,
       cookieSeguro: online,
       ajustarPagina: online ? comAppInstalavel : null,
-      loginDoAdministrador: online ? '/entrar' : '/',
+      loginDoAdministrador: (online || statusBanco.conectadoAoBanco)
+          ? '/entrar'
+          : '/',
     );
     _telas = CarregadorDeTelas(
       statusBanco: statusBanco,
@@ -393,12 +424,27 @@ class ServidorPainel {
       await _servidorCampo.atender(req, prefixo: '/campo');
       return;
     }
+    final bool exigeSenha;
+    try {
+      exigeSenha = await pedeSenha();
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel conferir acesso $caminho', erro, pilha);
+      await req.drain<void>().catchError((_) {});
+      await _enviarSemBanco(req);
+      return;
+    }
     UsuarioCampo? admin;
-    if (online) {
+    if (exigeSenha) {
       admin = await _conferirAcessoOnline(req);
       if (admin == null) {
         return;
       }
+    } else if (caminho == '/entrar' || caminho == '/sair') {
+      // Sem senha ativa (ex.: banco sem administrador ainda), o link
+      // "Administrador" de /campo/ cai direto no painel.
+      await req.drain<void>().catchError((_) {});
+      await _irPara(req, '/');
+      return;
     }
     if (caminho == '/compras' || caminho.startsWith('/compras/')) {
       await _compras.atender(
@@ -882,7 +928,7 @@ class ServidorPainel {
           parte = const {'ver': 'senha'};
           if (admin == null) {
             throw const FormatException(
-              'A senha só se troca no site, depois de entrar com ela.',
+              'A senha só se troca depois de entrar com ela.',
             );
           }
           final aparelho = _cookieAparelho(req);
@@ -997,10 +1043,13 @@ class ServidorPainel {
           await _redirecionar(req, aba: 'folha', ok: ok, extra: parte);
 
         case '/acao/exemplo':
-          if (online) {
-            throw const FormatException(
-              'Online não se carregam dados de exemplo: iriam para o banco da '
-              'fazenda.',
+          if (online || statusBanco.conectadoAoBanco) {
+            throw FormatException(
+              online
+                  ? 'Online não se carregam dados de exemplo: iriam para o banco '
+                        'da fazenda.'
+                  : 'Com o banco de dados ligado não se carregam dados de '
+                        'exemplo: iriam para o banco da fazenda.',
             );
           }
           await garantirDadosExemplo(_repos);
@@ -1648,13 +1697,7 @@ class ServidorPainel {
     } catch (erro, pilha) {
       RegistroErros.registrar('painel sessão $caminho', erro, pilha);
       await req.drain<void>().catchError((_) {});
-      await _enviarAviso(
-        req,
-        status: HttpStatus.serviceUnavailable,
-        titulo: 'O sistema está sem o banco de dados',
-        texto: 'Costuma voltar sozinho em alguns minutos.',
-        link: (href: '/', texto: 'Tentar de novo'),
-      );
+      await _enviarSemBanco(req);
       return null;
     }
     if (caminho == '/entrar') {
@@ -1689,7 +1732,10 @@ class ServidorPainel {
       if (req.uri.query.isEmpty) {
         await _enviarHtml(
           req,
-          renderizarPaginaEntrada(noCelular: _noCelular(req)),
+          renderizarPaginaEntrada(
+            noCelular: _noCelular(req),
+            appInstalavel: online,
+          ),
           jaTemApp: true,
         );
         return null;
@@ -1727,9 +1773,17 @@ class ServidorPainel {
         await req.response.close();
         return;
       }
+      final List<UsuarioCampo> admins;
+      try {
+        admins = await _administradores();
+      } catch (erro, pilha) {
+        RegistroErros.registrar('painel entrar listar', erro, pilha);
+        await _enviarSemBanco(req);
+        return;
+      }
       await _enviarHtml(
         req,
-        renderizarPaginaLogin(administradores: await _administradores()),
+        renderizarPaginaLogin(administradores: admins, appInstalavel: online),
         jaTemApp: true,
       );
       return;
@@ -1750,16 +1804,28 @@ class ServidorPainel {
     final rawId = _campoOpcional(form, 'usuario_id');
     final id = int.tryParse(rawId ?? '');
     final senha = form['senha']?.firstOrNull ?? '';
-    Future<void> recusar(String mensagem) async => _enviarHtml(
-      req,
-      renderizarPaginaLogin(
-        administradores: await _administradores(),
-        erro: mensagem,
-        escolhido: id,
-      ),
-      status: HttpStatus.unauthorized,
-      jaTemApp: true,
-    );
+    Future<void> recusar(String mensagem) async {
+      final List<UsuarioCampo> admins;
+      try {
+        admins = await _administradores();
+      } catch (erro, pilha) {
+        RegistroErros.registrar('painel entrar recusar', erro, pilha);
+        await _enviarSemBanco(req);
+        return;
+      }
+      await _enviarHtml(
+        req,
+        renderizarPaginaLogin(
+          administradores: admins,
+          erro: mensagem,
+          escolhido: id,
+          appInstalavel: online,
+        ),
+        status: HttpStatus.unauthorized,
+        jaTemApp: true,
+      );
+    }
+
     if (id == null) {
       if (rawId != null && rawId.trim().isNotEmpty) {
         RegistroSeguranca.registrar(
@@ -1772,7 +1838,14 @@ class ServidorPainel {
       await recusar('Escolha o seu nome.');
       return;
     }
-    final alvo = await _campoRepo.buscarUsuario(id);
+    final UsuarioCampo? alvo;
+    try {
+      alvo = await _campoRepo.buscarUsuario(id);
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel entrar buscar', erro, pilha);
+      await _enviarSemBanco(req);
+      return;
+    }
     if (alvo == null || !alvo.administrador) {
       // Trabalhador não entra no painel, nem com o PIN certo (e o PIN não é
       // conferido aqui, para este formulário não virar um jeito de chutar).
@@ -1790,6 +1863,10 @@ class ServidorPainel {
       );
     } on AcessoNegadoException catch (erro) {
       await recusar(mensagemDeLoginDoPainel(erro.mensagem));
+      return;
+    } catch (erro, pilha) {
+      RegistroErros.registrar('painel entrar autenticar', erro, pilha);
+      await _enviarSemBanco(req);
       return;
     }
     req.response.statusCode = HttpStatus.seeOther;
@@ -2187,6 +2264,14 @@ class ServidorPainel {
     await req.response.close();
   }
 
+  Future<void> _enviarSemBanco(HttpRequest req) => _enviarAviso(
+    req,
+    status: HttpStatus.serviceUnavailable,
+    titulo: 'O sistema está sem o banco de dados',
+    texto: 'Costuma voltar sozinho em alguns minutos.',
+    link: (href: '/', texto: 'Tentar de novo'),
+  );
+
   /// Uma página só com um recado e, se couber, para onde ir.
   Future<void> _enviarAviso(
     HttpRequest req, {
@@ -2196,7 +2281,12 @@ class ServidorPainel {
     ({String href, String texto})? link,
   }) => _enviarHtml(
     req,
-    renderizarPaginaAviso(titulo: titulo, texto: texto, link: link),
+    renderizarPaginaAviso(
+      titulo: titulo,
+      texto: texto,
+      link: link,
+      appInstalavel: online,
+    ),
     status: status,
     jaTemApp: true,
   );

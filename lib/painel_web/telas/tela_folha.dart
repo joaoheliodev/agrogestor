@@ -61,9 +61,8 @@ void renderizarAbaFolha(StringBuffer buffer, DadosTelaFolha tela) {
         buffer,
         titulo: 'A folha não abre no painel do computador',
         textoHtml:
-            'Aqui não há senha, e qualquer pessoa neste computador veria os '
-            'salários. Abra pelo endereço do SystemAgro na internet, entrando '
-            'como o dono.',
+            'A folha tem salários e só abre pelo endereço do SystemAgro na '
+            'internet, entrando como o dono.',
       );
     case EstadoTelaFolha.soDono:
       final dono = tela.dono?.trim() ?? '';

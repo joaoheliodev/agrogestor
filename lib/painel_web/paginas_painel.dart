@@ -59,7 +59,10 @@ String renderizarPaginaPainel(DadosTelaPainel dados) {
   final buffer = StringBuffer();
   _cabeca(buffer, dados, titulo: titulo, linha: linha);
   _avisos(buffer, dados);
-  if (dados.talhoes.isEmpty && dados.insumos.isEmpty && !dados.online) {
+  if (dados.talhoes.isEmpty &&
+      dados.insumos.isEmpty &&
+      !dados.online &&
+      !dados.statusBanco.conectadoAoBanco) {
     _primeiraVez(buffer);
   }
   _tela(buffer, dados);
