@@ -31,6 +31,7 @@ BANCO=(
   banco/contagem_equipamentos_fotos.sql
   banco/calda_total.sql
   banco/receita_celular.sql
+  banco/preco_insumo.sql
   banco/equipe_perfil.sql
   banco/folha.sql
 )

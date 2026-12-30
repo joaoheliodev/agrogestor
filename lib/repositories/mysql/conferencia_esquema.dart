@@ -298,6 +298,7 @@ const List<PecaDoBanco> pecasDoBanco = [
     'receita do produto',
     coluna: 'receita',
   ),
+  PecaDoBanco('preco_insumo', 'preco_insumo.sql', 'preço dos produtos'),
   PecaDoBanco(
     'pessoa_equipe',
     'equipe_perfil.sql',

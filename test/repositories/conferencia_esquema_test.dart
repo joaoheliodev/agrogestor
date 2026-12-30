@@ -193,6 +193,14 @@ void main() {
     expect(falta.obrigatoria, isTrue);
   });
 
+  test('banco sem o preço dos produtos: pede o preco_insumo.sql', () {
+    final b = _bancoSem({'preco_insumo'});
+    final falta = pecasQueFaltam(b.tabelas, b.colunas).single;
+    expect(falta.script, 'preco_insumo.sql');
+    // Sem ela a aba Preço dá erro: o instalador precisa parar antes.
+    expect(falta.obrigatoria, isTrue);
+  });
+
   test('banco sem a receita do celular: pede o receita_celular.sql', () {
     final b = _bancoSem({
       'lancamento_campo.calda_total_l',

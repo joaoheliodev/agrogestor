@@ -207,6 +207,7 @@ class LeitorConsultaMysql {
     'banco_lancamento': 'Saída do banco',
     'gasto_anexo': 'Recibo',
     'contagem_galpao': 'Contagem do galpão',
+    'preco_insumo': 'Preço do produto',
     'atestado': 'Atestado',
   };
 

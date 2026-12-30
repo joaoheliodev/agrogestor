@@ -2,6 +2,8 @@
 
 ### Adicionado
 
+- **Aba Preço (30/12/2026):** em **Relatórios**, só no painel. A secretária escreve o preço por litro ou por quilo de cada produto, e a tela mostra quanto cada talhão gastou em reais, no total e por hectare, na safra e na área escolhidas. É opcional e temporária: nada mais no sistema usa esses preços. Produto sem preço fica fora da soma, e a tela diz quais faltam. Precisa de `banco/preco_insumo.sql`, que só acrescenta. Guia em `docs/preco/LEIA-ME.md`.
+
 - **Receita no celular e talhões de áreas diferentes (30/12/2026):** precisa de `banco/receita_celular.sql`, que só acrescenta: o site antigo continua abrindo o banco.
   - **Receita de cada produto:** o funcionário escreve quanto vai a cada 1.000 ou 100 litros de água e o total de calda, e o celular diz quanto produto dá. **Quanto gastou no total** se preenche com essa conta, até ele escrever outro número. Tudo é opcional.
   - **Na aprovação** (computador e celular), o total de calda e a receita já vêm escritos, e a tela diz quanto a receita pedia e quanto foi gasto. A dose pedida sai da receita, a não ser que o administrador escreva outra.

@@ -242,6 +242,7 @@ const tabelasParaLimpar = <TabelaDeDados>[
   TabelaDeDados('talhao', 'talhões'),
   TabelaDeDados('area', 'áreas'),
   TabelaDeDados('contagem_galpao', 'contagens do galpão'),
+  TabelaDeDados('preco_insumo', 'preços dos produtos'),
   TabelaDeDados('insumo', 'insumos'),
   TabelaDeDados('aplicador', 'aplicadores'),
 ];

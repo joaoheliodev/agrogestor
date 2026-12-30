@@ -99,7 +99,7 @@ await caso('o menu fica à esquerda, de alto a baixo, com todas as telas', async
   });
   igual([m.esquerda, m.altura, m.aoLado, m.botao], [true, true, true, false], 'posição');
   igual(m.telas, ['Início', 'Aprovações', 'Nova aplicação', 'Serviços', 'Colheita', 'Histórico',
-    'Estoque', 'Compras e notas', 'Talhão e safra', 'Desperdício', 'Gastos', 'Cadastros', 'Equipe',
+    'Estoque', 'Compras e notas', 'Talhão e safra', 'Preço', 'Desperdício', 'Gastos', 'Cadastros', 'Equipe',
     'Correções', 'Parâmetros', 'Cópia dos dados', 'Ajuda'], 'telas');
   igual(m.atual, 'Estoque', 'tela atual');
 });
@@ -127,7 +127,7 @@ await caso('clique por clique: toda tela abre pelo menu e chega com só o grupo 
     endereco: a.getAttribute('href'),
     grupo: a.closest('details')?.querySelector('summary').textContent.trim(),
   })));
-  igual(telas.length, 17, 'telas no menu');
+  igual(telas.length, 18, 'telas no menu');
   for (const { nome, endereco, grupo } of telas) {
     await pa.goto(PAINEL + '/');
     if (grupo) await grupoDoMenu(pa, grupo).click();
@@ -854,6 +854,47 @@ await caso('dois equipamentos: a secretária aprova o que veio do celular', asyn
   verdade(/Trator Valtra: 2 ha com 400 L \(200 L\/ha\)/.test(await pa.innerText('.cc-main')), 'sem a divisão no Histórico');
 });
 
+await caso('preço: escreve por litro, a área escolhida continua e o talhão mostra os reais', async () => {
+  await pa.goto(PAINEL + '/?aba=preco');
+  await pa.selectOption('#pr_area', { index: 1 });
+  await Promise.all([pa.waitForNavigation(), pa.click('button:text-is("Mostrar")')]);
+  const area = new URL(pa.url()).searchParams.get('area_id');
+  const linha = pa.locator('tr', { hasText: 'Chico1' });
+  verdade(/sem preço/.test(await linha.innerText()), await linha.innerText());
+  await foto(pa, 'preco-sem-preco');
+  // Só o produto usado fica à vista: os outros esperam em "Outros produtos".
+  const campo = pa.locator('#precos input[inputmode=decimal]:visible');
+  igual(await campo.count(), 1, 'campos à vista');
+  const quanto = Number((await linha.innerText()).match(/: ([\d.,]+) L/)[1].replace(',', '.'));
+
+  await campo.fill('45,9');
+  const url = await mandar('Salvar preços');
+  verdade(/ok=/.test(url), url);
+  const depois = new URL(pa.url()).searchParams;
+  igual([depois.get('aba'), depois.get('area_id')], ['preco', area], 'a tela depois de salvar');
+  igual(await campo.inputValue(), '45,90', 'o preço guardado');
+  const reais = (quanto * 45.9).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }).replace(/\s/g, ' ');
+  const texto = (await linha.innerText()).replace(/\s+/g, ' ');
+  verdade(texto.includes(reais) && !/sem preço/.test(texto), `esperava ${reais} em: ${texto}`);
+  await foto(pa, 'preco');
+});
+
+await caso('preço: vírgula esquecida volta escrita e pede "Conferi"; apagar tira o preço', async () => {
+  const campo = pa.locator('#precos input[inputmode=decimal]:visible');
+  await campo.fill('4590');
+  verdade(/erro=/.test(await mandar('Salvar preços')), 'guardou sem perguntar');
+  igual(await campo.inputValue(), '4590', 'o que foi escrito');
+  igual(await pa.locator('#precos input[name=confirmado]').isChecked(), false, '"Conferi" já veio marcado');
+  await foto(pa, 'preco-conferi');
+  await campo.fill('');
+  verdade(/ok=/.test(await mandar('Salvar preços')), pa.url());
+  igual(await campo.inputValue(), '', 'o preço não saiu');
+  verdade(/sem preço/.test(await pa.locator('tr', { hasText: 'Chico1' }).innerText()), 'o gasto continuou');
+  // Fica com preço, para a tela estreita ser medida com os reais.
+  await campo.fill('45,9');
+  verdade(/ok=/.test(await mandar('Salvar preços')), pa.url());
+});
+
 await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o lado', async () => {
   const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: TELAS ? 2 : 1 });
   const mob = await ctxMob.newPage();
@@ -877,6 +918,7 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
     '/?aba=aprovacoes',
     '/?aba=estoque',
     '/?aba=consumo',
+    '/?aba=preco',
     '/?aba=desperdicio',
     '/?aba=historico',
     ...['areas', 'talhoes', 'produtos', 'equipamentos', 'servicos'].map((v) => '/?aba=cadastros&ver=' + v),

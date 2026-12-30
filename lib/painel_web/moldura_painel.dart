@@ -89,6 +89,7 @@ const List<GrupoMenu> gruposDoMenu = [
     titulo: 'Relatórios',
     itens: [
       (codigo: 'consumo', rotulo: 'Talhão e safra', href: '/?aba=consumo'),
+      (codigo: 'preco', rotulo: 'Preço', href: '/?aba=preco'),
       (codigo: 'desperdicio', rotulo: 'Desperdício', href: '/?aba=desperdicio'),
     ],
   ),

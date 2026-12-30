@@ -147,6 +147,7 @@ void main() {
     for (final aba in [
       'estoque',
       'consumo',
+      'preco',
       'desperdicio',
       'historico',
       'cadastros',

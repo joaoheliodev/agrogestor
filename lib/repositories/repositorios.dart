@@ -7,6 +7,8 @@ import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/equipe/presenca.dart';
 import 'package:caderno_fazenda/galpao/contagem_galpao.dart';
 import 'package:caderno_fazenda/galpao/contagem_repository_mysql.dart';
+import 'package:caderno_fazenda/preco/preco_insumo.dart';
+import 'package:caderno_fazenda/preco/preco_insumo_repository_mysql.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/area_repository.dart';
@@ -72,6 +74,9 @@ class Repositorios {
   /// O que a pessoa contou de cada produto no galpão.
   final ContagemRepository contagens;
 
+  /// O preço de cada produto, da aba Preço.
+  final PrecoInsumoRepository precos;
+
   /// Trilha local de alterações quando o app roda sem MySQL.
   final AuditoriaMemoria auditoria;
 
@@ -98,6 +103,7 @@ class Repositorios {
     this.avisoOffline,
     EstoqueMemoria? entradasEstoque,
     ContagemRepository? contagens,
+    PrecoInsumoRepository? precos,
     AuditoriaMemoria? auditoria,
     this.leitorConsultaMysql,
     this._banco,
@@ -111,6 +117,7 @@ class Repositorios {
        balanca = balanca ?? BalancaRepositoryMemoria(),
        entradasEstoque = entradasEstoque ?? EstoqueMemoria(),
        contagens = contagens ?? ContagemRepositoryMemoria(),
+       precos = precos ?? PrecoInsumoRepositoryMemoria(),
        auditoria = auditoria ?? AuditoriaMemoria() {
     if ((servicos, pessoas) case (
       final ServicoRepositoryMemoria servicos,
@@ -169,6 +176,7 @@ class Repositorios {
       colheita: ColheitaRepositoryMysql(banco),
       balanca: BalancaRepositoryMysql(banco),
       contagens: ContagemRepositoryMysql(banco),
+      precos: PrecoInsumoRepositoryMysql(banco),
       leitorConsultaMysql: LeitorConsultaMysql(banco),
       banco: banco,
     );
