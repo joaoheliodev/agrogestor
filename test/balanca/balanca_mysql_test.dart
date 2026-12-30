@@ -288,7 +288,8 @@ void main() {
               numeros: [for (var j = 0; j < 15; j++) sorteio.nextInt(200)],
               pessoa: sorteio.nextInt(7),
               talhao: sorteio.nextInt(5),
-              oQue: sorteio.nextInt(4),
+              oQue: sorteio.nextInt(5),
+              peso: (100 + sorteio.nextInt(6000)) / 100,
             ),
         ];
 
@@ -324,7 +325,13 @@ void main() {
                 talhao: s.oQue == 1
                     ? c.talhoes.values.elementAt(s.talhao)
                     : null,
-                naConta: s.oQue < 2 ? null : s.oQue == 2,
+                peso: s.oQue == 4 ? s.peso : null,
+                naConta: switch (s.oQue) {
+                  2 => true,
+                  3 => false,
+                  _ => null,
+                },
+                confirmado: true,
               );
             } on DadoInvalidoException {
               // Pôr na conta o que já está nela, por exemplo.

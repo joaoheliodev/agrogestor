@@ -336,6 +336,36 @@ await caso('tirar da colheita e pôr de volta', async () => {
   verdade(!(await tela.pesagens().first().innerText()).includes('Fora da colheita'), 'continuou fora');
 });
 
+await caso('o peso do alqueire estava errado: troca, e a conta acompanha', async () => {
+  const doJose = async () => {
+    await abrirArquivo(1);
+    await filtrar('pessoa_id', 'José Teste Filho');
+  };
+  const mudar = async (peso) => {
+    await pc.click('text=Marcar todos');
+    await pc.fill('#cor_peso', peso);
+    await pc.fill('#cor_motivo', 'O peso ficou o do outro talhão');
+    await tela.mandar('Salvar correção');
+  };
+  await doJose();
+  // 301,5 kg a 32 e 96,5 kg a 30.
+  igual(await tela.pesagens().count(), 2, 'pesagens do José');
+  await mudar('32');
+  contem(await tela.aviso(), '1 pesagem corrigida.');
+  await doJose();
+  const trocada = tela.pesagens().filter({ hasText: 'na balança, 30 kg' });
+  igual(await trocada.count(), 1, 'pesagem com o peso trocado');
+  contem(limpo(await trocada.innerText()), '3,02 32 kg cada na balança, 30 kg');
+  await foto(pc, 'balanca-7-peso-certo');
+
+  // Vírgula no lugar errado: pergunta antes.
+  await mudar('3,2');
+  contem(await tela.aviso(), '3,2 kg é fora do comum');
+  verdade(await pc.locator('text=Conferi, está certo').isVisible(), 'não perguntou');
+  await doJose();
+  igual(await trocada.count(), 1, 'gravou o que era para perguntar');
+});
+
 /** Paga em dinheiro tudo o que [nome] tem para receber. */
 async function pagar(nome) {
   await tela.abrir('ver=acerto');

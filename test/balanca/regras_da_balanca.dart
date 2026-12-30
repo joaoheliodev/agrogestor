@@ -510,6 +510,77 @@ void regrasDaBalanca({
       );
     });
 
+    test('troca o peso do alqueire e refaz a conta', () async {
+      await c.medida(jabuticaba, valor: 30);
+      // A de 245,5 kg já era de 32: só a de 260 kg muda.
+      expect(
+        await c.corrigir(id, [102, 106], peso: 32, motivo: 'Peso do dia'),
+        1,
+      );
+
+      expect(await colheu('Beltrano'), [
+        (10, jabuticaba.id, 505.5, 15.8),
+        (11, laranjeira.id, 610.5, 18.5),
+      ]);
+      expect((await c.linhasDe('Beltrano')).first.producao.valor, 474);
+      expect((await c.linhasDe('Beltrano')).first.producao.pesoAlqueireKg, 32);
+      expect(await total(), (3968.0, 129.83));
+      expect((await c.repos.balanca.buscar(id))!.soma.alqueires, 129.83);
+      final p = await c.pesagem(id, 106);
+      expect((p.pesoAlqueireKg, p.alqueires), (32, 8.13));
+      expect(p.motivo, 'Peso do dia');
+      expect((await c.pesagem(id, 102)).motivo, isNull);
+
+      // O que a balança escreveu fica, e o mesmo arquivo não tem nada de novo.
+      expect(p.pesagem.pesoAlqueireKg, 26);
+      final previa = await c.balanca.previa(c.exemplo);
+      expect(previa.novas, isEmpty);
+      expect(previa.diferentes, isEmpty);
+
+      expect(await c.corrigir(id, [106], peso: 26), 1);
+      expect(await total(), (3968.0, 131.7));
+    });
+
+    test('o peso corrigido vai junto para a outra pessoa', () async {
+      await c.corrigir(id, [106], peso: 32);
+      await c.corrigir(id, [106], pessoa: c.pessoas['Conceição']);
+      expect(await colheu('Conceição'), [
+        (10, jabuticaba.id, 260.0, 8.13),
+        (11, morro.id, 539.0, 18.97),
+      ]);
+      // Também sai da conta e volta com ele.
+      await c.corrigir(id, [106], naConta: false);
+      await c.corrigir(id, [106], naConta: true);
+      expect((await c.pesagem(id, 106)).alqueires, 8.13);
+      expect(await total(), (3968.0, 129.83));
+    });
+
+    test('peso do alqueire: duas casas, e o absurdo não entra', () async {
+      await c.corrigir(id, [106], peso: 31.255);
+      final p = await c.pesagem(id, 106);
+      expect((p.pesoAlqueireKg, p.alqueires), (31.26, 8.32));
+
+      for (final (peso, trecho) in [
+        (0.99, 'pelo menos 1 quilo'),
+        (0.0, 'pelo menos 1 quilo'),
+        (-32.0, 'pelo menos 1 quilo'),
+        (10000.0, 'grande demais'),
+        (1e300, 'grande demais'),
+      ]) {
+        await expectLater(
+          c.corrigir(id, [106], peso: peso, confirmado: true),
+          recusa(trecho),
+        );
+      }
+      await expectLater(
+        c.corrigir(id, [106], peso: 3.2),
+        pergunta('3,2 kg é fora do comum'),
+      );
+      expect((await c.pesagem(id, 106)).pesoAlqueireKg, 31.26);
+      await c.corrigir(id, [106], peso: 3.2, confirmado: true);
+      expect((await c.pesagem(id, 106)).alqueires, 81.25);
+    });
+
     test('tira da conta e põe de volta', () async {
       expect(
         await c.corrigir(id, [116], naConta: false, motivo: 'Pesou de novo'),
@@ -616,6 +687,22 @@ void regrasDaBalanca({
         recusa('mudou depois que você abriu a tela'),
       );
       expect((await c.pesagem(id, 109)).talhaoId, seteCima.id);
+
+      final outra = await c.pesagem(id, 106);
+      await c.corrigir(id, [106], peso: 32);
+      await expectLater(
+        c.balanca.corrigir(
+          CorrecaoDaBalanca(
+            importacaoId: id,
+            marcadas: {outra.id!: retratoDaPesagem(outra)},
+            pesoAlqueireKg: 30,
+            motivo: 'x',
+          ),
+          por: 'Outra',
+        ),
+        recusa('mudou depois que você abriu a tela'),
+      );
+      expect((await c.pesagem(id, 106)).pesoAlqueireKg, 32);
     });
 
     test('quem já recebeu não perde nem ganha pesagem', () async {
@@ -633,6 +720,7 @@ void regrasDaBalanca({
       for (final errada in [
         () => c.corrigir(id, [106], pessoa: jose),
         () => c.corrigir(id, [106], talhao: morro),
+        () => c.corrigir(id, [106], peso: 32),
         () => c.corrigir(id, [102], naConta: false),
         () => c.corrigir(id, [105], pessoa: c.pessoas['Beltrano']),
       ]) {
@@ -658,6 +746,19 @@ void regrasDaBalanca({
         (10, jabuticaba.id, 110.0, 3.44),
         (10, jabuticaba.id, null, 12.0),
       ]);
+
+      // Mudar só o peso não pergunta de novo, e pôr de volta pergunta.
+      await c.corrigir(id, [104], peso: 30);
+      await c.corrigir(id, [104], naConta: false);
+      await expectLater(
+        c.corrigir(id, [104], naConta: true),
+        pergunta('já tem colheita anotada'),
+      );
+      // As duas dúvidas vêm juntas: quem confere responde pelas duas.
+      await expectLater(
+        c.corrigir(id, [104], naConta: true, peso: 3),
+        pergunta('3 kg é fora do comum; essa pessoa já tem colheita anotada'),
+      );
     });
 
     test('"nos próximos" troca quem é o nome da balança', () async {

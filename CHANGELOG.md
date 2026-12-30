@@ -15,6 +15,7 @@
   - **Colheita > Balança** lê o arquivo que a balança exporta. A tela mostra o que tem nele, a secretária diz quem é cada um e qual é cada talhão, e a colheita do período entra de uma vez. Nos arquivos seguintes, quem já foi dito vem certo.
   - Os alqueires saem de cada pesagem, com o peso do alqueire daquela hora. Mudar **Peso e valor** só muda o valor em reais.
   - A mesma pesagem não entra duas vezes, e a colheita que já estava anotada à mão ou pelo celular pergunta antes de somar.
+  - Quando pagam com um peso de alqueire diferente do que a balança escreveu, a secretária marca as pesagens e escreve o peso certo. A tela mostra os dois.
   - Pesagem no nome errado se corrige com o motivo, e o arquivo inteiro pode ser desfeito. Quem já recebeu não muda sem desfazer o acerto.
   - O aviso de que falta o valor do alqueire abre **Peso e valor** no dia em que falta, e não mais no de hoje, também no acerto.
 

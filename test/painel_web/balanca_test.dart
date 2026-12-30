@@ -133,6 +133,7 @@ void main() {
       expect(tela, contains('Nada foi guardado ainda.'));
       expect(tela, contains('<dt>Pesagens</dt><dd>16</dd>'));
       expect(tela, contains('<dt>Alqueires</dt><dd>131,7</dd>'));
+      expect(tela, contains('>26 a 32&nbsp;kg</td>'));
       expect(tela, contains('BOA VISTA JABUT'));
       expect(await lancamentos(), 0);
       expect(await repos.balanca.contarImportacoes(), 0);
@@ -541,6 +542,54 @@ void main() {
       );
     });
 
+    test('troca o peso do alqueire e mostra o que era', () async {
+      final id = (await guardar()).queryParameters['arquivo']!;
+      final jabuticaba = c.talhoes['Usuario 3']!;
+      String pagina([String mais = '']) =>
+          '/?aba=colheita&ver=balanca&arquivo=$id$mais';
+      expect(await painel.abrir(pagina()), contains('>26 a 32&nbsp;kg</td>'));
+
+      Future<Uri> mudar(String peso, {bool conferi = false}) async =>
+          painel.mandar('colheita/balanca-corrigir', {
+            'arquivo': id,
+            'pesagem': caixas(
+              await painel.abrir(pagina('&talhao_id=${jabuticaba.id}')),
+            ),
+            'peso_certo': peso,
+            'motivo': 'O dia foi de um peso só',
+            if (conferi) 'confirmado': 'sim',
+          });
+
+      // 32 já era o peso de seis das oito.
+      expect(
+        (await mudar('32')).queryParameters['ok'],
+        '2 pesagens corrigidas.',
+      );
+      final tela = await painel.abrir(pagina());
+      expect(tela, contains('>32&nbsp;kg</td>'));
+      expect(tela, contains('na&nbsp;balança, 26&nbsp;kg'));
+      expect(
+        (await repos.colheita.porTalhao(_tudo))[jabuticaba.id]!.alqueires,
+        44.75,
+      );
+
+      expect(
+        (await mudar('trinta')).queryParameters['erro'],
+        'Número inválido no peso do alqueire: "trinta". Escreva como 31,5.',
+      );
+      final duvida = await mudar('3,2');
+      expect(
+        duvida.queryParameters['erro'],
+        startsWith('Peso do alqueire: 3,2 kg é fora do comum. Se está certo,'),
+      );
+      expect(await painel.abrir('$duvida'), contains('Conferi, está certo'));
+      await mudar('3,2', conferi: true);
+      expect(
+        (await repos.colheita.porTalhao(_tudo))[jabuticaba.id]!.alqueires,
+        greaterThan(400),
+      );
+    });
+
     test('tira da colheita e põe de volta', () async {
       final id = (await guardar()).queryParameters['arquivo']!;
       Future<Uri> mudar(String conta) async =>
@@ -586,7 +635,8 @@ void main() {
       );
       expect(
         await erro({'pesagem': caixas(tela).first, 'motivo': 'x'}),
-        startsWith('Correção: escolha a pessoa ou o talhão certo'),
+        'Correção: escolha a pessoa ou o talhão certo, escreva o peso do '
+        'alqueire ou diga se a pesagem conta.',
       );
       expect(
         await erro({

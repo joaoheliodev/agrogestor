@@ -15,15 +15,22 @@ import 'package:caderno_fazenda/servicos/servico.dart';
 double alqueiresDaPesagem(Pesagem pesagem) =>
     alqueiresDosQuilos(pesagem.liquidoKg, pesagem.pesoAlqueireKg);
 
+/// A [guardada] com 1 alqueire pesando [pesoKg], e os alqueires dessa conta.
+PesagemGuardada comPesoDoAlqueire(PesagemGuardada guardada, double pesoKg) =>
+    guardada.com(
+      pesoAlqueireKg: pesoKg,
+      alqueires: alqueiresDosQuilos(guardada.pesagem.liquidoKg, pesoKg),
+    );
+
 /// O que a pessoa [pessoaId] colheu em um talhão e dia, somando as [pesagens]
 /// dela. O peso do alqueire é a média delas.
 ProducaoPessoa producaoDaBalanca(int pessoaId, List<PesagemGuardada> pesagens) {
   final (:quilos, :alqueires, pesagens: _, pessoas: _) = somarGuardadas(
     pesagens,
   );
-  final pesos = [for (final p in pesagens) p.pesagem.pesoAlqueireKg]..sort();
+  final pesos = [for (final p in pesagens) p.pesoAlqueireKg]..sort();
   // Num peso muito pequeno a conta não passa de 0,01 alqueire, e a divisão
-  // daria um peso que a balança nunca marcou.
+  // daria um peso que nenhuma pesagem tem.
   final media = (quilos / alqueires).clamp(pesos.first, pesos.last);
   return ProducaoPessoa(
     pessoaId: pessoaId,

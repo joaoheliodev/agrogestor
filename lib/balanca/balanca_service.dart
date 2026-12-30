@@ -5,6 +5,7 @@ import 'package:caderno_fazenda/balanca/previa_balanca.dart';
 import 'package:caderno_fazenda/campo/lancamento_campo.dart';
 import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/colheita/contas_colheita.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
 import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
@@ -12,6 +13,7 @@ import 'package:caderno_fazenda/logica/limites_de_bom_senso.dart';
 import 'package:caderno_fazenda/logica/retrato.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
 import 'package:caderno_fazenda/servicos/servico.dart';
@@ -57,6 +59,7 @@ List<Object?> _partes(PesagemGuardada p) => [
   p.id,
   p.pessoaId,
   p.talhaoId,
+  p.pesoAlqueireKg,
   p.naConta,
 ];
 
@@ -73,6 +76,10 @@ class CorrecaoDaBalanca {
   final Map<int, String> marcadas;
   final int? pessoaId;
   final int? talhaoId;
+
+  /// Quanto pesou 1 alqueire de verdade. A fazenda às vezes deixa na balança o
+  /// último peso, até de outro talhão.
+  final double? pesoAlqueireKg;
   final bool? naConta;
   final String motivo;
 
@@ -85,6 +92,7 @@ class CorrecaoDaBalanca {
     required this.marcadas,
     this.pessoaId,
     this.talhaoId,
+    this.pesoAlqueireKg,
     this.naConta,
     required this.motivo,
     this.nosProximos = false,
@@ -234,6 +242,7 @@ class BalancaService {
       pesagens.add(
         PesagemGuardada(
           pesagem: pesagem,
+          pesoAlqueireKg: pesagem.pesoAlqueireKg,
           alqueires: alqueiresDaPesagem(pesagem),
           pessoaId: pessoaId,
           talhaoId: talhaoId,
@@ -451,8 +460,8 @@ class BalancaService {
     return aberto;
   }
 
-  /// Corrige as pesagens marcadas: troca a pessoa ou o talhão, tira da conta
-  /// ou põe de volta. Devolve quantas mudaram.
+  /// Corrige as pesagens marcadas: troca a pessoa, o talhão ou o peso do
+  /// alqueire, tira da conta ou põe de volta. Devolve quantas mudaram.
   ///
   /// Quem já recebeu não muda: nem perde nem ganha pesagem naquele dia e
   /// talhão.
@@ -471,10 +480,13 @@ class BalancaService {
     _conferirPagas(aberto, mudadas);
 
     final importacao = aberto.importacao;
-    if (!confirmado) {
-      await _conferirAnotadas(importacao, mudadas.values);
-    }
     final antes = {for (final p in aberto.pesagens) p.id!: p};
+    if (!confirmado) {
+      await _perguntarSobre(correcao, importacao, [
+        for (final MapEntry(key: id, value: depois) in mudadas.entries)
+          (antes: antes[id]!, depois: depois),
+      ]);
+    }
     final servicos = {
       for (final p in aberto.pesagens) ?_lugarDe(p): p.servicoId!,
     };
@@ -539,6 +551,7 @@ class BalancaService {
       throw DadoInvalidoException('pesagens', 'marque pelo menos uma');
     }
     final CorrecaoDaBalanca(:pessoaId, :talhaoId, :naConta) = correcao;
+    final peso = _pesoCerto(correcao.pesoAlqueireKg);
     if (pessoaId != null &&
         await _repos.pessoas.buscarPorId(pessoaId) == null) {
       throw DadoInvalidoException('pessoa', 'escolha alguém da lista');
@@ -555,13 +568,16 @@ class BalancaService {
               'salvo; confira e corrija de novo',
         );
       }
-      final depois = antes.com(
+      var depois = antes.com(
         pessoaId: pessoaId,
         talhaoId: talhaoId,
         naConta: naConta,
         motivo: motivo,
         mudadaPor: por,
       );
+      if (peso != null) {
+        depois = comPesoDoAlqueire(depois, peso);
+      }
       // O da pesagem pode ter saído do cadastro enquanto ela não contava.
       if ((talhaoId != null || depois.naConta) &&
           !talhoes.contains(depois.talhaoId)) {
@@ -574,12 +590,28 @@ class BalancaService {
     if (mudadas.isEmpty) {
       throw DadoInvalidoException(
         'correção',
-        pessoaId == null && talhaoId == null && naConta == null
-            ? 'escolha a pessoa ou o talhão certo, ou diga se a pesagem conta'
+        pessoaId == null && talhaoId == null && peso == null && naConta == null
+            ? 'escolha a pessoa ou o talhão certo, escreva o peso do alqueire '
+                  'ou diga se a pesagem conta'
             : 'as pesagens marcadas já estão assim',
       );
     }
     return mudadas;
+  }
+
+  /// O [peso] com duas casas, como o banco guarda.
+  static double? _pesoCerto(double? peso) {
+    if (peso == null) {
+      return null;
+    }
+    final certo = centesimos(peso) / 100;
+    if (certo < 1) {
+      throw DadoInvalidoException('peso do alqueire', 'use pelo menos 1 quilo');
+    }
+    if (certo > 9999.99) {
+      throw DadoInvalidoException('peso do alqueire', 'número grande demais');
+    }
+    return certo;
   }
 
   static void _conferirPagas(
@@ -604,23 +636,42 @@ class BalancaService {
     }
   }
 
-  /// A pessoa certa já podia ter a colheita anotada à mão.
-  Future<void> _conferirAnotadas(
+  /// O que é possível, mas quase sempre é engano: o peso do alqueire fora do
+  /// comum, e a pessoa certa que já tinha a colheita anotada à mão.
+  Future<void> _perguntarSobre(
+    CorrecaoDaBalanca correcao,
     ImportacaoBalanca importacao,
-    Iterable<PesagemGuardada> mudadas,
+    List<({PesagemGuardada antes, PesagemGuardada depois})> mudadas,
   ) async {
-    final anotadas = {
-      for (final l in await _anotadas(
-        importacao.primeiroDia,
-        importacao.ultimoDia,
-      ))
-        (pessoaId: l.producao.pessoaId, talhaoId: l.talhaoId, dia: l.data),
+    final peso = correcao.pesoAlqueireKg;
+    final chegaram = {
+      for (final (:antes, :depois) in mudadas)
+        if (depois.naConta &&
+            !(antes.naConta && _colheitaDe(antes) == _colheitaDe(depois)))
+          _colheitaDe(depois),
     };
-    if (mudadas.any((p) => p.naConta && anotadas.contains(_colheitaDe(p)))) {
-      throw ValorForaDoComumException(
-        'colheita',
-        'essa pessoa já tem colheita anotada fora da balança nesse dia e '
+    final jaTinha =
+        chegaram.isNotEmpty &&
+        (await _anotadas(importacao.primeiroDia, importacao.ultimoDia)).any(
+          (l) => chegaram.contains((
+            pessoaId: l.producao.pessoaId,
+            talhaoId: l.talhaoId,
+            dia: l.data,
+          )),
+        );
+    final perguntas = {
+      if (peso != null &&
+          (peso < pesoAlqueireMinimoComum || peso > pesoAlqueireMaximoComum))
+        'peso do alqueire': '${quantidadeBr(peso, 2)} kg é fora do comum',
+      if (jaTinha)
+        'colheita':
+            'essa pessoa já tem colheita anotada fora da balança nesse dia e '
             'talhão; confirme só se for outra',
+    };
+    if (perguntas.isNotEmpty) {
+      throw ValorForaDoComumException(
+        perguntas.keys.first,
+        perguntas.values.join('; '),
       );
     }
   }

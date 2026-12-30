@@ -114,7 +114,7 @@ class ArquivoDaBalanca extends ParteDaColheita {
 <section aria-labelledby="titulo-balanca-dia">
   <div class="cc-table-header"><h2 id="titulo-balanca-dia">Por dia e talhão</h2></div>
   <div class="cc-table-scroll${grupos.length > 12 ? ' cc-lista-alta' : ''}"><table class="cc-tabela"><thead><tr>
-    <th>Dia</th><th>Talhão</th><th class="cc-num cc-hide-mobile">Pessoas</th><th class="cc-num">Alqueires</th></tr></thead><tbody>''',
+    <th>Dia</th><th>Talhão</th><th class="cc-num cc-hide-mobile">Pessoas</th><th class="cc-num cc-hide-mobile">1 alqueire</th><th class="cc-num">Alqueires</th></tr></thead><tbody>''',
     );
     final ordem = grupos.keys.toList()
       ..sort(
@@ -125,12 +125,14 @@ class ArquivoDaBalanca extends ParteDaColheita {
       );
     for (final chave in ordem) {
       final (dia, talhaoId) = chave;
-      final soma = somarGuardadas(grupos[chave]!);
+      final pesagens = grupos[chave]!;
+      final soma = somarGuardadas(pesagens);
       final nome = _nomeDoTalhao(talhaoId);
       buffer.writeln(
         '<tr><td>${formatarData(dia)}</td>'
         '<td><a href="${_link(dia: dia, talhaoId: talhaoId)}" aria-label="Ver as pesagens de ${esc(nome)}, ${formatarData(dia)}"><strong>${esc(nome)}</strong></a></td>'
         '<td class="cc-num cc-hide-mobile">${soma.pessoas}</td>'
+        '<td class="cc-num cc-hide-mobile">${pesoDoAlqueire([for (final p in pesagens) p.pesoAlqueireKg])}</td>'
         '<td class="cc-num">${quantidadeBr(soma.alqueires, 2)}<small>${quantidadeBr(soma.quilos, 2)}&nbsp;kg</small></td></tr>',
       );
     }
@@ -282,7 +284,8 @@ class ArquivoDaBalanca extends ParteDaColheita {
       '<span>${esc(nome)}<small>${esc(naBalanca)}</small></span></label></td>'
       '<td>${esc(_nomeDoTalhao(p.talhaoId))} $situacao</td>'
       '<td class="cc-num" data-rotulo="Quilos">${quantidadeBr(pesagem.liquidoKg, 2)}</td>'
-      '<td class="cc-num" data-rotulo="Alqueires">${quantidadeBr(p.alqueires, 2)}<small>${quantidadeBr(pesagem.pesoAlqueireKg, 2)}&nbsp;kg&nbsp;cada</small></td></tr>',
+      '<td class="cc-num" data-rotulo="Alqueires">${quantidadeBr(p.alqueires, 2)}<small>${quantidadeBr(p.pesoAlqueireKg, 2)}&nbsp;kg&nbsp;cada</small>'
+      '${p.pesoAlqueireKg == pesagem.pesoAlqueireKg ? '' : '<small>na&nbsp;balança, ${quantidadeBr(pesagem.pesoAlqueireKg, 2)}&nbsp;kg</small>'}</td></tr>',
     );
   }
 
@@ -302,6 +305,10 @@ class ArquivoDaBalanca extends ParteDaColheita {
     <select id="cor_talhao" class="cc-select" name="talhao_certo"><option value="">Não mudar</option>${opcoesDeTalhao(talhoes.values, escolhido: null)}</select>
   </div>
   <div class="cc-field">
+    <label class="cc-label" for="cor_peso">Peso certo de 1 alqueire (kg)</label>
+    <input id="cor_peso" class="cc-input" type="text" inputmode="decimal" name="peso_certo" autocomplete="off" placeholder="Não mudar">
+  </div>
+  <div class="cc-field">
     <label class="cc-label" for="cor_conta">Entra na colheita?</label>
     <select id="cor_conta" class="cc-select" name="conta">${opcoesFixas({'': 'Não mudar', 'tirar': 'Tirar da colheita', if (temDeFora) 'voltar': 'Pôr de volta na colheita'}, '')}</select>
   </div>
@@ -309,8 +316,8 @@ class ArquivoDaBalanca extends ParteDaColheita {
     <label class="cc-label" for="cor_motivo">Motivo</label>
     <input id="cor_motivo" class="cc-input" type="text" name="motivo" maxlength="255" autocomplete="off" required>
   </div>
-  <label class="cc-check-card"><input type="checkbox" name="nos_proximos" value="sim"><span>Já vir assim nos próximos arquivos</span></label>
-  ${caixaConferi(mostrar: pedirConferencia, texto: 'Conferi, é outra colheita')}
+  <label class="cc-check-card"><input type="checkbox" name="nos_proximos" value="sim"><span>Já vir com essa pessoa e esse talhão nos próximos arquivos</span></label>
+  ${caixaConferi(mostrar: pedirConferencia, texto: 'Conferi, está certo')}
   <button type="submit" class="cc-btn cc-btn--principal">Salvar correção</button>
 </aside>''');
   }

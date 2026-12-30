@@ -252,6 +252,12 @@ const List<PecaDoBanco> pecasDoBanco = [
     coluna: 'id_importacao_balanca',
   ),
   PecaDoBanco('pesagem_balanca', 'balanca.sql', 'pesagens da balança'),
+  PecaDoBanco(
+    'pesagem_balanca',
+    'balanca.sql',
+    'peso do alqueire corrigido',
+    coluna: 'peso_na_conta_kg',
+  ),
   PecaDoBanco('balanca_pessoa', 'balanca.sql', 'quem é quem na balança'),
   PecaDoBanco('balanca_talhao', 'balanca.sql', 'talhões na balança'),
   PecaDoBanco(
