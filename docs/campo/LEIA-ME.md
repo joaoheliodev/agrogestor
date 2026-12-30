@@ -131,7 +131,8 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
   equipamentos, cada um tem os seus litros. Se o trabalhador disse quantos
   tanques usou e todos os equipamentos selecionados têm a mesma capacidade em
   litros cadastrada, a tela já sugere o total. A calda por hectare (`taxa`)
-  ainda é aceita, para a tela que ficou aberta desde antes da mudança.
+  ainda é aceita, para a tela que ficou aberta desde antes da mudança. O total
+  fica em `aplicacao.calda_total_l` e aparece no Histórico do painel.
 - A dose pedida pelo agrônomo é opcional; sem ela, fica igual à aplicada.
 - O administrador pode corrigir talhões, trabalho, equipamentos, produtos e
   quantidades antes de aprovar. A correção vale para a aplicação criada; o que

@@ -1208,6 +1208,8 @@ hipótese plausível é poder mudar a lista com um `ALTER` da restrição. *Conv
 **P6. Por que o volume de calda não é uma coluna?**
 Decisão **D1** (o README a lista como **em aberto**): hoje é um valor **calculado** (hectares × taxa em L/ha, função `volumeCalda`). Guardar duplicaria a
 informação e poderia ficar inconsistente com os hectares do talhão. O cálculo está em `lib/logica/`. Seção 3.2.
+**No SystemAgro** a pergunta virou outra: quem anota só sabe o total de litros. `banco/calda_total.sql` guarda esse total em
+`aplicacao.calda_total_l`, e a calda por hectare é que passa a ser calculada.
 
 **P7. Por que o nome da área e o do insumo não são `UNIQUE`?**
 No schema só `operacao.nome` e `(talhao.id_area, talhao.nome)` são únicos. **Área e insumo aceitam nomes repetidos**: é uma

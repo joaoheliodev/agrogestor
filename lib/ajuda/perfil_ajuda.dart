@@ -411,14 +411,15 @@ const List<PerguntaFrequente> _faqAdministrador = [
   PerguntaFrequente(
     'Só sei o total de calda. Como aprovo?',
     'Escreva o total mesmo, em litros, somando a água e o produto. A tela '
-        'divide pela área dos talhões marcados e mostra quanto dá por hectare.',
+        'divide pela área dos talhões marcados e mostra quanto dá por hectare. '
+        'Na "Nova aplicação" é igual. O total fica guardado e aparece no '
+        '"Histórico".',
   ),
   PerguntaFrequente(
     'Usamos dois equipamentos na mesma aplicação. Como anoto?',
     'Marque os dois, em "Nova aplicação" ou na aprovação.\n'
         '1. Aparece "Quanto cada equipamento fez". Escreva quantos hectares '
-        'cada um fez e a calda dele: na aprovação, o total de litros; em "Nova '
-        'aplicação", por hectare.\n'
+        'cada um fez e quantos litros de calda gastou ao todo.\n'
         '2. Confira a soma: ela tem que dar a área dos talhões marcados.\n'
         '3. Se ninguém sabe a divisão, marque "Não sei quanto cada um fez. Vou '
         'pôr uma calda só."',

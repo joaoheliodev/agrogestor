@@ -280,6 +280,12 @@ const List<PecaDoBanco> pecasDoBanco = [
     'contagem_equipamentos_fotos.sql',
     'fotos do celular',
   ),
+  PecaDoBanco(
+    'aplicacao',
+    'calda_total.sql',
+    'total de calda da aplicação',
+    coluna: 'calda_total_l',
+  ),
 ];
 
 /// Resultado da conferência do banco.

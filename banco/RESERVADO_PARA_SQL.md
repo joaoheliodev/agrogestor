@@ -55,7 +55,7 @@ nome ou coluna mudar, só o repositório MySQL muda.
 | `insumo` | `Insumo` | `InsumoRepository` | nome, marca (opcional) e tipo; **sem** unidade de medida |
 | `aplicador` | `Aplicador` (`Trator`, `Drone`, `BombaCostal`) | `AplicadorRepository` | coluna `tipo` vira a subclasse via `criarAplicador`; as duas capacidades podem ser nulas |
 | `operacao` | `Operacao` | `OperacaoRepository` | descrição |
-| `aplicacao` | `Aplicacao` | `AplicacaoRepository` | `data` é DATE; **não** há coluna de volume de calda (ele é calculado); `horas_ate_chuva` e `motivo_reaplicacao` (ver *Reaplicação*, abaixo) |
+| `aplicacao` | `Aplicacao` | `AplicacaoRepository` | `data` é DATE; `horas_ate_chuva` e `motivo_reaplicacao` (ver *Reaplicação*, abaixo); `calda_total_l` guarda os litros de calda ao todo (`calda_total.sql`) |
 | `aplicacao_talhao` | lista `Aplicacao.talhoes` | `AplicacaoRepository.salvar` | N:N; chave primária composta pelas duas chaves estrangeiras |
 | `aplicacao_insumo` | `AplicacaoInsumo` | `AplicacaoRepository.salvar` | N:N com dose; unidade só `L/ha` ou `kg/ha` |
 
@@ -191,7 +191,8 @@ fora de 1 a 65535, e nunca imprime a senha.
 - **Tipos.** Doses e hectares em `DECIMAL`, nunca `FLOAT`/`DOUBLE`.
 - **Unidades da dose.** O banco aceita só `'L/ha'` e `'kg/ha'`. O Dart converte
   todas as outras unidades (mL/ha, g/ha, L/1000 L...) antes de gravar.
-- **Volume de calda** não tem coluna (decisão D1 em aberto): é calculado.
+- **Volume de calda** fica em `aplicacao.calda_total_l`, em litros, como a pessoa
+  escreveu. A calda por hectare é calculada com a área dos talhões.
 - **Auditoria.** Triggers rodam depois do schema e dos seeds, para a carga
   inicial não encher o histórico.
 - **Quem alterou.** Os triggers gravam `USER()`, que é `agrogestor_app@<IP>`:

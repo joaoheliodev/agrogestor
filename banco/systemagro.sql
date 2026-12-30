@@ -6,8 +6,8 @@
 --
 -- O QUE CRIA:
 --   * As 12 tabelas principais (área, talhão, operação, aplicador,
---     insumo, aplicação já com horas_ate_chuva e motivo_reaplicacao,
---     aplicacao_talhao, aplicacao_insumo, aplicacao_aplicador, compra,
+--     insumo, aplicação já com horas_ate_chuva, motivo_reaplicacao e
+--     calda_total_l, aplicacao_talhao, aplicacao_insumo, aplicacao_aplicador, compra,
 --     item_compra e historico_alteracoes);
 --   * contagem do galpão (contagem_galpao);
 --   * notas fiscais (nota_fiscal_item);
@@ -132,6 +132,8 @@ CREATE TABLE IF NOT EXISTS aplicacao (
     observacao          VARCHAR(255) NULL,
     horas_ate_chuva     DECIMAL(6,2) NULL,
     motivo_reaplicacao  VARCHAR(20)  NULL,
+    -- Litros ao todo, agua mais produto. Vazia quando o produto e solido.
+    calda_total_l       DECIMAL(12,2) NULL,
 
     CONSTRAINT pk_aplicacao PRIMARY KEY (id_aplicacao),
     CONSTRAINT fk_aplicacao_operacao
@@ -140,6 +142,8 @@ CREATE TABLE IF NOT EXISTS aplicacao (
         FOREIGN KEY (id_aplicador) REFERENCES aplicador (id_aplicador),
     CONSTRAINT chk_aplicacao_horas_chuva
         CHECK (horas_ate_chuva IS NULL OR horas_ate_chuva >= 0),
+    CONSTRAINT chk_aplicacao_calda_total
+        CHECK (calda_total_l IS NULL OR calda_total_l > 0),
     CONSTRAINT chk_aplicacao_motivo_reaplicacao
         CHECK (motivo_reaplicacao IS NULL
                OR motivo_reaplicacao IN ('chuva', 'sol', 'vento', 'outro'))

@@ -239,13 +239,13 @@ class ManutencaoService {
     }
   }
 
-  /// Corrige a data, a observação, a chuva, o motivo de reaplicação e as doses
-  /// realizadas de uma aplicação.
+  /// Corrige a data, a observação, a chuva, o motivo de reaplicação, o total de
+  /// calda e as doses realizadas de uma aplicação.
   ///
-  /// A [data], a [observacao], as [horasAteChuva] e o [motivoReaplicacao] são
-  /// os que a aplicação terá depois (`null` tira o valor). As [dosesRealizadas]
-  /// trazem só as doses que mudam, pelo id do insumo; as outras ficam como
-  /// estão. Talhões, insumos, aplicador, operação e doses previstas não mudam:
+  /// A [data], a [observacao], as [horasAteChuva], o [motivoReaplicacao] e a
+  /// [caldaTotalL] são os que a aplicação terá depois (`null` tira o valor). As
+  /// [dosesRealizadas] trazem só as doses que mudam, pelo id do insumo; as
+  /// outras ficam como estão. Talhões, insumos, aplicador, operação e doses previstas não mudam:
   /// para isso, exclua a aplicação e registre outra.
   ///
   /// Lança `DoseInvalidaException` se uma dose for negativa,
@@ -258,6 +258,7 @@ class ManutencaoService {
     required String? observacao,
     required double? horasAteChuva,
     required MotivoReaplicacao? motivoReaplicacao,
+    required double? caldaTotalL,
     Map<int, double> dosesRealizadas = const {},
     bool confirmado = false,
   }) async {
@@ -289,8 +290,10 @@ class ManutencaoService {
       }
       mudancas.add((item, dose));
     }
-    // As horas são o único valor que pode ser recusado aqui, então vêm
-    // primeiro: se forem inválidas, nada mais é alterado.
+    if (!confirmado && caldaTotalL != aplicacao.caldaTotalL) {
+      conferirCalda(aplicacao, caldaTotalL, doses: dosesRealizadas);
+    }
+    final caldaAnterior = aplicacao.caldaTotalL;
     final horasAnteriores = aplicacao.horasAteChuva;
     final dataAnterior = aplicacao.data;
     final observacaoAnterior = aplicacao.observacao;
@@ -299,16 +302,18 @@ class ManutencaoService {
       for (final (item, _) in mudancas) (item, item.doseRealizada),
     ];
 
-    aplicacao.horasAteChuva = horasAteChuva;
-    aplicacao.data = data;
-    aplicacao.observacao = observacao;
-    aplicacao.motivoReaplicacao = motivoReaplicacao;
-    for (final (item, dose) in mudancas) {
-      item.registrarDoseRealizada(dose);
-    }
     try {
+      aplicacao.caldaTotalL = caldaTotalL;
+      aplicacao.horasAteChuva = horasAteChuva;
+      aplicacao.data = data;
+      aplicacao.observacao = observacao;
+      aplicacao.motivoReaplicacao = motivoReaplicacao;
+      for (final (item, dose) in mudancas) {
+        item.registrarDoseRealizada(dose);
+      }
       return await _aplicacoes.salvar(aplicacao);
     } catch (_) {
+      aplicacao.caldaTotalL = caldaAnterior;
       aplicacao.horasAteChuva = horasAnteriores;
       aplicacao.data = dataAnterior;
       aplicacao.observacao = observacaoAnterior;

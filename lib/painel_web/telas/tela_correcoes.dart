@@ -335,10 +335,11 @@ void _camposDaAplicacao(
   Aplicacao a,
   double limiteChuvaHoras,
 ) {
+  final dividida = a.equipamentos.isNotEmpty;
   buffer.writeln(
     '''
 <p class="cc-antes">${esc(primeiraMaiuscula(descreverAplicacao(a)))}</p>
-<p class="cc-ajuda-campo cc-antes">Talhão, produto, equipamento, serviço e dose prevista não mudam por aqui: para isso, exclua e registre outra.</p>
+<p class="cc-ajuda-campo cc-antes">Talhão, produto, equipamento${dividida ? ', a calda de cada um' : ''}, serviço e dose prevista não mudam por aqui: para isso, exclua e registre outra.</p>
 <div class="cc-form-grid">
 ${_campo('cor_data', 'data', 'Dia da aplicação', dataIso(a.data), tipo: 'date')}
 ${_campo('cor_chuva', 'horas_chuva', 'Horas até chover (opcional)', a.horasAteChuva == null ? '' : formatarCompacto(a.horasAteChuva!), obrigatorio: false, extra: 'inputmode="decimal"')}
@@ -371,6 +372,13 @@ ${_campo('cor_chuva', 'horas_chuva', 'Horas até chover (opcional)', a.horasAteC
       extra: 'maxlength="255"',
     ),
   );
+  if (!dividida &&
+      a.insumos.any((i) => i.unidade == UnidadeDose.litrosPorHectare)) {
+    buffer.writeln(
+      '${_campo('cor_calda', 'calda_total', 'Total de calda, água mais produto (L)', a.caldaTotalL == null ? '' : formatarNumeroBr(a.caldaTotalL!), obrigatorio: false, extra: 'inputmode="decimal" placeholder="Em branco se ninguém sabe"')}'
+      '<p class="cc-ajuda-campo">Mudar a calda não muda a dose do produto.</p>',
+    );
+  }
   for (final item in a.insumos) {
     final id = item.insumo.id!;
     final medidas = item.unidade == UnidadeDose.litrosPorHectare

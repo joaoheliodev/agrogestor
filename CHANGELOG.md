@@ -164,11 +164,14 @@
 
 ### Alterado
 
-- **Total de calda nas Aprovações (30/12/2026):** quem aprova escreve quantos litros
-  foram, água mais produto, e a tela mostra quanto dá por hectare nos talhões
-  marcados, no computador e no celular. Com vários equipamentos, cada um tem os seus
-  litros. Total menor que o produto gasto pede para conferir. Não mexe no banco. A
-  **Nova aplicação** continua por hectare.
+- **Total de calda no lugar da calda por hectare (30/12/2026):** precisa de
+  `banco/calda_total.sql`, que só acrescenta. Nas **Aprovações** (computador e
+  celular) e na **Nova aplicação**, a pessoa escreve quantos litros foram, água mais
+  produto, e a tela mostra quanto dá por hectare nos talhões marcados. Com vários
+  equipamentos, cada um tem os seus litros. Total menor que o produto gasto pede para
+  conferir. O total fica guardado, aparece no **Histórico** e pode ser arrumado em
+  **Correções**. As aplicações antigas ficam sem ele. Na **Nova aplicação**, produto
+  em quilos não pergunta a calda.
 - `Area`, `Talhao`, `Insumo`, `Operacao` e `Aplicador` passaram a validar os dados no
   construtor e nos setters. Campos obrigatórios agora são `required` e não aceitam
   valor vazio ou inválido.

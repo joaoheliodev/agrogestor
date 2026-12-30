@@ -25,7 +25,11 @@ DART=3.13.7
 DART_SHA256=eb99aed266efbcb615c6ae21c12f52cfe935b9f208bccc5fea7f64c21e867229
 # O que esta versão muda no banco, na ordem. Só entra script que acrescenta,
 # pode rodar de novo e não atrapalha o site que está no ar.
-BANCO=(banco/balanca.sql banco/contagem_equipamentos_fotos.sql)
+BANCO=(
+  banco/balanca.sql
+  banco/contagem_equipamentos_fotos.sql
+  banco/calda_total.sql
+)
 MARCA="publicar pela AWS (sai sozinha)"
 export AWS_PAGER=""
 

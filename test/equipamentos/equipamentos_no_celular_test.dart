@@ -61,8 +61,8 @@ void main() {
     expect(r.status, 200, reason: '${r.json}');
     final app = (await a.repos.aplicacoes.listarTodos()).single;
     expect(descreverEquipamentos(app), [
-      'Trator Valtra: 2 ha com 200 L/ha',
-      'Drone DJI: 0,8 ha com 10 L/ha',
+      'Trator Valtra: 2 ha com 400 L (200 L/ha)',
+      'Drone DJI: 0,8 ha com 8 L (10 L/ha)',
     ]);
     expect(app.observacao, 'Celular #1 (Zé)');
   });
@@ -75,8 +75,8 @@ void main() {
     expect(r.status, 200, reason: '${r.json}');
     final app = (await a.repos.aplicacoes.listarTodos()).single;
     expect(descreverEquipamentos(app), [
-      'Trator Valtra: 2 ha com 200 L/ha',
-      'Drone DJI: 0,8 ha com 10 L/ha',
+      'Trator Valtra: 2 ha com 400 L (200 L/ha)',
+      'Drone DJI: 0,8 ha com 8 L (10 L/ha)',
     ]);
   });
 

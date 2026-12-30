@@ -1498,9 +1498,9 @@ class ServidorPainel {
     final dataTexto = _campoOpcional(form, 'data');
     final data = dataTexto == null ? _agoraBrasilia() : lerDataIso(dataTexto);
     final divisao = _divisao(form, aplicadorIds);
-    final taxa = divisao.isEmpty
-        ? _campoNumero(form, 'taxa', 'calda por hectare')
-        : null;
+    final calda = _campoNumeroOpcional(form, 'calda_total', 'total de calda');
+    // A tela aberta desde antes manda a calda já por hectare.
+    final taxa = _campoNumeroOpcional(form, 'taxa', 'calda por hectare');
     final dosePrevista = _campoNumero(form, 'dose_prevista', 'dose prevista');
     final doseRealizada = _campoNumeroOpcional(
       form,
@@ -1550,6 +1550,7 @@ class ServidorPainel {
           unidade: unidade,
         ),
       ],
+      caldaTotalL: calda,
       taxaLitrosPorHa: taxa,
       divisao: divisao,
       horasAteChuva: horasChuva,
@@ -1614,6 +1615,7 @@ class ServidorPainel {
       observacao: atual.observacao,
       horasAteChuva: atual.horasAteChuva,
       motivoReaplicacao: atual.motivoReaplicacao,
+      caldaTotalL: atual.caldaTotalL,
       dosesRealizadas: {insumoId: dose},
     );
     return 'Dose da aplicação #$aplicacaoId salva.';

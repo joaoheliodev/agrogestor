@@ -129,7 +129,8 @@ const previa = async () => (await pa.innerText('#previa_calculo_aplicar')).repla
 
 await caso('calculadora: líquido em L/ha mostra calda, viagens e o que sai do galpão', async () => {
   await prepararAplicar();
-  await pa.fill('#taxa', '10');
+  await pa.fill('#calda_total', '28');
+  igual(await pa.innerText('#por_ha_calda_total'), 'Dá 10 L/ha nos 2,8 ha marcados.');
   await pa.selectOption('#unidade', 'L/ha');
   await pa.fill('#dose_prevista', '0,5');
   const t = await previa();
@@ -138,23 +139,24 @@ await caso('calculadora: líquido em L/ha mostra calda, viagens e o que sai do g
 });
 
 await caso('calculadora: "1.000" é mil, como o servidor lê', async () => {
-  await pa.fill('#taxa', '1.000');
-  verdade(/Calda 2\.800 L/.test(await previa()), await previa());
-  await pa.fill('#taxa', 'dez');
+  await pa.fill('#calda_total', '1.000');
+  verdade(/Calda 1\.000 L/.test(await previa()), await previa());
+  await pa.fill('#calda_total', 'dez');
   verdade(await pa.locator('#previa_calculo_aplicar').isHidden(), 'mostrou conta com calda inválida');
   verdade(await pa.locator('#previa_vazia').isVisible(), 'não disse o que falta preencher');
-  await pa.fill('#taxa', '10');
+  await pa.fill('#calda_total', '28');
 });
 
 await caso('calculadora: sólido não tem calda e conta viagens por kg', async () => {
   await pa.selectOption('#unidade', 'kg/ha');
   await pa.fill('#dose_prevista', '100');
-  let t = await previa();
+  const t = await previa();
   verdade(!/Calda/.test(t), 'mostrou calda para sólido: ' + t);
   verdade(/280 kg/.test(t) && /Viagens 4 de 70 kg/.test(t), t);
-  await pa.fill('#taxa', '');
-  t = await previa();
-  verdade(/280 kg/.test(t), 'sólido sem calda por ha sumiu: ' + t);
+  verdade(await pa.locator('#calda_total').isHidden(), 'pediu calda para o adubo');
+  igual(await pa.locator('form[action="/acao/aplicar"]').evaluate((f) => f.checkValidity()), true, 'o campo escondido não deixa salvar');
+  await pa.selectOption('#unidade', 'L/ha');
+  igual([await pa.locator('#calda_total').isVisible(), await pa.inputValue('#calda_total')], [true, '28'], 'a calda não voltou');
 });
 
 await caso('"Marcar todos desta área" marca e desmarca', async () => {
@@ -171,14 +173,14 @@ await caso('"Marcar todos desta área" marca e desmarca', async () => {
 
 await caso('erro ao salvar (calda absurda sem "Conferi") devolve o que foi digitado', async () => {
   await prepararAplicar();
-  await pa.fill('#taxa', '5000');
+  await pa.fill('#calda_total', '14.000');
   await pa.selectOption('#unidade', 'L/ha');
   await pa.fill('#dose_prevista', '0,5');
   await pa.fill('#observacao', 'aplicado de manhã');
   await Promise.all([pa.waitForNavigation(), pa.click('form[action="/acao/aplicar"] button[type=submit]')]);
   verdade(/erro=/.test(pa.url()), 'não voltou com erro: ' + pa.url());
   igual(await pa.locator('form[action="/acao/aplicar"] input[name=confirmado]').isChecked(), false, '"Conferi" já veio marcado');
-  igual(await pa.inputValue('#taxa'), '5000', 'calda');
+  igual(await pa.inputValue('#calda_total'), '14.000', 'calda');
   igual(await pa.inputValue('#observacao'), 'aplicado de manhã', 'observação');
   igual(await pa.locator('input[name=talhao_ids]:checked').count(), 1, 'talhão');
   igual(await pa.inputValue('#filtro_area_aplicar'), await pa.locator('#filtro_area_aplicar option', { hasText: 'Sede' }).getAttribute('value'), 'área');
@@ -564,16 +566,17 @@ await caso('dois equipamentos: cada um diz quanto fez, e o último se completa',
   verdade(/ok=/.test(await mandar('Cadastrar equipamento')), pa.url());
 
   await doisEquipamentos();
-  verdade(await pa.locator('#taxa').isHidden(), 'a calda única continua lá');
+  verdade(await pa.locator('#calda_total').isHidden(), 'a calda única continua lá');
   igual(await somaDaDivisao(), 'Os talhões marcados têm 5,3 ha.');
   await parte('Trator', 0).fill('4');
   igual(await parte('Drone', 0).inputValue(), '1,3', 'resto da área');
-  await parte('Trator', 1).fill('200');
+  await parte('Trator', 1).fill('800');
   verdade(await pa.locator('#previa_calculo_aplicar').isHidden(), 'fez a conta sem a calda do drone');
-  await parte('Drone', 1).fill('10');
+  await parte('Drone', 1).fill('13');
   igual(await somaDaDivisao(), 'Somam 5,3 ha, a área toda dos talhões marcados.');
   igual(await previa(), 'Área 5,3 ha Calda 813 L Viagens 3, somando todos Vai sair do galpão 2,65 L');
   igual(await pa.locator('[data-viagens]:visible').allInnerTexts(), ['1', '2'], 'viagens do drone e do trator');
+  igual(await pa.locator('[data-por-ha]:visible').allInnerTexts(), ['10', '200'], 'por hectare');
   await foto(pa, 'painel-dois-equipamentos');
 
   await parte('Trator', 0).fill('3');
@@ -594,33 +597,35 @@ await caso('dois equipamentos: cada um diz quanto fez, e o último se completa',
 
 await caso('dois equipamentos: o erro volta com tudo escrito, e depois grava', async () => {
   await doisEquipamentos();
-  for (const [nome, fez, calda] of [['Trator', '4', '200'], ['Drone', '3', '10']]) {
+  for (const [nome, fez, calda] of [['Trator', '4', '800'], ['Drone', '3', '13']]) {
     await parte(nome, 0).fill(fez);
     await parte(nome, 1).fill(calda);
   }
   verdade(/somam 7 ha, e os talhões marcados têm 5,3 ha/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
-  igual([await parte('Trator', 0).inputValue(), await parte('Trator', 1).inputValue()], ['4', '200'], 'o trator');
-  igual([await parte('Drone', 0).inputValue(), await parte('Drone', 1).inputValue()], ['3', '10'], 'o drone');
+  igual([await parte('Trator', 0).inputValue(), await parte('Trator', 1).inputValue()], ['4', '800'], 'o trator');
+  igual([await parte('Drone', 0).inputValue(), await parte('Drone', 1).inputValue()], ['3', '13'], 'o drone');
   await parte('Drone', 0).fill('1,3');
   verdade(/ok=/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
   await pa.goto(PAINEL + '/?aba=historico');
-  const linha = await pa.locator('table tr', { hasText: 'Trator Valtra: 4 ha com 200 L/ha' }).first().innerText();
-  verdade(/Drone DJI: 1,3 ha com 10 L\/ha/.test(linha), linha);
+  const linha = await pa.locator('table tr', { hasText: 'Trator Valtra: 4 ha com 800 L (200 L/ha)' }).first().innerText();
+  verdade(/Drone DJI: 1,3 ha com 13 L \(10 L\/ha\)/.test(linha) && /Calda: 813 L, somando todos/.test(linha), linha);
+  await foto(pa, 'painel-historico-calda');
 });
 
 await caso('dois equipamentos: quem não sabe a divisão põe uma calda só', async () => {
   await doisEquipamentos();
   await pa.locator('input[name=sem_divisao]').check();
   igual(await pa.locator('[data-equipamento]:visible').count(), 0, 'ainda pede a divisão');
-  await pa.fill('#taxa', '150');
+  await pa.fill('#calda_total', '795');
   verdade(/Calda 795 L/.test(await previa()), await previa());
   // Já há outra igual no dia: a tela volta como estava e pede "Conferi".
   verdade(/já existe uma igual/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
-  igual([await pa.locator('input[name=sem_divisao]').isChecked(), await pa.inputValue('#taxa')], [true, '150'], 'não voltou como estava');
+  igual([await pa.locator('input[name=sem_divisao]').isChecked(), await pa.inputValue('#calda_total')], [true, '795'], 'não voltou como estava');
   await pa.locator('input[name=confirmado]').check();
   verdade(/ok=/.test(await mandar('Salvar aplicação')), decodeURIComponent(pa.url()));
   await pa.goto(PAINEL + '/?aba=historico');
-  verdade(/Equipamentos: drone DJI, trator Valtra/.test(await pa.innerText('.cc-main')), 'não anotou os dois');
+  const anotado = await pa.innerText('.cc-main');
+  verdade(/Equipamentos: drone DJI, trator Valtra/.test(anotado) && /Calda: 795 L \(150 L\/ha\)/.test(anotado), 'não anotou os dois');
 });
 
 await caso('dois equipamentos: a secretária aprova o que veio do celular', async () => {
@@ -685,7 +690,7 @@ await caso('dois equipamentos: a secretária aprova o que veio do celular', asyn
   await Promise.all([pa.waitForNavigation(), cartao.locator('button:has-text("Aprovar aplicação")').click()]);
   verdade(/virou a aplicação #/.test(decodeURIComponent(pa.url()).replaceAll('+', ' ')), decodeURIComponent(pa.url()));
   await pa.goto(PAINEL + '/?aba=historico');
-  verdade(/Trator Valtra: 2 ha com 200 L\/ha/.test(await pa.innerText('.cc-main')), 'sem a divisão no Histórico');
+  verdade(/Trator Valtra: 2 ha com 400 L \(200 L\/ha\)/.test(await pa.innerText('.cc-main')), 'sem a divisão no Histórico');
 });
 
 await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o lado', async () => {

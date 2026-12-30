@@ -16,6 +16,8 @@ import 'package:caderno_fazenda/models/motivo_reaplicacao.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/unidade_dose.dart';
+import 'package:caderno_fazenda/models/validacoes.dart';
+import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicacao_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/aplicador_repository.dart';
 import 'package:caderno_fazenda/repositories/interfaces/insumo_repository.dart';
@@ -81,11 +83,11 @@ class AplicacaoService {
   ///
   /// Passos, na ordem em que acontecem (os mesmos do fluxograma em
   /// `docs/fluxograma/fluxo_dados.md`):
-  /// 1. Confere a [taxaLitrosPorHa].
+  /// 1. Confere a calda.
   /// 2. Busca operação, aplicador, talhões e insumos pelos ids.
   /// 3. Normaliza cada dose para L/ha (líquido) ou kg/ha (sólido).
   /// 4. Monta a aplicação, que garante as próprias regras.
-  /// 5. Calcula o volume de calda (área x taxa) e a massa de produtos sólidos.
+  /// 5. Calcula o volume de calda e a massa de produtos sólidos.
   /// 6. Calcula quantas viagens o aplicador faz para levar a calda e os
   ///    sólidos.
   /// 7. Aplica a regra da chuva, se [horasAteChuva] foi informada. As horas e
@@ -104,9 +106,13 @@ class AplicacaoService {
   /// aplicador tem a capacidade cadastrada (a do trator ainda não foi
   /// levantada); sem ela ficam nulas.
   ///
+  /// A calda é o total de litros, água mais produto ([caldaTotalL]), ou já por
+  /// hectare ([taxaLitrosPorHa]). Só o produto líquido precisa dela. O total
+  /// fica gravado na aplicação.
+  ///
   /// Quando vários equipamentos trabalharam, a [divisao] diz quantos hectares
-  /// cada um fez e a calda dele: ela vale no lugar de [aplicadorId] e
-  /// [taxaLitrosPorHa], e precisa somar a área dos talhões.
+  /// cada um fez e a calda dele: ela vale no lugar de [aplicadorId] e da calda,
+  /// e precisa somar a área dos talhões.
   ///
   /// Lança `RegistroNaoEncontradoException` para id que não existe,
   /// `DadoInvalidoException` para dado inválido (taxa, unidade, lista vazia,
@@ -118,14 +124,16 @@ class AplicacaoService {
     required int aplicadorId,
     required List<int> talhaoIds,
     required List<DoseInformada> doses,
-    required double? taxaLitrosPorHa,
+    double? caldaTotalL,
+    double? taxaLitrosPorHa,
     List<ParteDoEquipamento> divisao = const [],
     double? horasAteChuva,
     MotivoReaplicacao? motivoReaplicacao,
     String? observacao,
     bool confirmado = false,
   }) async {
-    if (divisao.isEmpty) {
+    positivoOuNulo(caldaTotalL, 'total de calda');
+    if (divisao.isEmpty && taxaLitrosPorHa != null) {
       _exigirTaxa(taxaLitrosPorHa);
     }
     conferirDataDaAplicacao(data);
@@ -136,19 +144,25 @@ class AplicacaoService {
     final aplicador =
         equipamentos.firstOrNull?.aplicador ??
         await _aplicadores.exigirPorId(aplicadorId, 'aplicador');
-    if (!confirmado) {
-      _conferirTaxa(taxaLitrosPorHa);
-      equipamentos.map((e) => e.taxaLitrosPorHa).forEach(_conferirTaxa);
-    }
-    final taxa = equipamentos.isEmpty
-        ? taxaLitrosPorHa
-        : _taxaMedia(equipamentos);
+    final area = talhoes.fold<double>(0, (s, t) => s + t.hectares);
+    final (litros, taxa) = switch ((caldaTotalL, taxaLitrosPorHa)) {
+      _ when equipamentos.isNotEmpty => _caldaDe(equipamentos),
+      (final total?, _) => (total, total / area),
+      (_, final porHa?) => (volumeCalda(area, porHa), porHa),
+      _ => (null, null),
+    };
     final itens = await _montarItens(doses, taxa ?? _semCalda);
-    if (taxa == null && itens.any(_vaiEmCalda)) {
-      throw DadoInvalidoException(
-        'calda',
-        'escreva quantos litros cada equipamento usou',
-      );
+    final temCalda = itens.any(_vaiEmCalda);
+    if (taxa == null && temCalda) {
+      throw equipamentos.isEmpty
+          ? DadoInvalidoException(
+              'total de calda',
+              'escreva quantos litros foram, somando água e produto',
+            )
+          : DadoInvalidoException(
+              'calda',
+              'escreva quantos litros cada equipamento usou',
+            );
     }
 
     final aplicacao = Aplicacao(
@@ -160,16 +174,18 @@ class AplicacaoService {
       insumos: itens,
       observacao: observacao,
       horasAteChuva: horasAteChuva,
+      caldaTotalL: temCalda ? litros : null,
       motivoReaplicacao: motivoReaplicacao,
     );
 
-    final carga = _carga(aplicacao, taxa ?? _semCalda);
+    final carga = _carga(aplicacao);
     final chuva = decisaoDeChuva(aplicacao);
     if (chuva == DecisaoChuva.reaplicar) {
       aplicacao.motivoReaplicacao ??= MotivoReaplicacao.chuva;
     }
 
     if (!confirmado) {
+      conferirCalda(aplicacao, aplicacao.caldaTotalL);
       for (final item in aplicacao.insumos) {
         conferirDosePrevista(item);
         conferirDoseRealizada(item, item.doseRealizada);
@@ -227,7 +243,13 @@ class AplicacaoService {
       talhoes: talhoes,
       insumos: itens,
     );
-    return _carga(provisoria, taxaLitrosPorHa);
+    if (itens.any(_vaiEmCalda)) {
+      provisoria.caldaTotalL = volumeCalda(
+        provisoria.areaTotalHa,
+        taxaLitrosPorHa,
+      );
+    }
+    return _carga(provisoria);
   }
 
   /// Soma previsto, realizado e desperdício de todas as aplicações já
@@ -291,16 +313,6 @@ class AplicacaoService {
     }
   }
 
-  static void _conferirTaxa(double? taxa) {
-    if (taxa != null && taxa > taxaCaldaMaximaComum) {
-      throw ValorForaDoComumException(
-        'calda',
-        '${taxa.toStringAsFixed(0)} L/ha é muito; drone usa 10 a 20 e '
-            'trator 200 a 600. Confira se não sobrou um zero',
-      );
-    }
-  }
-
   /// No lugar da taxa quando só tem produto sólido, que não vai em calda.
   static const _semCalda = 1.0;
 
@@ -335,20 +347,20 @@ class AplicacaoService {
     return partes;
   }
 
-  /// A calda de todos os equipamentos espalhada na área toda, ou nula se
-  /// faltou a de algum.
-  static double? _taxaMedia(List<AplicacaoAplicador> equipamentos) {
+  /// Os litros de calda de todos os equipamentos juntos e quanto dá por hectare,
+  /// ou nulos se faltou a de algum.
+  static (double?, double?) _caldaDe(List<AplicacaoAplicador> equipamentos) {
     var litros = 0.0;
     var hectares = 0.0;
     for (final e in equipamentos) {
       final taxa = e.taxaLitrosPorHa;
       if (taxa == null) {
-        return null;
+        return (null, null);
       }
       litros += taxa * e.hectares;
       hectares += e.hectares;
     }
-    return litros / hectares;
+    return (litros, litros / hectares);
   }
 
   Future<List<Talhao>> _buscarTalhoes(List<int> ids) async {
@@ -412,15 +424,6 @@ class AplicacaoService {
     }
   }
 
-  /// Passo 5: volume de calda = área x taxa. Só existe calda quando há insumo
-  /// líquido; para aplicação só de sólidos o volume é nulo.
-  double? _volumeDaCalda(Aplicacao aplicacao, double taxaLitrosPorHa) {
-    if (!aplicacao.insumos.any(_vaiEmCalda)) {
-      return null;
-    }
-    return volumeCalda(aplicacao.areaTotalHa, taxaLitrosPorHa);
-  }
-
   static bool _vaiEmCalda(AplicacaoInsumo item) =>
       item.unidade == UnidadeDose.litrosPorHectare;
 
@@ -439,8 +442,8 @@ class AplicacaoService {
   }
 
   /// Passos 5 e 6: o que a aplicação leva e quantas viagens isso dá.
-  CargaAplicacao _carga(Aplicacao aplicacao, double taxaLitrosPorHa) {
-    final volume = _volumeDaCalda(aplicacao, taxaLitrosPorHa);
+  CargaAplicacao _carga(Aplicacao aplicacao) {
+    final volume = aplicacao.caldaTotalL;
     final massa = _massaDeSolidos(aplicacao);
     final aplicador = aplicacao.aplicador;
     final equipamentos = aplicacao.equipamentos;
@@ -561,6 +564,50 @@ void conferirDataDaAplicacao(DateTime data, {DateTime? hoje}) {
       'data da aplicação',
       '${data.day}/${data.month}/${data.year} não parece certa; use uma data '
           'de $anoMinimoAplicacao até ${limite.year}',
+    );
+  }
+}
+
+/// Calda acima de [taxaCaldaMaximaComum] é quase sempre um zero a mais. Os
+/// [litros] ao todo menores que o produto, que faz parte da calda, são quase
+/// sempre a calda por hectare no lugar do total: lança
+/// [ValorForaDoComumException]. As [doses] trocam as da aplicação, pelo id do
+/// insumo, para quem vai mudar as duas coisas juntas.
+void conferirCalda(
+  Aplicacao aplicacao,
+  double? litros, {
+  Map<int, double> doses = const {},
+}) {
+  if (litros == null) {
+    return;
+  }
+  final area = aplicacao.areaTotalHa;
+  final equipamentos = aplicacao.equipamentos;
+  for (final taxa in [
+    if (equipamentos.isEmpty) litros / area,
+    for (final e in equipamentos) ?e.taxaLitrosPorHa,
+  ]) {
+    if (taxa > taxaCaldaMaximaComum) {
+      throw ValorForaDoComumException(
+        'calda',
+        '${taxa.toStringAsFixed(0)} L/ha é muito; drone usa 10 a 20 e '
+            'trator 200 a 600. Confira se não sobrou um zero',
+      );
+    }
+  }
+  var produto = 0.0;
+  for (final item in aplicacao.insumos) {
+    if (item.unidade == UnidadeDose.litrosPorHectare) {
+      final dose =
+          doses[item.insumo.id] ?? item.doseRealizada ?? item.dosePrevista;
+      produto += dose * area;
+    }
+  }
+  if (litros < produto - 1e-6) {
+    throw ValorForaDoComumException(
+      'total de calda',
+      '${quantidadeBr(litros)} L é menos que os ${quantidadeBr(produto)} L '
+          'de produto. O total é a água mais o produto',
     );
   }
 }

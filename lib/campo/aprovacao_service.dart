@@ -6,14 +6,12 @@ import 'package:caderno_fazenda/colheita/medida_alqueire.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/equipe/temporarios.dart';
 import 'package:caderno_fazenda/exceptions/dado_invalido_exception.dart';
-import 'package:caderno_fazenda/exceptions/valor_fora_do_comum_exception.dart';
 import 'package:caderno_fazenda/logs/registro_erros.dart';
 import 'package:caderno_fazenda/models/aplicacao.dart';
 import 'package:caderno_fazenda/models/aplicador.dart';
 import 'package:caderno_fazenda/models/operacao.dart';
 import 'package:caderno_fazenda/models/talhao.dart';
 import 'package:caderno_fazenda/models/validacoes.dart';
-import 'package:caderno_fazenda/notas/numeros_br.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/repositories/interfaces/repository.dart';
 import 'package:caderno_fazenda/repositories/repositorios.dart';
@@ -381,10 +379,9 @@ class AprovacaoService {
 
     final itensEfetivos = correcao.itens ?? lancamento.itens;
     final doses = <DoseInformada>[];
-    var taxa = taxaLitrosPorHa;
     if (operacao.usaInsumo) {
       positivoOuNulo(caldaTotalL, 'total de calda');
-      if (caldaTotalL == null && taxa == null && divisao.isEmpty) {
+      if (caldaTotalL == null && taxaLitrosPorHa == null && divisao.isEmpty) {
         throw DadoInvalidoException(
           'total de calda',
           'escreva quantos litros foram, somando água e produto',
@@ -396,15 +393,6 @@ class AprovacaoService {
         talhoesPorId: talhoesPorId,
         aplicadoresPorId: aplicadoresPorId,
       );
-      if (caldaTotalL != null) {
-        taxa = caldaTotalL / sugestao.areaTotalHa;
-      }
-      if (!confirmado) {
-        _conferirCalda(
-          divisao.isEmpty ? caldaTotalL : _litrosDaDivisao(divisao),
-          itensEfetivos,
-        );
-      }
       for (final dose in sugestao.doses) {
         final insumoId = dose.item.insumoId;
         if (insumoId == null) {
@@ -467,7 +455,8 @@ class AprovacaoService {
             aplicadorId: idsAplicadores.first,
             talhaoIds: talhaoIds,
             doses: doses,
-            taxaLitrosPorHa: taxa,
+            caldaTotalL: caldaTotalL,
+            taxaLitrosPorHa: taxaLitrosPorHa,
             divisao: divisao,
             horasAteChuva: lancamento.horasAteChuva,
             observacao: obsTexto,
@@ -852,39 +841,6 @@ class AprovacaoService {
   static void _exigirAdministrador(UsuarioCampo usuario) {
     if (!usuario.administrador || !usuario.ativo) {
       throw DadoInvalidoException('usuário', 'só o administrador decide');
-    }
-  }
-
-  /// Os litros de calda de todos os equipamentos juntos, ou nulo se faltou a
-  /// de algum.
-  static double? _litrosDaDivisao(List<ParteDoEquipamento> divisao) {
-    var litros = 0.0;
-    for (final d in divisao) {
-      final taxa = d.taxaLitrosPorHa;
-      if (taxa == null) {
-        return null;
-      }
-      litros += taxa * d.hectares;
-    }
-    return litros;
-  }
-
-  /// O produto faz parte da calda. Menos [litros] que o produto gasto é quase
-  /// sempre a calda por hectare, ou uma vírgula, no lugar do total.
-  static void _conferirCalda(double? litros, List<ItemLancamento> itens) {
-    // Zero ou menos é recusado depois, com a frase de cada campo.
-    if (litros == null || litros <= 0) {
-      return;
-    }
-    final produto = itens
-        .where((i) => i.liquido)
-        .fold<double>(0, (soma, i) => soma + i.quantidadeBase);
-    if (litros < produto - 1e-6) {
-      throw ValorForaDoComumException(
-        'total de calda',
-        '${quantidadeBr(litros)} L é menos que os ${quantidadeBr(produto)} L '
-            'de produto. O total é a água mais o produto',
-      );
     }
   }
 

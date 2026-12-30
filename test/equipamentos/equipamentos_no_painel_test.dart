@@ -29,18 +29,32 @@ void main() {
 
   tearDown(() => painel.desligar());
 
-  /// O que a tela manda quando o trator fez 6 ha e o drone, 2.
-  Map<String, Object> divisao({
+  /// O que a tela manda quando o trator fez 6 ha e o drone, 2, com o total de
+  /// litros de cada um: 200 L/ha no trator e 10 no drone.
+  Map<String, Object> litros({
     String trator6 = '6',
     String drone2 = '2',
-    String calda200 = '200',
-    String calda10 = '10',
+    String trator1200 = '1.200',
+    String drone20 = '20',
   }) => {
     'fez_$trator': trator6,
-    'calda_$trator': calda200,
+    'litros_$trator': trator1200,
     'fez_$drone': drone2,
-    'calda_$drone': calda10,
+    'litros_$drone': drone20,
   };
+
+  /// O mesmo, da tela aberta desde antes, que perguntava por hectare.
+  Map<String, Object> porHectare() => {
+    'fez_$trator': '6',
+    'calda_$trator': '200',
+    'fez_$drone': '2',
+    'calda_$drone': '10',
+  };
+
+  const divididos = [
+    'Trator Valtra: 6 ha com 1.200 L (200 L/ha)',
+    'Drone T40: 2 ha com 20 L (10 L/ha)',
+  ];
 
   Future<Aplicacao> unica() async =>
       (await repos.aplicacoes.listarTodos()).single;
@@ -66,9 +80,12 @@ void main() {
       // Escondido até marcar dois: sem JavaScript vale a calda única.
       expect(tela, contains('data-divisao hidden'));
       expect(tela, contains('data-calda-unica'));
-      for (final nome in ['fez_$trator', 'calda_$trator', 'fez_$drone']) {
+      for (final nome in ['calda_total', 'fez_$trator', 'litros_$trator']) {
         expect(tela, contains('name="$nome"'));
       }
+      // Por hectare, ninguém pergunta mais.
+      expect(tela, isNot(contains('name="taxa"')));
+      expect(tela, isNot(contains('name="calda_$trator"')));
       expect(
         tela,
         contains('data-capacidade-l="40.0" data-capacidade-kg="40.0"'),
@@ -87,7 +104,7 @@ void main() {
     test('guarda quanto cada um fez, e o Histórico mostra', () async {
       final ida = await painel.mandar(
         'aplicar',
-        formulario({...divisao(), 'observacao': 'vento fraco'}),
+        formulario({...litros(), 'observacao': 'vento fraco'}),
       );
       expect(ida.queryParameters['erro'], isNull);
       expect((await unica()).observacao, 'vento fraco');
@@ -96,27 +113,48 @@ void main() {
       expect(
         historico,
         contains(
-          '<small>Trator Valtra: 6 ha com 200 L&#47;ha</small>'
-          '<small>Drone T40: 2 ha com 10 L&#47;ha</small>'
+          '<small>Trator Valtra: 6 ha com 1.200 L (200 L&#47;ha)</small>'
+          '<small>Drone T40: 2 ha com 20 L (10 L&#47;ha)</small>'
           '<small>vento fraco</small>',
         ),
       );
+      expect(historico, contains('>1.220 L, somando todos<'));
+    });
+
+    test('com um equipamento, guarda o total e mostra por hectare', () async {
+      final ida = await painel.mandar(
+        'aplicar',
+        formulario({'aplicador_ids': trator, 'calda_total': '1.000'}),
+      );
+      expect(ida.queryParameters['erro'], isNull);
+      expect((await unica()).caldaTotalL, 1000);
+      expect(
+        await painel.abrir('/?aba=historico'),
+        contains('>1.000 L (125 L&#47;ha)<'),
+      );
+    });
+
+    test('a tela aberta desde antes ainda manda por hectare', () async {
+      await painel.mandar('aplicar', formulario(porHectare()));
+      expect(descreverEquipamentos(await unica()), divididos);
+      expect((await unica()).caldaTotalL, 1220);
     });
 
     test('quem não sabe a divisão põe uma calda só', () async {
       for (final mais in <Map<String, Object>>[
-        {...divisao(drone2: '9'), 'sem_divisao': 'sim', 'taxa': '150'},
-        // Sem JavaScript, ou com a tela aberta desde antes de mudar.
-        {...divisao(trator6: '', drone2: '', calda200: '', calda10: '')},
+        {...litros(drone2: '9'), 'sem_divisao': 'sim'},
+        // Sem JavaScript.
+        {...litros(trator6: '', drone2: '', trator1200: '', drone20: '')},
         {},
       ]) {
         final ida = await painel.mandar(
           'aplicar',
-          formulario({'taxa': '150', 'confirmado': 'sim', ...mais}),
+          formulario({'calda_total': '1.200', 'confirmado': 'sim', ...mais}),
         );
         expect(ida.queryParameters['erro'], isNull, reason: '$mais');
         final app = (await repos.aplicacoes.listarTodos()).last;
         expect(app.equipamentos, isEmpty);
+        expect(app.caldaTotalL, 1200);
         expect(app.aplicador.id, trator);
         expect(app.observacao, 'Equipamentos: trator Valtra, drone T40');
       }
@@ -124,23 +162,32 @@ void main() {
 
     test('o que está errado vem numa frase simples', () async {
       for (final (mais, frase) in [
-        (divisao(drone2: ''), 'Escreva quantos hectares cada equipamento fez.'),
+        (litros(drone2: ''), 'Escreva quantos hectares cada equipamento fez.'),
         (
-          divisao(trator6: '5'),
+          litros(trator6: '5'),
           'Hectares de cada equipamento: somam 7 ha, e os talhões marcados '
               'têm 8 ha.',
         ),
         (
-          divisao(calda10: ''),
+          litros(drone20: ''),
           'Calda: escreva quantos litros cada equipamento usou.',
         ),
-        (divisao(calda10: '0'), 'Calda de Drone T40: deve ser maior que zero.'),
+        (litros(drone20: '0'), 'Calda de Drone T40: deve ser maior que zero.'),
         (
-          divisao(trator6: 'seis'),
+          litros(trator6: 'seis'),
           'Número inválido para hectares de cada equipamento',
         ),
-        (divisao(calda200: '20.0.0'), 'Número inválido para calda de cada'),
-        (divisao(calda10: '1010'), 'marque "Conferi" e salve de novo.'),
+        (litros(trator1200: '20.0.0'), 'Número inválido para calda de cada'),
+        (litros(drone20: '2020'), 'marque "Conferi" e salve de novo.'),
+        (
+          {'sem_divisao': 'sim', 'calda_total': ''},
+          'Total de calda: escreva quantos litros foram, somando água e '
+              'produto.',
+        ),
+        (
+          {'sem_divisao': 'sim', 'calda_total': '4'},
+          '4 L é menos que os 4,8 L de produto.',
+        ),
       ]) {
         final ida = await painel.mandar('aplicar', formulario(mais));
         expect(ida.queryParameters['aba'], 'aplicar');
@@ -160,6 +207,88 @@ void main() {
         'Trator Valtra: 6 ha',
         'Drone T40: 2 ha',
       ]);
+      expect(await painel.abrir('/?aba=historico'), isNot(contains('Calda:')));
+
+      final sozinho = await painel.mandar(
+        'aplicar',
+        formulario({
+          'aplicador_ids': trator,
+          'data': '2026-11-11',
+        }, unidade: 'kg/ha'),
+      );
+      expect(sozinho.queryParameters['erro'], isNull);
+    });
+  });
+
+  group('Correções', () {
+    /// Manda a correção e devolve o aviso, ou a tela que mostra antes e depois.
+    Future<(Uri, String)> conferir(Aplicacao app, Map<String, Object> mais) =>
+        painel
+            .mandar('correcoes/previa', {
+              'tipo': 'aplicacao',
+              'id': app.id!,
+              'data': '2026-11-10',
+              ...mais,
+            })
+            .then((ida) async => (ida, await painel.abrir('$ida')));
+
+    Future<void> salvar(Uri ida, {bool conferi = false}) async {
+      final volta = await painel.mandar('correcoes/confirmar', {
+        'token': ida.queryParameters['previa']!,
+        if (conferi) 'confirmado': 'sim',
+      });
+      expect(volta.queryParameters['erro'], isNull);
+    }
+
+    test('dá para arrumar o total de calda, e o campo vazio tira', () async {
+      await c.aplicar([]);
+      final tela = await painel.abrir(
+        '/?aba=correcoes&tipo=aplicacao&id=${(await unica()).id}',
+      );
+      expect(tela, contains('name="calda_total" value="1.600"'));
+
+      final (ida, antes) = await conferir(await unica(), {
+        'calda_total': '1.000',
+      });
+      expect(antes, contains('1.600 L'));
+      expect(antes, contains('1.000 L'));
+      expect(antes, isNot(contains('Conferi, pode salvar')));
+      await salvar(ida);
+      expect((await unica()).caldaTotalL, 1000);
+      expect((await unica()).insumos.single.doseRealizada, 0.6);
+
+      // Zero a mais, ou menos que o produto: pede para conferir.
+      for (final (total, aviso) in [
+        ('10.000', '1250 L&#47;ha é muito'),
+        ('4', '4 L é menos que os 4,8 L de produto'),
+      ]) {
+        final (ida, pagina) = await conferir(await unica(), {
+          'calda_total': total,
+        });
+        expect(pagina, contains(aviso));
+        expect(pagina, contains('Conferi, pode salvar'));
+        await salvar(ida, conferi: true);
+      }
+      expect((await unica()).caldaTotalL, 4);
+
+      final (zero, _) = await conferir(await unica(), {'calda_total': '0'});
+      expect(zero.queryParameters['erro'], contains('maior que zero'));
+      final (vazio, _) = await conferir(await unica(), {'calda_total': ''});
+      await salvar(vazio);
+      expect((await unica()).caldaTotalL, isNull);
+    });
+
+    test('dividida, ou aberta desde antes, a calda fica como está', () async {
+      await c.tratorEDrone();
+      final app = await unica();
+      final tela = await painel.abrir(
+        '/?aba=correcoes&tipo=aplicacao&id=${app.id}',
+      );
+      expect(tela, isNot(contains('name="calda_total"')));
+      final (ida, _) = await conferir(app, {'observacao': 'corrigida'});
+      await salvar(ida);
+      expect((await unica()).observacao, 'corrigida');
+      expect((await unica()).caldaTotalL, 1220);
     });
   });
 
@@ -213,18 +342,6 @@ void main() {
           ...mais,
         });
 
-    /// O total de litros de cada um: 200 L/ha no trator e 10 no drone.
-    Map<String, Object> litros({
-      String drone2 = '2',
-      String trator1200 = '1.200',
-      String drone20 = '20',
-    }) => {
-      'fez_$trator': '6',
-      'litros_$trator': trator1200,
-      'fez_$drone': drone2,
-      'litros_$drone': drone20,
-    };
-
     test('a tela pede o total de calda, e não por hectare', () async {
       await anotar();
       final tela = await painel.abrir('/?aba=aprovacoes');
@@ -249,10 +366,7 @@ void main() {
       final certo = await aprovar(id, litros());
       expect(certo.queryParameters['erro'], isNull);
       final app = await unica();
-      expect(descreverEquipamentos(app), [
-        'Trator Valtra: 6 ha com 200 L/ha',
-        'Drone T40: 2 ha com 10 L/ha',
-      ]);
+      expect(descreverEquipamentos(app), divididos);
       expect(app.observacao, 'Celular #$id (Tião)');
     });
 
@@ -303,11 +417,8 @@ void main() {
 
     test('a tela aberta desde antes ainda manda por hectare', () async {
       final id = await anotar();
-      expect((await aprovar(id, divisao())).queryParameters['erro'], isNull);
-      expect(descreverEquipamentos(await unica()), [
-        'Trator Valtra: 6 ha com 200 L/ha',
-        'Drone T40: 2 ha com 10 L/ha',
-      ]);
+      expect((await aprovar(id, porHectare())).queryParameters['erro'], isNull);
+      expect(descreverEquipamentos(await unica()), divididos);
       final outro = await anotar();
       final ida = await aprovar(outro, {
         'sem_divisao': 'sim',

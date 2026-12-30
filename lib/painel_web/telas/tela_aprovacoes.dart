@@ -184,7 +184,7 @@ void _formulario(
         valor: calda == null ? '' : formatarCompacto(calda),
       ),
     );
-    escreverDivisaoDosEquipamentos(buffer, dados.aplicadores, caldaTotal: true);
+    escreverDivisaoDosEquipamentos(buffer, dados.aplicadores);
   } else {
     buffer.writeln('<p class="cc-antes">Sem produto: não mexe no estoque.</p>');
   }

@@ -20,8 +20,7 @@ const double horasAteChuvaMaximo = 9999;
 ///
 /// Regras que a própria classe garante: a data fica sem horário (no banco é
 /// DATE), há ao menos um talhão e um insumo, e nenhum talhão ou insumo se
-/// repete. O volume de calda não é guardado: ele é calculado pelo serviço a
-/// partir da área e da taxa de aplicação.
+/// repete.
 ///
 /// Guarda também o que pode obrigar a refazer o serviço: as horas entre o fim
 /// da aplicação e a chuva e o imprevisto que obriga a reaplicar (chuva, sol,
@@ -43,6 +42,7 @@ class Aplicacao extends Entidade {
   late DateTime _data;
   String? _observacao;
   double? _horasAteChuva;
+  double? _caldaTotalL;
 
   /// Cria a aplicação. Lança `DadoInvalidoException` se faltar talhão ou
   /// insumo, ou se algum deles ou dos equipamentos estiver repetido.
@@ -55,12 +55,14 @@ class Aplicacao extends Entidade {
     List<AplicacaoAplicador> equipamentos = const [],
     String? observacao,
     double? horasAteChuva,
+    double? caldaTotalL,
     this.motivoReaplicacao,
     super.id,
   }) : equipamentos = List.unmodifiable(equipamentos) {
     this.data = data;
     this.observacao = observacao;
     this.horasAteChuva = horasAteChuva;
+    this.caldaTotalL = caldaTotalL;
     for (final talhao in talhoes) {
       adicionarTalhao(talhao);
     }
@@ -119,6 +121,22 @@ class Aplicacao extends Entidade {
       );
     }
     _horasAteChuva = valor;
+  }
+
+  /// Litros de calda ao todo, água mais produto; nulo quando ninguém disse (as
+  /// aplicações de antes de 30/12/2026) ou o produto é sólido.
+  double? get caldaTotalL => _caldaTotalL;
+
+  /// Lança `DadoInvalidoException` se não for maior que zero ou não couber no
+  /// banco.
+  set caldaTotalL(double? valor) {
+    const campo = 'total de calda';
+    _caldaTotalL = cabeNaColuna(
+      positivoOuNulo(valor, campo),
+      campo,
+      casas: 2,
+      maximo: 9999999999.99,
+    );
   }
 
   /// Imprevisto que obriga a reaplicar; nulo quando nada pede para refazer a

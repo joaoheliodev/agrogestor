@@ -537,6 +537,7 @@ void main() {
             observacao: 'Editada',
             horasAteChuva: 1.5,
             motivoReaplicacao: MotivoReaplicacao.chuva,
+            caldaTotalL: 99,
             dosesRealizadas: {ex.orkestra.id!: 320},
             confirmado: true,
           ),
@@ -546,6 +547,7 @@ void main() {
         expect(app.aplicacao.observacao, isNull);
         expect(app.aplicacao.horasAteChuva, isNull);
         expect(app.aplicacao.motivoReaplicacao, isNull);
+        expect(app.aplicacao.caldaTotalL, isNot(99));
         expect(app.aplicacao.insumos.single.doseRealizada, isNull);
       },
     );
