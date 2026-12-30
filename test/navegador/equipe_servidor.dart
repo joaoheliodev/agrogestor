@@ -89,7 +89,12 @@ Future<void> _encher(
     ),
   );
   await repos.colheita.salvarMedidas([
-    MedidaAlqueire(talhaoId: baixada.id!, valeDesde: ha(60), pesoKg: 34, valor: 30),
+    MedidaAlqueire(
+      talhaoId: baixada.id!,
+      valeDesde: ha(60),
+      pesoKg: 34,
+      valor: 30,
+    ),
   ]);
 
   Future<PessoaEquipe> pessoa(PessoaEquipe p) => repos.pessoas.salvar(p);
