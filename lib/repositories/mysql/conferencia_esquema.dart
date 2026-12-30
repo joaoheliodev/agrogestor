@@ -286,6 +286,39 @@ const List<PecaDoBanco> pecasDoBanco = [
     'total de calda da aplicação',
     coluna: 'calda_total_l',
   ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'equipe_perfil.sql',
+    'quem está sem sobrenome',
+    coluna: 'sem_sobrenome',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'equipe_perfil.sql',
+    'quem não aparece no celular',
+    coluna: 'do_campo',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'equipe_perfil.sql',
+    'observação da pessoa',
+    coluna: 'observacao',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'equipe_perfil.sql',
+    'preço da diária',
+    coluna: 'valor_diaria',
+  ),
+  PecaDoBanco(
+    'pessoa_equipe',
+    'equipe_perfil.sql',
+    'quem recebe só CLT',
+    coluna: 'so_clt',
+  ),
+  PecaDoBanco('presenca', 'equipe_perfil.sql', 'quem foi e quem faltou'),
+  PecaDoBanco('atestado', 'equipe_perfil.sql', 'atestados'),
+  PecaDoBanco('atestado_conteudo', 'equipe_perfil.sql', 'papel do atestado'),
 ];
 
 /// Resultado da conferência do banco.

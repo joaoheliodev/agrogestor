@@ -45,10 +45,11 @@ String campoDoQuanto(
   required String nome,
   double? quanto,
   double? emAlqueires,
+  bool soClt = false,
 }) =>
     '<input id="$id" class="cc-input cc-input--numero" type="text" '
     'inputmode="decimal" name="$nome" autocomplete="off" '
-    'value="${quanto == null ? '' : quantidadeBr(quanto, 2)}" data-quanto>'
+    'value="${quanto == null ? '' : quantidadeBr(quanto, 2)}" data-quanto${soClt ? ' data-so-clt' : ''}>'
     '<small data-em-alqueires${emAlqueires == null ? ' hidden' : ''}>'
     '${emAlqueires == null ? '' : '${quantidadeBr(emAlqueires, 2)} alq.'}</small>';
 

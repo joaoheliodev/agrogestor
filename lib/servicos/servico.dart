@@ -50,7 +50,8 @@ class ProducaoPessoa {
   final double? pesoKg;
 
   /// Colheita: quanto pesava e quanto valia 1 alqueire do talhão naquele dia.
-  /// Quem preenche é o repositório, ao salvar.
+  /// Quem preenche é o repositório, ao salvar. Valor zero é de quem recebe só
+  /// o salário ([soClt]).
   final double? pesoAlqueireKg;
   final double? valorAlqueire;
 
@@ -85,7 +86,12 @@ class ProducaoPessoa {
 
   bool get pago => pagamentoId != null;
 
+  /// Colheita: a pessoa recebia só CLT quando isto foi anotado. Conta na
+  /// produção, mas não tem o que acertar.
+  bool get soClt => valorAlqueire == 0;
+
   /// Colheita: esta mesma produção com o peso e o valor do alqueire em vigor.
+  /// O que é só CLT continua sem valer nada.
   ProducaoPessoa medida({double? pesoAlqueireKg, double? valorAlqueire}) {
     final kg = pesoKg;
     return ProducaoPessoa(
@@ -97,7 +103,7 @@ class ProducaoPessoa {
           ? null
           : alqueiresDosQuilos(kg, pesoAlqueireKg),
       pesoAlqueireKg: pesoAlqueireKg,
-      valorAlqueire: valorAlqueire,
+      valorAlqueire: soClt ? 0 : valorAlqueire,
     );
   }
 
@@ -238,6 +244,12 @@ class FiltroServicos {
   });
 }
 
+/// Um dia em que a pessoa está em algum serviço aprovado.
+///
+/// [porAlqueire] é quando nesse dia ela colheu e recebe pelos alqueires: o dia
+/// já está pago pela colheita.
+typedef DiaTrabalhado = ({int pessoaId, DateTime dia, bool porAlqueire});
+
 /// Onde ficam os serviços aprovados (`servico`, `servico_talhao`, `servico_pessoa`).
 abstract interface class ServicoRepository {
   /// Grava o serviço e devolve como ficou.
@@ -265,6 +277,14 @@ abstract interface class ServicoRepository {
   Future<List<Servico>> listar([
     FiltroServicos filtro = const FiltroServicos(),
   ]);
+
+  /// Os dias de [de] a [ate] em que cada pessoa (ou só a [pessoaId]) está em
+  /// algum serviço, um de cada vez.
+  Future<List<DiaTrabalhado>> diasTrabalhados({
+    required DateTime de,
+    required DateTime ate,
+    int? pessoaId,
+  });
 }
 
 DadoInvalidoException _jaPago() => DadoInvalidoException(
@@ -291,6 +311,10 @@ class ServicoRepositoryMemoria implements ServicoRepository {
   /// Põe o peso e o valor do alqueire em um serviço de colheita. Quem liga é
   /// o repositório da colheita, dono dessas medidas.
   Servico Function(Servico servico)? medirColheita;
+
+  /// Se a pessoa recebe só CLT hoje. Quem liga é o conjunto dos repositórios
+  /// (`Repositorios`), que conhece a equipe.
+  bool Function(int pessoaId) recebeSoClt = (_) => false;
 
   void _exigirBanco(String operacao) {
     if (bancoIndisponivel) {
@@ -338,8 +362,20 @@ class ServicoRepositoryMemoria implements ServicoRepository {
           if (!jaPagos.contains(p.pessoaId)) p,
       ]);
     }
-    if (gravado.colheita && medirColheita != null) {
-      gravado = medirColheita!(gravado);
+    if (gravado.colheita) {
+      final antes = {
+        if (_registros[id] case final s? when s.colheita)
+          for (final p in s.pessoas) p.pessoaId: p.soClt,
+      };
+      gravado = gravado.comPessoas([
+        for (final p in gravado.pessoas)
+          p.pago
+              ? p
+              : p.comValor(
+                  antes[p.pessoaId] ?? recebeSoClt(p.pessoaId) ? 0 : null,
+                ),
+      ]);
+      gravado = medirColheita?.call(gravado) ?? gravado;
     }
     servico.definirId(id);
     gravado.definirId(id);
@@ -453,6 +489,33 @@ class ServicoRepositoryMemoria implements ServicoRepository {
     });
     return lista;
   }
+
+  @override
+  Future<List<DiaTrabalhado>> diasTrabalhados({
+    required DateTime de,
+    required DateTime ate,
+    int? pessoaId,
+  }) async {
+    final dias = <(int, DateTime), bool>{};
+    final servicos = await listar(
+      FiltroServicos(de: de, ate: ate, pessoaId: pessoaId),
+    );
+    for (final s in servicos) {
+      for (final p in s.pessoas) {
+        if (pessoaId == null || p.pessoaId == pessoaId) {
+          final onde = (p.pessoaId, s.data);
+          dias[onde] =
+              (dias[onde] ?? false) ||
+              (s.colheita && p.temProducao && !p.soClt);
+        }
+      }
+    }
+    return [
+      for (final MapEntry(key: (pessoa, dia), value: porAlqueire)
+          in dias.entries)
+        (pessoaId: pessoa, dia: dia, porAlqueire: porAlqueire),
+    ];
+  }
 }
 
 /// Repositório MySQL de serviços aprovados (`servico`, `servico_talhao`,
@@ -501,17 +564,19 @@ class ServicoRepositoryMysql implements ServicoRepository {
     };
     int id;
     var jaPagos = const <int>{};
+    var antes = const <int, bool>{};
     if (servico.id == null) {
       id = await inserirLinha(t, 'servico', valores);
     } else {
       id = servico.id!;
       jaPagos = await _pessoasPagas(t, id);
+      antes = await _quemEraSoClt(t, id);
       if (jaPagos.isNotEmpty) {
-        final antes = await t.execute(
+        final r = await t.execute(
           'SELECT * FROM servico WHERE id_servico = :id',
           {'id': id},
         );
-        final atual = await _carregarEmLote(t, [antes.rows.first.assoc()]);
+        final atual = await _carregarEmLote(t, [r.rows.first.assoc()]);
         _exigirMesmoTrabalho(atual.single, servico);
       }
       await atualizarLinha(
@@ -533,6 +598,9 @@ class ServicoRepositoryMysql implements ServicoRepository {
     }
     double? duasCasas(double? valor) =>
         valor == null ? null : arredondar(valor, 2);
+    final soClt = servico.colheita
+        ? await _quemRecebeSoClt(t, servico.pessoas)
+        : const <int>{};
     await inserirLinhas(t, 'servico_talhao', [
       for (final talhaoId in servico.talhaoIds)
         {'id_servico': id, 'id_talhao': talhaoId},
@@ -549,12 +617,48 @@ class ServicoRepositoryMysql implements ServicoRepository {
             'peso_alqueire_kg': servico.daBalanca
                 ? duasCasas(p.pesoAlqueireKg)
                 : null,
+            // Quem já estava no serviço fica como estava: corrigir uma
+            // colheita antiga não muda se ela é paga por alqueire ou não.
+            'valor_alqueire':
+                servico.colheita &&
+                    (antes[p.pessoaId] ?? soClt.contains(p.pessoaId))
+                ? 0
+                : null,
           },
     ]);
     if (servico.colheita) {
       await medirColheita(t, servicoId: id);
     }
     return id;
+  }
+
+  /// Quem já está nesta colheita, e se foi anotado recebendo só CLT.
+  Future<Map<int, bool>> _quemEraSoClt(MySQLConnection t, int servicoId) async {
+    final r = await t.execute(
+      'SELECT sp.id_pessoa_equipe, sp.valor_alqueire FROM servico_pessoa sp '
+      'JOIN servico s ON s.id_servico = sp.id_servico '
+      'WHERE s.id_servico = :id AND s.unidade_producao = :colheita',
+      {'id': servicoId, 'colheita': unidadeColheita},
+    );
+    return {
+      for (final l in r.rows)
+        inteiro(l.colAt(0)): decimalOuNulo(l.colAt(1)) == 0,
+    };
+  }
+
+  /// Quem, entre [pessoas], recebe só CLT hoje.
+  Future<Set<int>> _quemRecebeSoClt(
+    MySQLConnection t,
+    List<ProducaoPessoa> pessoas,
+  ) async {
+    if (pessoas.isEmpty) {
+      return const {};
+    }
+    final r = await t.execute(
+      'SELECT id_pessoa_equipe FROM pessoa_equipe WHERE so_clt = 1 '
+      'AND id_pessoa_equipe IN (${pessoas.map((p) => p.pessoaId).join(', ')})',
+    );
+    return {for (final l in r.rows) inteiro(l.colAt(0))};
   }
 
   @override
@@ -697,6 +801,32 @@ class ServicoRepositoryMysql implements ServicoRepository {
       return _carregarEmLote(conexao, [for (final l in r.rows) l.assoc()]);
     });
   }
+
+  @override
+  Future<List<DiaTrabalhado>> diasTrabalhados({
+    required DateTime de,
+    required DateTime ate,
+    int? pessoaId,
+  }) => _banco.usar('ler os dias trabalhados', (conexao) async {
+    final r = await conexao.execute(
+      'SELECT sp.id_pessoa_equipe AS pessoa, s.data_servico AS dia, '
+      "MAX(COALESCE(s.unidade_producao = '$unidadeColheita', 0) "
+      'AND (sp.quantidade IS NOT NULL OR sp.peso_kg IS NOT NULL) '
+      'AND NOT $daClt) AS por_alqueire '
+      'FROM servico s JOIN servico_pessoa sp ON sp.id_servico = s.id_servico '
+      "WHERE s.data_servico BETWEEN '${dataSql(de)}' AND '${dataSql(ate)}' "
+      '${pessoaId == null ? '' : 'AND sp.id_pessoa_equipe = $pessoaId '}'
+      'GROUP BY sp.id_pessoa_equipe, s.data_servico',
+    );
+    return [
+      for (final l in r.rows.map((l) => l.assoc()))
+        (
+          pessoaId: inteiro(l['pessoa']),
+          dia: DateTime.parse(l['dia'].toString()),
+          porAlqueire: inteiro(l['por_alqueire']) == 1,
+        ),
+    ];
+  });
 
   Future<List<Servico>> _carregarEmLote(
     MySQLConnection conexao,

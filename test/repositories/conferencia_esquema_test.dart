@@ -92,12 +92,13 @@ void main() {
       triggers: 14,
       fusoServidor: 'UTC',
     );
-    // A colheita e a balança usam as mesmas tabelas, então os scripts delas
-    // vêm depois.
+    // A colheita, a balança e o cadastro completo da equipe usam as mesmas
+    // tabelas, então os scripts deles vêm depois.
     expect(conferencia.scriptsQueFaltam, [
       'servicos_campo.sql',
       'colheita.sql',
       'balanca.sql',
+      'equipe_perfil.sql',
     ]);
     expect(conferencia.completo, isFalse);
   });
@@ -142,6 +143,21 @@ void main() {
       {'contagem_equipamentos_fotos.sql'},
     );
     // A tela de Estoque já lê a contagem: o instalador precisa parar antes.
+    expect(faltam.every((p) => p.obrigatoria), isTrue);
+  });
+
+  test('banco sem o cadastro completo da equipe: só o equipe_perfil.sql', () {
+    final novas = {
+      for (final p in pecasDoBanco)
+        if (p.script == 'equipe_perfil.sql') p.nome,
+    };
+    expect(novas, contains('pessoa_equipe.so_clt'));
+    final b = _bancoSem(novas);
+    final faltam = pecasQueFaltam(b.tabelas, b.colunas);
+    expect({for (final p in faltam) p.nome}, novas);
+    expect({for (final p in faltam) p.script}, {'equipe_perfil.sql'});
+    // Toda tela que lê a equipe usa as colunas novas: sem elas o site e o
+    // celular dão erro, então o instalador precisa parar antes.
     expect(faltam.every((p) => p.obrigatoria), isTrue);
   });
 

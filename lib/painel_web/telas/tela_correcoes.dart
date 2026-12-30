@@ -376,7 +376,7 @@ ${_campo('cor_chuva', 'horas_chuva', 'Horas até chover (opcional)', a.horasAteC
       a.insumos.any((i) => i.unidade == UnidadeDose.litrosPorHectare)) {
     buffer.writeln(
       '${_campo('cor_calda', 'calda_total', 'Total de calda, água mais produto (L)', a.caldaTotalL == null ? '' : formatarNumeroBr(a.caldaTotalL!), obrigatorio: false, extra: 'inputmode="decimal" placeholder="Em branco se ninguém sabe"')}'
-      '<p class="cc-ajuda-campo">Mudar a calda não muda a dose do produto.</p>',
+      '<p class="cc-ajuda-campo cc-antes">Mudar a calda não muda a dose do produto.</p>',
     );
   }
   for (final item in a.insumos) {

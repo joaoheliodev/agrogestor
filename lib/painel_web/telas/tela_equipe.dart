@@ -2,11 +2,17 @@ import 'package:caderno_fazenda/cli/formato.dart';
 import 'package:caderno_fazenda/campo/autenticacao.dart';
 import 'package:caderno_fazenda/campo/usuario_campo.dart';
 import 'package:caderno_fazenda/colheita/colheita_repository.dart';
+import 'package:caderno_fazenda/equipe/acesso_ao_celular.dart';
 import 'package:caderno_fazenda/equipe/pessoa_equipe.dart';
 import 'package:caderno_fazenda/painel_web/acoes/acoes_equipe.dart';
 import 'package:caderno_fazenda/notas/texto_simples.dart';
 import 'package:caderno_fazenda/painel_web/pecas_painel.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_equipe_dias.dart';
+import 'package:caderno_fazenda/painel_web/telas/tela_equipe_perfil.dart';
 import 'package:caderno_fazenda/painel_web/telas/tela_equipe_pessoas.dart';
+
+/// O que uma pessoa colheu e ninguém pagou ainda.
+typedef ColheitaSemPagar = ({int dias, double alqueires});
 
 /// Dados da tela **Equipe** (`/?aba=equipe`).
 class DadosTelaEquipe {
@@ -27,18 +33,32 @@ class DadosTelaEquipe {
   /// Pessoas da equipe (com e sem login no celular, sem dados salariais).
   final List<PessoaEquipe> pessoas;
 
-  /// A parte escolhida: `celular`, `pessoas`, `temporarios`,
-  /// `administradores` ou `senha`.
+  /// A parte escolhida: `celular`, `pessoas`, `dias`, `temporarios`,
+  /// `administradores`, `senha` ou o `perfil` de uma pessoa.
   final String? ver;
 
   /// A pessoa que está sendo corrigida em Equipe toda.
-  final int? pessoaId;
+  final PessoaEquipe? pessoa;
+
+  /// O servidor pediu para conferir o preço da diária.
+  final bool conferir;
+
+  /// Quem foi marcado em Equipe toda para ganhar um PIN.
+  final List<PessoaEquipe> darPin;
+
+  /// Da [pessoa], quando ela é fixa: o que muda se ela passar a receber só
+  /// CLT, ou deixar de receber.
+  final ColheitaSemPagar? semPagar;
 
   /// Quanto cada pessoa tem de colheita para receber, para Temporários.
   final Map<int, TotalColheita> paraReceber;
 
   /// Adiantamento que falta descontar de cada pessoa, para Temporários.
   final Map<int, double> adiantado;
+
+  /// O dia aberto em Dias e faltas.
+  final DadosDoDia? dia;
+  final DadosPerfil? perfil;
 
   const DadosTelaEquipe({
     required this.usuarios,
@@ -48,9 +68,14 @@ class DadosTelaEquipe {
     required this.agora,
     this.pessoas = const [],
     this.ver,
-    this.pessoaId,
+    this.pessoa,
+    this.conferir = false,
+    this.darPin = const [],
+    this.semPagar,
     this.paraReceber = const {},
     this.adiantado = const {},
+    this.dia,
+    this.perfil,
   });
 
   bool get logadoEhDono => ehDonoDaFazenda(logado, dono);
@@ -60,13 +85,21 @@ class DadosTelaEquipe {
   List<({String codigo, String texto})> get partes => [
     (codigo: 'celular', texto: 'Usam o celular'),
     (codigo: 'pessoas', texto: 'Equipe toda'),
+    (codigo: 'dias', texto: 'Dias e faltas'),
     (codigo: 'temporarios', texto: 'Temporários'),
     (codigo: 'administradores', texto: 'Administradores'),
     if (logado != null) (codigo: 'senha', texto: 'Minha senha'),
   ];
 
-  String get parte =>
-      partes.any((p) => p.codigo == ver) ? ver! : partes.first.codigo;
+  String get parte => switch (ver) {
+    // Quem não existe mais não tem perfil: volta para a lista.
+    'perfil' => 'pessoas',
+    _ when partes.any((p) => p.codigo == ver) => ver!,
+    _ => partes.first.codigo,
+  };
+
+  /// Quem entra no celular e quem pode passar a entrar.
+  AcessoAoCelular get acesso => AcessoAoCelular(usuarios, pessoas);
 }
 
 /// Quem usa o celular, quem trabalha nos serviços e quem administra.
@@ -84,9 +117,15 @@ void renderizarAbaEquipe(StringBuffer buffer, DadosTelaEquipe tela) {
         ),
     ],
   );
+  if (tela.perfil case final perfil?) {
+    renderizarPerfil(buffer, tela, perfil);
+    return;
+  }
   switch (parte) {
     case 'pessoas':
       renderizarPessoasDaEquipe(buffer, tela);
+    case 'dias':
+      renderizarDiasDaEquipe(buffer, tela.dia!);
     case 'temporarios':
       renderizarTemporarios(buffer, tela);
     case 'administradores':
@@ -157,7 +196,7 @@ void _usamOCelular(StringBuffer buffer, DadosTelaEquipe tela) {
   );
   buffer.writeln(
     '''
-<div class="cc-grid-2 cc-grid-lista">
+<div class="cc-grid-2 cc-grid-lista cc-grid-equipe">
 <section id="sec-trabalhadores" aria-label="Quem usa o celular">
   <p class="cc-antes">Desativar tira a pessoa de todos os aparelhos na hora. Use quando ela sair da fazenda ou perder o celular.</p>''',
   );
@@ -176,14 +215,11 @@ void _usamOCelular(StringBuffer buffer, DadosTelaEquipe tela) {
 <section class="cc-ficha cc-no-print" id="sec-novo-trabalhador">
   <h2 class="cc-section-title">Novo trabalhador</h2>
   <p class="cc-section-subtitle">Ele entra no celular com o nome e este PIN.</p>
-  <form method="post" action="/acao/cadastro-trabalhador" autocomplete="off">
-    <div class="cc-field">
-      <label class="cc-label" for="c_trab_nome">Nome</label>
-      <input id="c_trab_nome" class="cc-input" type="text" name="nome" maxlength="80" required>
-    </div>
+  <form method="post" action="/acao/cadastro-trabalhador" id="form-novo-trabalhador" autocomplete="off" data-rascunho${nomesParaAvisar({for (final u in tela.usuarios) u.nome: u.ativo})}>
+    ${campoDoNome('c_trab')}
     <div class="cc-field">
       <label class="cc-label" for="c_trab_pin">PIN (6 números)</label>
-      ${_campoPin('c_trab_pin')}
+      ${campoDoPin('c_trab_pin')}
     </div>
     <button type="submit" class="cc-btn cc-btn--principal">Cadastrar trabalhador</button>
   </form>
@@ -191,9 +227,11 @@ void _usamOCelular(StringBuffer buffer, DadosTelaEquipe tela) {
 </div>''');
 }
 
-String _campoPin(String id) =>
-    '<input id="$id" class="cc-input cc-input--curto" type="text" name="pin" inputmode="numeric" '
-    'minlength="6" maxlength="6" pattern="[0-9]{6}" title="6 números" autocomplete="off" required>';
+/// O PIN nunca fica guardado no navegador: `data-fora-do-rascunho`.
+String campoDoPin(String id, {String nome = 'pin', bool escondido = false}) =>
+    '<input id="$id" class="cc-input cc-input--curto" type="text" name="$nome" inputmode="numeric" '
+    'minlength="6" maxlength="6" pattern="[0-9]{6}" title="6 números" autocomplete="off" '
+    'data-fora-do-rascunho ${escondido ? 'data-obrigatorio' : 'required'}>';
 
 void _linhaDoTrabalhador(StringBuffer buffer, UsuarioCampo u, DateTime agora) {
   final travado = u.ativo && Autenticacao.travado(u);
@@ -204,7 +242,7 @@ void _linhaDoTrabalhador(StringBuffer buffer, UsuarioCampo u, DateTime agora) {
 <form method="post" action="/acao/trocar-pin-trabalhador" autocomplete="off">
   <input type="hidden" name="usuario_id" value="${u.id}">
   <label class="cc-label" for="pin_novo_${u.id}">PIN novo (6 números)</label>
-  ${_campoPin('pin_novo_${u.id}')}
+  ${campoDoPin('pin_novo_${u.id}')}
   <button type="submit" class="cc-btn cc-btn--principal cc-btn-sm">Salvar PIN</button>
 </form></details>'''
       : '';
@@ -242,7 +280,7 @@ void _administradores(StringBuffer buffer, DadosTelaEquipe tela) {
   );
   final podeMexer = tela.online && tela.logadoEhDono;
   if (podeMexer) {
-    buffer.writeln('<div class="cc-grid-2 cc-grid-lista">');
+    buffer.writeln('<div class="cc-grid-2 cc-grid-lista cc-grid-equipe">');
   }
   buffer.writeln(
     '<section id="sec-administradores" aria-label="Administradores">'

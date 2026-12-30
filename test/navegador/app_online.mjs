@@ -106,16 +106,27 @@ await caso('cadastro funciona logado', async () => {
   igual(resposta, 303, 'resposta do cadastro');
 });
 
-await caso('no notebook (1280 x 800) o menu mostra todas as telas e o Sair sem rolar', async () => {
-  await pa.goto(BASE + '/?aba=aplicar');
-  const escondidos = await pa.evaluate(() => [...document.querySelectorAll('#menu-painel a, #menu-painel form button')]
-    .filter((el) => {
-      const r = el.getBoundingClientRect();
-      const noMeio = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return r.bottom > innerHeight || !(noMeio && el.contains(noMeio));
-    }).map((el) => el.textContent.trim()));
-  igual(escondidos.join(', '), '', 'escondidos no menu');
-  verdade(await pa.locator('#menu-painel a[href="/?aba=folha"]').isVisible(), 'Folha fora do menu');
+await caso('no notebook (1280 x 800) o menu mostra os grupos, as telas do que abriu e o Sair sem rolar', async () => {
+  for (const [aba, grupo] of [['inicio', ''], ['aplicar', 'Campo'], ['estoque', 'Galpão'], ['consumo', 'Relatórios'], ['despesas', 'Dinheiro'], ['equipe', 'Ajustes']]) {
+    await pa.goto(BASE + '/?aba=' + aba);
+    const menu = await pa.evaluate(() => {
+      const nome = (el) => el.firstChild.textContent.trim();
+      return {
+        grupos: [...document.querySelectorAll('#menu-painel summary')].map(nome).join(', '),
+        abertos: [...document.querySelectorAll('#menu-painel [open] > summary')].map(nome).join(', '),
+        escondidos: [...document.querySelectorAll('#menu-painel :is(a, summary, form button)')]
+          .filter((el) => el.matches('summary') || !el.closest('details:not([open])'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            const noMeio = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.bottom > innerHeight || !(noMeio && el.contains(noMeio));
+          }).map((el) => el.textContent.trim()).join(', '),
+      };
+    });
+    igual(menu.grupos, 'Campo, Galpão, Relatórios, Dinheiro, Ajustes', 'grupos');
+    igual(menu.abertos, grupo, `grupo aberto em ${aba}`);
+    igual(menu.escondidos, '', `escondidos no menu em ${aba}`);
+  }
 });
 
 await caso('Equipe: o dono cria um administrador com a própria senha', async () => {
@@ -137,6 +148,7 @@ await caso('Equipe: o dono cria um administrador com a própria senha', async ()
 });
 
 await caso('Folha: só abre com a senha de novo e mostra quanto pagar', async () => {
+  await pa.click('#menu-painel summary:has-text("Dinheiro")');
   await pa.click('#menu-painel a[href="/?aba=folha"]');
   await pa.waitForSelector('#folha_senha');
   verdade(await pa.locator('text=Funcionária Navegador Um').count() === 0, 'mostrou a folha sem senha');

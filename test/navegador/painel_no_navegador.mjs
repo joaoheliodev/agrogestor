@@ -104,6 +104,130 @@ await caso('o menu fica à esquerda, de alto a baixo, com todas as telas', async
   igual(m.atual, 'Estoque', 'tela atual');
 });
 
+// O menu como a pessoa vê: as linhas à vista, os grupos abertos e a tela marcada.
+const lerMenu = (pagina) => pagina.evaluate(() => {
+  const nomes = (seletor) => [...document.querySelectorAll('#menu-painel ' + seletor)]
+    .filter((el) => el.checkVisibility()).map((el) => el.firstChild.textContent.trim());
+  return { linhas: nomes(':is(li a, summary)'), abertos: nomes('[open] > summary'), atual: nomes('[aria-current=page]') };
+});
+const grupoDoMenu = (pagina, nome) => pagina.locator('#menu-painel summary', { hasText: nome });
+
+await caso('o menu chega curto: no Início os grupos vêm fechados', async () => {
+  await pa.goto(PAINEL + '/');
+  igual(await lerMenu(pa), {
+    linhas: ['Início', 'Aprovações', 'Campo', 'Galpão', 'Relatórios', 'Gastos', 'Ajustes', 'Ajuda'],
+    abertos: [],
+    atual: ['Início'],
+  });
+});
+
+await caso('clique por clique: toda tela abre pelo menu e chega com só o grupo dela aberto', async () => {
+  const telas = await pa.evaluate(() => [...document.querySelectorAll('#menu-painel li a')].map((a) => ({
+    nome: a.textContent.trim(),
+    endereco: a.getAttribute('href'),
+    grupo: a.closest('details')?.querySelector('summary').textContent.trim(),
+  })));
+  igual(telas.length, 17, 'telas no menu');
+  for (const { nome, endereco, grupo } of telas) {
+    await pa.goto(PAINEL + '/');
+    if (grupo) await grupoDoMenu(pa, grupo).click();
+    await Promise.all([pa.waitForNavigation(), pa.click(`#menu-painel a[href="${endereco}"]`)]);
+    verdade(pa.url().endsWith(endereco), `${nome} abriu ${pa.url()}`);
+    const menu = await lerMenu(pa);
+    igual([menu.atual, menu.abertos], [[nome], grupo ? [grupo] : []], nome);
+    verdade(await pa.locator('h1').isVisible(), nome + ' sem título');
+  }
+});
+
+await caso('a linha inteira do grupo se clica: na ponta, no nome e na seta', async () => {
+  await pa.goto(PAINEL + '/');
+  for (const nome of ['Campo', 'Galpão', 'Relatórios', 'Ajustes']) {
+    const linha = grupoDoMenu(pa, nome);
+    const { width, height } = await linha.boundingBox();
+    let aberto = false;
+    for (const [x, y] of [[2, height / 2], [30, height / 2], [width / 2, 2], [width / 2, height - 2], [width - 19, height / 2], [width - 2, height / 2]]) {
+      await linha.click({ position: { x, y } });
+      aberto = !aberto;
+      igual((await lerMenu(pa)).abertos, aberto ? [nome] : [], `${nome}, clique em ${Math.round(x)},${Math.round(y)}`);
+    }
+  }
+});
+
+await caso('quem dá dois cliques por costume abre o grupo, e o segundo clique não cai em outra linha', async () => {
+  await pa.setViewportSize({ width: 1366, height: 500 });
+  await pa.goto(PAINEL + '/?aba=aplicar');
+  // Com o Campo aberto numa janela baixa, abrir Ajustes faz o menu andar.
+  await grupoDoMenu(pa, 'Ajustes').dblclick({ delay: 60 });
+  await pa.waitForFunction(() => document.querySelector('.cc-menu__rolagem').scrollTop > 0);
+  igual((await lerMenu(pa)).abertos, ['Campo', 'Ajustes']);
+  verdade(pa.url().endsWith('?aba=aplicar'), 'o segundo clique abriu ' + pa.url());
+  await pa.setViewportSize({ width: 1366, height: 900 });
+});
+
+await caso('dois cliques numa tela do menu: a tela nova chega no meio, e o segundo clique não abre outra', async () => {
+  // Na tela nova o Relatórios chega fechado, e as linhas de Ajustes sobem.
+  await pa.goto(PAINEL + '/?aba=consumo');
+  await grupoDoMenu(pa, 'Ajustes').click();
+  const { x, y, height } = await pa.locator('#menu-painel a[href="/?aba=equipe"]').boundingBox();
+  await pa.mouse.click(x + 60, y + height / 2);
+  await pa.waitForURL('**/?aba=equipe');
+  const embaixo = await pa.evaluate(([a, b]) => document.elementFromPoint(a, b).textContent.trim(), [x + 60, y + height / 2]);
+  verdade(embaixo !== 'Equipe', 'as linhas não andaram, e o teste não prova nada');
+  await pa.mouse.down({ clickCount: 2 });
+  await pa.mouse.up({ clickCount: 2 });
+  await pa.waitForTimeout(300);
+  igual((await lerMenu(pa)).atual, ['Equipe'], 'o segundo clique caiu em ' + embaixo);
+  await pa.mouse.click(x + 60, y + height / 2);
+  await pa.waitForURL((u) => !u.href.endsWith('?aba=equipe'));
+});
+
+await caso('abrir um grupo não fecha o outro, e fechar o da tela atual não perde onde está', async () => {
+  await pa.goto(PAINEL + '/?aba=estoque');
+  await grupoDoMenu(pa, 'Relatórios').click();
+  igual((await lerMenu(pa)).abertos, ['Galpão', 'Relatórios']);
+  await grupoDoMenu(pa, 'Galpão').click();
+  await pa.mouse.move(700, 400);
+  const menu = await lerMenu(pa);
+  igual([menu.abertos, menu.atual], [['Relatórios'], []], 'depois de fechar o Galpão');
+  const fundo = (nome) => grupoDoMenu(pa, nome).evaluate((el) => getComputedStyle(el).backgroundColor);
+  verdade(await fundo('Galpão') !== await fundo('Campo'), 'Galpão fechado não ficou marcado');
+});
+
+await caso('pelo teclado: Enter abre o grupo, e o Tab pula o que está fechado', async () => {
+  await pa.goto(PAINEL + '/');
+  const comFoco = () => pa.evaluate(() => document.activeElement.textContent.trim());
+  await pa.focus('#menu-painel a[href="/?aba=aprovacoes"]');
+  await pa.keyboard.press('Tab');
+  await pa.keyboard.press('Tab');
+  igual(await comFoco(), 'Galpão', 'dois Tabs depois de Aprovações');
+  await pa.keyboard.press('Enter');
+  await pa.keyboard.press('Tab');
+  igual(await comFoco(), 'Estoque', 'Tab com o Galpão aberto');
+  await Promise.all([pa.waitForNavigation(), pa.keyboard.press('Enter')]);
+  igual((await lerMenu(pa)).atual, ['Estoque']);
+});
+
+await caso('num notebook de 1366 x 768 o menu cabe sem rolar; com tudo aberto, rola até o grupo aberto', async () => {
+  await pa.setViewportSize({ width: 1366, height: 625 });
+  const sobra = () => pa.evaluate(() => {
+    const rolagem = document.querySelector('.cc-menu__rolagem');
+    return rolagem.scrollHeight - rolagem.clientHeight;
+  });
+  for (const aba of ['inicio', 'aplicar', 'estoque', 'consumo', 'cadastros']) {
+    await pa.goto(PAINEL + '/?aba=' + aba);
+    igual(await sobra(), 0, `rola em ${aba}`);
+  }
+  await pa.goto(PAINEL + '/');
+  for (const nome of ['Campo', 'Galpão', 'Relatórios', 'Ajustes']) await grupoDoMenu(pa, nome).click();
+  verdade(await sobra() > 0, 'com tudo aberto era para rolar');
+  await pa.waitForFunction(() => {
+    const ultima = document.querySelector('#menu-painel a[href="/?aba=copia"]').getBoundingClientRect();
+    return ultima.bottom <= document.querySelector('.cc-menu__rolagem').getBoundingClientRect().bottom;
+  });
+  igual(await pa.evaluate(() => scrollY), 0, 'a página rolou junto com o menu');
+  await pa.setViewportSize({ width: 1366, height: 900 });
+});
+
 await caso('sem lançamento do celular: nada de número no menu', async () => {
   igual(await pa.locator('.cc-menu__conta').count(), 0);
 });
@@ -501,7 +625,7 @@ await caso('equipe: cadastra pessoa sem celular e desativa', async () => {
   await Promise.all([pa.waitForNavigation(), pa.click('#form-nova-pessoa button[type=submit]')]);
   verdade(/ok=/.test(pa.url()), decodeURIComponent(pa.url()));
 
-  const linha = pa.locator('#sec-pessoas-equipe tr', { hasText: 'Beltrano Teste' });
+  const linha = pa.locator('#sec-pessoas-equipe tr', { has: pa.getByRole('link', { name: 'Beltrano Teste', exact: true, includeHidden: true }) });
   verdade(await linha.count() === 1, 'Beltrano Teste não apareceu na lista');
   const texto = await linha.innerText();
   verdade(texto.includes('Diarista'), 'dados errados: ' + texto);
@@ -753,6 +877,67 @@ await caso('mobile 360x740: menu abre, fecha com Esc e nenhuma tela rola para o 
   }
   await ctxMob.close();
   igual(problemas, [], 'problemas mobile');
+});
+
+await caso('no celular: tocar no grupo mostra as telas sem fechar o menu; tocar na tela abre ela', async () => {
+  const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const mob = await ctxMob.newPage();
+  mob.setDefaultTimeout(8000);
+  mob.on('pageerror', (e) => errosJs.push('celular: ' + e.message));
+  await mob.goto(PAINEL + '/?aba=estoque');
+  await mob.tap('#btn-menu');
+  igual((await lerMenu(mob)).abertos, ['Galpão'], 'ao abrir o menu');
+  await grupoDoMenu(mob, 'Relatórios').tap();
+  igual((await lerMenu(mob)).abertos, ['Galpão', 'Relatórios'], 'depois de tocar em Relatórios');
+  const baixas = await mob.evaluate(() => [...document.querySelectorAll('#menu-painel :is(li a, summary)')]
+    .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < 44).map((el) => el.textContent.trim()));
+  igual(baixas, [], 'linhas baixas para o dedo');
+
+  // Fechou o grupo e o menu: na volta, o menu mostra de novo onde está.
+  await grupoDoMenu(mob, 'Galpão').tap();
+  await mob.tap('#btn-fechar-menu');
+  await mob.locator('#menu-painel').waitFor({ state: 'hidden' });
+  await mob.tap('#btn-menu');
+  igual((await lerMenu(mob)).atual, ['Estoque'], 'o menu voltou sem mostrar a tela atual');
+
+  await Promise.all([mob.waitForNavigation(), mob.tap('#menu-painel a[href="/?aba=desperdicio"]')]);
+  igual(await mob.innerText('h1'), 'Desperdício');
+  igual(await mob.locator('#menu-painel').isVisible(), false, 'o menu ficou por cima da tela nova');
+  await ctxMob.close();
+});
+
+await caso('no celular: quem toca duas vezes por costume não vai parar em outra tela', async () => {
+  const ctxMob = await navegador.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+  const mob = await ctxMob.newPage();
+  mob.setDefaultTimeout(8000);
+  mob.on('pageerror', (e) => errosJs.push('celular: ' + e.message));
+  const tocarDuasVezes = async (alvo) => {
+    const { x, y, width, height } = await alvo.boundingBox();
+    await mob.touchscreen.tap(x + width / 2, y + height / 2);
+    await mob.waitForTimeout(200);
+    await mob.touchscreen.tap(x + width / 2, y + height / 2);
+    await mob.waitForTimeout(300);
+  };
+  const estado = async () => [await mob.locator('#menu-painel').isVisible(), mob.url().replace(PAINEL, '')];
+
+  // A logo leva ao Início, e fica embaixo do dedo nos dois casos: a do menu
+  // aparece no lugar do botão Menu, e a da tela, no lugar do Fechar.
+  await mob.goto(PAINEL + '/?aba=estoque');
+  await tocarDuasVezes(mob.locator('#btn-menu'));
+  igual(await estado(), [true, '/?aba=estoque'], 'dois toques em Menu');
+  await tocarDuasVezes(grupoDoMenu(mob, 'Relatórios'));
+  igual((await lerMenu(mob)).abertos, ['Galpão', 'Relatórios'], 'dois toques em Relatórios');
+  await tocarDuasVezes(mob.locator('#btn-fechar-menu'));
+  igual(await estado(), [false, '/?aba=estoque'], 'dois toques em Fechar');
+
+  // Aparelho que conta os dois toques como primeiro.
+  igual(await grupoDoMenu(mob, 'Ajustes').evaluate((grupo) => {
+    for (let i = 0; i < 2; i++) {
+      grupo.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 90, clientY: 400 }));
+    }
+    return grupo.parentElement.open;
+  }), true, 'dois toques contados como primeiro');
+  await ctxMob.close();
 });
 
 await caso('Início: o que espera por você primeiro, depois a semana, o galpão e as aplicações', async () => {

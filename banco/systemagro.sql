@@ -15,6 +15,7 @@
 --     gasto fixo, gasto de funcionário, extrato do banco e recibos);
 --   * registro pelo celular (usuario_campo, lancamento_campo, 5 ligações e fotos);
 --   * serviços do café e equipe (pessoa_equipe, servico, servico_talhao, servico_pessoa);
+--   * dias que cada um foi ou faltou e atestados (presenca, atestado e o papel dele);
 --   * colheita do café (talhao_alqueire, pagamento_colheita);
 --   * balança da colheita (importacao_balanca, pesagem_balanca, balanca_pessoa, balanca_talhao);
 --   * parâmetros operacionais (parametros_fazenda);
@@ -648,28 +649,90 @@ CREATE TABLE IF NOT EXISTS lancamento_campo_item (
 );
 
 -- ============================================================
--- SERVIÇOS DO CAFÉ, EQUIPE E COLHEITA (7 tabelas)
+-- SERVIÇOS DO CAFÉ, EQUIPE E COLHEITA (10 tabelas)
 -- ============================================================
 
--- Pessoas da equipe (com e sem celular). Zero salário. Na chave
--- Pix a pessoa recebe a colheita.
+-- Pessoas da equipe (com e sem celular). Na chave Pix a pessoa
+-- recebe a colheita. O salário não fica aqui: é no banco da folha.
 CREATE TABLE IF NOT EXISTS pessoa_equipe (
-    id_pessoa_equipe INT         NOT NULL AUTO_INCREMENT,
-    nome             VARCHAR(80) NOT NULL,
+    id_pessoa_equipe INT           NOT NULL AUTO_INCREMENT,
+    nome             VARCHAR(80)   NOT NULL,
     vinculo          ENUM('fixo', 'diarista', 'empreita', 'temporario')
-                                 NOT NULL DEFAULT 'fixo',
-    ativo            TINYINT(1)  NOT NULL DEFAULT 1,
-    id_usuario_campo INT         NULL,
-    data_entrada     DATE        NULL,
-    data_saida       DATE        NULL,
-    chave_pix        VARCHAR(77) NULL,
+                                   NOT NULL DEFAULT 'fixo',
+    ativo            TINYINT(1)    NOT NULL DEFAULT 1,
+    id_usuario_campo INT           NULL,
+    data_entrada     DATE          NULL,
+    data_saida       DATE          NULL,
+    chave_pix        VARCHAR(77)   NULL,
+    -- Cadastrada de propósito só com o primeiro nome ou o apelido.
+    sem_sobrenome    TINYINT(1)    NOT NULL DEFAULT 0,
+    -- Quem não trabalha no campo não aparece na lista do celular.
+    do_campo         TINYINT(1)    NOT NULL DEFAULT 1,
+    observacao       VARCHAR(500)  NULL,
+    -- Só de quem é diarista.
+    valor_diaria     DECIMAL(10,2) NULL,
+    -- Fixo que recebe só o salário: sem ganho por dia nem por
+    -- alqueire. O que ele colhe entra em servico_pessoa com o valor
+    -- do alqueire em 0.
+    so_clt           TINYINT(1)    NOT NULL DEFAULT 0,
 
     CONSTRAINT pk_pessoa_equipe PRIMARY KEY (id_pessoa_equipe),
     CONSTRAINT uq_pessoa_equipe_nome UNIQUE (nome),
     CONSTRAINT uq_pessoa_equipe_usuario UNIQUE (id_usuario_campo),
     CONSTRAINT fk_pessoa_equipe_usuario
         FOREIGN KEY (id_usuario_campo)
-        REFERENCES usuario_campo (id_usuario_campo)
+        REFERENCES usuario_campo (id_usuario_campo),
+    CONSTRAINT ck_pessoa_diaria
+        CHECK (valor_diaria IS NULL OR valor_diaria > 0)
+);
+
+-- O que foi marcado à mão em cada dia. Quem está num serviço do dia já
+-- conta como quem foi, sem precisar de linha aqui.
+CREATE TABLE IF NOT EXISTS presenca (
+    id_pessoa_equipe INT                   NOT NULL,
+    dia              DATE                  NOT NULL,
+    situacao         ENUM('foi', 'faltou') NOT NULL,
+    anotado_por      VARCHAR(80)           NOT NULL,
+    anotado_em       DATETIME              NOT NULL,
+
+    CONSTRAINT pk_presenca PRIMARY KEY (id_pessoa_equipe, dia),
+    CONSTRAINT fk_presenca_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe),
+    INDEX idx_presenca_dia (dia)
+);
+
+-- Os dias que o atestado médico cobre, e o papel dele (foto ou PDF),
+-- se mandaram.
+CREATE TABLE IF NOT EXISTS atestado (
+    id_atestado      INT          NOT NULL AUTO_INCREMENT,
+    id_pessoa_equipe INT          NOT NULL,
+    de               DATE         NOT NULL,
+    ate              DATE         NOT NULL,
+    observacao       VARCHAR(255) NULL,
+    -- image/jpeg, application/pdf... Vazio quando não mandaram o papel.
+    papel_tipo       VARCHAR(40)  NULL,
+    anotado_por      VARCHAR(80)  NOT NULL,
+    anotado_em       DATETIME     NOT NULL,
+
+    CONSTRAINT pk_atestado PRIMARY KEY (id_atestado),
+    CONSTRAINT fk_atestado_pessoa
+        FOREIGN KEY (id_pessoa_equipe)
+        REFERENCES pessoa_equipe (id_pessoa_equipe),
+    CONSTRAINT ck_atestado_periodo CHECK (ate >= de),
+    INDEX idx_atestado_periodo (de, ate)
+);
+
+-- O papel fica à parte, para as listas não carregarem as fotos e a
+-- Cópia dos dados não levar.
+CREATE TABLE IF NOT EXISTS atestado_conteudo (
+    id_atestado INT        NOT NULL,
+    conteudo    MEDIUMBLOB NOT NULL,
+
+    CONSTRAINT pk_atestado_conteudo PRIMARY KEY (id_atestado),
+    CONSTRAINT fk_atestadoconteudo_atestado
+        FOREIGN KEY (id_atestado) REFERENCES atestado (id_atestado)
+        ON DELETE CASCADE
 );
 
 -- Quem trabalhou no lançamento e quanto fez (opcional). Na
@@ -879,7 +942,7 @@ CREATE TABLE IF NOT EXISTS pagamento_colheita (
 
 -- Quem trabalhou no serviço e quanto fez. Na colheita, guarda também
 -- os quilos da balança, o peso e o valor do alqueire usados na conta
--- e o acerto em que foi pago.
+-- (valor 0 = colheu recebendo só CLT) e o acerto em que foi pago.
 CREATE TABLE IF NOT EXISTS servico_pessoa (
     id_servico_pessoa     INT           NOT NULL AUTO_INCREMENT,
     id_servico            INT           NOT NULL,

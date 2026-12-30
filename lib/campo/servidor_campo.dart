@@ -1131,15 +1131,21 @@ class ServidorCampo {
               'unidadeProducao': o.unidadeProducao,
             },
       ],
+      // Quem não trabalha no campo só encheria a lista de quem anota.
       'pessoas': [
         for (final pe in await _repos.pessoas.listar(soAtivas: true))
-          {
-            'id': pe.id,
-            'nome': pe.nome,
-            'vinculo': pe.vinculo.codigo,
-            'euMesmo':
-                pe.usuarioCampoId != null && pe.usuarioCampoId == usuario.id,
-          },
+          if (usuario.administrador ||
+              pe.doCampo ||
+              pe.usuarioCampoId == usuario.id)
+            {
+              'id': pe.id,
+              'nome': pe.nome,
+              'vinculo': pe.vinculo.codigo,
+              'euMesmo':
+                  pe.usuarioCampoId != null && pe.usuarioCampoId == usuario.id,
+              // Só para a conta de Aprovações: o trabalhador não fica sabendo.
+              if (usuario.administrador) 'soClt': pe.soClt,
+            },
       ],
       'aplicadores': [
         for (final a in await _repos.aplicadores.listarTodos())

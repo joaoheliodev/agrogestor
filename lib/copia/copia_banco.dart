@@ -20,11 +20,12 @@ import 'package:mysql_client_plus/mysql_client_plus.dart';
 /// cópia, senhas e PINs são cadastrados de novo.
 const colunasForaDaCopia = {'segredo_hash'};
 
-/// Tabelas que não vão na cópia. As fotos dos recibos e das anotações do
-/// celular encheriam a memória do servidor de uma vez.
+/// Tabelas que não vão na cópia. As fotos dos recibos, das anotações do
+/// celular e dos atestados encheriam a memória do servidor de uma vez.
 const tabelasForaDaCopia = {
   'gasto_anexo_conteudo',
   'lancamento_campo_foto_conteudo',
+  'atestado_conteudo',
 };
 
 /// Quantas linhas são lidas do banco por vez.
@@ -423,9 +424,10 @@ String _leiaMe(DateTime feitaEm, Map<String, int> linhas) {
     'ou no Google Planilhas. São ${linhas.length} tabelas e $total linhas.',
     '',
     'O que não vai aqui: a folha de pagamento, as senhas e os PINs. As fotos',
-    'dos recibos também não: continue guardando os recibos de papel.',
+    'dos recibos e dos atestados também não: continue guardando os papéis.',
     '',
-    'As chaves Pix da equipe vão aqui: guarde o arquivo onde só você abre.',
+    'As chaves Pix, o preço das diárias e os dias de atestado da equipe vão',
+    'aqui: guarde o arquivo onde só você abre.',
     '',
     'Para voltar esta cópia num banco novo e vazio, na pasta do projeto:',
     '  dart run tool/aplicar_sql.dart banco/systemagro.sql',

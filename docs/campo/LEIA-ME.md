@@ -89,6 +89,10 @@ Para desativar alguém (celular perdido, saiu da fazenda) ou trocar PIN:
    temporário. As regras estão em
    [`docs/colheita/LEIA-ME.md`](../colheita/LEIA-ME.md).
 
+5. **Quem não trabalha no campo não vai para o celular do funcionário.** É uma
+   caixa do cadastro, em **Equipe**. O servidor nem manda o nome: a lista fica
+   curta. O administrador, no celular dele, vê todo mundo.
+
 ### Pensado para quem se perde
 
 - Antes de enviar, a tela **Confira antes de enviar** mostra tudo por extenso

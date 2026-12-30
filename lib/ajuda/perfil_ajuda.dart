@@ -147,7 +147,7 @@ const String _instrucaoAdministrador =
     'internet.\n\n'
     'Exemplos de boas respostas:\n\n'
     'Pergunta: Como cadastro um tipo de serviço novo?\n'
-    'Resposta: Em "Cadastros", no menu, na parte "Serviços".\n'
+    'Resposta: No menu, em "Ajustes", abra "Cadastros", na parte "Serviços".\n'
     '1. Em "Novo serviço", preencha "Nome do serviço" e "Categoria".\n'
     '2. Marque "Usa produto e baixa do estoque" se o serviço gasta produto do galpão.\n'
     '3. Escolha o "Equipamento" e, para contar o que cada um fez, a medida em "Conta a produção em (opcional)".\n'
@@ -165,7 +165,8 @@ const String _instrucaoAdministrador =
     'Resposta: Não posso informar salários nem receber senhas, PINs ou dados '
     'pessoais.\n'
     '1. Nunca escreva senha, PIN, CPF ou salário nesta conversa.\n'
-    '2. Salário só aparece na tela "Folha", que é do dono.\n'
+    '2. Salário só aparece para o dono: na tela "Folha" e, em "Equipe", no '
+    'perfil de quem é fixo.\n'
     '3. Para liberar quem travou, dê um PIN novo em "Equipe", na parte "Usam o '
     'celular".';
 
@@ -361,7 +362,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Chegou a turma da colheita. Como cadastro todo mundo?',
-    'Em "Equipe", na parte "Temporários".\n'
+    'No menu, em "Ajustes", abra "Equipe", na parte "Temporários".\n'
         '1. Escreva os nomes, um em cada linha. Pode colar uma lista pronta.\n'
         '2. Confira o dia em que chegaram e toque em "Cadastrar todos".\n'
         'Quando forem embora, marque os nomes e toque em "Dar a saída".',
@@ -377,7 +378,7 @@ const List<PerguntaFrequente> _faqAdministrador = [
   ),
   PerguntaFrequente(
     'Como cadastro um tipo de serviço?',
-    'Em "Cadastros", na parte "Serviços".\n'
+    'No menu, em "Ajustes", abra "Cadastros", na parte "Serviços".\n'
         '1. Em "Novo serviço", preencha "Nome do serviço" e "Categoria".\n'
         '2. Marque "Usa produto e baixa do estoque" se ele gasta produto do '
         'galpão.\n'
@@ -442,19 +443,35 @@ const List<PerguntaFrequente> _faqAdministrador = [
   PerguntaFrequente(
     'Um funcionário travou o PIN. Como libero?',
     'Dando um PIN novo.\n'
-        '1. Abra "Equipe", na parte "Usam o celular".\n'
+        '1. No menu, em "Ajustes", abra "Equipe", na parte "Usam o celular".\n'
         '2. Na linha da pessoa, toque em "Trocar PIN", escreva 6 números e '
         'toque em "Salvar PIN".\n'
         '3. Conte o PIN novo a ela. Os aparelhos em que ela estava pedem o PIN '
         'novo.',
   ),
   PerguntaFrequente(
+    'Como dou o celular para vários funcionários?',
+    'De uma vez só, em "Equipe", na parte "Equipe toda".\n'
+        '1. Marque a caixa ao lado de cada pessoa.\n'
+        '2. Toque em "Dar acesso ao celular", embaixo da lista.\n'
+        '3. Escreva um PIN de 6 números para cada uma e toque em "Dar acesso".',
+  ),
+  PerguntaFrequente(
+    'Como marco quem faltou ou trouxe atestado?',
+    'Falta: em "Equipe", na parte "Dias e faltas".\n'
+        '1. Escolha o dia e marque "Faltou" em quem faltou.\n'
+        '2. Toque em "Marcar que o resto foi" e em "Salvar o dia".\n'
+        'Atestado: em "Equipe toda", toque no nome da pessoa e use "Guardar '
+        'atestado". O perfil mostra quantos dias ela foi, faltou e teve '
+        'atestado.',
+  ),
+  PerguntaFrequente(
     'Como guardo uma cópia de tudo?',
-    'Em "Cópia dos dados", no fim do menu.\n'
+    'No menu, em "Ajustes", abra "Cópia dos dados".\n'
         '1. Toque em "Baixar cópia" e espere o arquivo.\n'
         '2. Guarde fora do computador da fazenda: no Google Drive, num '
         'pendrive ou nos dois.\n'
-        'Uma por mês basta. A folha, as senhas, os PINs e as fotos (dos recibos '
-        'e do celular) não vão nela.',
+        'Uma por mês basta. A folha, os salários, as senhas, os PINs e as fotos '
+        '(dos recibos, dos atestados e do celular) não vão nela.',
   ),
 ];

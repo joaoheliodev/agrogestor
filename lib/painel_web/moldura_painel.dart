@@ -55,7 +55,8 @@ $conteudo
 /// Uma tela do menu.
 typedef ItemMenu = ({String codigo, String rotulo, String href});
 
-/// Um grupo do menu. Sem [titulo], os itens ficam soltos (Início, Ajuda).
+/// Um grupo do menu, que abre e fecha no clique. Sem [titulo], os itens ficam
+/// sempre à vista (Início, Aprovações, Ajuda).
 typedef GrupoMenu = ({String? titulo, List<ItemMenu> itens});
 
 /// O menu, na ordem do dia de quem administra: primeiro o que se abre todo
@@ -118,10 +119,21 @@ const ItemMenu itemMenuFolha = (
   href: '/?aba=folha',
 );
 
+/// A seta do grupo: para baixo quando está fechado; aberto, o CSS a vira.
+const String _setaDoGrupo =
+    '<svg class="cc-menu__seta" width="18" height="18" viewBox="0 0 24 24" '
+    'fill="none" stroke="currentColor" stroke-width="2.2" '
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<path d="M6 9.5l6 6 6-6"/></svg>';
+
 /// O menu lateral do painel, com a barra que o abre no celular.
 ///
 /// No computador ele fica sempre à vista, à esquerda. Em tela estreita vira
 /// uma gaveta (`ui-shell.js` abre e fecha pelo `#btn-menu`).
+///
+/// A página chega com um grupo aberto só, o da tela atual: o menu mostra onde
+/// a pessoa está e não enche de novo com o que ela abriu antes. Abrir um grupo
+/// não fecha os outros, para a linha clicada não fugir do mouse.
 String renderizarMenuLateral({
   required String abaAtiva,
   required ContextoMenu menu,
@@ -145,34 +157,43 @@ String renderizarMenuLateral({
   </div>
   <div class="cc-menu__rolagem">''');
 
-  var numero = 0;
-  for (final grupo in gruposDoMenu) {
-    final titulo = grupo.titulo;
-    numero++;
-    if (titulo == null) {
-      buffer.writeln('    <ul class="cc-menu__lista">');
-    } else {
-      buffer.writeln(
-        '    <p class="cc-menu__grupo" id="menu-grupo-$numero">${esc(titulo)}</p>',
-      );
-      buffer.writeln(
-        '    <ul class="cc-menu__lista" aria-labelledby="menu-grupo-$numero">',
-      );
-    }
-    for (final item in [
-      ...grupo.itens,
-      if (mostrarFolha && titulo == 'Dinheiro') itemMenuFolha,
-    ]) {
-      final atual = item.codigo == abaAtiva ? ' aria-current="page"' : '';
-      final pendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0
-          ? ' <span class="cc-menu__conta" title="$pendentesCampo para conferir">$pendentesCampo</span>'
-          : '';
-      buffer.writeln(
-        '      <li><a href="${item.href}"$atual>${esc(item.rotulo)}$pendentes</a></li>',
-      );
-    }
-    buffer.writeln('    </ul>');
+  String linha(ItemMenu item) {
+    final atual = item.codigo == abaAtiva ? ' aria-current="page"' : '';
+    final pendentes = item.codigo == 'aprovacoes' && pendentesCampo > 0
+        ? ' <span class="cc-menu__conta" title="$pendentesCampo para conferir">$pendentesCampo</span>'
+        : '';
+    return '<li><a href="${item.href}"$atual>${esc(item.rotulo)}$pendentes</a></li>';
   }
+
+  buffer.writeln('    <ul class="cc-menu__lista">');
+  for (final (:titulo, :itens) in gruposDoMenu) {
+    final telas = [
+      ...itens,
+      if (mostrarFolha && titulo == 'Dinheiro') itemMenuFolha,
+    ];
+    // Um grupo de uma tela só seria um clique a mais para nada: sem a Folha,
+    // Gastos fica direto no menu.
+    if (titulo == null || telas.length == 1) {
+      for (final tela in telas) {
+        buffer.writeln('      ${linha(tela)}');
+      }
+      continue;
+    }
+    final daTelaAtual = telas.any((tela) => tela.codigo == abaAtiva);
+    buffer.writeln('''
+      <li>
+        <details class="cc-menu__grupo${daTelaAtual ? ' cc-menu__grupo--atual' : ''}"${daTelaAtual ? ' open' : ''}>
+          <summary>${esc(titulo)}$_setaDoGrupo</summary>
+          <ul>''');
+    for (final tela in telas) {
+      buffer.writeln('            ${linha(tela)}');
+    }
+    buffer.writeln('''
+          </ul>
+        </details>
+      </li>''');
+  }
+  buffer.writeln('    </ul>');
   buffer.writeln('  </div>');
 
   if (usuarioLogado != null) {

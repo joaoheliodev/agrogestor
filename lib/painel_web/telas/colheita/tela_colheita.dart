@@ -73,9 +73,13 @@ String alqueiresPorExtenso(double quantos) =>
 String contar(int quantos, String um, String varios) =>
     '${quantidadeBr(quantos.toDouble())} ${plural(quantos, um, varios)}';
 
-/// O valor de uma soma da colheita e, quando falta o do alqueire, o aviso.
+/// O valor de uma soma da colheita e, quando falta o do alqueire, o aviso. Só
+/// não vale nada o que é de quem recebe só CLT.
 String valorDaSoma(TotalColheita t) => [
-  if (t.valor > 0 || t.semValor == 0) esc(reais(t.valor)),
+  if (t.valor > 0)
+    esc(reais(t.valor))
+  else if (t.semValor == 0)
+    t.vazio ? esc(reais(0)) : 'Só CLT',
   if (t.semValor > 0) etiqueta('Falta o valor', Tom.pendente),
 ].join(' ');
 

@@ -26,8 +26,8 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
       'COALESCE(SUM(IF(sp.id_pagamento_colheita IS NULL, 0, '
       'ROUND(sp.quantidade * sp.valor_alqueire, 2))), 0) AS pago, '
       'COALESCE(SUM(sp.peso_alqueire_kg IS NULL), 0) AS sem_peso, '
-      'COALESCE(SUM(sp.quantidade IS NULL OR sp.valor_alqueire IS NULL), 0) '
-      'AS sem_valor';
+      'COALESCE(SUM((sp.quantidade IS NULL OR sp.valor_alqueire IS NULL) '
+      'AND NOT $daClt), 0) AS sem_valor';
 
   static const _linha =
       'SELECT s.id_servico, s.data_servico, s.id_importacao_balanca, '
@@ -64,6 +64,8 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
     ),
   );
 
+  static const _emAberto = 'sp.id_pagamento_colheita IS NULL AND NOT $daClt';
+
   /// O recorte em SQL. Só entram números e datas já conferidos.
   static String _onde(FiltroColheita f) {
     final partes = [
@@ -71,7 +73,7 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
       if (f.ate != null) "s.data_servico <= '${dataSql(f.ate!)}'",
       if (f.talhaoId != null) 'st.id_talhao = ${f.talhaoId}',
       if (f.pessoaId != null) 'sp.id_pessoa_equipe = ${f.pessoaId}',
-      if (f.soEmAberto) 'sp.id_pagamento_colheita IS NULL',
+      if (f.soEmAberto) _emAberto,
     ];
     return partes.isEmpty ? '' : 'WHERE ${partes.join(' AND ')}';
   }
@@ -151,6 +153,22 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
       });
     });
   }
+
+  @override
+  Future<int> trocarSoClt(int pessoaId, {required bool soClt}) =>
+      _banco.transacao('trocar quem recebe só CLT', (t) async {
+        final r = await t.execute(
+          'UPDATE $linhasDaColheita '
+          'SET sp.valor_alqueire = ${soClt ? '0' : 'NULL'} '
+          'WHERE sp.id_pessoa_equipe = $pessoaId '
+          'AND sp.id_pagamento_colheita IS NULL '
+          'AND ${soClt ? 'NOT ' : ''}$daClt',
+        );
+        if (!soClt) {
+          await medirColheita(t, pessoaId: pessoaId);
+        }
+        return r.affectedRows.toInt();
+      });
 
   /// Quantas produções em quilos deste talhão estão sem a conta em alqueires.
   Future<int> _quilosSemPeso(MySQLConnection t, int talhaoId) async {
@@ -346,7 +364,7 @@ class ColheitaRepositoryMysql implements ColheitaRepository {
     }
     final r = await t.execute(
       '$_linha WHERE sp.id_pessoa_equipe = ${acerto.pessoaId} '
-      'AND sp.id_pagamento_colheita IS NULL '
+      'AND $_emAberto '
       "AND s.data_servico IN (${dias.map((d) => "'${dataSql(d)}'").join(', ')}) "
       'FOR UPDATE OF sp',
     );

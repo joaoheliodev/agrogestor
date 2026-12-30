@@ -124,8 +124,9 @@ class AprovarColheita {
       final id = p.pessoaId;
       final nome = p.nomeOutro ?? nomes.pessoas[id]?.nome ?? 'Pessoa #$id';
       final kg = p.pesoKg;
+      final soClt = nomes.pessoas[id]?.soClt ?? false;
       buffer.writeln(
-        '<tr><td><label for="$campo"><strong>${esc(nome)}</strong></label>',
+        '<tr><td><label for="$campo"><strong>${esc(nome)}</strong>${soClt ? '<small>Só CLT</small>' : ''}</label>',
       );
       if (id == null) {
         _quemE(buffer, i, nome);
@@ -133,7 +134,7 @@ class AprovarColheita {
         buffer.writeln('<input type="hidden" name="pessoa_id_$i" value="$id">');
       }
       buffer.writeln(
-        '</td><td class="cc-num">${campoDoQuanto(campo, nome: 'pessoa_qtd_$i', quanto: kg ?? p.quantidade, emAlqueires: kg == null ? null : _medida.alqueiresDe(kg))}</td></tr>',
+        '</td><td class="cc-num">${campoDoQuanto(campo, nome: 'pessoa_qtd_$i', quanto: kg ?? p.quantidade, emAlqueires: kg == null ? null : _medida.alqueiresDe(kg), soClt: soClt)}</td></tr>',
       );
     }
     buffer.writeln('</tbody></table>');
@@ -234,11 +235,14 @@ class AprovarColheita {
       for (final p in lancamento.pessoas)
         if (p.temProducao) p,
     ];
-    final alqueires = [
+    double? alqueiresDe(PessoaLancamento p) =>
+        p.pesoKg == null ? p.quantidade : medida.alqueiresDe(p.pesoKg!);
+    final alqueires = [for (final p in colheram) ?alqueiresDe(p)];
+    final valores = [
       for (final p in colheram)
-        ?(p.pesoKg == null ? p.quantidade : medida.alqueiresDe(p.pesoKg!)),
+        if (!(nomes.pessoas[p.pessoaId]?.soClt ?? false))
+          if (alqueiresDe(p) case final a?) ?medida.valorDe(a),
     ];
-    final valores = [for (final a in alqueires) ?medida.valorDe(a)];
     final linhas = [
       if (colheram.isNotEmpty) ('Pessoas', '${colheram.length}'),
       if (lancamento.totalKg case final kg?) ('Quilos', quantidadeBr(kg, 2)),

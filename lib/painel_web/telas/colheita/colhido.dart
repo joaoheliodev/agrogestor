@@ -256,7 +256,7 @@ class Colhido extends ParteDaColheita {
         '<tr data-busca="${esc(nome)}"><td><strong>${esc(nome)}</strong></td>'
         '<td class="cc-num cc-hide-mobile">${t.dias}</td>'
         '<td class="cc-num">${t.alqueires == 0 ? '' : quantidadeBr(t.alqueires, 2)}</td>'
-        '<td class="cc-num">${t.valor == 0 && t.semValor > 0 ? etiqueta('Falta o valor', Tom.pendente) : esc(reais(t.valor))}</td>'
+        '<td class="cc-num">${t.valor > 0 ? esc(reais(t.valor)) : valorDaSoma(t)}</td>'
         '<td class="cc-num">${t.aPagar > 0 ? '<a href="${linkDaColheita('acerto', mais: {'pessoa_id': '$id'})}">${esc(reais(t.aPagar))}</a>${_jaAdiantado(_adiantadoDe(id))}' : ''}</td></tr>',
       );
     }

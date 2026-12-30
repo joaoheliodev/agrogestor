@@ -4,7 +4,7 @@
 
 | Quando | O quê |
 |---|---|
-| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. As fotos (dos recibos e do celular) não vão nela: guardar os recibos de papel. |
+| Todo mês | **Ajustes > Cópia dos dados > Baixar cópia**, e guardar o arquivo fora do sistema (Google Drive ou pendrive). A tela Início lembra depois de 35 dias. As fotos (dos recibos, dos atestados e do celular) e os salários não vão nela: guardar os papéis. |
 | Todo mês | Em **Gastos > Banco**, trazer o extrato do mês e resolver o que ninguém lançou. |
 | Todo ano, em janeiro | Domínio: ver o vencimento no Registro.br e pagar. Dá para pagar vários anos de uma vez. Vencido, ele para depois de duas semanas. |
 | Todo ano, em janeiro | Publicar de novo, mesmo sem novidade: o instalador atualiza o certificado do RDS, as faixas da Cloudflare e o Caddyfile. |
